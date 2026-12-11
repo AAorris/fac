@@ -26,14 +26,20 @@ exit: 0
       },
       "site": "well",
       "per_minute": 60,
+      "per_minute_fraction": "60",
       "per_minute_by_purity": {
         "impure": 30,
+        "impure_fraction": "30",
         "normal": 60,
-        "pure": 120
+        "normal_fraction": "60",
+        "pure": 120,
+        "pure_fraction": "120"
       },
-      "map_per_minute": 4800
+      "map_per_minute": 4800,
+      "map_per_minute_fraction": "4800"
     }
   ],
-  "map_max_per_minute": 4800
+  "map_max_per_minute": 4800,
+  "map_max_per_minute_fraction": "4800"
 }
 --- stderr

@@ -143,6 +143,44 @@ pub const Rational = struct {
         try jw.print("{f}", .{self});
     }
 
+    /// The value exactly, for `{f}`: `10/3`, `-3/2`, or `20` when whole,
+    /// always in lowest terms. `parseExact` reads it back.
+    pub fn exact(self: Rational) Exact {
+        return .{ .value = self };
+    }
+
+    pub const Exact = struct {
+        value: Rational,
+
+        pub fn format(f: Exact, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+            try writer.print("{d}", .{f.value.num});
+            if (f.value.den != 1) try writer.print("/{d}", .{f.value.den});
+        }
+    };
+
+    /// Parses `[-]digits[/digits]`, as `exact` prints it, exactly, and
+    /// reduces it. Overflow when the value does not fit.
+    pub fn parseExact(text: []const u8) ParseError!Rational {
+        const slash = std.mem.findScalar(u8, text, '/');
+        const top = text[0 .. slash orelse text.len];
+        const negative = top.len > 0 and top[0] == '-';
+        const num = try parseDigits(top[@intFromBool(negative)..]);
+        const den = if (slash) |at| try parseDigits(text[at + 1 ..]) else 1;
+        return reduce(if (negative) -num else num, den);
+    }
+
+    /// Unsigned decimal digits, at most 2^64 - 1, so a negated
+    /// `minInt(i64)` reads back.
+    fn parseDigits(text: []const u8) ParseError!i128 {
+        if (text.len == 0) return error.InvalidDecimal;
+        var value: u64 = 0;
+        for (text) |char| {
+            if (char < '0' or char > '9') return error.InvalidDecimal;
+            value = try std.math.add(u64, try std.math.mul(u64, value, 10), char - '0');
+        }
+        return value;
+    }
+
     fn reduce(num: i128, den: i128) Error!Rational {
         if (den == 0) return error.DivisionByZero;
         // Callers pass sums of two products of i64 values, each below 2^126
@@ -352,6 +390,59 @@ test "property: parseDecimal never crashes on random text" {
         } else |err| switch (err) {
             error.InvalidDecimal, error.Overflow => {},
             error.DivisionByZero => return error.TestUnexpectedResult,
+        }
+    }
+}
+
+test "exact prints the value exactly, in lowest terms" {
+    var buffer: [64]u8 = undefined;
+    const cases = [_]struct { []const u8, Rational }{
+        .{ "10/3", try Rational.init(20, 6) },
+        .{ "-3/2", try Rational.init(3, -2) },
+        .{ "20", Rational.int(20) },
+        .{ "0", Rational.zero },
+        .{ "432000/497309", try Rational.init(432000, 497309) },
+        .{ "-9223372036854775808", Rational.int(std.math.minInt(i64)) },
+    };
+    for (cases) |case| try testing.expectEqualStrings(case[0], try std.mem.print(&buffer, "{f}", .{case[1].exact()}));
+}
+
+test "parseExact reads fractions and rejects the rest" {
+    try testing.expectEqual(try Rational.init(10, 3), try Rational.parseExact("10/3"));
+    try testing.expectEqual(try Rational.init(-3, 2), try Rational.parseExact("-6/4"));
+    try testing.expectEqual(Rational.int(20), try Rational.parseExact("20"));
+    try testing.expectEqual(Rational.int(std.math.minInt(i64)), try Rational.parseExact("-9223372036854775808"));
+    for ([_][]const u8{ "", "-", "/", "1/", "/2", "+1", "1.5", "1/-2", "1/2/3", " 1", "1 ", "--1" }) |bad| {
+        try testing.expectError(error.InvalidDecimal, Rational.parseExact(bad));
+    }
+    try testing.expectError(error.DivisionByZero, Rational.parseExact("1/0"));
+    try testing.expectError(error.Overflow, Rational.parseExact("9223372036854775808"));
+    try testing.expectError(error.Overflow, Rational.parseExact("99999999999999999999/3"));
+}
+
+test "property: exact then parseExact returns every value exactly" {
+    var prng: std.Random.DefaultPrng = .init(0xF4AC_7104);
+    const random = prng.random();
+    var buffer: [64]u8 = undefined;
+    for (0..5000) |_| {
+        const value = try Rational.init(random.int(i64), random.intRangeAtMost(i64, 1, std.math.maxInt(i64)));
+        const text = try std.mem.print(&buffer, "{f}", .{value.exact()});
+        try testing.expect((try Rational.parseExact(text)).eql(value));
+    }
+}
+
+test "property: parseExact never crashes on random text" {
+    var prng: std.Random.DefaultPrng = .init(0xBAD_F4AC);
+    const random = prng.random();
+    const alphabet = "0123456789/-+. ";
+    var buffer: [48]u8 = undefined;
+    for (0..20000) |_| {
+        const len = random.uintAtMost(usize, buffer.len);
+        for (buffer[0..len]) |*char| char.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        if (Rational.parseExact(buffer[0..len])) |value| {
+            try testing.expect(value.den > 0);
+        } else |err| switch (err) {
+            error.InvalidDecimal, error.Overflow, error.DivisionByZero => {},
         }
     }
 }

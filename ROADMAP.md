@@ -301,7 +301,9 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 - **Q1.1** Every amount, rate, duration, and power figure is an exact
   `Rational` (`src/core/rational.zig`). No floating point in the model or in
   any computation. Text and JSON print decimals rounded to 6 places, exact
-  when the value terminates. One exception: map positions are whole
+  when the value terminates; JSON also gives every such field `x` exactly,
+  as the string `x_fraction` (`"10/3"`), so nothing an agent chains is
+  rounded (`src/cli/json.zig`). One exception: map positions are whole
   centimeters, rounded once when mapdata.json is decoded, so distances
   compare exactly in integers (`Position` in `src/catalog/map.zig`).
 - **Q1.2** Outside bytes never crash or hang fac. `docs.json`, command-line

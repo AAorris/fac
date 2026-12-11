@@ -20,7 +20,9 @@ exit: 1
       "unit": "m3",
       "scope": "reach",
       "needed": 48,
+      "needed_fraction": "48",
       "available": 0,
+      "available_fraction": "0",
       "binding": true,
       "message": "Crude Oil: needs 48 m3 per minute, 0 in reach with Oil Extractor"
     },
@@ -33,16 +35,21 @@ exit: 1
       "unit": "items",
       "scope": "reach",
       "needed": 24,
+      "needed_fraction": "24",
       "available": 0,
+      "available_fraction": "0",
       "binding": true,
       "message": "Copper Ore: needs 24 items per minute, 0 in reach with Miner Mk.1"
     }
   ],
   "suggestions": {
     "max_per_minute": null,
+    "max_per_minute_fraction": null,
     "max_rate": null,
     "radius_m": 617.06,
+    "radius_m_fraction": "30853/50",
     "power_mw": null,
+    "power_mw_fraction": null,
     "supply": [
       {
         "resource": {
@@ -55,9 +62,13 @@ exit: 1
           "name": "Oil Extractor"
         },
         "needed": 48,
+        "needed_fraction": "48",
         "available": 0,
+        "available_fraction": "0",
         "map_per_minute": 3960,
+        "map_per_minute_fraction": "3960",
         "radius_m": 617.06,
+        "radius_m_fraction": "30853/50",
         "claim": [
           {
             "id": "BP_ResourceNode16",
@@ -69,7 +80,9 @@ exit: 1
               "z": 2291
             },
             "distance_m": 617.05,
-            "per_minute": 60
+            "distance_m_fraction": "12341/20",
+            "per_minute": 60,
+            "per_minute_fraction": "60"
           }
         ]
       },
@@ -84,9 +97,13 @@ exit: 1
           "name": "Miner Mk.1"
         },
         "needed": 24,
+        "needed_fraction": "24",
         "available": 0,
+        "available_fraction": "0",
         "map_per_minute": 3690,
+        "map_per_minute_fraction": "3690",
         "radius_m": 603.48,
+        "radius_m_fraction": "15087/25",
         "claim": [
           {
             "id": "BP_ResourceNode162_5199",
@@ -98,7 +115,9 @@ exit: 1
               "z": 10761
             },
             "distance_m": 603.47,
-            "per_minute": 60
+            "distance_m_fraction": "60347/100",
+            "per_minute": 60,
+            "per_minute_fraction": "60"
           }
         ]
       }
@@ -111,11 +130,13 @@ exit: 1
     },
     "unit": "items",
     "per_minute": 1,
+    "per_minute_fraction": "1",
     "state": {
       "path": "fac.state",
       "exists": true,
       "events": 2,
       "power_mw": null,
+      "power_mw_fraction": null,
       "belt": null,
       "pipe": null,
       "origin": {
@@ -123,6 +144,7 @@ exit: 1
         "y": -203000
       },
       "radius_m": 100,
+      "radius_m_fraction": "100",
       "claimed": 0,
       "unlocked": 0
     },
@@ -137,7 +159,9 @@ exit: 1
         "unit": "m3",
         "scope": "reach",
         "needed": 48,
+        "needed_fraction": "48",
         "available": 0,
+        "available_fraction": "0",
         "binding": true,
         "message": "Crude Oil: needs 48 m3 per minute, 0 in reach with Oil Extractor"
       },
@@ -150,16 +174,21 @@ exit: 1
         "unit": "items",
         "scope": "reach",
         "needed": 24,
+        "needed_fraction": "24",
         "available": 0,
+        "available_fraction": "0",
         "binding": true,
         "message": "Copper Ore: needs 24 items per minute, 0 in reach with Miner Mk.1"
       }
     ],
     "suggestions": {
       "max_per_minute": null,
+      "max_per_minute_fraction": null,
       "max_rate": null,
       "radius_m": 617.06,
+      "radius_m_fraction": "30853/50",
       "power_mw": null,
+      "power_mw_fraction": null,
       "supply": [
         {
           "resource": {
@@ -172,9 +201,13 @@ exit: 1
             "name": "Oil Extractor"
           },
           "needed": 48,
+          "needed_fraction": "48",
           "available": 0,
+          "available_fraction": "0",
           "map_per_minute": 3960,
+          "map_per_minute_fraction": "3960",
           "radius_m": 617.06,
+          "radius_m_fraction": "30853/50",
           "claim": [
             {
               "id": "BP_ResourceNode16",
@@ -186,7 +219,9 @@ exit: 1
                 "z": 2291
               },
               "distance_m": 617.05,
-              "per_minute": 60
+              "distance_m_fraction": "12341/20",
+              "per_minute": 60,
+              "per_minute_fraction": "60"
             }
           ]
         },
@@ -201,9 +236,13 @@ exit: 1
             "name": "Miner Mk.1"
           },
           "needed": 24,
+          "needed_fraction": "24",
           "available": 0,
+          "available_fraction": "0",
           "map_per_minute": 3690,
+          "map_per_minute_fraction": "3690",
           "radius_m": 603.48,
+          "radius_m_fraction": "15087/25",
           "claim": [
             {
               "id": "BP_ResourceNode162_5199",
@@ -215,7 +254,9 @@ exit: 1
                 "z": 10761
               },
               "distance_m": 603.47,
-              "per_minute": 60
+              "distance_m_fraction": "60347/100",
+              "per_minute": 60,
+              "per_minute_fraction": "60"
             }
           ]
         }
@@ -230,13 +271,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 1,
+        "per_minute_fraction": "1",
         "total_per_minute": 1,
+        "total_per_minute_fraction": "1",
         "first": true,
         "source": "recipe",
         "step": 0,
         "shows_step": true,
         "extraction": null,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -251,13 +295,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 4,
+        "per_minute_fraction": "4",
         "total_per_minute": 4,
+        "total_per_minute_fraction": "4",
         "first": true,
         "source": "recipe",
         "step": 2,
         "shows_step": true,
         "extraction": null,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -272,13 +319,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 8,
+        "per_minute_fraction": "8",
         "total_per_minute": 8,
+        "total_per_minute_fraction": "8",
         "first": true,
         "source": "recipe",
         "step": 3,
         "shows_step": true,
         "extraction": null,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -293,13 +343,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 16,
+        "per_minute_fraction": "16",
         "total_per_minute": 24,
+        "total_per_minute_fraction": "24",
         "first": true,
         "source": "recipe",
         "step": 6,
         "shows_step": true,
         "extraction": null,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -314,13 +367,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 24,
+        "per_minute_fraction": "24",
         "total_per_minute": 24,
+        "total_per_minute_fraction": "24",
         "first": true,
         "source": "extracted",
         "step": null,
         "shows_step": false,
         "extraction": 1,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -335,13 +391,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 16,
+        "per_minute_fraction": "16",
         "total_per_minute": 32,
+        "total_per_minute_fraction": "32",
         "first": true,
         "source": "recipe",
         "step": 4,
         "shows_step": true,
         "extraction": null,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -356,13 +415,16 @@ exit: 1
         },
         "unit": "m3",
         "per_minute": 48,
+        "per_minute_fraction": "48",
         "total_per_minute": 48,
+        "total_per_minute_fraction": "48",
         "first": true,
         "source": "extracted",
         "step": null,
         "shows_step": false,
         "extraction": 0,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "pipe",
           "mk": 1,
@@ -377,13 +439,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 8,
+        "per_minute_fraction": "8",
         "total_per_minute": 8,
+        "total_per_minute_fraction": "8",
         "first": true,
         "source": "recipe",
         "step": 1,
         "shows_step": true,
         "extraction": null,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -398,13 +463,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 16,
+        "per_minute_fraction": "16",
         "total_per_minute": 16,
+        "total_per_minute_fraction": "16",
         "first": true,
         "source": "recipe",
         "step": 5,
         "shows_step": true,
         "extraction": null,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -419,13 +487,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 8,
+        "per_minute_fraction": "8",
         "total_per_minute": 24,
+        "total_per_minute_fraction": "24",
         "first": false,
         "source": "recipe",
         "step": 6,
         "shows_step": false,
         "extraction": null,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -440,13 +511,16 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 16,
+        "per_minute_fraction": "16",
         "total_per_minute": 32,
+        "total_per_minute_fraction": "32",
         "first": false,
         "source": "recipe",
         "step": 4,
         "shows_step": false,
         "extraction": null,
         "byproduct_per_minute": 0,
+        "byproduct_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -472,8 +546,11 @@ exit: 1
         ],
         "machines": 1,
         "clock_percent": 40,
+        "clock_percent_fraction": "40",
         "machines_exact": 0.4,
+        "machines_exact_fraction": "2/5",
         "power_mw": 22,
+        "power_mw_fraction": "22",
         "inputs": [
           {
             "item": {
@@ -481,7 +558,8 @@ exit: 1
               "name": "Circuit Board"
             },
             "unit": "items",
-            "per_minute": 4
+            "per_minute": 4,
+            "per_minute_fraction": "4"
           },
           {
             "item": {
@@ -489,7 +567,8 @@ exit: 1
               "name": "Cable"
             },
             "unit": "items",
-            "per_minute": 8
+            "per_minute": 8,
+            "per_minute_fraction": "8"
           },
           {
             "item": {
@@ -497,7 +576,8 @@ exit: 1
               "name": "Plastic"
             },
             "unit": "items",
-            "per_minute": 16
+            "per_minute": 16,
+            "per_minute_fraction": "16"
           }
         ],
         "outputs": [
@@ -507,7 +587,8 @@ exit: 1
               "name": "Computer"
             },
             "unit": "items",
-            "per_minute": 1
+            "per_minute": 1,
+            "per_minute_fraction": "1"
           }
         ],
         "unlocked_alternates": []
@@ -529,8 +610,11 @@ exit: 1
         ],
         "machines": 1,
         "clock_percent": 26.666667,
+        "clock_percent_fraction": "80/3",
         "machines_exact": 0.266667,
+        "machines_exact_fraction": "4/15",
         "power_mw": 1.066667,
+        "power_mw_fraction": "16/15",
         "inputs": [
           {
             "item": {
@@ -538,7 +622,8 @@ exit: 1
               "name": "Wire"
             },
             "unit": "items",
-            "per_minute": 16
+            "per_minute": 16,
+            "per_minute_fraction": "16"
           }
         ],
         "outputs": [
@@ -548,7 +633,8 @@ exit: 1
               "name": "Cable"
             },
             "unit": "items",
-            "per_minute": 8
+            "per_minute": 8,
+            "per_minute_fraction": "8"
           }
         ],
         "unlocked_alternates": []
@@ -570,8 +656,11 @@ exit: 1
         ],
         "machines": 1,
         "clock_percent": 53.333333,
+        "clock_percent_fraction": "160/3",
         "machines_exact": 0.533333,
+        "machines_exact_fraction": "8/15",
         "power_mw": 8,
+        "power_mw_fraction": "8",
         "inputs": [
           {
             "item": {
@@ -579,7 +668,8 @@ exit: 1
               "name": "Copper Sheet"
             },
             "unit": "items",
-            "per_minute": 8
+            "per_minute": 8,
+            "per_minute_fraction": "8"
           },
           {
             "item": {
@@ -587,7 +677,8 @@ exit: 1
               "name": "Plastic"
             },
             "unit": "items",
-            "per_minute": 16
+            "per_minute": 16,
+            "per_minute_fraction": "16"
           }
         ],
         "outputs": [
@@ -597,7 +688,8 @@ exit: 1
               "name": "Circuit Board"
             },
             "unit": "items",
-            "per_minute": 4
+            "per_minute": 4,
+            "per_minute_fraction": "4"
           }
         ],
         "unlocked_alternates": []
@@ -619,8 +711,11 @@ exit: 1
         ],
         "machines": 1,
         "clock_percent": 80,
+        "clock_percent_fraction": "80",
         "machines_exact": 0.8,
+        "machines_exact_fraction": "4/5",
         "power_mw": 3.2,
+        "power_mw_fraction": "16/5",
         "inputs": [
           {
             "item": {
@@ -628,7 +723,8 @@ exit: 1
               "name": "Copper Ingot"
             },
             "unit": "items",
-            "per_minute": 16
+            "per_minute": 16,
+            "per_minute_fraction": "16"
           }
         ],
         "outputs": [
@@ -638,7 +734,8 @@ exit: 1
               "name": "Copper Sheet"
             },
             "unit": "items",
-            "per_minute": 8
+            "per_minute": 8,
+            "per_minute_fraction": "8"
           }
         ],
         "unlocked_alternates": []
@@ -660,8 +757,11 @@ exit: 1
         ],
         "machines": 2,
         "clock_percent": 80,
+        "clock_percent_fraction": "80",
         "machines_exact": 1.6,
+        "machines_exact_fraction": "8/5",
         "power_mw": 48,
+        "power_mw_fraction": "48",
         "inputs": [
           {
             "item": {
@@ -669,7 +769,8 @@ exit: 1
               "name": "Crude Oil"
             },
             "unit": "m3",
-            "per_minute": 48
+            "per_minute": 48,
+            "per_minute_fraction": "48"
           }
         ],
         "outputs": [
@@ -679,7 +780,8 @@ exit: 1
               "name": "Plastic"
             },
             "unit": "items",
-            "per_minute": 32
+            "per_minute": 32,
+            "per_minute_fraction": "32"
           },
           {
             "item": {
@@ -687,7 +789,8 @@ exit: 1
               "name": "Heavy Oil Residue"
             },
             "unit": "m3",
-            "per_minute": 16
+            "per_minute": 16,
+            "per_minute_fraction": "16"
           }
         ],
         "unlocked_alternates": []
@@ -709,8 +812,11 @@ exit: 1
         ],
         "machines": 1,
         "clock_percent": 53.333333,
+        "clock_percent_fraction": "160/3",
         "machines_exact": 0.533333,
+        "machines_exact_fraction": "8/15",
         "power_mw": 2.133333,
+        "power_mw_fraction": "32/15",
         "inputs": [
           {
             "item": {
@@ -718,7 +824,8 @@ exit: 1
               "name": "Copper Ingot"
             },
             "unit": "items",
-            "per_minute": 8
+            "per_minute": 8,
+            "per_minute_fraction": "8"
           }
         ],
         "outputs": [
@@ -728,7 +835,8 @@ exit: 1
               "name": "Wire"
             },
             "unit": "items",
-            "per_minute": 16
+            "per_minute": 16,
+            "per_minute_fraction": "16"
           }
         ],
         "unlocked_alternates": []
@@ -750,8 +858,11 @@ exit: 1
         ],
         "machines": 1,
         "clock_percent": 80,
+        "clock_percent_fraction": "80",
         "machines_exact": 0.8,
+        "machines_exact_fraction": "4/5",
         "power_mw": 3.2,
+        "power_mw_fraction": "16/5",
         "inputs": [
           {
             "item": {
@@ -759,7 +870,8 @@ exit: 1
               "name": "Copper Ore"
             },
             "unit": "items",
-            "per_minute": 24
+            "per_minute": 24,
+            "per_minute_fraction": "24"
           }
         ],
         "outputs": [
@@ -769,7 +881,8 @@ exit: 1
               "name": "Copper Ingot"
             },
             "unit": "items",
-            "per_minute": 24
+            "per_minute": 24,
+            "per_minute_fraction": "24"
           }
         ],
         "unlocked_alternates": []
@@ -783,6 +896,7 @@ exit: 1
         },
         "unit": "m3",
         "per_minute": 48,
+        "per_minute_fraction": "48",
         "machine": {
           "key": "Build_OilPump_C",
           "name": "Oil Extractor"
@@ -790,10 +904,14 @@ exit: 1
         "site": "node",
         "machines": 0,
         "clock_percent": 0,
+        "clock_percent_fraction": "0",
         "machines_exact": 0,
+        "machines_exact_fraction": "0",
         "power_mw": 0,
+        "power_mw_fraction": "0",
         "scope": "reach",
         "available_per_minute": 0,
+        "available_per_minute_fraction": "0",
         "nodes": [],
         "assumed_nodes": {
           "impure": 0,
@@ -808,6 +926,7 @@ exit: 1
         },
         "unit": "items",
         "per_minute": 24,
+        "per_minute_fraction": "24",
         "machine": {
           "key": "Build_MinerMk1_C",
           "name": "Miner Mk.1"
@@ -815,10 +934,14 @@ exit: 1
         "site": "node",
         "machines": 0,
         "clock_percent": 0,
+        "clock_percent_fraction": "0",
         "machines_exact": 0,
+        "machines_exact_fraction": "0",
         "power_mw": 0,
+        "power_mw_fraction": "0",
         "scope": "reach",
         "available_per_minute": 0,
+        "available_per_minute_fraction": "0",
         "nodes": [],
         "assumed_nodes": {
           "impure": 0,
@@ -835,11 +958,13 @@ exit: 1
           "name": "Heavy Oil Residue"
         },
         "unit": "m3",
-        "per_minute": 16
+        "per_minute": 16,
+        "per_minute_fraction": "16"
       }
     ],
     "totals": {
       "power_mw": 87.6,
+      "power_mw_fraction": "438/5",
       "raw": [
         {
           "item": {
@@ -847,7 +972,8 @@ exit: 1
             "name": "Crude Oil"
           },
           "unit": "m3",
-          "per_minute": 48
+          "per_minute": 48,
+          "per_minute_fraction": "48"
         },
         {
           "item": {
@@ -855,7 +981,8 @@ exit: 1
             "name": "Copper Ore"
           },
           "unit": "items",
-          "per_minute": 24
+          "per_minute": 24,
+          "per_minute_fraction": "24"
         }
       ],
       "machines": [

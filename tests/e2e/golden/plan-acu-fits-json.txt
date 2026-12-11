@@ -11,11 +11,13 @@ exit: 0
   },
   "unit": "items",
   "per_minute": 1,
+  "per_minute_fraction": "1",
   "state": {
     "path": "fac.state",
     "exists": true,
     "events": 3,
     "power_mw": 800,
+    "power_mw_fraction": "800",
     "belt": null,
     "pipe": null,
     "origin": {
@@ -23,6 +25,7 @@ exit: 0
       "y": -203000
     },
     "radius_m": 1000,
+    "radius_m_fraction": "1000",
     "claimed": 0,
     "unlocked": 0
   },
@@ -34,7 +37,9 @@ exit: 0
       "unit": "MW",
       "scope": null,
       "needed": 706.0125,
+      "needed_fraction": "56481/80",
       "available": 800,
+      "available_fraction": "800",
       "binding": false,
       "message": "power: needs up to 706.0125 MW, budget 800 MW"
     },
@@ -47,7 +52,9 @@ exit: 0
       "unit": "items",
       "scope": "reach",
       "needed": 112.5,
+      "needed_fraction": "225/2",
       "available": 240,
+      "available_fraction": "240",
       "binding": false,
       "message": "Coal: needs 112.5 items per minute, 240 in reach with Miner Mk.1"
     },
@@ -60,7 +67,9 @@ exit: 0
       "unit": "m3",
       "scope": "reach",
       "needed": 126,
+      "needed_fraction": "126",
       "available": 240,
+      "available_fraction": "240",
       "binding": false,
       "message": "Crude Oil: needs 126 m3 per minute, 240 in reach with Oil Extractor"
     },
@@ -73,7 +82,9 @@ exit: 0
       "unit": "items",
       "scope": "reach",
       "needed": 188,
+      "needed_fraction": "188",
       "available": 300,
+      "available_fraction": "300",
       "binding": false,
       "message": "Copper Ore: needs 188 items per minute, 300 in reach with Miner Mk.1"
     },
@@ -86,7 +97,9 @@ exit: 0
       "unit": "items",
       "scope": "reach",
       "needed": 262.5,
+      "needed_fraction": "525/2",
       "available": 720,
+      "available_fraction": "720",
       "binding": false,
       "message": "Iron Ore: needs 262.5 items per minute, 720 in reach with Miner Mk.1"
     },
@@ -99,16 +112,21 @@ exit: 0
       "unit": "items",
       "scope": "reach",
       "needed": 90,
+      "needed_fraction": "90",
       "available": 540,
+      "available_fraction": "540",
       "binding": false,
       "message": "Limestone: needs 90 items per minute, 540 in reach with Miner Mk.1"
     }
   ],
   "suggestions": {
     "max_per_minute": 1.133124,
+    "max_per_minute_fraction": "64000/56481",
     "max_rate": "64000/56481",
     "radius_m": null,
+    "radius_m_fraction": null,
     "power_mw": null,
+    "power_mw_fraction": null,
     "supply": []
   },
   "flow": [
@@ -120,13 +138,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 1,
+      "per_minute_fraction": "1",
       "total_per_minute": 1,
+      "total_per_minute_fraction": "1",
       "first": true,
       "source": "recipe",
       "step": 0,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -141,13 +162,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 5,
+      "per_minute_fraction": "5",
       "total_per_minute": 5,
+      "total_per_minute_fraction": "5",
       "first": true,
       "source": "recipe",
       "step": 1,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -162,13 +186,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 5,
+      "per_minute_fraction": "5",
       "total_per_minute": 5,
+      "total_per_minute_fraction": "5",
       "first": true,
       "source": "recipe",
       "step": 5,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -183,13 +210,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 15,
+      "per_minute_fraction": "15",
       "total_per_minute": 35,
+      "total_per_minute_fraction": "35",
       "first": true,
       "source": "recipe",
       "step": 7,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -204,13 +234,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 52.5,
+      "per_minute_fraction": "105/2",
       "total_per_minute": 112.5,
+      "total_per_minute_fraction": "225/2",
       "first": true,
       "source": "recipe",
       "step": 8,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -225,13 +258,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 112.5,
+      "per_minute_fraction": "225/2",
       "total_per_minute": 262.5,
+      "total_per_minute_fraction": "525/2",
       "first": true,
       "source": "extracted",
       "step": null,
       "shows_step": false,
       "extraction": 3,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 2,
@@ -246,13 +282,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 112.5,
+      "per_minute_fraction": "225/2",
       "total_per_minute": 112.5,
+      "total_per_minute_fraction": "225/2",
       "first": true,
       "source": "extracted",
       "step": null,
       "shows_step": false,
       "extraction": 0,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 2,
@@ -267,13 +306,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 40,
+      "per_minute_fraction": "40",
       "total_per_minute": 272,
+      "total_per_minute_fraction": "272",
       "first": true,
       "source": "recipe",
       "step": 19,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -288,13 +330,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 136,
+      "per_minute_fraction": "136",
       "total_per_minute": 188,
+      "total_per_minute_fraction": "188",
       "first": true,
       "source": "recipe",
       "step": 20,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 3,
@@ -309,13 +354,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 188,
+      "per_minute_fraction": "188",
       "total_per_minute": 188,
+      "total_per_minute_fraction": "188",
       "first": true,
       "source": "extracted",
       "step": null,
       "shows_step": false,
       "extraction": 2,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 3,
@@ -330,13 +378,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 100,
+      "per_minute_fraction": "100",
       "total_per_minute": 116,
+      "total_per_minute_fraction": "116",
       "first": true,
       "source": "recipe",
       "step": 14,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 2,
@@ -351,13 +402,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 232,
+      "per_minute_fraction": "232",
       "total_per_minute": 272,
+      "total_per_minute_fraction": "272",
       "first": false,
       "source": "recipe",
       "step": 19,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 3,
@@ -372,13 +426,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 5,
+      "per_minute_fraction": "5",
       "total_per_minute": 13,
+      "total_per_minute_fraction": "13",
       "first": true,
       "source": "recipe",
       "step": 15,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -393,13 +450,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 26,
+      "per_minute_fraction": "26",
       "total_per_minute": 26,
+      "total_per_minute_fraction": "26",
       "first": true,
       "source": "recipe",
       "step": 16,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -414,13 +474,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 52,
+      "per_minute_fraction": "52",
       "total_per_minute": 188,
+      "total_per_minute_fraction": "188",
       "first": false,
       "source": "recipe",
       "step": 20,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -435,13 +498,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 52,
+      "per_minute_fraction": "52",
       "total_per_minute": 84,
+      "total_per_minute_fraction": "84",
       "first": true,
       "source": "recipe",
       "step": 17,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -456,13 +522,16 @@ exit: 0
       },
       "unit": "m3",
       "per_minute": 126,
+      "per_minute_fraction": "126",
       "total_per_minute": 126,
+      "total_per_minute_fraction": "126",
       "first": true,
       "source": "extracted",
       "step": null,
       "shows_step": false,
       "extraction": 1,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "pipe",
         "mk": 1,
@@ -477,13 +546,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 1,
+      "per_minute_fraction": "1",
       "total_per_minute": 1,
+      "total_per_minute_fraction": "1",
       "first": true,
       "source": "recipe",
       "step": 2,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -498,13 +570,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 5,
+      "per_minute_fraction": "5",
       "total_per_minute": 5,
+      "total_per_minute_fraction": "5",
       "first": true,
       "source": "recipe",
       "step": 4,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -519,13 +594,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 7.5,
+      "per_minute_fraction": "15/2",
       "total_per_minute": 7.5,
+      "total_per_minute_fraction": "15/2",
       "first": true,
       "source": "recipe",
       "step": 9,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -540,13 +618,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 45,
+      "per_minute_fraction": "45",
       "total_per_minute": 45,
+      "total_per_minute_fraction": "45",
       "first": true,
       "source": "recipe",
       "step": 10,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -561,13 +642,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 67.5,
+      "per_minute_fraction": "135/2",
       "total_per_minute": 150,
+      "total_per_minute_fraction": "150",
       "first": true,
       "source": "recipe",
       "step": 21,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 2,
@@ -582,13 +666,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 150,
+      "per_minute_fraction": "150",
       "total_per_minute": 262.5,
+      "total_per_minute_fraction": "525/2",
       "first": false,
       "source": "extracted",
       "step": null,
       "shows_step": false,
       "extraction": 3,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 3,
@@ -603,13 +690,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 90,
+      "per_minute_fraction": "90",
       "total_per_minute": 210,
+      "total_per_minute_fraction": "210",
       "first": true,
       "source": "recipe",
       "step": 11,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 2,
@@ -624,13 +714,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 52.5,
+      "per_minute_fraction": "105/2",
       "total_per_minute": 82.5,
+      "total_per_minute_fraction": "165/2",
       "first": true,
       "source": "recipe",
       "step": 12,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -645,13 +738,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 82.5,
+      "per_minute_fraction": "165/2",
       "total_per_minute": 150,
+      "total_per_minute_fraction": "150",
       "first": false,
       "source": "recipe",
       "step": 21,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 2,
@@ -666,13 +762,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 30,
+      "per_minute_fraction": "30",
       "total_per_minute": 82.5,
+      "total_per_minute_fraction": "165/2",
       "first": false,
       "source": "recipe",
       "step": 12,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -687,13 +786,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 20,
+      "per_minute_fraction": "20",
       "total_per_minute": 35,
+      "total_per_minute_fraction": "35",
       "first": false,
       "source": "recipe",
       "step": 7,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -708,13 +810,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 5,
+      "per_minute_fraction": "5",
       "total_per_minute": 5,
+      "total_per_minute_fraction": "5",
       "first": true,
       "source": "recipe",
       "step": 3,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -729,13 +834,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 15,
+      "per_minute_fraction": "15",
       "total_per_minute": 15,
+      "total_per_minute_fraction": "15",
       "first": true,
       "source": "recipe",
       "step": 6,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -750,13 +858,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 60,
+      "per_minute_fraction": "60",
       "total_per_minute": 112.5,
+      "total_per_minute_fraction": "225/2",
       "first": false,
       "source": "recipe",
       "step": 8,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -771,13 +882,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 30,
+      "per_minute_fraction": "30",
       "total_per_minute": 30,
+      "total_per_minute_fraction": "30",
       "first": true,
       "source": "recipe",
       "step": 18,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -792,13 +906,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 90,
+      "per_minute_fraction": "90",
       "total_per_minute": 90,
+      "total_per_minute_fraction": "90",
       "first": true,
       "source": "extracted",
       "step": null,
       "shows_step": false,
       "extraction": 4,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 2,
@@ -813,13 +930,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 120,
+      "per_minute_fraction": "120",
       "total_per_minute": 210,
+      "total_per_minute_fraction": "210",
       "first": false,
       "source": "recipe",
       "step": 11,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 2,
@@ -834,13 +954,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 2,
+      "per_minute_fraction": "2",
       "total_per_minute": 2,
+      "total_per_minute_fraction": "2",
       "first": true,
       "source": "recipe",
       "step": 13,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -855,13 +978,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 8,
+      "per_minute_fraction": "8",
       "total_per_minute": 13,
+      "total_per_minute_fraction": "13",
       "first": false,
       "source": "recipe",
       "step": 15,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -876,13 +1002,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 16,
+      "per_minute_fraction": "16",
       "total_per_minute": 116,
+      "total_per_minute_fraction": "116",
       "first": false,
       "source": "recipe",
       "step": 14,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -897,13 +1026,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 32,
+      "per_minute_fraction": "32",
       "total_per_minute": 84,
+      "total_per_minute_fraction": "84",
       "first": false,
       "source": "recipe",
       "step": 17,
       "shows_step": false,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -929,8 +1061,11 @@ exit: 0
       ],
       "machines": 1,
       "clock_percent": 100,
+      "clock_percent_fraction": "100",
       "machines_exact": 1,
+      "machines_exact_fraction": "1",
       "power_mw": 55,
+      "power_mw_fraction": "55",
       "inputs": [
         {
           "item": {
@@ -938,7 +1073,8 @@ exit: 0
             "name": "Automated Wiring"
           },
           "unit": "items",
-          "per_minute": 5
+          "per_minute": 5,
+          "per_minute_fraction": "5"
         },
         {
           "item": {
@@ -946,7 +1082,8 @@ exit: 0
             "name": "Circuit Board"
           },
           "unit": "items",
-          "per_minute": 5
+          "per_minute": 5,
+          "per_minute_fraction": "5"
         },
         {
           "item": {
@@ -954,7 +1091,8 @@ exit: 0
             "name": "Heavy Modular Frame"
           },
           "unit": "items",
-          "per_minute": 1
+          "per_minute": 1,
+          "per_minute_fraction": "1"
         },
         {
           "item": {
@@ -962,7 +1100,8 @@ exit: 0
             "name": "Computer"
           },
           "unit": "items",
-          "per_minute": 2
+          "per_minute": 2,
+          "per_minute_fraction": "2"
         }
       ],
       "outputs": [
@@ -972,7 +1111,8 @@ exit: 0
             "name": "Adaptive Control Unit"
           },
           "unit": "items",
-          "per_minute": 1
+          "per_minute": 1,
+          "per_minute_fraction": "1"
         }
       ],
       "unlocked_alternates": []
@@ -994,8 +1134,11 @@ exit: 0
       ],
       "machines": 2,
       "clock_percent": 100,
+      "clock_percent_fraction": "100",
       "machines_exact": 2,
+      "machines_exact_fraction": "2",
       "power_mw": 30,
+      "power_mw_fraction": "30",
       "inputs": [
         {
           "item": {
@@ -1003,7 +1146,8 @@ exit: 0
             "name": "Stator"
           },
           "unit": "items",
-          "per_minute": 5
+          "per_minute": 5,
+          "per_minute_fraction": "5"
         },
         {
           "item": {
@@ -1011,7 +1155,8 @@ exit: 0
             "name": "Cable"
           },
           "unit": "items",
-          "per_minute": 100
+          "per_minute": 100,
+          "per_minute_fraction": "100"
         }
       ],
       "outputs": [
@@ -1021,7 +1166,8 @@ exit: 0
             "name": "Automated Wiring"
           },
           "unit": "items",
-          "per_minute": 5
+          "per_minute": 5,
+          "per_minute_fraction": "5"
         }
       ],
       "unlocked_alternates": []
@@ -1043,8 +1189,11 @@ exit: 0
       ],
       "machines": 1,
       "clock_percent": 50,
+      "clock_percent_fraction": "50",
       "machines_exact": 0.5,
+      "machines_exact_fraction": "1/2",
       "power_mw": 27.5,
+      "power_mw_fraction": "55/2",
       "inputs": [
         {
           "item": {
@@ -1052,7 +1201,8 @@ exit: 0
             "name": "Modular Frame"
           },
           "unit": "items",
-          "per_minute": 5
+          "per_minute": 5,
+          "per_minute_fraction": "5"
         },
         {
           "item": {
@@ -1060,7 +1210,8 @@ exit: 0
             "name": "Steel Pipe"
           },
           "unit": "items",
-          "per_minute": 20
+          "per_minute": 20,
+          "per_minute_fraction": "20"
         },
         {
           "item": {
@@ -1068,7 +1219,8 @@ exit: 0
             "name": "Encased Industrial Beam"
           },
           "unit": "items",
-          "per_minute": 5
+          "per_minute": 5,
+          "per_minute_fraction": "5"
         },
         {
           "item": {
@@ -1076,7 +1228,8 @@ exit: 0
             "name": "Screws"
           },
           "unit": "items",
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         }
       ],
       "outputs": [
@@ -1086,7 +1239,8 @@ exit: 0
             "name": "Heavy Modular Frame"
           },
           "unit": "items",
-          "per_minute": 1
+          "per_minute": 1,
+          "per_minute_fraction": "1"
         }
       ],
       "unlocked_alternates": []
@@ -1108,8 +1262,11 @@ exit: 0
       ],
       "machines": 1,
       "clock_percent": 83.333333,
+      "clock_percent_fraction": "250/3",
       "machines_exact": 0.833333,
+      "machines_exact_fraction": "5/6",
       "power_mw": 12.5,
+      "power_mw_fraction": "25/2",
       "inputs": [
         {
           "item": {
@@ -1117,7 +1274,8 @@ exit: 0
             "name": "Steel Beam"
           },
           "unit": "items",
-          "per_minute": 15
+          "per_minute": 15,
+          "per_minute_fraction": "15"
         },
         {
           "item": {
@@ -1125,7 +1283,8 @@ exit: 0
             "name": "Concrete"
           },
           "unit": "items",
-          "per_minute": 30
+          "per_minute": 30,
+          "per_minute_fraction": "30"
         }
       ],
       "outputs": [
@@ -1135,7 +1294,8 @@ exit: 0
             "name": "Encased Industrial Beam"
           },
           "unit": "items",
-          "per_minute": 5
+          "per_minute": 5,
+          "per_minute_fraction": "5"
         }
       ],
       "unlocked_alternates": []
@@ -1157,8 +1317,11 @@ exit: 0
       ],
       "machines": 3,
       "clock_percent": 83.333333,
+      "clock_percent_fraction": "250/3",
       "machines_exact": 2.5,
+      "machines_exact_fraction": "5/2",
       "power_mw": 37.5,
+      "power_mw_fraction": "75/2",
       "inputs": [
         {
           "item": {
@@ -1166,7 +1329,8 @@ exit: 0
             "name": "Reinforced Iron Plate"
           },
           "unit": "items",
-          "per_minute": 7.5
+          "per_minute": 7.5,
+          "per_minute_fraction": "15/2"
         },
         {
           "item": {
@@ -1174,7 +1338,8 @@ exit: 0
             "name": "Iron Rod"
           },
           "unit": "items",
-          "per_minute": 30
+          "per_minute": 30,
+          "per_minute_fraction": "30"
         }
       ],
       "outputs": [
@@ -1184,7 +1349,8 @@ exit: 0
             "name": "Modular Frame"
           },
           "unit": "items",
-          "per_minute": 5
+          "per_minute": 5,
+          "per_minute_fraction": "5"
         }
       ],
       "unlocked_alternates": []
@@ -1206,8 +1372,11 @@ exit: 0
       ],
       "machines": 1,
       "clock_percent": 100,
+      "clock_percent_fraction": "100",
       "machines_exact": 1,
+      "machines_exact_fraction": "1",
       "power_mw": 15,
+      "power_mw_fraction": "15",
       "inputs": [
         {
           "item": {
@@ -1215,7 +1384,8 @@ exit: 0
             "name": "Steel Pipe"
           },
           "unit": "items",
-          "per_minute": 15
+          "per_minute": 15,
+          "per_minute_fraction": "15"
         },
         {
           "item": {
@@ -1223,7 +1393,8 @@ exit: 0
             "name": "Wire"
           },
           "unit": "items",
-          "per_minute": 40
+          "per_minute": 40,
+          "per_minute_fraction": "40"
         }
       ],
       "outputs": [
@@ -1233,7 +1404,8 @@ exit: 0
             "name": "Stator"
           },
           "unit": "items",
-          "per_minute": 5
+          "per_minute": 5,
+          "per_minute_fraction": "5"
         }
       ],
       "unlocked_alternates": []
@@ -1255,8 +1427,11 @@ exit: 0
       ],
       "machines": 1,
       "clock_percent": 100,
+      "clock_percent_fraction": "100",
       "machines_exact": 1,
+      "machines_exact_fraction": "1",
       "power_mw": 4,
+      "power_mw_fraction": "4",
       "inputs": [
         {
           "item": {
@@ -1264,7 +1439,8 @@ exit: 0
             "name": "Steel Ingot"
           },
           "unit": "items",
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         }
       ],
       "outputs": [
@@ -1274,7 +1450,8 @@ exit: 0
             "name": "Steel Beam"
           },
           "unit": "items",
-          "per_minute": 15
+          "per_minute": 15,
+          "per_minute_fraction": "15"
         }
       ],
       "unlocked_alternates": []
@@ -1296,8 +1473,11 @@ exit: 0
       ],
       "machines": 2,
       "clock_percent": 87.5,
+      "clock_percent_fraction": "175/2",
       "machines_exact": 1.75,
+      "machines_exact_fraction": "7/4",
       "power_mw": 7,
+      "power_mw_fraction": "7",
       "inputs": [
         {
           "item": {
@@ -1305,7 +1485,8 @@ exit: 0
             "name": "Steel Ingot"
           },
           "unit": "items",
-          "per_minute": 52.5
+          "per_minute": 52.5,
+          "per_minute_fraction": "105/2"
         }
       ],
       "outputs": [
@@ -1315,7 +1496,8 @@ exit: 0
             "name": "Steel Pipe"
           },
           "unit": "items",
-          "per_minute": 35
+          "per_minute": 35,
+          "per_minute_fraction": "35"
         }
       ],
       "unlocked_alternates": []
@@ -1337,8 +1519,11 @@ exit: 0
       ],
       "machines": 3,
       "clock_percent": 83.333333,
+      "clock_percent_fraction": "250/3",
       "machines_exact": 2.5,
+      "machines_exact_fraction": "5/2",
       "power_mw": 40,
+      "power_mw_fraction": "40",
       "inputs": [
         {
           "item": {
@@ -1346,7 +1531,8 @@ exit: 0
             "name": "Iron Ore"
           },
           "unit": "items",
-          "per_minute": 112.5
+          "per_minute": 112.5,
+          "per_minute_fraction": "225/2"
         },
         {
           "item": {
@@ -1354,7 +1540,8 @@ exit: 0
             "name": "Coal"
           },
           "unit": "items",
-          "per_minute": 112.5
+          "per_minute": 112.5,
+          "per_minute_fraction": "225/2"
         }
       ],
       "outputs": [
@@ -1364,7 +1551,8 @@ exit: 0
             "name": "Steel Ingot"
           },
           "unit": "items",
-          "per_minute": 112.5
+          "per_minute": 112.5,
+          "per_minute_fraction": "225/2"
         }
       ],
       "unlocked_alternates": []
@@ -1386,8 +1574,11 @@ exit: 0
       ],
       "machines": 2,
       "clock_percent": 75,
+      "clock_percent_fraction": "75",
       "machines_exact": 1.5,
+      "machines_exact_fraction": "3/2",
       "power_mw": 22.5,
+      "power_mw_fraction": "45/2",
       "inputs": [
         {
           "item": {
@@ -1395,7 +1586,8 @@ exit: 0
             "name": "Iron Plate"
           },
           "unit": "items",
-          "per_minute": 45
+          "per_minute": 45,
+          "per_minute_fraction": "45"
         },
         {
           "item": {
@@ -1403,7 +1595,8 @@ exit: 0
             "name": "Screws"
           },
           "unit": "items",
-          "per_minute": 90
+          "per_minute": 90,
+          "per_minute_fraction": "90"
         }
       ],
       "outputs": [
@@ -1413,7 +1606,8 @@ exit: 0
             "name": "Reinforced Iron Plate"
           },
           "unit": "items",
-          "per_minute": 7.5
+          "per_minute": 7.5,
+          "per_minute_fraction": "15/2"
         }
       ],
       "unlocked_alternates": []
@@ -1435,8 +1629,11 @@ exit: 0
       ],
       "machines": 3,
       "clock_percent": 75,
+      "clock_percent_fraction": "75",
       "machines_exact": 2.25,
+      "machines_exact_fraction": "9/4",
       "power_mw": 9,
+      "power_mw_fraction": "9",
       "inputs": [
         {
           "item": {
@@ -1444,7 +1641,8 @@ exit: 0
             "name": "Iron Ingot"
           },
           "unit": "items",
-          "per_minute": 67.5
+          "per_minute": 67.5,
+          "per_minute_fraction": "135/2"
         }
       ],
       "outputs": [
@@ -1454,7 +1652,8 @@ exit: 0
             "name": "Iron Plate"
           },
           "unit": "items",
-          "per_minute": 45
+          "per_minute": 45,
+          "per_minute_fraction": "45"
         }
       ],
       "unlocked_alternates": []
@@ -1476,8 +1675,11 @@ exit: 0
       ],
       "machines": 6,
       "clock_percent": 87.5,
+      "clock_percent_fraction": "175/2",
       "machines_exact": 5.25,
+      "machines_exact_fraction": "21/4",
       "power_mw": 21,
+      "power_mw_fraction": "21",
       "inputs": [
         {
           "item": {
@@ -1485,7 +1687,8 @@ exit: 0
             "name": "Iron Rod"
           },
           "unit": "items",
-          "per_minute": 52.5
+          "per_minute": 52.5,
+          "per_minute_fraction": "105/2"
         }
       ],
       "outputs": [
@@ -1495,7 +1698,8 @@ exit: 0
             "name": "Screws"
           },
           "unit": "items",
-          "per_minute": 210
+          "per_minute": 210,
+          "per_minute_fraction": "210"
         }
       ],
       "unlocked_alternates": []
@@ -1517,8 +1721,11 @@ exit: 0
       ],
       "machines": 6,
       "clock_percent": 91.666667,
+      "clock_percent_fraction": "275/3",
       "machines_exact": 5.5,
+      "machines_exact_fraction": "11/2",
       "power_mw": 22,
+      "power_mw_fraction": "22",
       "inputs": [
         {
           "item": {
@@ -1526,7 +1733,8 @@ exit: 0
             "name": "Iron Ingot"
           },
           "unit": "items",
-          "per_minute": 82.5
+          "per_minute": 82.5,
+          "per_minute_fraction": "165/2"
         }
       ],
       "outputs": [
@@ -1536,7 +1744,8 @@ exit: 0
             "name": "Iron Rod"
           },
           "unit": "items",
-          "per_minute": 82.5
+          "per_minute": 82.5,
+          "per_minute_fraction": "165/2"
         }
       ],
       "unlocked_alternates": []
@@ -1558,8 +1767,11 @@ exit: 0
       ],
       "machines": 1,
       "clock_percent": 80,
+      "clock_percent_fraction": "80",
       "machines_exact": 0.8,
+      "machines_exact_fraction": "4/5",
       "power_mw": 44,
+      "power_mw_fraction": "44",
       "inputs": [
         {
           "item": {
@@ -1567,7 +1779,8 @@ exit: 0
             "name": "Circuit Board"
           },
           "unit": "items",
-          "per_minute": 8
+          "per_minute": 8,
+          "per_minute_fraction": "8"
         },
         {
           "item": {
@@ -1575,7 +1788,8 @@ exit: 0
             "name": "Cable"
           },
           "unit": "items",
-          "per_minute": 16
+          "per_minute": 16,
+          "per_minute_fraction": "16"
         },
         {
           "item": {
@@ -1583,7 +1797,8 @@ exit: 0
             "name": "Plastic"
           },
           "unit": "items",
-          "per_minute": 32
+          "per_minute": 32,
+          "per_minute_fraction": "32"
         }
       ],
       "outputs": [
@@ -1593,7 +1808,8 @@ exit: 0
             "name": "Computer"
           },
           "unit": "items",
-          "per_minute": 2
+          "per_minute": 2,
+          "per_minute_fraction": "2"
         }
       ],
       "unlocked_alternates": []
@@ -1615,8 +1831,11 @@ exit: 0
       ],
       "machines": 4,
       "clock_percent": 96.666667,
+      "clock_percent_fraction": "290/3",
       "machines_exact": 3.866667,
+      "machines_exact_fraction": "58/15",
       "power_mw": 15.466667,
+      "power_mw_fraction": "232/15",
       "inputs": [
         {
           "item": {
@@ -1624,7 +1843,8 @@ exit: 0
             "name": "Wire"
           },
           "unit": "items",
-          "per_minute": 232
+          "per_minute": 232,
+          "per_minute_fraction": "232"
         }
       ],
       "outputs": [
@@ -1634,7 +1854,8 @@ exit: 0
             "name": "Cable"
           },
           "unit": "items",
-          "per_minute": 116
+          "per_minute": 116,
+          "per_minute_fraction": "116"
         }
       ],
       "unlocked_alternates": []
@@ -1656,8 +1877,11 @@ exit: 0
       ],
       "machines": 2,
       "clock_percent": 86.666667,
+      "clock_percent_fraction": "260/3",
       "machines_exact": 1.733333,
+      "machines_exact_fraction": "26/15",
       "power_mw": 26,
+      "power_mw_fraction": "26",
       "inputs": [
         {
           "item": {
@@ -1665,7 +1889,8 @@ exit: 0
             "name": "Copper Sheet"
           },
           "unit": "items",
-          "per_minute": 26
+          "per_minute": 26,
+          "per_minute_fraction": "26"
         },
         {
           "item": {
@@ -1673,7 +1898,8 @@ exit: 0
             "name": "Plastic"
           },
           "unit": "items",
-          "per_minute": 52
+          "per_minute": 52,
+          "per_minute_fraction": "52"
         }
       ],
       "outputs": [
@@ -1683,7 +1909,8 @@ exit: 0
             "name": "Circuit Board"
           },
           "unit": "items",
-          "per_minute": 13
+          "per_minute": 13,
+          "per_minute_fraction": "13"
         }
       ],
       "unlocked_alternates": []
@@ -1705,8 +1932,11 @@ exit: 0
       ],
       "machines": 3,
       "clock_percent": 86.666667,
+      "clock_percent_fraction": "260/3",
       "machines_exact": 2.6,
+      "machines_exact_fraction": "13/5",
       "power_mw": 10.4,
+      "power_mw_fraction": "52/5",
       "inputs": [
         {
           "item": {
@@ -1714,7 +1944,8 @@ exit: 0
             "name": "Copper Ingot"
           },
           "unit": "items",
-          "per_minute": 52
+          "per_minute": 52,
+          "per_minute_fraction": "52"
         }
       ],
       "outputs": [
@@ -1724,7 +1955,8 @@ exit: 0
             "name": "Copper Sheet"
           },
           "unit": "items",
-          "per_minute": 26
+          "per_minute": 26,
+          "per_minute_fraction": "26"
         }
       ],
       "unlocked_alternates": []
@@ -1746,8 +1978,11 @@ exit: 0
       ],
       "machines": 5,
       "clock_percent": 84,
+      "clock_percent_fraction": "84",
       "machines_exact": 4.2,
+      "machines_exact_fraction": "21/5",
       "power_mw": 126,
+      "power_mw_fraction": "126",
       "inputs": [
         {
           "item": {
@@ -1755,7 +1990,8 @@ exit: 0
             "name": "Crude Oil"
           },
           "unit": "m3",
-          "per_minute": 126
+          "per_minute": 126,
+          "per_minute_fraction": "126"
         }
       ],
       "outputs": [
@@ -1765,7 +2001,8 @@ exit: 0
             "name": "Plastic"
           },
           "unit": "items",
-          "per_minute": 84
+          "per_minute": 84,
+          "per_minute_fraction": "84"
         },
         {
           "item": {
@@ -1773,7 +2010,8 @@ exit: 0
             "name": "Heavy Oil Residue"
           },
           "unit": "m3",
-          "per_minute": 42
+          "per_minute": 42,
+          "per_minute_fraction": "42"
         }
       ],
       "unlocked_alternates": []
@@ -1795,8 +2033,11 @@ exit: 0
       ],
       "machines": 2,
       "clock_percent": 100,
+      "clock_percent_fraction": "100",
       "machines_exact": 2,
+      "machines_exact_fraction": "2",
       "power_mw": 8,
+      "power_mw_fraction": "8",
       "inputs": [
         {
           "item": {
@@ -1804,7 +2045,8 @@ exit: 0
             "name": "Limestone"
           },
           "unit": "items",
-          "per_minute": 90
+          "per_minute": 90,
+          "per_minute_fraction": "90"
         }
       ],
       "outputs": [
@@ -1814,7 +2056,8 @@ exit: 0
             "name": "Concrete"
           },
           "unit": "items",
-          "per_minute": 30
+          "per_minute": 30,
+          "per_minute_fraction": "30"
         }
       ],
       "unlocked_alternates": []
@@ -1836,8 +2079,11 @@ exit: 0
       ],
       "machines": 10,
       "clock_percent": 90.666667,
+      "clock_percent_fraction": "272/3",
       "machines_exact": 9.066667,
+      "machines_exact_fraction": "136/15",
       "power_mw": 36.266667,
+      "power_mw_fraction": "544/15",
       "inputs": [
         {
           "item": {
@@ -1845,7 +2091,8 @@ exit: 0
             "name": "Copper Ingot"
           },
           "unit": "items",
-          "per_minute": 136
+          "per_minute": 136,
+          "per_minute_fraction": "136"
         }
       ],
       "outputs": [
@@ -1855,7 +2102,8 @@ exit: 0
             "name": "Wire"
           },
           "unit": "items",
-          "per_minute": 272
+          "per_minute": 272,
+          "per_minute_fraction": "272"
         }
       ],
       "unlocked_alternates": []
@@ -1877,8 +2125,11 @@ exit: 0
       ],
       "machines": 7,
       "clock_percent": 89.52381,
+      "clock_percent_fraction": "1880/21",
       "machines_exact": 6.266667,
+      "machines_exact_fraction": "94/15",
       "power_mw": 25.066667,
+      "power_mw_fraction": "376/15",
       "inputs": [
         {
           "item": {
@@ -1886,7 +2137,8 @@ exit: 0
             "name": "Copper Ore"
           },
           "unit": "items",
-          "per_minute": 188
+          "per_minute": 188,
+          "per_minute_fraction": "188"
         }
       ],
       "outputs": [
@@ -1896,7 +2148,8 @@ exit: 0
             "name": "Copper Ingot"
           },
           "unit": "items",
-          "per_minute": 188
+          "per_minute": 188,
+          "per_minute_fraction": "188"
         }
       ],
       "unlocked_alternates": []
@@ -1918,8 +2171,11 @@ exit: 0
       ],
       "machines": 5,
       "clock_percent": 100,
+      "clock_percent_fraction": "100",
       "machines_exact": 5,
+      "machines_exact_fraction": "5",
       "power_mw": 20,
+      "power_mw_fraction": "20",
       "inputs": [
         {
           "item": {
@@ -1927,7 +2183,8 @@ exit: 0
             "name": "Iron Ore"
           },
           "unit": "items",
-          "per_minute": 150
+          "per_minute": 150,
+          "per_minute_fraction": "150"
         }
       ],
       "outputs": [
@@ -1937,7 +2194,8 @@ exit: 0
             "name": "Iron Ingot"
           },
           "unit": "items",
-          "per_minute": 150
+          "per_minute": 150,
+          "per_minute_fraction": "150"
         }
       ],
       "unlocked_alternates": []
@@ -1951,6 +2209,7 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 112.5,
+      "per_minute_fraction": "225/2",
       "machine": {
         "key": "Build_MinerMk1_C",
         "name": "Miner Mk.1"
@@ -1958,10 +2217,14 @@ exit: 0
       "site": "node",
       "machines": 2,
       "clock_percent": 93.75,
+      "clock_percent_fraction": "375/4",
       "machines_exact": 1.875,
+      "machines_exact_fraction": "15/8",
       "power_mw": 9.375,
+      "power_mw_fraction": "75/8",
       "scope": "reach",
       "available_per_minute": 240,
+      "available_per_minute_fraction": "240",
       "nodes": [
         {
           "id": "BP_ResourceNode122",
@@ -1973,7 +2236,9 @@ exit: 0
             "z": -1631
           },
           "distance_m": 563.48,
-          "per_minute": 60
+          "distance_m_fraction": "14087/25",
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "id": "BP_ResourceNode7_380",
@@ -1985,7 +2250,9 @@ exit: 0
             "z": -1582
           },
           "distance_m": 626.94,
-          "per_minute": 60
+          "distance_m_fraction": "31347/50",
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         }
       ],
       "assumed_nodes": {
@@ -2001,6 +2268,7 @@ exit: 0
       },
       "unit": "m3",
       "per_minute": 126,
+      "per_minute_fraction": "126",
       "machine": {
         "key": "Build_OilPump_C",
         "name": "Oil Extractor"
@@ -2008,10 +2276,14 @@ exit: 0
       "site": "node",
       "machines": 2,
       "clock_percent": 70,
+      "clock_percent_fraction": "70",
       "machines_exact": 1.4,
+      "machines_exact_fraction": "7/5",
       "power_mw": 56,
+      "power_mw_fraction": "56",
       "scope": "reach",
       "available_per_minute": 240,
+      "available_per_minute_fraction": "240",
       "nodes": [
         {
           "id": "BP_ResourceNode28_101",
@@ -2023,7 +2295,9 @@ exit: 0
             "z": -1709
           },
           "distance_m": 685.84,
-          "per_minute": 120
+          "distance_m_fraction": "17146/25",
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "id": "BP_ResourceNode16",
@@ -2035,7 +2309,9 @@ exit: 0
             "z": 2291
           },
           "distance_m": 617.05,
-          "per_minute": 60
+          "distance_m_fraction": "12341/20",
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         }
       ],
       "assumed_nodes": {
@@ -2051,6 +2327,7 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 188,
+      "per_minute_fraction": "188",
       "machine": {
         "key": "Build_MinerMk1_C",
         "name": "Miner Mk.1"
@@ -2058,10 +2335,14 @@ exit: 0
       "site": "node",
       "machines": 3,
       "clock_percent": 78.333333,
+      "clock_percent_fraction": "235/3",
       "machines_exact": 2.35,
+      "machines_exact_fraction": "47/20",
       "power_mw": 11.75,
+      "power_mw_fraction": "47/4",
       "scope": "reach",
       "available_per_minute": 300,
+      "available_per_minute_fraction": "300",
       "nodes": [
         {
           "id": "BP_ResourceNode_C_UAID_A036BCACDEB0A6A601_2086848673",
@@ -2073,7 +2354,9 @@ exit: 0
             "z": 8397
           },
           "distance_m": 962,
-          "per_minute": 120
+          "distance_m_fraction": "962",
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "id": "BP_ResourceNode162_5199",
@@ -2085,7 +2368,9 @@ exit: 0
             "z": 10761
           },
           "distance_m": 603.47,
-          "per_minute": 60
+          "distance_m_fraction": "60347/100",
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "id": "BP_ResourceNode125_5930",
@@ -2097,7 +2382,9 @@ exit: 0
             "z": 166
           },
           "distance_m": 681.05,
-          "per_minute": 60
+          "distance_m_fraction": "13621/20",
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         }
       ],
       "assumed_nodes": {
@@ -2113,6 +2400,7 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 262.5,
+      "per_minute_fraction": "525/2",
       "machine": {
         "key": "Build_MinerMk1_C",
         "name": "Miner Mk.1"
@@ -2120,10 +2408,14 @@ exit: 0
       "site": "node",
       "machines": 3,
       "clock_percent": 72.916667,
+      "clock_percent_fraction": "875/12",
       "machines_exact": 2.1875,
+      "machines_exact_fraction": "35/16",
       "power_mw": 10.9375,
+      "power_mw_fraction": "175/16",
       "scope": "reach",
       "available_per_minute": 720,
+      "available_per_minute_fraction": "720",
       "nodes": [
         {
           "id": "BP_ResourceNode123_5084",
@@ -2135,7 +2427,9 @@ exit: 0
             "z": 1911
           },
           "distance_m": 681.66,
-          "per_minute": 120
+          "distance_m_fraction": "34083/50",
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "id": "BP_ResourceNode55_1215",
@@ -2147,7 +2441,9 @@ exit: 0
             "z": 8074
           },
           "distance_m": 841.21,
-          "per_minute": 120
+          "distance_m_fraction": "84121/100",
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "id": "BP_ResourceNode453",
@@ -2159,7 +2455,9 @@ exit: 0
             "z": 7983
           },
           "distance_m": 867.82,
-          "per_minute": 120
+          "distance_m_fraction": "43391/50",
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         }
       ],
       "assumed_nodes": {
@@ -2175,6 +2473,7 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 90,
+      "per_minute_fraction": "90",
       "machine": {
         "key": "Build_MinerMk1_C",
         "name": "Miner Mk.1"
@@ -2182,10 +2481,14 @@ exit: 0
       "site": "node",
       "machines": 1,
       "clock_percent": 75,
+      "clock_percent_fraction": "75",
       "machines_exact": 0.75,
+      "machines_exact_fraction": "3/4",
       "power_mw": 3.75,
+      "power_mw_fraction": "15/4",
       "scope": "reach",
       "available_per_minute": 540,
+      "available_per_minute_fraction": "540",
       "nodes": [
         {
           "id": "BP_ResourceNode54_833",
@@ -2197,7 +2500,9 @@ exit: 0
             "z": 9227
           },
           "distance_m": 801.39,
-          "per_minute": 120
+          "distance_m_fraction": "80139/100",
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         }
       ],
       "assumed_nodes": {
@@ -2215,11 +2520,13 @@ exit: 0
         "name": "Heavy Oil Residue"
       },
       "unit": "m3",
-      "per_minute": 42
+      "per_minute": 42,
+      "per_minute_fraction": "42"
     }
   ],
   "totals": {
     "power_mw": 706.0125,
+    "power_mw_fraction": "56481/80",
     "raw": [
       {
         "item": {
@@ -2227,7 +2534,8 @@ exit: 0
           "name": "Coal"
         },
         "unit": "items",
-        "per_minute": 112.5
+        "per_minute": 112.5,
+        "per_minute_fraction": "225/2"
       },
       {
         "item": {
@@ -2235,7 +2543,8 @@ exit: 0
           "name": "Crude Oil"
         },
         "unit": "m3",
-        "per_minute": 126
+        "per_minute": 126,
+        "per_minute_fraction": "126"
       },
       {
         "item": {
@@ -2243,7 +2552,8 @@ exit: 0
           "name": "Copper Ore"
         },
         "unit": "items",
-        "per_minute": 188
+        "per_minute": 188,
+        "per_minute_fraction": "188"
       },
       {
         "item": {
@@ -2251,7 +2561,8 @@ exit: 0
           "name": "Iron Ore"
         },
         "unit": "items",
-        "per_minute": 262.5
+        "per_minute": 262.5,
+        "per_minute_fraction": "525/2"
       },
       {
         "item": {
@@ -2259,7 +2570,8 @@ exit: 0
           "name": "Limestone"
         },
         "unit": "items",
-        "per_minute": 90
+        "per_minute": 90,
+        "per_minute_fraction": "90"
       }
     ],
     "machines": [

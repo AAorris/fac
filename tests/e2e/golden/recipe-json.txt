@@ -17,10 +17,14 @@ exit: 0
     }
   ],
   "cycle_seconds": 60,
+  "cycle_seconds_fraction": "60",
   "power_mw": 500,
+  "power_mw_fraction": "500",
   "power_range_mw": {
     "min": 250,
-    "max": 750
+    "min_fraction": "250",
+    "max": 750,
+    "max_fraction": "750"
   },
   "inputs": [
     {
@@ -30,7 +34,9 @@ exit: 0
       },
       "unit": "items",
       "per_cycle": 100,
-      "per_minute": 100
+      "per_cycle_fraction": "100",
+      "per_minute": 100,
+      "per_minute_fraction": "100"
     },
     {
       "item": {
@@ -39,7 +45,9 @@ exit: 0
       },
       "unit": "items",
       "per_cycle": 25,
-      "per_minute": 25
+      "per_cycle_fraction": "25",
+      "per_minute": 25,
+      "per_minute_fraction": "25"
     }
   ],
   "outputs": [
@@ -50,7 +58,9 @@ exit: 0
       },
       "unit": "items",
       "per_cycle": 30,
-      "per_minute": 30
+      "per_cycle_fraction": "30",
+      "per_minute": 30,
+      "per_minute_fraction": "30"
     }
   ]
 }

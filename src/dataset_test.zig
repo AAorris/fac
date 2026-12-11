@@ -636,3 +636,132 @@ fn runFacIn(arena: std.mem.Allocator, dir: std.Io.Dir, args: []const [:0]const u
     const code = try fac.cli.run(.{ .arena = arena, .stdout = &stdout.writer, .stderr = &stderr.writer, .data = &dataset, .io = testing.io, .dir = dir }, args);
     return .{ .code = code, .stdout = stdout.written(), .stderr = stderr.written() };
 }
+
+/// Checks one JSON document from fac against the exact-number rule
+/// (`src/cli/json.zig`): every `x_fraction` reads back exactly with
+/// `Rational.parseExact`, `x` is that value as the 6-place decimal fac
+/// prints, and no decimal with a fraction part lacks its `x_fraction`.
+/// Returns how many fractions it checked.
+fn checkFractions(arena: std.mem.Allocator, value: std.json.Value) !usize {
+    var checked: usize = 0;
+    switch (value) {
+        .array => |array| for (array.items) |element| {
+            checked += try checkFractions(arena, element);
+        },
+        .object => |object| {
+            var fields = object.iterator();
+            while (fields.next()) |entry| {
+                const name = entry.key_ptr.*;
+                checked += try checkFractions(arena, entry.value_ptr.*);
+                if (std.mem.endsWith(u8, name, fac.cli.fraction_suffix)) {
+                    const decimal = object.get(name[0 .. name.len - fac.cli.fraction_suffix.len]) orelse {
+                        std.debug.print("{s} has no number beside it\n", .{name});
+                        return error.TestUnexpectedResult;
+                    };
+                    switch (entry.value_ptr.*) {
+                        .null => try testing.expectEqual(std.json.Value.null, decimal),
+                        .string => |text| {
+                            const exact = try Rational.parseExact(text);
+                            try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{f}", .{exact.exact()}), text);
+                            try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{f}", .{exact}), decimal.number_string);
+                            checked += 1;
+                        },
+                        else => return error.TestUnexpectedResult,
+                    }
+                } else if (entry.value_ptr.* == .number_string and std.mem.findScalar(u8, entry.value_ptr.number_string, '.') != null) {
+                    const sibling = try std.mem.concat(arena, u8, &.{ name, fac.cli.fraction_suffix });
+                    if (object.get(sibling) == null) {
+                        std.debug.print("{s} = {s} has no {s}\n", .{ name, entry.value_ptr.number_string, sibling });
+                        return error.TestUnexpectedResult;
+                    }
+                }
+            }
+        },
+        else => {},
+    }
+    return checked;
+}
+
+/// Runs fac with `--json` and checks the document it prints, on stdout or,
+/// for a failure, on stderr.
+fn checkCommand(arena: std.mem.Allocator, dir: std.Io.Dir, args: []const [:0]const u8) !usize {
+    const result = try runFacIn(arena, dir, args);
+    const document = if (result.code == fac.cli.exit_ok) result.stdout else result.stderr;
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, arena, document, .{ .parse_numbers = false });
+    return checkFractions(arena, parsed);
+}
+
+test "every number in every command's JSON reads back exactly from its fraction" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var checked: usize = 0;
+    for ([_][]const [:0]const u8{
+        &.{ "items", "--json" },
+        &.{ "recipes", "--json" },
+        &.{ "machines", "--json" },
+        &.{ "resources", "--json" },
+        &.{ "nodes", "--json" },
+        &.{ "nodes", "--near", "-104,000 / -203,000", "--within", "1000", "--json" },
+        &.{ "help", "--json" },
+    }) |args| checked += try checkCommand(a, tmp.dir, args);
+    for (dataset.items) |item| checked += try checkCommand(a, tmp.dir, &.{ "item", try a.dupeSentinel(u8, item.key, 0), "--json" });
+    for (dataset.recipes) |recipe| checked += try checkCommand(a, tmp.dir, &.{ "recipe", try a.dupeSentinel(u8, recipe.key, 0), "--json" });
+    for (dataset.machines) |machine| checked += try checkCommand(a, tmp.dir, &.{ "machine", try a.dupeSentinel(u8, machine.key, 0), "--json" });
+    // Every item planned under a state whose limits bind for most of
+    // them, so the failure objects on stderr are checked too, and at
+    // `max`. Items no plan takes fail as plain failures, also checked.
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "fac.state", .data = "power 300\norigin -104,000 / -203,000\nradius 800\nclaim BP_ResourceNode122\n" });
+    for (dataset.items) |item| {
+        checked += try checkCommand(a, tmp.dir, &.{ "plan", try a.dupeSentinel(u8, item.key, 0), "10/3", "--json" });
+        checked += try checkCommand(a, tmp.dir, &.{ "plan", try a.dupeSentinel(u8, item.key, 0), "max", "--json" });
+    }
+    for ([_][]const [:0]const u8{ &.{ "state", "show", "--json" }, &.{ "state", "log", "--json" }, &.{ "state", "power", "333.333333", "--json" } }) |args| {
+        checked += try checkCommand(a, tmp.dir, args);
+    }
+    // Pinned loosely: tens of thousands of numbers (49,860 when written),
+    // not a handful.
+    try testing.expect(checked > 40_000);
+}
+
+test "a plan's fractions are the plan's own numbers, and chain exactly" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const rate = try Rational.init(10, 3);
+    for (dataset.items, 0..) |item, index| {
+        const p = fac.plan.plan(a, c, d, dataset.map, .{}, @intCast(index), rate) catch continue;
+        const result = try runFacIn(a, tmp.dir, &.{ "plan", try a.dupeSentinel(u8, item.key, 0), "10/3", "--json" });
+        // A plan that does not fit the map is the failure's `plan`.
+        try testing.expectEqual(@as(u8, if (p.fits()) fac.cli.exit_ok else fac.cli.exit_failed), result.code);
+        const document = (try std.json.parseFromSliceLeaky(std.json.Value, a, if (p.fits()) result.stdout else result.stderr, .{})).object;
+        const json = if (p.fits()) document else document.get("plan").?.object;
+        try testing.expectEqualStrings("10/3", json.get("per_minute_fraction").?.string);
+        const steps = json.get("steps").?.array.items;
+        try testing.expectEqual(p.steps.len, steps.len);
+        var power = Rational.zero;
+        for (p.steps, steps) |step, row| {
+            const machines_exact = try Rational.parseExact(row.object.get("machines_exact_fraction").?.string);
+            try testing.expect(machines_exact.eql(step.exact));
+            try testing.expect((try Rational.parseExact(row.object.get("power_mw_fraction").?.string)).eql(step.power));
+            // An agent can check whole machines at one clock exactly.
+            const clock = try Rational.parseExact(row.object.get("clock_percent_fraction").?.string);
+            const machines = Rational.int(row.object.get("machines").?.integer);
+            try testing.expect((try (try machines.mul(clock)).div(.int(100))).eql(machines_exact));
+            power = try power.add(step.power);
+        }
+        for (json.get("extraction").?.array.items) |row| {
+            power = try power.add(try Rational.parseExact(row.object.get("power_mw_fraction").?.string));
+        }
+        // And add up the total power from the parts, with nothing lost.
+        const total = try Rational.parseExact(json.get("totals").?.object.get("power_mw_fraction").?.string);
+        try testing.expect(total.eql(p.power));
+        try testing.expect(total.eql(power));
+    }
+}

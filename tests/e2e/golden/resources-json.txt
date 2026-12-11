@@ -15,21 +15,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -43,7 +46,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 4920
+      "map_max_per_minute": 4920,
+      "map_max_per_minute_fraction": "4920"
     },
     {
       "key": "Desc_OreGold_C",
@@ -56,21 +60,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -84,7 +91,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 6000
+      "map_max_per_minute": 6000,
+      "map_max_per_minute_fraction": "6000"
     },
     {
       "key": "Desc_Coal_C",
@@ -97,21 +105,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -125,7 +136,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 16920
+      "map_max_per_minute": 16920,
+      "map_max_per_minute_fraction": "16920"
     },
     {
       "key": "Desc_OreCopper_C",
@@ -138,21 +150,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -166,7 +181,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 14760
+      "map_max_per_minute": 14760,
+      "map_max_per_minute_fraction": "14760"
     },
     {
       "key": "Desc_LiquidOil_C",
@@ -179,14 +195,16 @@ exit: 0
             "key": "Build_OilPump_C",
             "name": "Oil Extractor"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_FrackingExtractor_C",
             "name": "Resource Well Extractor"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         }
       ],
       "nodes": {
@@ -200,7 +218,8 @@ exit: 0
         "pure": 4
       },
       "wells": 3,
-      "map_max_per_minute": 5040
+      "map_max_per_minute": 5040,
+      "map_max_per_minute_fraction": "5040"
     },
     {
       "key": "Desc_OreIron_C",
@@ -213,21 +232,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -241,7 +263,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 36840
+      "map_max_per_minute": 36840,
+      "map_max_per_minute_fraction": "36840"
     },
     {
       "key": "Desc_Stone_C",
@@ -254,21 +277,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -282,7 +308,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 27720
+      "map_max_per_minute": 27720,
+      "map_max_per_minute_fraction": "27720"
     },
     {
       "key": "Desc_NitrogenGas_C",
@@ -295,7 +322,8 @@ exit: 0
             "key": "Build_FrackingExtractor_C",
             "name": "Resource Well Extractor"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         }
       ],
       "nodes": {
@@ -309,7 +337,8 @@ exit: 0
         "pure": 36
       },
       "wells": 6,
-      "map_max_per_minute": 4800
+      "map_max_per_minute": 4800,
+      "map_max_per_minute_fraction": "4800"
     },
     {
       "key": "Desc_RawQuartz_C",
@@ -322,21 +351,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -350,7 +382,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 5400
+      "map_max_per_minute": 5400,
+      "map_max_per_minute_fraction": "5400"
     },
     {
       "key": "Desc_SAM_C",
@@ -363,21 +396,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -391,7 +427,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 4080
+      "map_max_per_minute": 4080,
+      "map_max_per_minute_fraction": "4080"
     },
     {
       "key": "Desc_Sulfur_C",
@@ -404,21 +441,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -432,7 +472,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 4320
+      "map_max_per_minute": 4320,
+      "map_max_per_minute_fraction": "4320"
     },
     {
       "key": "Desc_OreUranium_C",
@@ -445,21 +486,24 @@ exit: 0
             "key": "Build_MinerMk1_C",
             "name": "Miner Mk.1"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_MinerMk2_C",
             "name": "Miner Mk.2"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         },
         {
           "machine": {
             "key": "Build_MinerMk3_C",
             "name": "Miner Mk.3"
           },
-          "per_minute": 240
+          "per_minute": 240,
+          "per_minute_fraction": "240"
         }
       ],
       "nodes": {
@@ -473,7 +517,8 @@ exit: 0
         "pure": 0
       },
       "wells": 0,
-      "map_max_per_minute": 840
+      "map_max_per_minute": 840,
+      "map_max_per_minute_fraction": "840"
     },
     {
       "key": "Desc_Water_C",
@@ -486,14 +531,16 @@ exit: 0
             "key": "Build_FrackingExtractor_C",
             "name": "Resource Well Extractor"
           },
-          "per_minute": 60
+          "per_minute": 60,
+          "per_minute_fraction": "60"
         },
         {
           "machine": {
             "key": "Build_WaterPump_C",
             "name": "Water Extractor"
           },
-          "per_minute": 120
+          "per_minute": 120,
+          "per_minute_fraction": "120"
         }
       ],
       "nodes": {
@@ -507,7 +554,8 @@ exit: 0
         "pure": 36
       },
       "wells": 8,
-      "map_max_per_minute": null
+      "map_max_per_minute": null,
+      "map_max_per_minute_fraction": null
     }
   ]
 }

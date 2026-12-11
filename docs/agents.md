@@ -94,7 +94,7 @@ an item, recipe, or machine.
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
 | `plan <item> <rate\|max>` | `item, unit, per_minute, state, fits, limits, suggestions, flow, steps, extraction, taken_in, surplus, totals, notes` |
-| `help` | `name, version, usage, commands, flags, exit_codes, notes, errors` |
+| `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state undo` | `path, logged, number, event, undoes, undone_event` |
@@ -108,11 +108,16 @@ Numbers:
   recipe's cycle.
 - Solids count in items; fluids in cubic meters. Every flow carries its
   `unit` (`items` or `m3`).
-- Every number is exact in fac and printed as a decimal rounded to 6
-  places, exact when it terminates: a 3.333333 per minute rate is 10/3.
-  `per_cycle` and `cycle_seconds` always terminate, so the exact rate is
-  `per_cycle * 60 / cycle_seconds`. Compute with fractions from those,
-  not by adding rounded rates.
+- Every number is exact in fac. JSON prints it as a decimal rounded to 6
+  places, and a field `x` that holds one is always followed by
+  `x_fraction`, the same value exactly as a string in lowest terms:
+  `"10/3"`, `"-3/2"`, or `"20"`; `null` when `x` is `null`. The tables
+  here list only `x`. Compute with the fractions, never with the rounded
+  decimals: `"per_minute": 3.333333, "per_minute_fraction": "10/3"`. A
+  fraction reads as `[-]digits[/digits]`; parse it with your language's
+  exact rationals (Python's `fractions.Fraction("10/3")`). Counts that
+  are whole by nature (`machines`, `count`, `events`) are plain integers
+  with no fraction, and so are map positions in centimeters.
 - `power_mw` is the machine's draw; for a recipe whose power varies over a
   cycle it is the average, and `power_range_mw` holds `{min, max}`.
 
@@ -271,7 +276,9 @@ Fields, from real runs:
     rate it takes). `max_rate` is the same rate as a string `fac plan`
     takes exactly: `"2/3"`, or `"432000/497309"`. Pass `max_rate`, or the
     word `max`, never the printed number: a number printed to 6 places can
-    round up past the most that fits. When the exact most has a
+    round up past the most that fits. (`max_per_minute_fraction` is the
+    same value, always as a fraction; `max_rate` writes it as a decimal
+    when it ends within 6 places, `"1.25"`.) When the exact most has a
     denominator over 1000000, both are rounded down to 6 places: the most
     of 6 decimals, though a fraction `fac plan` takes, such as `7/9`, can
     lie above it and still fit. Every
@@ -376,16 +383,21 @@ $ fac plan adaptive control unit 1 --json      # exit 1, stdout empty, stderr:
       "unit": "MW",
       "scope": null,
       "needed": 706.0125,
+      "needed_fraction": "56481/80",
       "available": 600,
+      "available_fraction": "600",
       "binding": true,
       "message": "power: needs up to 706.0125 MW, budget 600 MW"
     }
   ],
   "suggestions": {
     "max_per_minute": 0.868675,
+    "max_per_minute_fraction": "432000/497309",
     "max_rate": "432000/497309",
     "radius_m": null,
+    "radius_m_fraction": null,
     "power_mw": 706.0125,
+    "power_mw_fraction": "56481/80",
     "supply": []
   },
   "plan": { ... }

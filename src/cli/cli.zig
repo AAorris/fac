@@ -17,6 +17,9 @@ const MapNumber = map_point.MapNumber;
 const cmToMeters = map_point.cmToMeters;
 const state = @import("../state/state.zig");
 const plan = @import("../plan/plan.zig");
+const json_out = @import("json.zig");
+/// What follows a JSON field's name to name its exact fraction: `per_minute_fraction`.
+pub const fraction_suffix = json_out.fraction_suffix;
 
 const Catalog = catalog.Catalog;
 
@@ -327,6 +330,10 @@ const HelpSnapshot = struct {
         .{ .code = exit_usage, .meaning = "usage error: the arguments are wrong; why is on stderr" },
     },
     notes: []const u8,
+    /// How numbers read under `--json` (`json.zig`).
+    numbers: []const u8 = "Every number is exact in fac. In JSON it prints as a decimal rounded to 6 places, " ++
+        "and a field x that holds one is followed by x" ++ fraction_suffix ++ ", the same value exactly as a string in lowest terms: " ++
+        "\"10/3\", \"-3/2\", or \"20\"; null when x is null. Compute with the fractions, not the rounded decimals.",
     /// How a failure reads under `--json`.
     errors: []const u8 = blk: {
         var reasons: []const u8 = "";
@@ -778,10 +785,7 @@ const Failure = struct {
         inline for (comptime std.meta.fieldNames(Failure)) |name| {
             const value = @field(f, name);
             const optional = comptime std.mem.eql(u8, name, "limits") or std.mem.eql(u8, name, "suggestions") or std.mem.eql(u8, name, "plan");
-            if (!optional or value != null) {
-                try jw.objectField(name);
-                try jw.write(value);
-            }
+            if (!optional or value != null) try jw.field(name, value);
         }
         try jw.endObject();
     }
@@ -789,8 +793,7 @@ const Failure = struct {
     /// Writes the failure to `w`, as JSON or text, and returns its exit code.
     fn write(f: Failure, w: *Writer, json: bool) Error!u8 {
         if (json) {
-            try std.json.Stringify.value(f, .{ .whitespace = .indent_2 }, w);
-            try w.writeByte('\n');
+            try json_out.write(w, f);
             return f.exit_code;
         }
         try w.print("fac: {s}{s}\n", .{ f.message, if (f.@"error" == .ambiguous) ":" else "" });
@@ -1637,10 +1640,7 @@ const PlanSnapshot = struct {
     pub fn jsonStringify(s: PlanSnapshot, jw: anytype) !void {
         try jw.beginObject();
         inline for (comptime std.meta.fieldNames(PlanSnapshot)) |name| {
-            if (comptime !std.mem.eql(u8, name, "query")) {
-                try jw.objectField(name);
-                try jw.write(@field(s, name));
-            }
+            if (comptime !std.mem.eql(u8, name, "query")) try jw.field(name, @field(s, name));
         }
         try jw.endObject();
     }
@@ -1891,11 +1891,11 @@ const PlanSnapshot = struct {
 // --------------------------------------------------------------- commands
 
 /// Writes a snapshot to stdout as text, or as JSON indented by two spaces
-/// with one trailing newline (Q2.2).
+/// with one trailing newline, each exact number with its `_fraction` string
+/// (`json.zig`; Q2.2).
 fn render(ctx: Context, json: bool, snapshot: anytype) Error!u8 {
     if (json) {
-        try std.json.Stringify.value(snapshot, .{ .whitespace = .indent_2 }, ctx.stdout);
-        try ctx.stdout.writeByte('\n');
+        try json_out.write(ctx.stdout, snapshot);
     } else {
         var out: Output = .{ .arena = ctx.arena, .w = ctx.stdout };
         try snapshot.text(&out);

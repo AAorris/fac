@@ -8,10 +8,12 @@ exit: 0
   "replayed": 0,
   "tier": null,
   "power_mw": null,
+  "power_mw_fraction": null,
   "belt": null,
   "pipe": null,
   "origin": null,
   "radius_m": null,
+  "radius_m_fraction": null,
   "claimed": [],
   "unlocked": []
 }

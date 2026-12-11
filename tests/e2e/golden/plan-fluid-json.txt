@@ -8,15 +8,18 @@ exit: 0
   },
   "unit": "items",
   "per_minute": 20,
+  "per_minute_fraction": "20",
   "state": {
     "path": "fac.state",
     "exists": false,
     "events": 0,
     "power_mw": null,
+    "power_mw_fraction": null,
     "belt": null,
     "pipe": null,
     "origin": null,
     "radius_m": null,
+    "radius_m_fraction": null,
     "claimed": 0,
     "unlocked": 0
   },
@@ -31,16 +34,21 @@ exit: 0
       "unit": "m3",
       "scope": "map",
       "needed": 30,
+      "needed_fraction": "30",
       "available": 3960,
+      "available_fraction": "3960",
       "binding": false,
       "message": "Crude Oil: needs 30 m3 per minute, 3960 on the whole map with Oil Extractor"
     }
   ],
   "suggestions": {
     "max_per_minute": 2640,
+    "max_per_minute_fraction": "2640",
     "max_rate": "2640",
     "radius_m": null,
+    "radius_m_fraction": null,
     "power_mw": null,
+    "power_mw_fraction": null,
     "supply": []
   },
   "flow": [
@@ -52,13 +60,16 @@ exit: 0
       },
       "unit": "items",
       "per_minute": 20,
+      "per_minute_fraction": "20",
       "total_per_minute": 20,
+      "total_per_minute_fraction": "20",
       "first": true,
       "source": "recipe",
       "step": 0,
       "shows_step": true,
       "extraction": null,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "belt",
         "mk": 1,
@@ -73,13 +84,16 @@ exit: 0
       },
       "unit": "m3",
       "per_minute": 30,
+      "per_minute_fraction": "30",
       "total_per_minute": 30,
+      "total_per_minute_fraction": "30",
       "first": true,
       "source": "extracted",
       "step": null,
       "shows_step": false,
       "extraction": 0,
       "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
       "line": {
         "carrier": "pipe",
         "mk": 1,
@@ -105,8 +119,11 @@ exit: 0
       ],
       "machines": 1,
       "clock_percent": 100,
+      "clock_percent_fraction": "100",
       "machines_exact": 1,
+      "machines_exact_fraction": "1",
       "power_mw": 30,
+      "power_mw_fraction": "30",
       "inputs": [
         {
           "item": {
@@ -114,7 +131,8 @@ exit: 0
             "name": "Crude Oil"
           },
           "unit": "m3",
-          "per_minute": 30
+          "per_minute": 30,
+          "per_minute_fraction": "30"
         }
       ],
       "outputs": [
@@ -124,7 +142,8 @@ exit: 0
             "name": "Plastic"
           },
           "unit": "items",
-          "per_minute": 20
+          "per_minute": 20,
+          "per_minute_fraction": "20"
         },
         {
           "item": {
@@ -132,7 +151,8 @@ exit: 0
             "name": "Heavy Oil Residue"
           },
           "unit": "m3",
-          "per_minute": 10
+          "per_minute": 10,
+          "per_minute_fraction": "10"
         }
       ],
       "unlocked_alternates": []
@@ -146,6 +166,7 @@ exit: 0
       },
       "unit": "m3",
       "per_minute": 30,
+      "per_minute_fraction": "30",
       "machine": {
         "key": "Build_OilPump_C",
         "name": "Oil Extractor"
@@ -153,10 +174,14 @@ exit: 0
       "site": "node",
       "machines": 1,
       "clock_percent": 12.5,
+      "clock_percent_fraction": "25/2",
       "machines_exact": 0.125,
+      "machines_exact_fraction": "1/8",
       "power_mw": 5,
+      "power_mw_fraction": "5",
       "scope": "map",
       "available_per_minute": 3960,
+      "available_per_minute_fraction": "3960",
       "nodes": [],
       "assumed_nodes": {
         "impure": 0,
@@ -173,11 +198,13 @@ exit: 0
         "name": "Heavy Oil Residue"
       },
       "unit": "m3",
-      "per_minute": 10
+      "per_minute": 10,
+      "per_minute_fraction": "10"
     }
   ],
   "totals": {
     "power_mw": 35,
+    "power_mw_fraction": "35",
     "raw": [
       {
         "item": {
@@ -185,7 +212,8 @@ exit: 0
           "name": "Crude Oil"
         },
         "unit": "m3",
-        "per_minute": 30
+        "per_minute": 30,
+        "per_minute_fraction": "30"
       }
     ],
     "machines": [

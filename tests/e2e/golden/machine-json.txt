@@ -7,13 +7,17 @@ exit: 0
   "kind": "extractor",
   "description": "Extracts solid resources from the resource node it is built on. \nDefault extraction rate is 60 resources per minute. \nExtraction rate varies based on resource node purity. Outputs all extracted resources onto connected Conveyor Belts.",
   "power_mw": 5,
+  "power_mw_fraction": "5",
   "variable_power": false,
   "recipes": [],
   "extractor": {
     "cycle_seconds": 1,
+    "cycle_seconds_fraction": "1",
     "unit": "items",
     "per_cycle": 1,
+    "per_cycle_fraction": "1",
     "per_minute": 60,
+    "per_minute_fraction": "60",
     "resources": [
       {
         "key": "Desc_OreBauxite_C",

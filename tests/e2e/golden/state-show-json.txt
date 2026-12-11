@@ -18,6 +18,7 @@ exit: 0
   "replayed": 10,
   "tier": 3,
   "power_mw": 300,
+  "power_mw_fraction": "300",
   "belt": 3,
   "pipe": null,
   "origin": {
@@ -25,6 +26,7 @@ exit: 0
     "y": -190381
   },
   "radius_m": 150,
+  "radius_m_fraction": "150",
   "claimed": [
     {
       "id": "BP_FrackingSatellite25",
@@ -39,7 +41,8 @@ exit: 0
         "y": -190381,
         "z": -1740
       },
-      "distance_m": 0
+      "distance_m": 0,
+      "distance_m_fraction": "0"
     },
     {
       "id": "BP_FrackingSatellite26",
@@ -54,7 +57,8 @@ exit: 0
         "y": -188216,
         "z": -1740
       },
-      "distance_m": 22.11
+      "distance_m": 22.11,
+      "distance_m_fraction": "2211/100"
     }
   ],
   "unlocked": [

@@ -8,6 +8,7 @@ exit: 0
     "y": 91700
   },
   "within_m": 300,
+  "within_m_fraction": "300",
   "nodes": [
     {
       "id": "BP_ResourceNode576",
@@ -25,11 +26,13 @@ exit: 0
         "z": -4809
       },
       "distance_m": 0.36,
+      "distance_m_fraction": "9/25",
       "fastest": {
         "key": "Build_MinerMk3_C",
         "name": "Miner Mk.3"
       },
-      "per_minute": 240
+      "per_minute": 240,
+      "per_minute_fraction": "240"
     },
     {
       "id": "BP_ResourceNode547_UAID_40B076DF2F79AEE101_1979010387",
@@ -47,11 +50,13 @@ exit: 0
         "z": 11801
       },
       "distance_m": 221.24,
+      "distance_m_fraction": "5531/25",
       "fastest": {
         "key": "Build_MinerMk3_C",
         "name": "Miner Mk.3"
       },
-      "per_minute": 240
+      "per_minute": 240,
+      "per_minute_fraction": "240"
     },
     {
       "id": "BP_ResourceNode137_2248",
@@ -69,11 +74,13 @@ exit: 0
         "z": 13410
       },
       "distance_m": 269.35,
+      "distance_m_fraction": "5387/20",
       "fastest": {
         "key": "Build_MinerMk3_C",
         "name": "Miner Mk.3"
       },
-      "per_minute": 240
+      "per_minute": 240,
+      "per_minute_fraction": "240"
     },
     {
       "id": "BP_ResourceNode136",
@@ -91,11 +98,13 @@ exit: 0
         "z": 13370
       },
       "distance_m": 292.39,
+      "distance_m_fraction": "29239/100",
       "fastest": {
         "key": "Build_MinerMk3_C",
         "name": "Miner Mk.3"
       },
-      "per_minute": 480
+      "per_minute": 480,
+      "per_minute_fraction": "480"
     }
   ],
   "totals": [
@@ -115,7 +124,8 @@ exit: 0
         "normal": 0,
         "pure": 0
       },
-      "per_minute": 240
+      "per_minute": 240,
+      "per_minute_fraction": "240"
     },
     {
       "resource": {
@@ -133,7 +143,8 @@ exit: 0
         "normal": 0,
         "pure": 0
       },
-      "per_minute": 720
+      "per_minute": 720,
+      "per_minute_fraction": "720"
     },
     {
       "resource": {
@@ -151,7 +162,8 @@ exit: 0
         "normal": 0,
         "pure": 0
       },
-      "per_minute": 240
+      "per_minute": 240,
+      "per_minute_fraction": "240"
     }
   ]
 }
