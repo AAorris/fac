@@ -15,6 +15,8 @@
     .{ .name = "item-no-sink-points", .args = .{ "item", "Desc_XmasDataCartridge1_C" } },
     .{ .name = "item-json", .args = .{ "item", "iron-plate", "--json" } },
     .{ .name = "item-not-found", .args = .{ "item", "plate" } },
+    .{ .name = "item-default-byproduct", .args = .{ "item", "heavy oil residue" } },
+    .{ .name = "item-default-unmade", .args = .{ "item", "FICSMAS Gift" } },
 
     // Recipes.
     .{ .name = "recipes", .args = .{"recipes"} },
@@ -28,6 +30,11 @@
     .{ .name = "recipe-variable-power", .args = .{ "recipe", "nuclear", "pasta" } },
     .{ .name = "recipe-no-inputs", .args = .{ "recipe", "Recipe_QuantumEnergy_C" } },
     .{ .name = "recipe-json", .args = .{ "recipe", "plutonium pellet", "--json" } },
+    .{ .name = "recipe-default-for-two", .args = .{ "recipe", "Recipe_Rubber_C" } },
+    .{ .name = "recipe-unpackaging", .args = .{ "recipe", "Recipe_UnpackageFuel_C" } },
+    .{ .name = "recipe-conversion", .args = .{ "recipe", "Recipe_Coal_Iron_C" } },
+    .{ .name = "recipe-byproduct-recovery", .args = .{ "recipe", "Recipe_ResidualFuel_C" } },
+    .{ .name = "recipe-event", .args = .{ "recipe", "Recipe_XmasStar_C" } },
 
     // Machines and resources.
     .{ .name = "machines", .args = .{"machines"} },

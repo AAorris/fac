@@ -2,7 +2,8 @@ $ fac recipe 'iron plate'
 exit: 0
 --- stdout
 Iron Plate (Recipe_IronPlate_C)
-Standard recipe in a Constructor. Cycle: 6 s. Power: 4 MW.
+Standard production recipe in a Constructor. Cycle: 6 s. Power: 4 MW.
+Default recipe for Iron Plate.
 
               Unit   Per cycle  Per minute
 Inputs

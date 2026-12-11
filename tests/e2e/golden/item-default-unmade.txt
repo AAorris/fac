@@ -1,0 +1,24 @@
+$ fac item 'FICSMAS Gift'
+exit: 0
+--- stdout
+FICSMAS Gift (Desc_Gift_C)
+Form: solid   Unit: items   Sink points: 1
+
+Gifts that have inexplicably fallen from the sky or spawned from a FICSMAS Gift Tree.
+
+Don’t question it—they’re used to produce FICSMAS buildings and parts.
+
+These Gifts are part of the FICSMAS Event, like the calendar in the HUB.
+
+By default: taken in; no recipe fac knows makes it.
+
+Made by no recipes.
+
+Used by 6 recipes (items per minute per machine):
+  Blue FICSMAS Ornament  Smelter      5
+  Candy Cane             Constructor  15
+  FICSMAS Actual Snow    Constructor  25
+  FICSMAS Bow            Constructor  10
+  FICSMAS Tree Branch    Constructor  10
+  Red FICSMAS Ornament   Smelter      5
+--- stderr

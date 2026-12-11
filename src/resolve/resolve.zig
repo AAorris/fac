@@ -1,0 +1,731 @@
+//! Default recipe resolution (ROADMAP.md step 3): what role each recipe
+//! plays, which recipe makes each item by default, and an unconstrained
+//! resolver that turns a target rate into machines, imports, and surplus,
+//! exactly. docs.json says none of this; the rule is fac's, and it is written
+//! here, in one place (`Defaults.init` and `preferred`).
+//!
+//! The rule, for each item:
+//! 1. A raw resource is extracted, never made, even where a Converter can
+//!    make it. An item no recipe makes is unmade: gathered from the world,
+//!    made by power plants, or made in buildings fac does not model.
+//! 2. Where `preferred` names a recipe for the item, that recipe.
+//! 3. Otherwise the one candidate in the first of these tiers that has any,
+//!    never counting unpackaging (it returns a container, so it loops
+//!    through the Packager) or byproduct recovery (it only uses what other
+//!    recipes leave over):
+//!    a. standard recipes whose first output is the item;
+//!    b. standard recipes that make the item as a later output (its
+//!       byproduct sources);
+//!    c. alternates whose first output is the item;
+//!    d. alternates that make the item as a later output.
+//!    Two or more candidates in that tier, with no preference, is an error:
+//!    a game update that adds a choice fails a test instead of being decided
+//!    silently.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Rational = @import("../core/rational.zig").Rational;
+const catalog = @import("../catalog/catalog.zig");
+
+const Catalog = catalog.Catalog;
+const ItemIndex = catalog.ItemIndex;
+const RecipeIndex = catalog.RecipeIndex;
+
+/// What a recipe is for, derived from its machine, its shape, and its name,
+/// since docs.json does not say.
+pub const Role = enum {
+    /// Makes a part from other parts: every recipe not named below.
+    production,
+    /// On the Packager, puts a fluid in a container.
+    packaging,
+    /// On the Packager, takes a fluid out and gives the container back, so
+    /// it has more than one output.
+    unpackaging,
+    /// Makes a raw resource, which is otherwise extracted: the Converter's
+    /// ore recipes, and the alternates that make Coal from Wood or Biomass.
+    conversion,
+    /// Makes from what other recipes leave over something that has its own
+    /// production recipe: the Residual recipes.
+    byproduct_recovery,
+    /// Uses an item of a seasonal event (FICSMAS): the gift, or an item
+    /// that only event recipes make.
+    event,
+};
+
+/// The item every event recipe traces back to.
+pub const event_seed = "Desc_Gift_C";
+const packager = "Build_Packager_C";
+const recovery_prefix = "Recipe_Residual";
+
+/// The role of every recipe, by recipe index, allocated with `arena`.
+pub fn roles(arena: Allocator, c: Catalog) Allocator.Error![]const Role {
+    const result = try arena.alloc(Role, c.recipes.len);
+    // Event items are the seed and items only event recipes make; event
+    // recipes use an event item. Both sets only grow, so this reaches a
+    // fixpoint. An ordinary part an event recipe also makes stays ordinary,
+    // so its users stay ordinary too.
+    var event_items = try std.bit_set.Dynamic.initEmpty(arena, c.items.len);
+    var event_recipes = try std.bit_set.Dynamic.initEmpty(arena, c.recipes.len);
+    if (catalog.indexOfKey(catalog.Item, c.items, event_seed)) |seed| event_items.set(seed);
+    var changed = true;
+    while (changed) {
+        changed = false;
+        for (c.recipes, 0..) |recipe, index| {
+            if (event_recipes.isSet(index)) continue;
+            const uses_event = for (recipe.inputs) |amount| {
+                if (event_items.isSet(amount.item)) break true;
+            } else false;
+            if (!uses_event) continue;
+            event_recipes.set(index);
+            changed = true;
+        }
+        for (c.producers, 0..) |producers, item| {
+            if (event_items.isSet(item) or producers.len == 0) continue;
+            const only_event = for (producers) |recipe| {
+                if (!event_recipes.isSet(recipe)) break false;
+            } else true;
+            if (!only_event) continue;
+            event_items.set(item);
+            changed = true;
+        }
+    }
+    for (c.recipes, result, 0..) |recipe, *role, index| {
+        role.* = if (event_recipes.isSet(index))
+            .event
+        else if (std.mem.eql(u8, c.machines[recipe.machine].key, packager))
+            if (recipe.outputs.len > 1) .unpackaging else .packaging
+        else if (c.items[recipe.outputs[0].item].raw)
+            .conversion
+        else if (std.mem.startsWith(u8, recipe.key, recovery_prefix))
+            .byproduct_recovery
+        else
+            .production;
+    }
+    return result;
+}
+
+/// Choices the tiers leave open, settled by hand. Each names an item and the
+/// recipe that makes it by default, by key, with the reason. A row that no
+/// longer names a real item and a recipe that makes it fails a test.
+pub const preferred = [_]Preference{
+    // Four remains make it; hogs are the most common creature.
+    .{ .item = "Desc_AlienProtein_C", .recipe = "Recipe_Protein_Hog_C" },
+    // Four make it from gathered items; leaves are the most plentiful.
+    .{ .item = "Desc_GenericBiomass_C", .recipe = "Recipe_Biomass_Leaves_C" },
+    // Three Converter recipes; iron is the most abundant ingot.
+    .{ .item = "Desc_FicsiteIngot_C", .recipe = "Recipe_FicsiteIngot_Iron_C" },
+    // Slugs or the Quantum Encoder; blue slugs are the most common.
+    .{ .item = "Desc_CrystalShard_C", .recipe = "Recipe_PowerCrystalShard_1_C" },
+    // The Blender version takes Turbofuel straight; the other packages it.
+    .{ .item = "Desc_CartridgeChaos_C", .recipe = "Recipe_CartridgeChaos_C" },
+    // A byproduct of Plastic and of Rubber; Rubber leaves twice as much.
+    .{ .item = "Desc_HeavyOilResidue_C", .recipe = "Recipe_Rubber_C" },
+    // Only alternates make it; Turbofuel (Fuel and Compacted Coal in a
+    // Refinery) is the first one the game offers.
+    .{ .item = "Desc_LiquidTurboFuel_C", .recipe = "Recipe_Alternate_Turbofuel_C" },
+    // A byproduct of Rocket Fuel and Ionized Fuel, which need Turbofuel,
+    // which needs it: making it on purpose takes the Compacted Coal alternate.
+    .{ .item = "Desc_CompactedCoal_C", .recipe = "Recipe_Alternate_EnrichedCoal_C" },
+};
+
+pub const Preference = struct { item: []const u8, recipe: []const u8 };
+
+/// Where an item comes from by default.
+pub const Source = union(enum) {
+    /// Extracted from the world.
+    raw,
+    /// Made by no recipe fac knows: gathered, from power plants, or from
+    /// buildings fac does not model.
+    unmade,
+    recipe: RecipeIndex,
+};
+
+pub const Defaults = struct {
+    roles: []const Role,
+    /// By item index.
+    sources: []const Source,
+    /// Every recipe some item defaults to, once, in resolution order: a
+    /// recipe comes before the default recipe of anything it uses or also
+    /// makes, so when the resolver reaches a recipe, all demand for and all
+    /// byproduct supply of what it makes is already known.
+    order: []const RecipeIndex,
+
+    pub const Error = Allocator.Error || Rational.Error || error{
+        /// Two or more candidates in one tier, and no preference.
+        Ambiguous,
+        /// Recipes make the item, but the rule excludes every one.
+        NoDefault,
+        /// Default recipes depend on each other in a loop.
+        Loop,
+        /// A `preferred` row names the item, but its recipe no longer makes
+        /// more of it than it uses.
+        StalePreference,
+    };
+
+    /// The item the error is about, when `init` fails with one.
+    pub const Diagnostic = struct { item: ItemIndex = 0 };
+
+    /// Applies the rule in this file's header to every item. Everything is
+    /// allocated with `arena`.
+    pub fn init(arena: Allocator, c: Catalog, diagnostic: *Diagnostic) Error!Defaults {
+        const recipe_roles = try roles(arena, c);
+        const sources = try arena.alloc(Source, c.items.len);
+        for (c.items, sources, 0..) |item, *source, index| {
+            const item_index: ItemIndex = @intCast(index);
+            source.* = if (item.raw)
+                .raw
+            else if (c.producers[index].len == 0)
+                .unmade
+            else
+                .{ .recipe = defaultRecipe(c, recipe_roles, item_index) catch |err| {
+                    diagnostic.item = item_index;
+                    return err;
+                } };
+        }
+        return .{
+            .roles = recipe_roles,
+            .sources = sources,
+            .order = try resolutionOrder(arena, c, sources, diagnostic),
+        };
+    }
+
+    fn defaultRecipe(c: Catalog, recipe_roles: []const Role, item: ItemIndex) (Rational.Error || error{ Ambiguous, NoDefault, StalePreference })!RecipeIndex {
+        for (preferred) |preference| {
+            if (!std.mem.eql(u8, c.items[item].key, preference.item)) continue;
+            const recipe = catalog.indexOfKey(catalog.Recipe, c.recipes, preference.recipe) orelse return error.StalePreference;
+            if (!(try netPerCycle(c.recipes[recipe], item)).isPositive()) return error.StalePreference;
+            return recipe;
+        }
+        const Tier = struct { alternate: bool, first_output: bool };
+        const tiers = [_]Tier{
+            .{ .alternate = false, .first_output = true },
+            .{ .alternate = false, .first_output = false },
+            .{ .alternate = true, .first_output = true },
+            .{ .alternate = true, .first_output = false },
+        };
+        for (tiers) |tier| {
+            var found: ?RecipeIndex = null;
+            for (c.producers[item]) |recipe_index| {
+                const recipe = c.recipes[recipe_index];
+                if (recipe.alternate != tier.alternate) continue;
+                if ((recipe.outputs[0].item == item) != tier.first_output) continue;
+                switch (recipe_roles[recipe_index]) {
+                    .unpackaging, .byproduct_recovery => continue,
+                    else => {},
+                }
+                // A recipe that uses as much of the item as it makes cannot
+                // supply it.
+                if (!(try netPerCycle(recipe, item)).isPositive()) continue;
+                if (found != null) return error.Ambiguous;
+                found = recipe_index;
+            }
+            if (found) |recipe| return recipe;
+        }
+        return error.NoDefault;
+    }
+
+    /// Orders the default recipes so each comes before the default recipe of
+    /// every item it touches. Ties go to the lower recipe index, so the order
+    /// is deterministic (Q1.4).
+    fn resolutionOrder(arena: Allocator, c: Catalog, sources: []const Source, diagnostic: *Diagnostic) Error![]const RecipeIndex {
+        var is_default = try std.bit_set.Dynamic.initEmpty(arena, c.recipes.len);
+        for (sources) |source| if (source == .recipe) is_default.set(source.recipe);
+        // waiting[b]: how many default recipes must come before recipe b.
+        const waiting = try arena.alloc(u32, c.recipes.len);
+        @memset(waiting, 0);
+        for (0..c.recipes.len) |a| {
+            if (!is_default.isSet(a)) continue;
+            var iterator = after(c, sources, @intCast(a));
+            while (iterator.next()) |b| waiting[b] += 1;
+        }
+        var order: std.ArrayList(RecipeIndex) = .empty;
+        var done = try std.bit_set.Dynamic.initEmpty(arena, c.recipes.len);
+        const total = is_default.count();
+        while (order.items.len < total) {
+            const next = for (0..c.recipes.len) |index| {
+                if (is_default.isSet(index) and !done.isSet(index) and waiting[index] == 0) break index;
+            } else {
+                diagnostic.item = loopItem(c, sources, is_default, done);
+                return error.Loop;
+            };
+            done.set(next);
+            try order.append(arena, @intCast(next));
+            var iterator = after(c, sources, @intCast(next));
+            while (iterator.next()) |b| waiting[b] -= 1;
+        }
+        return order.toOwnedSlice(arena);
+    }
+
+    /// An item whose default recipe lies on a loop, once every recipe not
+    /// done waits on another not done. Stepping back from a waiting recipe
+    /// to one it waits on, as many times as there are recipes, must end on
+    /// the loop itself.
+    fn loopItem(c: Catalog, sources: []const Source, is_default: std.bit_set.Dynamic, done: std.bit_set.Dynamic) ItemIndex {
+        const left = struct {
+            fn isLeft(d: std.bit_set.Dynamic, n: std.bit_set.Dynamic, index: usize) bool {
+                return d.isSet(index) and !n.isSet(index);
+            }
+        }.isLeft;
+        var current: RecipeIndex = for (0..c.recipes.len) |index| {
+            if (left(is_default, done, index)) break @intCast(index);
+        } else unreachable; // called only while a recipe is left
+        for (0..c.recipes.len) |_| {
+            current = for (0..c.recipes.len) |index| {
+                if (left(is_default, done, index) and waitsOn(c, sources, @intCast(index), current)) break @intCast(index);
+            } else unreachable; // a recipe left always waits on one left
+        }
+        for (sources, 0..) |source, item| {
+            if (source == .recipe and source.recipe == current) return @intCast(item);
+        }
+        unreachable; // every default recipe is some item's default
+    }
+
+    /// Whether default recipe `a` must come before default recipe `b`.
+    fn waitsOn(c: Catalog, sources: []const Source, a: RecipeIndex, b: RecipeIndex) bool {
+        var iterator = after(c, sources, a);
+        while (iterator.next()) |next| if (next == b) return true;
+        return false;
+    }
+
+    /// The default recipes that must come after `recipe`: those of every
+    /// item it uses or makes, other than itself. Each is yielded once per
+    /// amount, which `resolutionOrder` counts symmetrically.
+    fn after(c: Catalog, sources: []const Source, recipe: RecipeIndex) AfterIterator {
+        return .{ .c = c, .sources = sources, .recipe = recipe };
+    }
+
+    const AfterIterator = struct {
+        c: Catalog,
+        sources: []const Source,
+        recipe: RecipeIndex,
+        position: usize = 0,
+
+        fn next(it: *AfterIterator) ?RecipeIndex {
+            const recipe = it.c.recipes[it.recipe];
+            while (it.position < recipe.inputs.len + recipe.outputs.len) {
+                const amount = if (it.position < recipe.inputs.len)
+                    recipe.inputs[it.position]
+                else
+                    recipe.outputs[it.position - recipe.inputs.len];
+                it.position += 1;
+                switch (it.sources[amount.item]) {
+                    .recipe => |other| if (other != it.recipe) return other,
+                    else => {},
+                }
+            }
+            return null;
+        }
+    };
+
+    /// The items `recipe` is the default for, in item order.
+    pub fn defaultFor(d: Defaults, arena: Allocator, recipe: RecipeIndex) Allocator.Error![]const ItemIndex {
+        var items: std.ArrayList(ItemIndex) = .empty;
+        for (d.sources, 0..) |source, item| {
+            if (source == .recipe and source.recipe == recipe) try items.append(arena, @intCast(item));
+        }
+        return items.toOwnedSlice(arena);
+    }
+};
+
+/// One default recipe running in a resolution.
+pub const Run = struct {
+    recipe: RecipeIndex,
+    /// Machines at 100% clock speed, exactly; a plan rounds them up later.
+    machines: Rational,
+};
+
+/// An item and a rate per minute, in the item's unit.
+pub const ItemRate = struct {
+    item: ItemIndex,
+    per_minute: Rational,
+};
+
+/// What it takes to make one item at a rate with default recipes and no
+/// limits. It balances: for every item, what the runs make plus what is
+/// imported equals what the runs use plus the target plus the surplus.
+pub const Resolution = struct {
+    /// In resolution order; recipes that do not run are left out.
+    runs: []const Run,
+    /// Raw and unmade items taken in, by item index.
+    imports: []const ItemRate,
+    /// Items made beyond what is used, such as byproducts, by item index.
+    surplus: []const ItemRate,
+};
+
+/// Resolves `per_minute` of `target` with the default recipes. Each default
+/// recipe runs, in resolution order, just enough to cover the largest
+/// shortfall among the items it is the default for, after the byproducts of
+/// recipes that ran before it. `per_minute` must be positive. Results are
+/// allocated with `arena`.
+pub fn resolve(
+    arena: Allocator,
+    c: Catalog,
+    d: Defaults,
+    target: ItemIndex,
+    per_minute: Rational,
+) (Rational.Error || Allocator.Error || error{NotPositive})!Resolution {
+    if (!per_minute.isPositive()) return error.NotPositive;
+    // Per item, per minute: what the runs make, and what they use plus the
+    // target.
+    const made = try arena.alloc(Rational, c.items.len);
+    const used = try arena.alloc(Rational, c.items.len);
+    @memset(made, .zero);
+    @memset(used, .zero);
+    used[target] = per_minute;
+
+    var runs: std.ArrayList(Run) = .empty;
+    for (d.order) |recipe_index| {
+        const recipe = c.recipes[recipe_index];
+        // Machines needed for each item this recipe is the default for; the
+        // largest wins, and the rest of what it makes is surplus.
+        var machines = Rational.zero;
+        for (recipe.outputs, 0..) |output, position| {
+            const source = d.sources[output.item];
+            if (source != .recipe or source.recipe != recipe_index) continue;
+            // An item listed twice counts once, with both amounts.
+            if (listedBefore(recipe.outputs, position, output.item)) continue;
+            const shortfall = try used[output.item].sub(made[output.item]);
+            if (!shortfall.isPositive()) continue;
+            // Net of what the recipe uses of the same item; the rule only
+            // picks recipes where that is positive.
+            const each = try recipe.perMinute(try netPerCycle(recipe, output.item));
+            const needed = try shortfall.div(each);
+            if (needed.order(machines) == .gt) machines = needed;
+        }
+        if (!machines.isPositive()) continue;
+        for (recipe.inputs) |input| used[input.item] = try used[input.item].add(try machines.mul(try recipe.perMinute(input.amount)));
+        for (recipe.outputs) |output| made[output.item] = try made[output.item].add(try machines.mul(try recipe.perMinute(output.amount)));
+        try runs.append(arena, .{ .recipe = recipe_index, .machines = machines });
+    }
+
+    var imports: std.ArrayList(ItemRate) = .empty;
+    var surplus: std.ArrayList(ItemRate) = .empty;
+    for (made, used, 0..) |made_rate, used_rate, item| {
+        const net = try made_rate.sub(used_rate);
+        switch (net.order(.zero)) {
+            .eq => {},
+            .gt => try surplus.append(arena, .{ .item = @intCast(item), .per_minute = net }),
+            // A shortfall left after every recipe ran is only ever a raw or
+            // unmade item: every other item's default recipe covered it.
+            .lt => try imports.append(arena, .{ .item = @intCast(item), .per_minute = try net.neg() }),
+        }
+    }
+    return .{
+        .runs = try runs.toOwnedSlice(arena),
+        .imports = try imports.toOwnedSlice(arena),
+        .surplus = try surplus.toOwnedSlice(arena),
+    };
+}
+
+fn listedBefore(amounts: []const catalog.Amount, position: usize, item: ItemIndex) bool {
+    for (amounts[0..position]) |amount| if (amount.item == item) return true;
+    return false;
+}
+
+/// How much of `item` a recipe makes per cycle, less what it uses.
+fn netPerCycle(recipe: catalog.Recipe, item: ItemIndex) Rational.Error!Rational {
+    return (try totalOf(recipe.outputs, item)).sub(try totalOf(recipe.inputs, item));
+}
+
+fn totalOf(amounts: []const catalog.Amount, item: ItemIndex) Rational.Error!Rational {
+    var total = Rational.zero;
+    for (amounts) |amount| {
+        if (amount.item == item) total = try total.add(amount.amount);
+    }
+    return total;
+}
+
+const testing = std.testing;
+
+/// A small world with every role and every tier: items and recipes sorted
+/// by key, every cycle 60 s, so per cycle is per minute.
+const Fixture = struct {
+    fn item(key: []const u8, raw: bool) catalog.Item {
+        return .{ .key = key, .name = key, .description = "", .form = .solid, .raw = raw, .sink_points = null };
+    }
+
+    fn amount(item_index: ItemIndex, n: i64) catalog.Amount {
+        return .{ .item = item_index, .amount = .int(n) };
+    }
+
+    fn recipe(key: []const u8, machine: catalog.MachineIndex, inputs: []const catalog.Amount, outputs: []const catalog.Amount) catalog.Recipe {
+        return .{
+            .key = key,
+            .name = key,
+            .machine = machine,
+            .duration = .int(60),
+            .inputs = inputs,
+            .outputs = outputs,
+            .alternate = std.mem.startsWith(u8, key, "Recipe_Alternate_"),
+            .power = null,
+        };
+    }
+
+    const canister = 0;
+    const fuel = 1;
+    const gift = 2;
+    const ingot = 3;
+    const oil = 4;
+    const ore = 5;
+    const ornament = 6;
+    const packaged = 7;
+    const plastic = 8;
+    const plate = 9;
+    const residue = 10;
+
+    const items = [_]catalog.Item{
+        item("Desc_Canister_C", false), item("Desc_Fuel_C", false),     item("Desc_Gift_C", false),
+        item("Desc_Ingot_C", false),    item("Desc_Oil_C", true),       item("Desc_Ore_C", true),
+        item("Desc_Ornament_C", false), item("Desc_Packaged_C", false), item("Desc_Plastic_C", false),
+        item("Desc_Plate_C", false),    item("Desc_Residue_C", false),
+    };
+
+    const machines = [_]catalog.Machine{
+        .{ .key = "Build_Constructor_C", .name = "Constructor", .description = "", .power = .int(4), .kind = .{ .manufacturer = .{ .variable_power = false } } },
+        .{ .key = packager, .name = "Packager", .description = "", .power = .int(10), .kind = .{ .manufacturer = .{ .variable_power = false } } },
+    };
+
+    const recipes = [_]catalog.Recipe{
+        recipe("Recipe_Alternate_Plate_C", 0, &.{amount(ore, 2)}, &.{amount(plate, 1)}),
+        recipe("Recipe_Canister_C", 0, &.{amount(plastic, 1)}, &.{amount(canister, 2)}),
+        recipe("Recipe_Fuel_C", 1, &.{ amount(fuel, 2), amount(canister, 2) }, &.{amount(packaged, 2)}),
+        recipe("Recipe_Ingot_C", 0, &.{amount(ore, 1)}, &.{amount(ingot, 1)}),
+        recipe("Recipe_LiquidFuel_C", 0, &.{amount(oil, 3)}, &.{amount(fuel, 2)}),
+        recipe("Recipe_Ore_Oil_C", 0, &.{amount(oil, 1)}, &.{amount(ore, 1)}),
+        recipe("Recipe_Ornament_C", 0, &.{amount(gift, 1)}, &.{amount(ornament, 1)}),
+        recipe("Recipe_Plastic_C", 0, &.{amount(oil, 3)}, &.{ amount(plastic, 2), amount(residue, 1) }),
+        recipe("Recipe_Plate_C", 0, &.{amount(ingot, 3)}, &.{amount(plate, 2)}),
+        recipe("Recipe_ResidualFuel_C", 0, &.{amount(residue, 6)}, &.{amount(fuel, 4)}),
+        recipe("Recipe_UnpackageFuel_C", 1, &.{amount(packaged, 2)}, &.{ amount(fuel, 2), amount(canister, 2) }),
+    };
+
+    fn catalogWith(arena: Allocator, recipe_list: []const catalog.Recipe) !Catalog {
+        return Catalog.init(arena, &items, recipe_list, &machines);
+    }
+};
+
+fn recipeKey(c: Catalog, index: RecipeIndex) []const u8 {
+    return c.recipes[index].key;
+}
+
+test "roles come from machine, shape, name, and the event seed" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try Fixture.catalogWith(arena.allocator(), &Fixture.recipes);
+    try testing.expectEqualSlices(Role, &.{
+        .production, .production, .packaging,  .production,         .production,  .conversion,
+        .event,      .production, .production, .byproduct_recovery, .unpackaging,
+    }, try roles(arena.allocator(), c));
+}
+
+test "every item gets a source by the stated rule" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try Fixture.catalogWith(arena.allocator(), &Fixture.recipes);
+    var diagnostic: Defaults.Diagnostic = .{};
+    const d = try Defaults.init(arena.allocator(), c, &diagnostic);
+    const F = Fixture;
+    const Expected = struct { ItemIndex, []const u8 };
+    const expected = [_]Expected{
+        .{ F.canister, "Recipe_Canister_C" },
+        // Not byproduct recovery, not unpackaging.
+        .{ F.fuel, "Recipe_LiquidFuel_C" },
+        .{ F.ingot, "Recipe_Ingot_C" },
+        .{ F.ornament, "Recipe_Ornament_C" },
+        // Packaging is the only way to make a packaged item.
+        .{ F.packaged, "Recipe_Fuel_C" },
+        .{ F.plastic, "Recipe_Plastic_C" },
+        // The standard recipe, not the alternate.
+        .{ F.plate, "Recipe_Plate_C" },
+        // Tier b: its byproduct source.
+        .{ F.residue, "Recipe_Plastic_C" },
+    };
+    for (expected) |entry| try testing.expectEqualStrings(entry[1], recipeKey(c, d.sources[entry[0]].recipe));
+    // A converter can make ore, but ore is extracted.
+    try testing.expectEqual(Source.raw, d.sources[F.ore]);
+    try testing.expectEqual(Source.raw, d.sources[F.oil]);
+    try testing.expectEqual(Source.unmade, d.sources[F.gift]);
+    // Plastic makes two items by default and is listed once.
+    try testing.expectEqual(@as(usize, 7), d.order.len);
+    try testing.expectEqualSlices(ItemIndex, &.{ F.plastic, F.residue }, try d.defaultFor(arena.allocator(), 7));
+}
+
+test "the resolution order puts users and byproduct makers first" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try Fixture.catalogWith(arena.allocator(), &Fixture.recipes);
+    var diagnostic: Defaults.Diagnostic = .{};
+    const d = try Defaults.init(arena.allocator(), c, &diagnostic);
+    const position = try arena.allocator().alloc(usize, c.recipes.len);
+    for (d.order, 0..) |recipe, index| position[recipe] = index;
+    for (d.order) |a| {
+        var iterator = Defaults.after(c, d.sources, a);
+        while (iterator.next()) |b| try testing.expect(position[a] < position[b]);
+    }
+}
+
+test "a resolution balances and nets byproducts" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try Fixture.catalogWith(a, &Fixture.recipes);
+    var diagnostic: Defaults.Diagnostic = .{};
+    const d = try Defaults.init(a, c, &diagnostic);
+    const F = Fixture;
+
+    // 2 packaged fuel: 1 Packager, 1 canister maker (1 plastic), half a
+    // plastic refinery (1.5 oil, half a residue over), 1 fuel refinery
+    // (3 oil).
+    const packaged = try resolve(a, c, d, F.packaged, .int(2));
+    const Expected = struct { []const u8, Rational };
+    const runs = [_]Expected{
+        .{ "Recipe_Fuel_C", .one },
+        .{ "Recipe_Canister_C", .one },
+        .{ "Recipe_LiquidFuel_C", .one },
+        .{ "Recipe_Plastic_C", try .init(1, 2) },
+    };
+    try testing.expectEqual(runs.len, packaged.runs.len);
+    for (runs) |want| {
+        const run = for (packaged.runs) |run| {
+            if (std.mem.eql(u8, recipeKey(c, run.recipe), want[0])) break run;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqual(want[1], run.machines);
+    }
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.oil, .per_minute = try .init(9, 2) }}, packaged.imports);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.residue, .per_minute = try .init(1, 2) }}, packaged.surplus);
+
+    // Residue and plastic together: the plastic's residue covers the
+    // residue, so one recipe runs for both, at the larger need.
+    const residue = try resolve(a, c, d, F.residue, .int(1));
+    try testing.expectEqual(@as(usize, 1), residue.runs.len);
+    try testing.expectEqual(Rational.one, residue.runs[0].machines);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.plastic, .per_minute = .int(2) }}, residue.surplus);
+
+    // A raw or unmade target is imported as is.
+    const gift = try resolve(a, c, d, F.gift, .int(3));
+    try testing.expectEqual(@as(usize, 0), gift.runs.len);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.gift, .per_minute = .int(3) }}, gift.imports);
+}
+
+test "an unsettled choice and a loop are errors that name the item" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    var diagnostic: Defaults.Diagnostic = .{};
+
+    // A second standard plate recipe, and no preference.
+    var two_plates = Fixture.recipes;
+    two_plates[0].alternate = false;
+    try testing.expectError(error.Ambiguous, Defaults.init(a, try Fixture.catalogWith(a, &two_plates), &diagnostic));
+    try testing.expectEqual(@as(ItemIndex, F.plate), diagnostic.item);
+
+    // Ingot from plate and plate from ingot. Canisters, which the ingot
+    // also uses, wait on the loop without being in it: the error names an
+    // item on the loop, not them.
+    var loop = Fixture.recipes;
+    loop[3] = Fixture.recipe("Recipe_Ingot_C", 0, &.{ Fixture.amount(F.plate, 1), Fixture.amount(F.canister, 1) }, &.{Fixture.amount(F.ingot, 1)});
+    diagnostic = .{};
+    try testing.expectError(error.Loop, Defaults.init(a, try Fixture.catalogWith(a, &loop), &diagnostic));
+    try testing.expect(diagnostic.item == F.ingot or diagnostic.item == F.plate);
+
+    // A recipe that gives back what it uses cannot be a default.
+    var no_net = Fixture.recipes;
+    no_net[1] = Fixture.recipe("Recipe_Canister_C", 0, &.{Fixture.amount(F.canister, 2)}, &.{Fixture.amount(F.canister, 2)});
+    diagnostic = .{};
+    try testing.expectError(error.NoDefault, Defaults.init(a, try Fixture.catalogWith(a, &no_net), &diagnostic));
+    try testing.expectEqual(@as(ItemIndex, F.canister), diagnostic.item);
+
+    // Fuel only from unpackaging and recovery: made, but no default.
+    var no_default = Fixture.recipes;
+    no_default[4] = Fixture.recipe("Recipe_LiquidFuel_C", 0, &.{Fixture.amount(F.oil, 3)}, &.{Fixture.amount(F.plastic, 2)});
+    diagnostic = .{};
+    try testing.expectError(error.NoDefault, Defaults.init(a, try Fixture.catalogWith(a, &no_default), &diagnostic));
+    try testing.expectEqual(@as(ItemIndex, F.fuel), diagnostic.item);
+}
+
+test "a preference whose recipe is gone is an error, not a silent pick" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Heavy Oil Residue is preferred from Recipe_Rubber_C, which this world
+    // does not have.
+    const items = [_]catalog.Item{ Fixture.item("Desc_HeavyOilResidue_C", false), Fixture.item("Desc_Oil_C", true) };
+    const recipes = [_]catalog.Recipe{Fixture.recipe("Recipe_Plastic_C", 0, &.{Fixture.amount(1, 3)}, &.{Fixture.amount(0, 1)})};
+    const c: Catalog = try .init(a, &items, &recipes, &Fixture.machines);
+    var diagnostic: Defaults.Diagnostic = .{};
+    try testing.expectError(error.StalePreference, Defaults.init(a, c, &diagnostic));
+    try testing.expectEqual(@as(ItemIndex, 0), diagnostic.item);
+}
+
+test "a recipe that uses some of what it makes runs on its net output" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // Canisters: 1 canister and 1 plastic make 3 canisters, 2 net.
+    var reuse = Fixture.recipes;
+    reuse[1] = Fixture.recipe("Recipe_Canister_C", 0, &.{ Fixture.amount(F.canister, 1), Fixture.amount(F.plastic, 1) }, &.{Fixture.amount(F.canister, 3)});
+    const c = try Fixture.catalogWith(a, &reuse);
+    var diagnostic: Defaults.Diagnostic = .{};
+    const d = try Defaults.init(a, c, &diagnostic);
+    const r = try resolve(a, c, d, F.canister, .int(4));
+    try testing.expectEqual(Rational.int(2), r.runs[0].machines);
+    try expectBalanced(a, c, d, r, F.canister, .int(4));
+    try testing.expectError(error.NotPositive, resolve(a, c, d, F.canister, .zero));
+}
+
+test "an event recipe's ordinary byproduct does not spread the event" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // The ornament recipe also gives an ingot, which a standard recipe
+    // makes too: plates stay production.
+    var spread = Fixture.recipes;
+    spread[6] = Fixture.recipe("Recipe_Ornament_C", 0, &.{Fixture.amount(F.gift, 1)}, &.{ Fixture.amount(F.ornament, 1), Fixture.amount(F.ingot, 1) });
+    const r = try roles(a, try Fixture.catalogWith(a, &spread));
+    try testing.expectEqual(Role.event, r[6]);
+    try testing.expectEqual(Role.production, r[8]);
+}
+
+test "random targets and rates always balance" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try Fixture.catalogWith(a, &Fixture.recipes);
+    var diagnostic: Defaults.Diagnostic = .{};
+    const d = try Defaults.init(a, c, &diagnostic);
+    var prng: std.Random.DefaultPrng = .init(0x5eed_0003);
+    const random = prng.random();
+    for (0..2000) |_| {
+        const target = random.uintLessThan(ItemIndex, @intCast(c.items.len));
+        const rate = try Rational.init(random.intRangeAtMost(i64, 1, 1000), random.intRangeAtMost(i64, 1, 60));
+        try expectBalanced(a, c, d, try resolve(a, c, d, target, rate), target, rate);
+    }
+}
+
+/// Checks a resolution against its contract from the outside: every item
+/// balances, every rate is positive, and only raw or unmade items are
+/// imported. Public so the real-data tests use the same check.
+pub fn expectBalanced(arena: Allocator, c: Catalog, d: Defaults, r: Resolution, target: ItemIndex, per_minute: Rational) !void {
+    const net = try arena.alloc(Rational, c.items.len);
+    @memset(net, .zero);
+    net[target] = try per_minute.neg();
+    for (r.runs) |run| {
+        try testing.expect(run.machines.isPositive());
+        const recipe = c.recipes[run.recipe];
+        for (recipe.inputs) |input| net[input.item] = try net[input.item].sub(try run.machines.mul(try recipe.perMinute(input.amount)));
+        for (recipe.outputs) |output| net[output.item] = try net[output.item].add(try run.machines.mul(try recipe.perMinute(output.amount)));
+    }
+    for (r.imports) |import| {
+        try testing.expect(import.per_minute.isPositive());
+        try testing.expect(d.sources[import.item] != .recipe);
+        net[import.item] = try net[import.item].add(import.per_minute);
+    }
+    for (r.surplus) |extra| {
+        try testing.expect(extra.per_minute.isPositive());
+        net[extra.item] = try net[extra.item].sub(extra.per_minute);
+    }
+    for (net) |value| try testing.expect(value.isZero());
+}

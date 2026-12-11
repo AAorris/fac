@@ -6,6 +6,8 @@ Form: liquid (raw resource)   Unit: m3   Sink points: 5
 
 It's water.
 
+By default: extracted, as a raw resource.
+
 Extracted by 2 machines (m3 per minute each at normal purity; 'fac resource Desc_Water_C' has the map):
   Resource Well Extractor  60
   Water Extractor          120

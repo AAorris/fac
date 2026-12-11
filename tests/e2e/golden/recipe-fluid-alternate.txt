@@ -2,7 +2,8 @@ $ fac recipe Recipe_Alternate_Turbofuel_C
 exit: 0
 --- stdout
 Turbofuel (Recipe_Alternate_Turbofuel_C)
-Alternate recipe in a Refinery. Cycle: 16 s. Power: 30 MW.
+Alternate production recipe in a Refinery. Cycle: 16 s. Power: 30 MW.
+Default recipe for Turbofuel.
 
                   Unit   Per cycle  Per minute
 Inputs

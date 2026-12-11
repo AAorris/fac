@@ -1,0 +1,14 @@
+$ fac recipe Recipe_Rubber_C
+exit: 0
+--- stdout
+Rubber (Recipe_Rubber_C)
+Standard production recipe in a Refinery. Cycle: 6 s. Power: 30 MW.
+Default recipe for Heavy Oil Residue and Rubber.
+
+                     Unit   Per cycle  Per minute
+Inputs
+  Crude Oil          m3     3          30
+Outputs
+  Rubber             items  2          20
+  Heavy Oil Residue  m3     2          20
+--- stderr

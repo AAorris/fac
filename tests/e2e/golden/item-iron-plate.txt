@@ -7,6 +7,8 @@ Form: solid   Unit: items   Sink points: 6
 Used for crafting.
 One of the most basic parts.
 
+By default: made by Iron Plate, in a Constructor.
+
 Made by 3 recipes (items per minute per machine):
   Alternate: Coated Iron Plate  Assembler    75
   Alternate: Steel Cast Plate   Foundry      45

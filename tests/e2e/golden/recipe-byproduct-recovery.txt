@@ -1,0 +1,12 @@
+$ fac recipe Recipe_ResidualFuel_C
+exit: 0
+--- stdout
+Residual Fuel (Recipe_ResidualFuel_C)
+Standard byproduct recovery recipe in a Refinery. Cycle: 6 s. Power: 30 MW.
+
+                     Unit  Per cycle  Per minute
+Inputs
+  Heavy Oil Residue  m3    6          60
+Outputs
+  Fuel               m3    4          40
+--- stderr

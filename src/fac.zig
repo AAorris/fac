@@ -8,6 +8,7 @@ pub const Rational = @import("core/rational.zig").Rational;
 pub const catalog = @import("catalog/catalog.zig");
 pub const docs = @import("docs/docs.zig");
 pub const mapdata = @import("mapdata/mapdata.zig");
+pub const resolve = @import("resolve/resolve.zig");
 pub const cli = @import("cli/cli.zig");
 
 test {
@@ -18,5 +19,6 @@ test {
     _ = @import("docs/ue_text.zig");
     _ = @import("docs/docs.zig");
     _ = @import("mapdata/mapdata.zig");
+    _ = @import("resolve/resolve.zig");
     _ = @import("cli/cli.zig");
 }

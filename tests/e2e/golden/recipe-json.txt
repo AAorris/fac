@@ -9,6 +9,13 @@ exit: 0
     "name": "Particle Accelerator"
   },
   "alternate": false,
+  "role": "production",
+  "default_for": [
+    {
+      "key": "Desc_PlutoniumPellet_C",
+      "name": "Plutonium Pellet"
+    }
+  ],
   "cycle_seconds": 60,
   "power_mw": 500,
   "power_range_mw": {

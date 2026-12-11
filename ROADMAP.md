@@ -52,7 +52,7 @@ cases, and its properties are tested.
 | 0 | **Data ingest.** `fac-ir` compiles the local originals into the IR, a ZON `Dataset` of facts only, committed; fac imports it at compile time, so it decodes nothing at run time. | Done |
 | 1 | **Primitives.** Items, raw resources, recipes, machines, per-minute rates; map nodes and wells by purity and what each extractor yields. | Done |
 | 2 | **Node positions.** Each node's position as the map shows it (the game's units, `-249,899 / -190,381`); `fac nodes --near "<x> / <y>" --within <meters>` finds the nodes in reach and what they yield. | Done |
-| 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. | Next |
+| 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, unpackaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. `fac item` names the default, `fac recipe` the role. | Done |
 | 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | |
 | 5 | **State as an event log.** `fac state tier/power/belt/origin/claim/unlock/show/undo`, and `--state <path>`; replay is a pure function. | |
 | 6 | **The plan.** `fac plan <item> <rate>` under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | |
@@ -83,9 +83,31 @@ recipe whose main output is the item) fails four ways:
   the ambiguity is settled, and Biomass, Mycelia, and the nuclear wastes,
   which come from gathering or power plants.
 
-So recipe roles are derived (from machine, name, and schematics), the default
-rule is written down in one place, and a test resolves every item in the game
-before step 6 builds on it.
+So recipe roles are derived, the default rule is written down in one place,
+and a test resolves every item in the game before step 6 builds on it.
+
+How step 3 settled it (`src/resolve/resolve.zig`):
+
+- **Roles** come from the machine, the recipe's shape, and its name, since
+  schematics are not in the IR: event recipes trace back to the FICSMAS Gift;
+  Packager recipes with one output package and with two unpackage; a recipe
+  whose first output is raw converts; `Recipe_Residual*` recovers byproducts;
+  everything else is production.
+- **The rule:** raw items are extracted and items no recipe makes are taken
+  in; otherwise a short preference table, then the one candidate in the first
+  tier that has any (standard main output, standard byproduct, alternate main
+  output, alternate byproduct), never unpackaging or byproduct recovery. A
+  choice the table does not settle is an error, so a game update that adds
+  one fails a test.
+- **The preference table** settles eight items, each with its reason in the
+  source: Alien Protein, Biomass, Ficsite Ingot, Power Shard, Turbo Rifle
+  Ammo, Heavy Oil Residue (from Rubber), and Turbofuel and Compacted Coal,
+  which only alternates make on purpose.
+- **The resolver** runs each default recipe once, in an order where every
+  recipe that uses or also makes an item comes before that item's default, so
+  byproducts net against demand exactly: 10 Rocket Fuel a minute makes the
+  Compacted Coal that its own Turbofuel would otherwise need. Every item in
+  the game resolves at two rates and balances item by item.
 
 ### Known gaps in the data
 
@@ -159,8 +181,8 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 
 ### Q4 Architecture
 
-- **Q4.1** Dependencies point one way: `core` ← `catalog` ← `docs` and
-  `mapdata` ← `cli` ← `main.zig`. `catalog` never parses bytes; decoders
+- **Q4.1** Dependencies point one way: `core` ← `catalog` ← `docs`,
+  `mapdata`, and `resolve` ← `cli` ← `main.zig`. `catalog` never parses bytes; decoders
   never print and never import each other; `cli` never reads either file's
   format.
 - **Q4.2** `src/main.zig` only wires. Feature logic lives in the module that

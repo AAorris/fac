@@ -50,6 +50,7 @@ zig build ir-check              # fail if src/data/fac.zon is stale (needs boots
 | `src/catalog/` | The typed model: items, recipes, machines, lookup, the `Dataset`; and in `map.zig`, the map's nodes, wells, purities, positions, and capacities | `std`, `core` |
 | `src/docs/` | Decoding docs.json (UTF-16, JSON, Unreal property text) into a catalog | `std`, `core`, `catalog` |
 | `src/mapdata/` | Decoding mapdata.json's resource nodes and well satellites into a map | `std`, `core`, `catalog` |
+| `src/resolve/` | Recipe roles, the default recipe rule, and the unconstrained resolver (ROADMAP.md step 3) | `std`, `core`, `catalog` |
 | `src/cli/` | Arguments, commands, snapshots, text and JSON output | all of the above |
 | `src/fac.zig` | Library front door | |
 | `src/main.zig` | Wiring only: process, streams, exit code | `fac`, `dataset` |

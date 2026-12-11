@@ -1,0 +1,13 @@
+$ fac recipe Recipe_UnpackageFuel_C
+exit: 0
+--- stdout
+Unpackage Fuel (Recipe_UnpackageFuel_C)
+Standard unpackaging recipe in a Packager. Cycle: 2 s. Power: 10 MW.
+
+                  Unit   Per cycle  Per minute
+Inputs
+  Packaged Fuel   items  2          60
+Outputs
+  Fuel            m3     2          60
+  Empty Canister  items  2          60
+--- stderr

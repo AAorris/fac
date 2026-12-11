@@ -1,0 +1,14 @@
+$ fac recipe Recipe_XmasStar_C
+exit: 0
+--- stdout
+FICSMAS Wonder Star (Recipe_XmasStar_C)
+Standard event recipe in a Assembler. Cycle: 60 s. Power: 15 MW.
+Default recipe for FICSMAS Wonder Star.
+
+                       Unit   Per cycle  Per minute
+Inputs
+  FICSMAS Wreath       items  5          5
+  Candy Cane           items  20         20
+Outputs
+  FICSMAS Wonder Star  items  1          1
+--- stderr

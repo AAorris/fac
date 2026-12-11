@@ -6,6 +6,8 @@ Form: solid   Unit: items   Sink points: -
 
 FICSMAS Data Cartridge Day 1, used to progress FICSMAS MAM research.
 
+By default: taken in; no recipe fac knows makes it.
+
 Made by no recipes.
 
 Used by no recipes.

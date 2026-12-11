@@ -9,6 +9,17 @@ exit: 0
   "raw": false,
   "sink_points": 6,
   "description": "Used for crafting.\nOne of the most basic parts.",
+  "default_source": "recipe",
+  "default_recipe": {
+    "recipe": {
+      "key": "Recipe_IronPlate_C",
+      "name": "Iron Plate"
+    },
+    "machine": {
+      "key": "Build_ConstructorMk1_C",
+      "name": "Constructor"
+    }
+  },
   "extracted_by": [],
   "produced_by": [
     {

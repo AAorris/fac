@@ -264,3 +264,152 @@ test "known recipes have their in-game rates" {
     const miner = c.machines[(try c.findMachine(a, "miner mk3")).one];
     try testing.expectEqual(Rational.int(240), try miner.kind.extractor.perMinute());
 }
+
+const resolve = fac.resolve;
+
+fn defaults(arena: std.mem.Allocator, c: fac.catalog.Catalog) !resolve.Defaults {
+    var diagnostic: resolve.Defaults.Diagnostic = .{};
+    return resolve.Defaults.init(arena, c, &diagnostic) catch |err| {
+        std.debug.print("no default for {s}: {t}\n", .{ c.items[diagnostic.item].key, err });
+        return err;
+    };
+}
+
+fn recipeIndex(c: fac.catalog.Catalog, key: []const u8) !fac.catalog.RecipeIndex {
+    return fac.catalog.indexOfKey(fac.catalog.Recipe, c.recipes, key) orelse error.TestUnexpectedResult;
+}
+
+test "recipe roles, counted and spot-checked" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try decodeDataset(arena.allocator());
+    const roles = try resolve.roles(arena.allocator(), c);
+    // Counts for the game data of 2026-11-27; change them only after
+    // reading what changed.
+    var counts: std.EnumArray(resolve.Role, usize) = .initFill(0);
+    for (roles) |role| counts.getPtr(role).* += 1;
+    try testing.expectEqual(@as(usize, 230), counts.get(.production));
+    try testing.expectEqual(@as(usize, 12), counts.get(.packaging));
+    try testing.expectEqual(@as(usize, 12), counts.get(.unpackaging));
+    try testing.expectEqual(@as(usize, 19), counts.get(.conversion));
+    try testing.expectEqual(@as(usize, 3), counts.get(.byproduct_recovery));
+    try testing.expectEqual(@as(usize, 15), counts.get(.event));
+    const Expected = struct { []const u8, resolve.Role };
+    const expected = [_]Expected{
+        .{ "Recipe_IronPlate_C", .production },
+        .{ "Recipe_Fuel_C", .packaging },
+        .{ "Recipe_UnpackageFuel_C", .unpackaging },
+        .{ "Recipe_Coal_Iron_C", .conversion },
+        // Converter recipes that make what is not raw are production.
+        .{ "Recipe_FicsiteIngot_Iron_C", .production },
+        .{ "Recipe_TimeCrystal_C", .production },
+        .{ "Recipe_ResidualFuel_C", .byproduct_recovery },
+        .{ "Recipe_CandyCane_C", .event },
+        // Two steps from the gift.
+        .{ "Recipe_XmasStar_C", .event },
+    };
+    for (expected) |entry| try testing.expectEqual(entry[1], roles[try recipeIndex(c, entry[0])]);
+}
+
+test "every item has a default source, and every preference is used" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    for (resolve.preferred) |preference| {
+        const item = try itemIndex(c, preference.item);
+        try testing.expectEqual(try recipeIndex(c, preference.recipe), d.sources[item].recipe);
+    }
+    // The cases ROADMAP.md step 3 names, settled.
+    const Expected = struct { []const u8, []const u8 };
+    const expected = [_]Expected{
+        .{ "Desc_IronPlate_C", "Recipe_IronPlate_C" },
+        // Not Residual Fuel and not Unpackage Fuel.
+        .{ "Desc_LiquidFuel_C", "Recipe_LiquidFuel_C" },
+        .{ "Desc_Plastic_C", "Recipe_Plastic_C" },
+        .{ "Desc_Rubber_C", "Recipe_Rubber_C" },
+        .{ "Desc_Fuel_C", "Recipe_Fuel_C" },
+        // Byproduct sources.
+        .{ "Desc_PolymerResin_C", "Recipe_LiquidFuel_C" },
+        .{ "Desc_HeavyOilResidue_C", "Recipe_Rubber_C" },
+        // Only an alternate makes it.
+        .{ "BP_ItemDescriptorPortableMiner_C", "Recipe_Alternate_AutomatedMiner_C" },
+    };
+    for (expected) |entry| try testing.expectEqual(try recipeIndex(c, entry[1]), d.sources[try itemIndex(c, entry[0])].recipe);
+    var raw: usize = 0;
+    var unmade: usize = 0;
+    for (d.sources) |source| switch (source) {
+        .raw => raw += 1,
+        .unmade => unmade += 1,
+        .recipe => {},
+    };
+    try testing.expectEqual(@as(usize, 13), raw);
+    try testing.expectEqual(@as(usize, 40), unmade);
+    try testing.expectEqual(@as(usize, 140), d.order.len);
+}
+
+test "every item in the game resolves, without loops, and balances" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    for (0..c.items.len) |index| {
+        const item: fac.catalog.ItemIndex = @intCast(index);
+        // Rates a player asks for: one, and an awkward fraction.
+        for ([_]Rational{ .one, try .init(7, 3) }) |rate| {
+            const r = resolve.resolve(a, c, d, item, rate) catch |err| {
+                std.debug.print("resolving {s}: {t}\n", .{ c.items[index].key, err });
+                return err;
+            };
+            try resolve.expectBalanced(a, c, d, r, item, rate);
+        }
+    }
+}
+
+test "resolutions match chains worked by hand" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+
+    // 5 Reinforced Iron Plate a minute: 30 plates and 60 screws; 15 rods
+    // for the screws; 45 + 15 ingots; 60 ore.
+    const plates = try resolve.resolve(a, c, d, try itemIndex(c, "Desc_IronPlateReinforced_C"), .int(5));
+    try expectRuns(c, plates, &.{
+        .{ "Recipe_IronPlateReinforced_C", .one },
+        .{ "Recipe_IronPlate_C", try .init(3, 2) },
+        .{ "Recipe_Screw_C", try .init(3, 2) },
+        .{ "Recipe_IronRod_C", .one },
+        .{ "Recipe_IngotIron_C", .int(2) },
+    });
+    try testing.expectEqual(@as(usize, 1), plates.imports.len);
+    try testing.expectEqual(Rational.int(60), plates.imports[0].per_minute);
+    try testing.expectEqual(@as(usize, 0), plates.surplus.len);
+
+    // 10 Rocket Fuel a minute makes 1 Compacted Coal as a byproduct. The
+    // 0.32 Turbofuel refineries it needs use 4.8, so Enriched Coal makes
+    // only the other 3.8: 0.152 machines at 25 a minute, not 0.192.
+    const rocket = try resolve.resolve(a, c, d, try itemIndex(c, "Desc_RocketFuel_C"), .int(10));
+    try expectRun(c, rocket, "Recipe_RocketFuel_C", try .init(1, 10));
+    try expectRun(c, rocket, "Recipe_Alternate_Turbofuel_C", try .init(8, 25));
+    try expectRun(c, rocket, "Recipe_Alternate_EnrichedCoal_C", try .init(19, 125));
+    const compacted = try itemIndex(c, "Desc_CompactedCoal_C");
+    for (rocket.surplus) |extra| try testing.expect(extra.item != compacted);
+}
+
+fn expectRun(c: fac.catalog.Catalog, r: resolve.Resolution, key: []const u8, machines: Rational) !void {
+    const recipe = try recipeIndex(c, key);
+    for (r.runs) |run| {
+        if (run.recipe == recipe) return testing.expectEqual(machines, run.machines);
+    }
+    std.debug.print("{s} does not run\n", .{key});
+    return error.TestUnexpectedResult;
+}
+
+fn expectRuns(c: fac.catalog.Catalog, r: resolve.Resolution, expected: []const struct { []const u8, Rational }) !void {
+    try testing.expectEqual(expected.len, r.runs.len);
+    for (expected) |entry| try expectRun(c, r, entry[0], entry[1]);
+}

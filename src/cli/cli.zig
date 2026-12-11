@@ -10,6 +10,7 @@ const Rational = @import("../core/rational.zig").Rational;
 const catalog = @import("../catalog/catalog.zig");
 const docs = @import("../docs/docs.zig");
 const mapdata = @import("../mapdata/mapdata.zig");
+const resolve = @import("../resolve/resolve.zig");
 
 const Catalog = catalog.Catalog;
 
@@ -407,9 +408,16 @@ const ItemSnapshot = struct {
     raw: bool,
     sink_points: ?u32,
     description: []const u8,
+    /// Where the item comes from by default (ROADMAP.md step 3).
+    default_source: std.meta.Tag(resolve.Source),
+    /// The recipe that makes it by default, when `default_source` is
+    /// `recipe`.
+    default_recipe: ?DefaultRecipe,
     extracted_by: []const ExtractorRate,
     produced_by: []const RecipeRate,
     consumed_by: []const RecipeRate,
+
+    const DefaultRecipe = struct { recipe: Ref, machine: Ref };
 
     fn text(s: ItemSnapshot, out: *Output) Error!void {
         try out.heading(s.name, s.key);
@@ -420,6 +428,14 @@ const ItemSnapshot = struct {
             try out.optionalInt(s.sink_points),
         });
         try out.paragraph(s.description);
+        switch (s.default_source) {
+            .raw => try out.w.writeAll("\nBy default: extracted, as a raw resource.\n"),
+            .unmade => try out.w.writeAll("\nBy default: taken in; no recipe fac knows makes it.\n"),
+            .recipe => {
+                const default = s.default_recipe.?; // set with .recipe
+                try out.w.print("\nBy default: made by {s}, in a {s}.\n", .{ default.recipe.name, default.machine.name });
+            },
+        }
         if (s.extracted_by.len > 0) {
             try out.w.print("\nExtracted by {f} ({s} per minute each at normal purity; 'fac resource {s}' has the map):\n", .{
                 count(s.extracted_by.len, "machine"),
@@ -484,6 +500,10 @@ const RecipeSnapshot = struct {
     name: []const u8,
     machine: Ref,
     alternate: bool,
+    /// What the recipe is for (ROADMAP.md step 3).
+    role: resolve.Role,
+    /// The items this recipe makes by default, in key order.
+    default_for: []const Ref,
     cycle_seconds: Rational,
     /// The machine's draw, or the average over a cycle when it varies.
     power_mw: Rational,
@@ -493,14 +513,24 @@ const RecipeSnapshot = struct {
 
     fn text(s: RecipeSnapshot, out: *Output) Error!void {
         try out.heading(s.name, s.key);
-        try out.w.print("{s} recipe in a {s}. Cycle: {f} s. Power: {f} MW", .{
+        try out.w.print("{s} {s} recipe in a {s}. Cycle: {f} s. Power: {f} MW", .{
             if (s.alternate) "Alternate" else "Standard",
+            roleWords(s.role),
             s.machine.name,
             s.cycle_seconds,
             s.power_mw,
         });
         if (s.power_range_mw) |range| try out.w.print(" average ({f} to {f} MW)", .{ range.min, range.max });
-        try out.w.writeAll(".\n\n");
+        try out.w.writeAll(".\n");
+        if (s.default_for.len > 0) {
+            try out.w.writeAll("Default recipe for ");
+            for (s.default_for, 0..) |item, index| {
+                if (index > 0) try out.w.writeAll(if (index == s.default_for.len - 1) " and " else ", ");
+                try out.w.writeAll(item.name);
+            }
+            try out.w.writeAll(".\n");
+        }
+        try out.w.writeAll("\n");
         var table = try out.table(&.{ "", "Unit", "Per cycle", "Per minute" });
         try flows(&table, out, "Inputs", s.inputs);
         try flows(&table, out, "Outputs", s.outputs);
@@ -515,6 +545,17 @@ const RecipeSnapshot = struct {
         }
     }
 };
+
+fn roleWords(role: resolve.Role) []const u8 {
+    return switch (role) {
+        .production => "production",
+        .packaging => "packaging",
+        .unpackaging => "unpackaging",
+        .conversion => "conversion",
+        .byproduct_recovery => "byproduct recovery",
+        .event => "event",
+    };
+}
 
 const MachinesSnapshot = struct {
     machines: []const Row,
@@ -848,6 +889,8 @@ const Session = struct {
     fn showItem(session: Session, query: []const u8) Error!u8 {
         const index = try session.lookup(catalog.Item, "item", "items", session.data.items, query) orelse return exit_failed;
         const found = session.data.items[index];
+        const defaults = try session.defaultRule() orelse return exit_failed;
+        const source = defaults.sources[index];
         var extracted_by: std.ArrayList(ExtractorRate) = .empty;
         for (try byName(catalog.Machine, session.ctx.arena, session.data.machines)) |machine_index| {
             const machine = session.data.machines[machine_index];
@@ -864,6 +907,14 @@ const Session = struct {
             .raw = found.raw,
             .sink_points = found.sink_points,
             .description = found.description,
+            .default_source = source,
+            .default_recipe = switch (source) {
+                .recipe => |recipe_index| .{
+                    .recipe = .of(session.data.recipes[recipe_index]),
+                    .machine = .of(session.data.machines[session.data.recipes[recipe_index].machine]),
+                },
+                else => null,
+            },
             .extracted_by = extracted_by.items,
             .produced_by = try session.recipeRates(session.data.producers[index], index, .outputs),
             .consumed_by = try session.recipeRates(session.data.consumers[index], index, .inputs),
@@ -923,17 +974,37 @@ const Session = struct {
         const index = try session.lookup(catalog.Recipe, "recipe", "recipes", session.data.recipes, query) orelse return exit_failed;
         const found = session.data.recipes[index];
         const machine = session.data.machines[found.machine];
+        const defaults = try session.defaultRule() orelse return exit_failed;
+        const default_items = try defaults.defaultFor(session.ctx.arena, index);
+        const default_for = try session.ctx.arena.alloc(Ref, default_items.len);
+        for (default_items, default_for) |item, *ref| ref.* = .of(session.data.items[item]);
         return session.emit(RecipeSnapshot{
             .key = found.key,
             .name = found.name,
             .machine = .of(machine),
             .alternate = found.alternate,
+            .role = defaults.roles[index],
+            .default_for = default_for,
             .cycle_seconds = found.duration,
             .power_mw = if (found.power) |range| try range.average() else machine.power,
             .power_range_mw = found.power,
             .inputs = try session.flows(found, found.inputs),
             .outputs = try session.flows(found, found.outputs),
         });
+    }
+
+    /// The default recipe rule applied to the data, or null after telling
+    /// stderr why it does not apply. On the compiled-in data it always does:
+    /// `src/dataset_test.zig` proves it.
+    fn defaultRule(session: Session) Error!?resolve.Defaults {
+        var diagnostic: resolve.Defaults.Diagnostic = .{};
+        return resolve.Defaults.init(session.ctx.arena, session.data, &diagnostic) catch |err| switch (err) {
+            error.OutOfMemory, error.Overflow, error.DivisionByZero => |e| return e,
+            error.Ambiguous, error.NoDefault, error.Loop, error.StalePreference => {
+                try session.ctx.stderr.print("fac: the default recipe rule fails for {s}: {t}\n", .{ session.data.items[diagnostic.item].key, err });
+                return null;
+            },
+        };
     }
 
     fn flows(session: Session, recipe_: catalog.Recipe, amounts: []const catalog.Amount) Error![]const Flow {
@@ -1576,7 +1647,8 @@ test "a recipe renders the same numbers in text and JSON" {
     try testing.expectEqual(exit_ok, text.code);
     try testing.expectEqualStrings(
         \\Iron Ingot (Recipe_IngotIron_C)
-        \\Standard recipe in a Smelter. Cycle: 2 s. Power: 4 MW.
+        \\Standard production recipe in a Smelter. Cycle: 2 s. Power: 4 MW.
+        \\Default recipe for Iron Ingot.
         \\
         \\              Unit   Per cycle  Per minute
         \\Inputs

@@ -1,0 +1,28 @@
+$ fac item 'heavy oil residue'
+exit: 0
+--- stdout
+Heavy Oil Residue (Desc_HeavyOilResidue_C)
+Form: liquid   Unit: m3   Sink points: 30
+
+A by-product of Plastic and Rubber production. Can be further refined into Fuel and Petroleum Coke.
+
+By default: made by Rubber, in a Refinery.
+
+Made by 5 recipes (m3 per minute per machine):
+  Alternate: Heavy Oil Residue  Refinery  40
+  Alternate: Polymer Resin      Refinery  20
+  Plastic                       Refinery  10
+  Rubber                        Refinery  20
+  Unpackage Heavy Oil Residue   Packager  20
+
+Used by 9 recipes (m3 per minute per machine):
+  Alternate: Coated Cable           Refinery  15
+  Alternate: Diluted Fuel           Blender   50
+  Alternate: Diluted Packaged Fuel  Refinery  30
+  Alternate: Turbo Blend Fuel       Blender   30
+  Alternate: Turbo Heavy Fuel       Refinery  37.5
+  Packaged Heavy Oil Residue        Packager  30
+  Petroleum Coke                    Refinery  40
+  Residual Fuel                     Refinery  60
+  Smokeless Powder                  Refinery  10
+--- stderr
