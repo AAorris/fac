@@ -1,0 +1,6 @@
+$ fac state undo --at 1
+exit: 2
+--- stdout
+--- stderr
+fac: 'state undo' does not take --at
+Run 'fac help' for usage.

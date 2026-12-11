@@ -1,0 +1,7 @@
+$ fac state radius 500
+exit: 0
+--- stdout
+Logged event 1 to fac.state: radius 500
+--- stderr
+--- file fac.state
+radius 500

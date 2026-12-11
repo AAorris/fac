@@ -1,0 +1,7 @@
+$ fac state power 300.5
+exit: 0
+--- stdout
+Logged event 1 to fac.state: power 300.5
+--- stderr
+--- file fac.state
+power 300.5

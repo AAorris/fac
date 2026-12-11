@@ -1,0 +1,7 @@
+$ fac state pipe 1
+exit: 0
+--- stdout
+Logged event 1 to fac.state: pipe 1
+--- stderr
+--- file fac.state
+pipe 1

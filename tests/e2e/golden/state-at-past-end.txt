@@ -1,0 +1,8 @@
+# setup: fac state tier 3
+$ fac state show --at 2
+exit: 1
+--- stdout
+--- stderr
+fac: --at 2 is past the end: fac.state has 1 event
+--- file fac.state
+tier 3

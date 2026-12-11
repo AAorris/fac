@@ -1,0 +1,6 @@
+$ fac state undo 2
+exit: 2
+--- stdout
+--- stderr
+fac: 'state undo' takes no arguments, but got '2'
+Run 'fac help' for usage.

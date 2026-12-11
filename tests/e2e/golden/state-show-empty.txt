@@ -1,0 +1,16 @@
+$ fac state show
+exit: 0
+--- stdout
+fac.state does not exist yet, so nothing is set.
+
+Tier    not set
+Power   not set
+Belt    not set
+Pipe    not set
+Origin  not set
+Radius  not set
+
+Claimed nodes: none.
+
+Unlocked alternate recipes: none.
+--- stderr

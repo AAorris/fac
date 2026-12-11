@@ -1,0 +1,11 @@
+# setup: fac state tier 3
+# setup: fac state tier 4
+$ fac state undo
+exit: 0
+--- stdout
+Logged event 3 to fac.state: undo, which cancels event 2: tier 4
+--- stderr
+--- file fac.state
+tier 3
+tier 4
+undo

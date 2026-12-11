@@ -1,0 +1,5 @@
+$ fac state tier 3 --state no-such-dir/fac.state
+exit: 1
+--- stdout
+--- stderr
+fac: cannot create no-such-dir/fac.state: FileNotFound

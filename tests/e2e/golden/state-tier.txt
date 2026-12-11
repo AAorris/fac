@@ -1,0 +1,7 @@
+$ fac state tier 3
+exit: 0
+--- stdout
+Logged event 1 to fac.state: tier 3
+--- stderr
+--- file fac.state
+tier 3

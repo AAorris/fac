@@ -11,6 +11,11 @@ const catalog = @import("../catalog/catalog.zig");
 const docs = @import("../docs/docs.zig");
 const mapdata = @import("../mapdata/mapdata.zig");
 const resolve = @import("../resolve/resolve.zig");
+const map_point = @import("../core/map_point.zig");
+const MapPoint = map_point.MapPoint;
+const MapNumber = map_point.MapNumber;
+const cmToMeters = map_point.cmToMeters;
+const state = @import("../state/state.zig");
 
 const Catalog = catalog.Catalog;
 
@@ -27,6 +32,9 @@ pub const Context = struct {
     stderr: *Writer,
     /// What fac knows: in the binary, the IR compiled in.
     data: *const catalog.Dataset,
+    io: std.Io,
+    /// Where a relative `--state` path, and the default log, are found.
+    dir: std.Io.Dir,
 };
 
 pub const Error = Writer.Error || Allocator.Error || Rational.Error;
@@ -92,12 +100,48 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .resources => session.listResources(),
         .resource => session.showResource(parsed.query),
         .nodes => session.listNodes(parsed),
+        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_undo => session.logEvent(parsed),
+        .state_show => session.showState(parsed),
+        .state_log => session.listEvents(parsed),
     };
 }
 
 // ------------------------------------------------------------- arguments
 
-const Command = enum { help, version, items, item, recipes, recipe, machines, machine, resources, resource, nodes };
+/// A command's words on the command line are its tag split at `_`:
+/// `state_tier` is `fac state tier`.
+const Command = enum {
+    help,
+    version,
+    items,
+    item,
+    recipes,
+    recipe,
+    machines,
+    machine,
+    resources,
+    resource,
+    nodes,
+    state_tier,
+    state_power,
+    state_belt,
+    state_pipe,
+    state_origin,
+    state_radius,
+    state_claim,
+    state_unlock,
+    state_undo,
+    state_show,
+    state_log,
+
+    /// The kind of event a `state` command logs, if it logs one.
+    fn eventKind(command: Command) ?state.Kind {
+        return switch (command) {
+            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
+            else => null,
+        };
+    }
+};
 
 const Flag = enum {
     json,
@@ -108,10 +152,12 @@ const Flag = enum {
     resource,
     near,
     within,
+    state,
+    at,
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .state, .at => true,
             .json, .alternate => false,
         };
     }
@@ -129,6 +175,8 @@ const Flag = enum {
             .machine, .produces, .consumes, .resource => "<name or key>",
             .near => "\"<x> / <y>\"",
             .within => "<meters>",
+            .state => "<path>",
+            .at => "<n>",
         };
     }
 
@@ -144,6 +192,8 @@ const Flag = enum {
             .resource => "only nodes of this resource",
             .near => "only those near this map position, nearest first",
             .within => "the radius for --near (default 300)",
+            .state => "the log to read and append (default " ++ default_state_path ++ ")",
+            .at => "replay only the first n events",
         };
     }
 };
@@ -155,6 +205,8 @@ const Spec = struct {
     usage: []const u8,
     summary: []const u8,
     takes_query: bool = false,
+    /// What the query is, for the message when it is missing.
+    operand: []const u8 = "a name or key",
     flags: []const Flag = &.{},
     /// One whole command line that works, for `fac help --json`.
     example: ?[]const u8 = null,
@@ -170,6 +222,17 @@ const specs = [_]Spec{
     .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json}, .example = "fac resources --json" },
     .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json}, .example = "fac resource iron ore --json" },
     .{ .command = .nodes, .usage = "nodes", .summary = "List map nodes and wells with their positions", .flags = &.{ .json, .resource, .near, .within }, .example = "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json" },
+    .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --json" },
+    .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --json" },
+    .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --json" },
+    .{ .command = .state_pipe, .usage = "state pipe <Mk>", .summary = "Log the fastest pipeline you have unlocked", .takes_query = true, .operand = state.expected(.pipe), .flags = &.{ .json, .state }, .example = "fac state pipe 1 --json" },
+    .{ .command = .state_origin, .usage = "state origin \"<x> / <y>\"", .summary = "Log where you build, as the map shows it", .takes_query = true, .operand = state.expected(.origin), .flags = &.{ .json, .state }, .example = "fac state origin \"-104,000 / -203,000\" --json" },
+    .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --json" },
+    .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --json" },
+    .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --json" },
+    .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --json" },
+    .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state", .flags = &.{ .json, .state, .at }, .example = "fac state show --json" },
+    .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --json" },
     .{ .command = .help, .usage = "help", .summary = "Show this help", .flags = &.{.json}, .example = "fac help --json" },
     .{ .command = .version, .usage = "version", .summary = "Show fac's version", .flags = &.{.json}, .example = "fac version --json" },
 };
@@ -191,14 +254,30 @@ fn flagLabel(comptime flag: Flag) []const u8 {
 }
 
 /// A flag's help line: its help, after the names of the commands that take
-/// it unless every command does.
+/// it unless every command does. When several commands of one group, such
+/// as `state`, take it, the group names them.
 fn flagLine(comptime flag: Flag) []const u8 {
     comptime {
         const commands = commandsTaking(flag);
         if (commands.len == specs.len) return flag.help();
+        const group = std.mem.cutScalar(u8, @tagName(commands[0]), '_') orelse .{ "", "" };
+        const grouped = commands.len > 1 and group[0].len > 0 and for (commands) |command| {
+            if (!std.mem.startsWith(u8, @tagName(command), group[0] ++ "_")) break false;
+        } else true;
+        if (grouped) return group[0] ++ ": " ++ flag.help();
         var line: []const u8 = "";
-        for (commands, 0..) |command, index| line = line ++ (if (index > 0) ", " else "") ++ @tagName(command);
+        for (commands, 0..) |command, index| line = line ++ (if (index > 0) ", " else "") ++ commandName(command);
         return line ++ ": " ++ flag.help();
+    }
+}
+
+/// A command as typed: `state tier` for `state_tier`.
+fn commandName(comptime command: Command) []const u8 {
+    comptime {
+        var name = @tagName(command)[0..].*;
+        std.mem.replaceScalar(u8, &name, '_', ' ');
+        const final = name;
+        return &final;
     }
 }
 
@@ -207,7 +286,9 @@ const usage_line = "fac <command> [<name or key>] [flags]";
 const help_notes =
     \\Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
     \\Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids
-    \\are in cubic meters (m3).
+    \\are in cubic meters (m3). Your state is an event log: a text file, fac.state
+    \\in the current directory unless --state names another. Each 'state' command
+    \\that changes something appends one line; 'state show' replays them in order.
 ;
 
 const help_text = blk: {
@@ -278,11 +359,11 @@ const HelpSnapshot = struct {
             var flags: []const []const u8 = &.{};
             for (spec.flags) |flag| flags = flags ++ .{flag.name()};
             commands = commands ++ .{CommandHelp{
-                .name = @tagName(spec.command),
+                .name = commandName(spec.command),
                 .usage = spec.usage,
                 .summary = spec.summary,
                 // The usage after the command's name: `<name or key>`.
-                .query = if (spec.takes_query) spec.usage[@tagName(spec.command).len + 1 ..] else null,
+                .query = if (spec.takes_query) spec.usage[commandName(spec.command).len + 1 ..] else null,
                 .flags = flags,
                 .example = spec.example,
             }};
@@ -290,7 +371,7 @@ const HelpSnapshot = struct {
         var flags: []const FlagHelp = &.{};
         for (std.enums.values(Flag)) |flag| {
             var names: []const []const u8 = &.{};
-            for (commandsTaking(flag)) |command| names = names ++ .{@tagName(command)};
+            for (commandsTaking(flag)) |command| names = names ++ .{commandName(command)};
             flags = flags ++ .{FlagHelp{ .name = flag.name(), .value = flag.placeholder(), .help = flag.help(), .commands = names }};
         }
         var notes: [help_notes.len]u8 = help_notes.*;
@@ -315,7 +396,18 @@ const Parsed = struct {
     /// `near` and `within`, read: a map point in centimeters, and a radius.
     center: ?catalog.Position = null,
     radius_cm: u64 = default_radius_m * catalog.Position.cm_per_meter,
+    /// `--state`; without it, `default_state_path`.
+    state_file: ?[]const u8 = null,
+    at: ?[]const u8 = null,
+    /// `at`, read: how many events to replay.
+    at_count: ?u32 = null,
+    /// For `state` commands that log a value: the event, read from `query`.
+    /// Claims and unlocks are looked up later, since they need the data.
+    event: ?state.Event = null,
 };
+
+/// The log `fac state` reads and appends when `--state` is not given.
+const default_state_path = "fac.state";
 
 /// The radius `nodes --near` uses without `--within`.
 const default_radius_m = 300;
@@ -329,7 +421,8 @@ const UsageError = union(enum) {
     flag_not_allowed: struct { flag: []const u8, command: []const u8 },
     missing_value: []const u8,
     repeated_flag: []const u8,
-    missing_query: []const u8,
+    missing_query: struct { command: []const u8, operand: []const u8 },
+    missing_subcommand: []const u8,
     unexpected_argument: struct { argument: []const u8, command: []const u8 },
     invalid_value: struct { flag: []const u8, value: []const u8, expected: []const u8 },
     needs_flag: struct { flag: []const u8, needs: []const u8 },
@@ -345,7 +438,7 @@ const UsageError = union(enum) {
                 wanted = name;
                 names = comptime blk: {
                     var list: []const Named = &.{};
-                    for (specs) |spec| list = list ++ .{Named{ .key = @tagName(spec.command), .name = @tagName(spec.command) }};
+                    for (specs) |spec| list = list ++ .{Named{ .key = commandName(spec.command), .name = commandName(spec.command) }};
                     break :blk list;
                 };
             },
@@ -376,7 +469,8 @@ const UsageError = union(enum) {
             .flag_not_allowed => |e| try writer.print("'{s}' does not take {s}", .{ e.command, e.flag }),
             .missing_value => |name| try writer.print("{s} needs a value", .{name}),
             .repeated_flag => |name| try writer.print("{s} is given twice", .{name}),
-            .missing_query => |name| try writer.print("'{s}' needs a name or key", .{name}),
+            .missing_query => |e| try writer.print("'{s}' needs {s}", .{ e.command, e.operand }),
+            .missing_subcommand => |name| try writer.print("'{s}' needs a subcommand: {s}", .{ name, state_subcommands }),
             .unexpected_argument => |e| try writer.print("'{s}' takes no arguments, but got '{s}'", .{ e.command, e.argument }),
         }
     }
@@ -408,9 +502,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         }
     }
     if (args.len == 0) return .{ .command = .help };
-    // `--version` is the `version` command, flags and all.
-    const command_name = if (std.mem.eql(u8, args[0], "--version")) "version" else args[0];
-    if (std.mem.startsWith(u8, args[0], "--") and !std.mem.eql(u8, command_name, "version")) {
+    if (std.mem.startsWith(u8, args[0], "--") and !std.mem.eql(u8, args[0], "--version")) {
         const flag_name = args[0][0 .. std.mem.findScalar(u8, args[0], '=') orelse args[0].len];
         usage_error.* = if (std.meta.stringToEnum(Flag, flag_name[2..]) == null)
             .{ .unknown_flag = flag_name }
@@ -418,21 +510,30 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             .{ .command_not_first = flag_name };
         return error.Usage;
     }
-    const spec = for (specs) |spec| {
-        if (std.mem.eql(u8, command_name, @tagName(spec.command))) break spec;
+    const spec, const name_words = for (specs) |spec| {
+        // `--version` is the `version` command, flags and all.
+        if (spec.command == .version and std.mem.eql(u8, args[0], "--version")) break .{ spec, 1 };
+        if (commandWords(spec.command, args)) |used| break .{ spec, used };
     } else {
-        usage_error.* = .{ .unknown_command = args[0] };
+        if (!std.mem.eql(u8, args[0], "state")) {
+            usage_error.* = .{ .unknown_command = args[0] };
+        } else if (args.len == 1 or std.mem.startsWith(u8, args[1], "--")) {
+            usage_error.* = .{ .missing_subcommand = args[0] };
+        } else {
+            usage_error.* = .{ .unknown_command = try std.mem.join(arena, " ", &.{ args[0], args[1] }) };
+        }
         return error.Usage;
     };
+    const command_name = if (spec.command == .version) "version" else try std.mem.join(arena, " ", args[0..name_words]);
 
     var parsed: Parsed = .{ .command = spec.command };
     var words: std.ArrayList(u8) = .empty;
-    var index: usize = 1;
+    var index: usize = name_words;
     while (index < args.len) : (index += 1) {
         const arg: []const u8 = args[index];
         if (!std.mem.startsWith(u8, arg, "--")) {
             if (!spec.takes_query) {
-                usage_error.* = .{ .unexpected_argument = .{ .argument = arg, .command = args[0] } };
+                usage_error.* = .{ .unexpected_argument = .{ .argument = arg, .command = command_name } };
                 return error.Usage;
             }
             if (words.items.len > 0) try words.append(arena, ' ');
@@ -446,7 +547,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             return error.Usage;
         };
         if (std.mem.findScalar(Flag, spec.flags, flag) == null) {
-            usage_error.* = .{ .flag_not_allowed = .{ .flag = flag_name, .command = args[0] } };
+            usage_error.* = .{ .flag_not_allowed = .{ .flag = flag_name, .command = command_name } };
             return error.Usage;
         }
         var value: ?[]const u8 = null;
@@ -475,6 +576,8 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             .resource => setValue(&parsed.resource, value.?),
             .near => setValue(&parsed.near, value.?),
             .within => setValue(&parsed.within, value.?),
+            .state => setValue(&parsed.state_file, value.?),
+            .at => setValue(&parsed.at, value.?),
         };
         if (repeated) {
             usage_error.* = .{ .repeated_flag = flag.name() };
@@ -482,22 +585,37 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         }
     }
     if (spec.takes_query and words.items.len == 0) {
-        usage_error.* = .{ .missing_query = args[0] };
+        usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
         return error.Usage;
     }
     parsed.query = words.items;
+    if (spec.command.eventKind()) |kind| switch (kind) {
+        .claim, .unlock => {}, // looked up in the data
+        .undo => parsed.event = .undo,
+        else => parsed.event = state.parseValue(kind, parsed.query) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = command_name, .value = parsed.query, .expected = state.expected(kind) } };
+            return error.Usage;
+        },
+    };
+    if (parsed.at) |text| {
+        parsed.at_count = parseCount(text) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--at", .value = text, .expected = "a number of events, such as 3" } };
+            return error.Usage;
+        };
+    }
     if (parsed.near) |text| {
-        parsed.center = parsePoint(text) orelse {
+        const point = MapPoint.parse(text) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = "--near", .value = text, .expected = "a map position as the map shows it, such as \"-249,899 / -190,381\"" } };
             return error.Usage;
         };
+        parsed.center = .{ .x = point.x, .y = point.y, .z = 0 };
     }
     if (parsed.within) |text| {
         if (parsed.near == null) {
             usage_error.* = .{ .needs_flag = .{ .flag = "--within", .needs = "--near" } };
             return error.Usage;
         }
-        parsed.radius_cm = parseRadius(text) orelse {
+        parsed.radius_cm = map_point.parseMeters(text, max_radius_m) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = "--within", .value = text, .expected = "a distance in meters from 0 to 20000" } };
             return error.Usage;
         };
@@ -505,50 +623,34 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     return parsed;
 }
 
-/// A position as the map shows it, `-249,899 / -190,381`: x and y in the
-/// game's units (centimeters), split by a slash, with optional thousands
-/// separators.
-fn parsePoint(text: []const u8) ?catalog.Position {
-    const slash = std.mem.findScalar(u8, text, '/') orelse return null;
-    const x = parseMapNumber(std.mem.trim(u8, text[0..slash], " ")) orelse return null;
-    const y = parseMapNumber(std.mem.trim(u8, text[slash + 1 ..], " ")) orelse return null;
-    return .{ .x = x, .y = y, .z = 0 };
-}
-
-/// `-249,899`, `-249899`, or `-249899.5`, rounded to a whole unit. Commas
-/// must group thousands, so `1,2` is refused rather than read as 12.
-fn parseMapNumber(text: []const u8) ?i32 {
-    var digits: [32]u8 = undefined;
-    var len: usize = 0;
-    const point = std.mem.findScalar(u8, text, '.') orelse text.len;
-    const sign: usize = if (text.len > 0 and text[0] == '-') 1 else 0;
-    const whole = text[sign..point];
-    if (std.mem.findScalar(u8, whole, ',') != null) {
-        var groups = std.mem.splitScalar(u8, whole, ',');
-        const first = groups.first();
-        if (first.len == 0 or first.len > 3) return null;
-        while (groups.next()) |group| if (group.len != 3) return null;
+/// How many of `args` name `command`, when they do: `state tier` takes
+/// two, `items` one.
+fn commandWords(command: Command, args: []const [:0]const u8) ?usize {
+    var words = std.mem.splitScalar(u8, @tagName(command), '_');
+    var used: usize = 0;
+    while (words.next()) |word| : (used += 1) {
+        if (used == args.len or !std.mem.eql(u8, args[used], word)) return null;
     }
-    for (text) |char| {
-        if (char == ',') continue;
-        if (len == digits.len) return null;
-        digits[len] = char;
-        len += 1;
+    return used;
+}
+
+/// The `state` subcommands, for the message when none is given.
+const state_subcommands = blk: {
+    var text: []const u8 = "";
+    for (specs) |spec| {
+        const name = @tagName(spec.command);
+        if (!std.mem.startsWith(u8, name, "state_")) continue;
+        if (text.len > 0) text = text ++ ", ";
+        text = text ++ name["state_".len..];
     }
-    const value = Rational.parseDecimal(digits[0..len]) catch return null;
-    return std.math.cast(i32, value.round());
-}
+    break :blk text;
+};
 
-fn parseRadius(text: []const u8) ?u64 {
-    const meters = Rational.parseDecimal(text) catch return null;
-    if (meters.num < 0 or meters.order(Rational.int(max_radius_m)) == .gt) return null;
-    return @intCast(metersToCm(text) orelse return null);
-}
-
-fn metersToCm(text: []const u8) ?i32 {
-    const meters = Rational.parseDecimal(text) catch return null;
-    const cm = meters.mul(Rational.int(catalog.Position.cm_per_meter)) catch return null;
-    return std.math.cast(i32, cm.round());
+/// A count of events, digits only.
+fn parseCount(text: []const u8) ?u32 {
+    if (text.len == 0 or text.len > 9) return null;
+    for (text) |char| if (char < '0' or char > '9') return null;
+    return std.fmt.parseInt(u32, text, 10) catch null;
 }
 
 /// Sets a boolean flag; true when it was already set.
@@ -1020,13 +1122,6 @@ const ResourceSnapshot = struct {
     }
 };
 
-/// A horizontal map position in the game's units (centimeters), as the map
-/// shows it and as `--near` takes it.
-const MapPoint = struct {
-    x: i32,
-    y: i32,
-};
-
 /// A node's position in the game's units (centimeters); z is height.
 const Point = struct {
     x: i32,
@@ -1037,26 +1132,6 @@ const Point = struct {
         return .{ .x = position.x, .y = position.y, .z = position.z };
     }
 };
-
-/// `-249,899`: a map coordinate with thousands separators, as the map
-/// shows it.
-const MapNumber = struct {
-    value: i32,
-
-    pub fn format(n: MapNumber, writer: *Writer) Writer.Error!void {
-        var digits: [16]u8 = undefined;
-        const text = std.mem.print(&digits, "{d}", .{@abs(n.value)}) catch unreachable; // 10 digits at most
-        if (n.value < 0) try writer.writeByte('-');
-        for (text, 0..) |digit, index| {
-            if (index > 0 and (text.len - index) % 3 == 0) try writer.writeByte(',');
-            try writer.writeByte(digit);
-        }
-    }
-};
-
-fn cmToMeters(cm: i64) Rational.Error!Rational {
-    return Rational.init(cm, catalog.Position.cm_per_meter);
-}
 
 const NodesSnapshot = struct {
     map_version: []const u8,
@@ -1137,6 +1212,122 @@ const NodesSnapshot = struct {
             });
         }
         try totals.finish();
+    }
+};
+
+/// The state a log replays to (`fac state show`).
+const StateSnapshot = struct {
+    path: []const u8,
+    /// Whether the log exists; a missing log is an empty one.
+    exists: bool,
+    /// Events in the log, and how many were replayed (all, without `--at`).
+    events: usize,
+    replayed: usize,
+    tier: ?u8,
+    power_mw: ?Rational,
+    belt: ?u8,
+    pipe: ?u8,
+    origin: ?MapPoint,
+    radius_m: ?Rational,
+    /// In id order.
+    claimed: []const ClaimedNode,
+    /// In name order.
+    unlocked: []const Ref,
+
+    const ClaimedNode = struct {
+        id: []const u8,
+        resource: Ref,
+        purity: catalog.Purity,
+        site: catalog.Site,
+        position: Point,
+        /// Horizontal, from the origin, rounded down to the centimeter;
+        /// null without an origin.
+        distance_m: ?Rational,
+    };
+
+    fn text(s: StateSnapshot, out: *Output) Error!void {
+        try out.safe(s.path);
+        if (!s.exists) {
+            try out.w.writeAll(" does not exist yet, so nothing is set.\n\n");
+        } else if (s.replayed == s.events) {
+            try out.w.print(": {f}.\n\n", .{count(s.events, "event")});
+        } else {
+            try out.w.print(": replayed {d} of {f}.\n\n", .{ s.replayed, count(s.events, "event") });
+        }
+        const not_set = "not set";
+        var limits = try out.table(&.{ "Tier", if (s.tier) |t| try out.int(t) else not_set });
+        try limits.row(&.{ "Power", if (s.power_mw) |p| try out.arena.print("{f} MW", .{p}) else not_set });
+        try limits.row(&.{ "Belt", if (s.belt) |mk| try out.arena.print("Mk {d}", .{mk}) else not_set });
+        try limits.row(&.{ "Pipe", if (s.pipe) |mk| try out.arena.print("Mk {d}", .{mk}) else not_set });
+        try limits.row(&.{ "Origin", if (s.origin) |p| try out.arena.print("{f}", .{p}) else not_set });
+        try limits.row(&.{ "Radius", if (s.radius_m) |r| try out.arena.print("{f} m", .{r}) else not_set });
+        try limits.finish();
+
+        if (s.claimed.len == 0) {
+            try out.w.writeAll("\nClaimed nodes: none.\n");
+        } else {
+            try out.w.print("\nClaimed nodes ({d}){s}:\n", .{ s.claimed.len, if (s.origin != null) ", with meters from the origin" else "" });
+            var table = try out.table(null);
+            for (s.claimed) |node| {
+                try table.row(&.{
+                    node.resource.name,
+                    @tagName(node.purity),
+                    @tagName(node.site),
+                    try out.arena.print("{f}", .{MapPoint{ .x = node.position.x, .y = node.position.y }}),
+                    if (node.distance_m) |d| try out.number(d) else "",
+                    node.id,
+                });
+            }
+            try table.finish();
+        }
+        if (s.unlocked.len == 0) {
+            try out.w.writeAll("\nUnlocked alternate recipes: none.\n");
+        } else {
+            try out.w.print("\nUnlocked alternate recipes ({d}):\n", .{s.unlocked.len});
+            var table = try out.table(null);
+            for (s.unlocked) |recipe| try table.row(&.{ recipe.name, recipe.key });
+            try table.finish();
+        }
+    }
+};
+
+/// A log's events (`fac state log`).
+const EventsSnapshot = struct {
+    path: []const u8,
+    exists: bool,
+    events: []const Row,
+
+    const Row = struct {
+        /// From 1, counting events only, not blank or comment lines.
+        number: usize,
+        /// As the log writes it.
+        event: []const u8,
+        /// For an undo, the event it cancels; null when there was none.
+        undoes: ?usize,
+        /// The undo that cancels this event, if one does.
+        undone_by: ?usize,
+    };
+
+    fn text(s: EventsSnapshot, out: *Output) Error!void {
+        try out.safe(s.path);
+        if (!s.exists) {
+            try out.w.writeAll(" does not exist yet: no events.\n");
+            return;
+        }
+        try out.w.print(": {f}.\n", .{count(s.events.len, "event")});
+        var table = try out.table(null);
+        for (s.events) |row| {
+            const note = if (row.undoes) |n|
+                try out.arena.print("undoes {d}", .{n})
+            else if (std.mem.eql(u8, row.event, "undo"))
+                "nothing to undo"
+            else if (row.undone_by) |n|
+                try out.arena.print("undone by {d}", .{n})
+            else
+                "";
+            try table.row(&.{ try out.int(row.number), row.event, note });
+        }
+        try table.finish();
     }
 };
 
@@ -1575,6 +1766,219 @@ const Session = struct {
         return list.items;
     }
 
+    // ------------------------------------------------------- state
+
+    fn world(session: Session) state.World {
+        return .{ .recipes = session.data.recipes, .nodes = session.map.nodes };
+    }
+
+    /// Reads and decodes the log at `path`, or explains on stderr why not
+    /// (null). A log that does not exist is empty.
+    fn readLog(session: Session, path: []const u8) Error!?Log {
+        const ctx = session.ctx;
+        const bytes = ctx.dir.readFileAlloc(ctx.io, path, ctx.arena, .limited(state.log.max_bytes)) catch |err| switch (err) {
+            error.FileNotFound => return .{ .exists = false, .bytes = "", .events = &.{} },
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                try session.cannot("read", path, err);
+                return null;
+            },
+        };
+        return session.decodeLog(path, bytes);
+    }
+
+    fn decodeLog(session: Session, path: []const u8, bytes: []const u8) Error!?Log {
+        var diagnostic: state.log.Diagnostic = .{};
+        const events = state.log.decode(session.ctx.arena, bytes, session.world(), &diagnostic) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.InvalidLog => {
+                const stderr = session.ctx.stderr;
+                try stderr.writeAll("fac: ");
+                try writeSafe(stderr, path);
+                if (diagnostic.line > 0) try stderr.print(":{d}", .{diagnostic.line});
+                try stderr.print(": {s}\n", .{diagnostic.detail});
+                return null;
+            },
+        };
+        return .{ .exists = true, .bytes = bytes, .events = events };
+    }
+
+    fn cannot(session: Session, verb: []const u8, path: []const u8, err: anyerror) Error!void {
+        const stderr = session.ctx.stderr;
+        try stderr.print("fac: cannot {s} ", .{verb});
+        try writeSafe(stderr, path);
+        try stderr.print(": {t}\n", .{err});
+    }
+
+    /// `fac state tier 3` and the like: appends one event to the log,
+    /// unless it would change nothing.
+    fn logEvent(session: Session, parsed: Parsed) Error!u8 {
+        const ctx = session.ctx;
+        const event: state.Event = parsed.event orelse switch (parsed.command.eventKind().?) {
+            .claim => .{ .claim = session.world().nodeById(parsed.query) orelse {
+                var id: Writer.Allocating = .init(ctx.arena);
+                try writeSafe(&id.writer, parsed.query);
+                return session.fail(.{
+                    .@"error" = .not_found,
+                    .message = try ctx.arena.print("no map node has the id '{s}'; 'fac nodes' lists them", .{id.written()}),
+                    .exit_code = exit_failed,
+                    .query = parsed.query,
+                });
+            } },
+            .unlock => .{ .unlock = try session.findAlternate(parsed.query) orelse return exit_failed },
+            else => unreachable, // parse reads every other value
+        };
+        const path = parsed.state_file orelse default_state_path;
+
+        // Hold the log locked from reading to appending, so two fac runs
+        // cannot interleave. A missing log is created only to append to it.
+        var opened: ?std.Io.File = ctx.dir.openFile(ctx.io, path, .{ .mode = .read_write, .lock = .exclusive }) catch |err| switch (err) {
+            error.FileNotFound => null,
+            else => {
+                try session.cannot("open", path, err);
+                return exit_failed;
+            },
+        };
+        defer if (opened) |file| file.close(ctx.io);
+        var bytes: []const u8 = "";
+        if (opened) |file| {
+            var reader = file.reader(ctx.io, &.{});
+            bytes = reader.interface.allocRemaining(ctx.arena, .limited(state.log.max_bytes)) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.ReadFailed => {
+                    try session.cannot("read", path, reader.err orelse err);
+                    return exit_failed;
+                },
+                error.StreamTooLong => {
+                    try session.cannot("read", path, err);
+                    return exit_failed;
+                },
+            };
+        }
+        const log = try session.decodeLog(path, bytes) orelse return exit_failed;
+
+        const events = try std.mem.concat(ctx.arena, state.Event, &.{ log.events, &.{event} });
+        const targets = try state.undoTargets(ctx.arena, events);
+        var line: Writer.Allocating = .init(ctx.arena);
+        try state.log.writeEvent(&line.writer, event, session.world());
+        var cancels: ?u32 = null;
+        if (event == .undo) {
+            cancels = targets[targets.len - 1] orelse {
+                try ctx.stderr.writeAll("fac: nothing to undo in ");
+                try writeSafe(ctx.stderr, path);
+                try ctx.stderr.writeAll("\n");
+                return exit_failed;
+            };
+        } else if ((try state.replay(ctx.arena, log.events)).eql(try state.replay(ctx.arena, events))) {
+            try ctx.stdout.writeAll("No change, so nothing was logged: ");
+            try writeSafe(ctx.stdout, path);
+            try ctx.stdout.print(" already says {s}.\n", .{line.written()});
+            return exit_ok;
+        }
+        const file = opened orelse ctx.dir.createFile(ctx.io, path, .{ .exclusive = true, .lock = .exclusive }) catch |err| {
+            try session.cannot("create", path, err);
+            return exit_failed;
+        };
+        opened = file;
+        const separator = if (bytes.len > 0 and bytes[bytes.len - 1] != '\n') "\n" else "";
+        const appended = try std.mem.concat(ctx.arena, u8, &.{ separator, line.written(), "\n" });
+        file.writePositionalAll(ctx.io, appended, bytes.len) catch |err| {
+            try session.cannot("write", path, err);
+            return exit_failed;
+        };
+        try ctx.stdout.print("Logged event {d} to ", .{events.len});
+        try writeSafe(ctx.stdout, path);
+        try ctx.stdout.print(": {s}", .{line.written()});
+        if (cancels) |target| {
+            try ctx.stdout.print(", which cancels event {d}: ", .{target + 1});
+            try state.log.writeEvent(ctx.stdout, events[target], session.world());
+        }
+        try ctx.stdout.writeAll("\n");
+        return exit_ok;
+    }
+
+    /// The alternate recipe `query` names. "pure iron ingot" finds
+    /// "Alternate: Pure Iron Ingot". Null after explaining on stderr.
+    fn findAlternate(session: Session, query: []const u8) Error!?catalog.RecipeIndex {
+        const recipes = session.data.recipes;
+        const arena = session.ctx.arena;
+        const index = switch (try catalog.find(catalog.Recipe, recipes, arena, query)) {
+            .one => |index| index,
+            else => switch (try catalog.find(catalog.Recipe, recipes, arena, try std.mem.concat(arena, u8, &.{ "alternate ", query }))) {
+                .one => |index| index,
+                else => try session.lookup(catalog.Recipe, "recipe", "recipes", recipes, query) orelse return null,
+            },
+        };
+        const recipe = recipes[index];
+        if (!recipe.alternate) {
+            try session.ctx.stderr.print("fac: {s} ({s}) is a standard recipe; only alternate recipes are unlocked one by one\n", .{ recipe.name, recipe.key });
+            return null;
+        }
+        return index;
+    }
+
+    fn showState(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const path = parsed.state_file orelse default_state_path;
+        const log = try session.readLog(path) orelse return exit_failed;
+        const replayed = parsed.at_count orelse log.events.len;
+        if (replayed > log.events.len) {
+            try session.ctx.stderr.print("fac: --at {d} is past the end: ", .{replayed});
+            try writeSafe(session.ctx.stderr, path);
+            try session.ctx.stderr.print(" has {f}\n", .{count(log.events.len, "event")});
+            return exit_failed;
+        }
+        const now = try state.replay(arena, log.events[0..replayed]);
+        const origin: ?catalog.Position = if (now.origin) |p| .{ .x = p.x, .y = p.y, .z = 0 } else null;
+        const claimed = try arena.alloc(StateSnapshot.ClaimedNode, now.claimed.len);
+        for (now.claimed, claimed) |index, *row| {
+            const node = session.map.nodes[index];
+            row.* = .{
+                .id = node.id,
+                .resource = .of(session.data.items[node.resource]),
+                .purity = node.purity,
+                .site = node.site(),
+                .position = Point.of(node.position),
+                .distance_m = if (origin) |o| try cmToMeters(@intCast(std.math.sqrt(node.position.horizontalDistanceSquared(o)))) else null,
+            };
+        }
+        const unlocked = try arena.dupe(catalog.RecipeIndex, now.unlocked);
+        std.mem.sort(catalog.RecipeIndex, unlocked, session.data.recipes, lessRecipeByName);
+        const unlocked_refs = try arena.alloc(Ref, unlocked.len);
+        for (unlocked, unlocked_refs) |index, *ref| ref.* = .of(session.data.recipes[index]);
+        return session.emit(StateSnapshot{
+            .path = path,
+            .exists = log.exists,
+            .events = log.events.len,
+            .replayed = replayed,
+            .tier = now.tier,
+            .power_mw = now.power,
+            .belt = now.belt,
+            .pipe = now.pipe,
+            .origin = now.origin,
+            .radius_m = if (now.radius) |cm| try cmToMeters(cm) else null,
+            .claimed = claimed,
+            .unlocked = unlocked_refs,
+        });
+    }
+
+    fn listEvents(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const path = parsed.state_file orelse default_state_path;
+        const log = try session.readLog(path) orelse return exit_failed;
+        const targets = try state.undoTargets(arena, log.events);
+        const rows = try arena.alloc(EventsSnapshot.Row, log.events.len);
+        for (log.events, targets, rows, 1..) |event, target, *row, number| {
+            var line: Writer.Allocating = .init(arena);
+            try state.log.writeEvent(&line.writer, event, session.world());
+            row.* = .{ .number = number, .event = line.written(), .undoes = if (target) |t| t + 1 else null, .undone_by = null };
+        }
+        for (targets, 1..) |target, number| {
+            if (target) |t| rows[t].undone_by = number;
+        }
+        return session.emit(EventsSnapshot{ .path = path, .exists = log.exists, .events = rows });
+    }
+
     /// Finds one entry or explains on stderr why not (exit 1).
     fn lookup(
         session: Session,
@@ -1611,6 +2015,21 @@ fn refs(comptime T: type, arena: Allocator, list: []const T, indexes: []const u1
     const result = try arena.alloc(Ref, indexes.len);
     for (indexes, result) |index, *ref| ref.* = .of(list[index]);
     return result;
+}
+
+/// A state log, read and decoded.
+const Log = struct {
+    exists: bool,
+    bytes: []const u8,
+    events: []const state.Event,
+};
+
+/// Writes text from outside fac, such as a path, with control characters
+/// dropped, as `Output.safe` does.
+fn writeSafe(writer: *Writer, text: []const u8) Writer.Error!void {
+    for (text) |char| {
+        if (char >= 0x20 and char != 0x7F) try writer.writeByte(char);
+    }
 }
 
 fn kindOf(machine: catalog.Machine) Kind {
@@ -1808,6 +2227,11 @@ const RunResult = struct { code: u8, stdout: []const u8, stderr: []const u8 };
 /// Runs the CLI on the small test fixtures of `docs` and `mapdata`, decoded
 /// as `fac-ir` would.
 fn runForTest(arena: Allocator, args: []const [:0]const u8) !RunResult {
+    return runInDir(arena, std.Io.Dir.cwd(), args);
+}
+
+/// `runForTest`, with `dir` as the current directory, where state logs go.
+fn runInDir(arena: Allocator, dir: std.Io.Dir, args: []const [:0]const u8) !RunResult {
     var docs_diagnostic: docs.Diagnostic = .{};
     const fixture = try docs.decode(arena, docs.minimal_docs, &docs_diagnostic);
     var map_diagnostic: mapdata.Diagnostic = .{};
@@ -1820,7 +2244,7 @@ fn runForTest(arena: Allocator, args: []const [:0]const u8) !RunResult {
     };
     var stdout: std.Io.Writer.Allocating = .init(arena);
     var stderr: std.Io.Writer.Allocating = .init(arena);
-    const code = try run(.{ .arena = arena, .stdout = &stdout.writer, .stderr = &stderr.writer, .data = data }, args);
+    const code = try run(.{ .arena = arena, .stdout = &stdout.writer, .stderr = &stderr.writer, .data = data, .io = testing.io, .dir = dir }, args);
     return .{ .code = code, .stdout = stdout.written(), .stderr = stderr.written() };
 }
 
@@ -1900,30 +2324,106 @@ test "nodes refuses a bad point or radius as a usage error" {
     }
 }
 
-test "map positions read as the map writes them" {
-    try testing.expectEqual(catalog.Position{ .x = -249899, .y = -190381, .z = 0 }, parsePoint("-249,899 / -190,381").?);
-    try testing.expectEqual(catalog.Position{ .x = -249899, .y = 1000, .z = 0 }, parsePoint("-249899/1000").?);
-    try testing.expectEqual(@as(?i32, 2), parseMapNumber("1.5"));
-    try testing.expectEqual(@as(?i32, 999), parseMapNumber("999"));
-    for ([_][]const u8{ "", "-", ",123", "1,23", "1234,567", "12,345,67", "1,,234", "x" }) |bad| {
-        try testing.expectEqual(@as(?i32, null), parseMapNumber(bad));
+test "state commands append events that show replays" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = tmp.dir;
+
+    // A missing log is an empty state.
+    const empty = try runInDir(a, dir, &.{ "state", "show", "--json" });
+    try testing.expectEqual(exit_ok, empty.code);
+    try testing.expect(std.mem.find(u8, empty.stdout, "\"exists\": false") != null);
+
+    for ([_][]const [:0]const u8{
+        &.{ "state", "tier", "3" },
+        &.{ "state", "tier", "4" },
+        &.{ "state", "power", "300.5" },
+        &.{ "state", "origin", "1,000", "/", "2,000" },
+        &.{ "state", "claim", "Level.BP_ResourceNode2" },
+        &.{ "state", "undo" },
+        &.{ "state", "undo" },
+    }) |args| {
+        const result = try runInDir(a, dir, args);
+        try testing.expectEqual(exit_ok, result.code);
+        try testing.expectEqualStrings("", result.stderr);
     }
-    var buffer: [32]u8 = undefined;
-    try testing.expectEqualStrings("-249,899", try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = -249899 }}));
-    try testing.expectEqualStrings("0", try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = 0 }}));
-    try testing.expectEqualStrings("999", try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = 999 }}));
-    try testing.expectEqualStrings("-2,147,483,648", try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = std.math.minInt(i32) }}));
+    const log = try dir.readFileAlloc(testing.io, default_state_path, a, .limited(4096));
+    try testing.expectEqualStrings("tier 3\ntier 4\npower 300.5\norigin 1,000 / 2,000\nclaim Level.BP_ResourceNode2\nundo\nundo\n", log);
+
+    const shown = try runInDir(a, dir, &.{ "state", "show", "--json" });
+    try testing.expectEqual(exit_ok, shown.code);
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, shown.stdout, .{});
+    try testing.expectEqual(@as(i64, 4), parsed.object.get("tier").?.integer);
+    try testing.expectEqual(std.json.Value.null, parsed.object.get("origin").?);
+    try testing.expectEqual(@as(usize, 0), parsed.object.get("claimed").?.array.items.len);
+    // What-if: replay only the first event.
+    const early = try runInDir(a, dir, &.{ "state", "show", "--at", "1" });
+    try testing.expect(std.mem.find(u8, early.stdout, "replayed 1 of 7 events") != null);
+
+    // A value already in effect logs nothing.
+    const same = try runInDir(a, dir, &.{ "state", "tier", "4" });
+    try testing.expectEqual(exit_ok, same.code);
+    try testing.expect(std.mem.startsWith(u8, same.stdout, "No change"));
+    // Three more undos: power, tier 4, tier 3; then nothing is left.
+    for (0..3) |_| try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "undo" })).code);
+    const nothing = try runInDir(a, dir, &.{ "state", "undo" });
+    try testing.expectEqual(exit_failed, nothing.code);
+    try testing.expectEqualStrings("fac: nothing to undo in fac.state\n", nothing.stderr);
 }
 
-test "property: a map number prints as the map does and parses back" {
-    var prng: std.Random.DefaultPrng = .init(0x3A9_9E7);
-    const random = prng.random();
-    var buffer: [32]u8 = undefined;
-    for (0..5000) |_| {
-        const value = random.int(i32);
-        const text = try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = value }});
-        try testing.expectEqual(@as(?i32, value), parseMapNumber(text));
+test "state commands refuse bad values, lookups, and logs" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = tmp.dir;
+    const usage = [_]struct { args: []const [:0]const u8, message: []const u8 }{
+        .{ .args = &.{"state"}, .message = "'state' needs a subcommand: tier, power, belt, pipe, origin, radius, claim, unlock, undo, show, log" },
+        .{ .args = &.{ "state", "teir", "3" }, .message = "unknown command 'state teir'" },
+        .{ .args = &.{ "state", "tier" }, .message = "'state tier' needs a tier from 0 to 9" },
+        .{ .args = &.{ "state", "tier", "10" }, .message = "state tier '10' is not a tier from 0 to 9" },
+        .{ .args = &.{ "state", "belt", "mk", "3" }, .message = "state belt 'mk 3' is not a belt Mk" },
+        .{ .args = &.{ "state", "undo", "2" }, .message = "'state undo' takes no arguments, but got '2'" },
+        .{ .args = &.{ "state", "undo", "--at", "1" }, .message = "'state undo' does not take --at" },
+        .{ .args = &.{ "state", "show", "--at", "-1" }, .message = "--at '-1' is not a number of events" },
+    };
+    for (usage) |case| {
+        const result = try runInDir(a, dir, case.args);
+        try testing.expectEqual(exit_usage, result.code);
+        try testing.expect(std.mem.find(u8, result.stderr, case.message) != null);
     }
+    // No usage error created a log.
+    try testing.expectError(error.FileNotFound, dir.access(testing.io, default_state_path, .{}));
+
+    const failures = [_]struct { args: []const [:0]const u8, message: []const u8 }{
+        .{ .args = &.{ "state", "claim", "BP_ResourceNode9" }, .message = "fac: no map node has the id 'BP_ResourceNode9'; 'fac nodes' lists them\n" },
+        .{ .args = &.{ "state", "unlock", "iron", "ingot" }, .message = "fac: Iron Ingot (Recipe_IngotIron_C) is a standard recipe; only alternate recipes are unlocked one by one\n" },
+        .{ .args = &.{ "state", "show", "--at", "1" }, .message = "fac: --at 1 is past the end: fac.state has 0 events\n" },
+    };
+    for (failures) |case| {
+        const result = try runInDir(a, dir, case.args);
+        try testing.expectEqual(exit_failed, result.code);
+        try testing.expectEqualStrings(case.message, result.stderr);
+    }
+
+    try dir.writeFile(testing.io, .{ .sub_path = "broken.state", .data = "tier 3\n\nwarp 9" });
+    for ([_][]const [:0]const u8{
+        &.{ "state", "show", "--state", "broken.state" },
+        &.{ "state", "tier", "4", "--state=broken.state" },
+    }) |args| {
+        const result = try runInDir(a, dir, args);
+        try testing.expectEqual(exit_failed, result.code);
+        try testing.expectEqualStrings("", result.stdout);
+        try testing.expect(std.mem.startsWith(u8, result.stderr, "fac: broken.state:3: unknown event 'warp'"));
+    }
+    // A log without a final newline gets one before the next event.
+    try dir.writeFile(testing.io, .{ .sub_path = "short.state", .data = "tier 3" });
+    try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "belt", "2", "--state", "short.state" })).code);
+    try testing.expectEqualStrings("tier 3\nbelt 2\n", try dir.readFileAlloc(testing.io, "short.state", a, .limited(64)));
 }
 
 test "help lists every command and flag in the spec table" {
@@ -1941,8 +2441,8 @@ test "help as JSON lists every command and flag" {
         const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, result.stdout, .{});
         const commands = parsed.object.get("commands").?.array.items;
         try testing.expectEqual(specs.len, commands.len);
-        for (specs, commands) |spec, command| {
-            try testing.expectEqualStrings(@tagName(spec.command), command.object.get("name").?.string);
+        inline for (specs, commands) |spec, command| {
+            try testing.expectEqualStrings(comptime commandName(spec.command), command.object.get("name").?.string);
             try testing.expectEqual(spec.flags.len, command.object.get("flags").?.array.items.len);
         }
         const flags = parsed.object.get("flags").?.array.items;
@@ -2113,14 +2613,19 @@ test "property: random arguments never crash the CLI" {
         "items",       "item",      "recipes",    "recipe",     "machines",    "machine",  "resources",  "help",     "version",
         "--json",      "--machine", "--produces", "--consumes", "--alternate", "--help",   "iron",       "Iron Ore", "Desc_Water_C",
         "--machine=x", "",          "-",          "--",         "smelter",     "\x1b[31m", "water",      "resource", "ore",
-        "nodes",       "--near",    "0 / 0",      "1,2 / 3",    "--within",    "50",       "--resource",
+        "nodes",       "--near",    "0 / 0",      "1,2 / 3",    "--within",    "50",       "--resource", "state",    "tier",
+        "3",           "undo",      "show",       "log",        "claim",       "unlock",   "--state",    "--at",     "origin",
+        "power",       "radius",    "belt",       "pipe",
     };
+    // State commands write their logs here.
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
     for (0..2000) |_| {
         _ = arena.reset(.retain_capacity);
         var args: [5][:0]const u8 = undefined;
         const len = random.uintAtMost(usize, args.len);
         for (args[0..len]) |*arg| arg.* = words[random.uintLessThan(usize, words.len)];
-        const result = try runForTest(arena.allocator(), args[0..len]);
+        const result = try runInDir(arena.allocator(), tmp.dir, args[0..len]);
         try testing.expect(result.code <= exit_usage);
         // A command either answers or explains: never silence on failure.
         if (result.code != exit_ok) try testing.expect(result.stderr.len > 0);

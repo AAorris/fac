@@ -1,0 +1,9 @@
+--- file fac.state
+unlock Recipe_IronPlate_C
+$ fac state tier 4
+exit: 1
+--- stdout
+--- stderr
+fac: fac.state:1: unlock 'Recipe_IronPlate_C' is not an alternate recipe
+--- file fac.state
+unlock Recipe_IronPlate_C

@@ -104,6 +104,128 @@ exit: 0
       "example": "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json"
     },
     {
+      "name": "state tier",
+      "usage": "state tier <0-9>",
+      "summary": "Log the highest milestone tier you have unlocked",
+      "query": "<0-9>",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state tier 3 --json"
+    },
+    {
+      "name": "state power",
+      "usage": "state power <MW>",
+      "summary": "Log your power budget",
+      "query": "<MW>",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state power 300 --json"
+    },
+    {
+      "name": "state belt",
+      "usage": "state belt <Mk>",
+      "summary": "Log the fastest conveyor belt you have unlocked",
+      "query": "<Mk>",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state belt 2 --json"
+    },
+    {
+      "name": "state pipe",
+      "usage": "state pipe <Mk>",
+      "summary": "Log the fastest pipeline you have unlocked",
+      "query": "<Mk>",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state pipe 1 --json"
+    },
+    {
+      "name": "state origin",
+      "usage": "state origin \"<x> / <y>\"",
+      "summary": "Log where you build, as the map shows it",
+      "query": "\"<x> / <y>\"",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state origin \"-104,000 / -203,000\" --json"
+    },
+    {
+      "name": "state radius",
+      "usage": "state radius <meters>",
+      "summary": "Log how far from the origin nodes are in reach",
+      "query": "<meters>",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state radius 500 --json"
+    },
+    {
+      "name": "state claim",
+      "usage": "state claim <node id>",
+      "summary": "Log a map node you use, by its id in 'fac nodes'",
+      "query": "<node id>",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state claim BP_ResourceNode632 --json"
+    },
+    {
+      "name": "state unlock",
+      "usage": "state unlock <name or key>",
+      "summary": "Log an alternate recipe you have unlocked",
+      "query": "<name or key>",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state unlock pure iron ingot --json"
+    },
+    {
+      "name": "state undo",
+      "usage": "state undo",
+      "summary": "Log an undo of the latest event still in effect",
+      "query": null,
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state undo --json"
+    },
+    {
+      "name": "state show",
+      "usage": "state show",
+      "summary": "Replay the log and show your state",
+      "query": null,
+      "flags": [
+        "--json",
+        "--state",
+        "--at"
+      ],
+      "example": "fac state show --json"
+    },
+    {
+      "name": "state log",
+      "usage": "state log",
+      "summary": "List the log's events, numbered, with their undos",
+      "query": null,
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state log --json"
+    },
+    {
       "name": "help",
       "usage": "help",
       "summary": "Show this help",
@@ -139,6 +261,17 @@ exit: 0
         "resources",
         "resource",
         "nodes",
+        "state tier",
+        "state power",
+        "state belt",
+        "state pipe",
+        "state origin",
+        "state radius",
+        "state claim",
+        "state unlock",
+        "state undo",
+        "state show",
+        "state log",
         "help",
         "version"
       ]
@@ -198,6 +331,32 @@ exit: 0
       "commands": [
         "nodes"
       ]
+    },
+    {
+      "name": "--state",
+      "value": "<path>",
+      "help": "the log to read and append (default fac.state)",
+      "commands": [
+        "state tier",
+        "state power",
+        "state belt",
+        "state pipe",
+        "state origin",
+        "state radius",
+        "state claim",
+        "state unlock",
+        "state undo",
+        "state show",
+        "state log"
+      ]
+    },
+    {
+      "name": "--at",
+      "value": "<n>",
+      "help": "replay only the first n events",
+      "commands": [
+        "state show"
+      ]
     }
   ],
   "exit_codes": [
@@ -214,7 +373,7 @@ exit: 0
       "meaning": "usage error: the arguments are wrong; why is on stderr"
     }
   ],
-  "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3).",
+  "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3). Your state is an event log: a text file, fac.state in the current directory unless --state names another. Each 'state' command that changes something appends one line; 'state show' replays them in order.",
   "errors": "With --json, a failure prints nothing on stdout and one JSON object on stderr: {error, message, exit_code, query, candidates}. error is one of usage, not_found, ambiguous, not_raw, failed. candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous (pick one by key), the nearest commands or flags when usage, the one thing found when not_raw."
 }
 --- stderr

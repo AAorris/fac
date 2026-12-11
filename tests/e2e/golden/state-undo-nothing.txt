@@ -1,0 +1,5 @@
+$ fac state undo
+exit: 1
+--- stdout
+--- stderr
+fac: nothing to undo in fac.state

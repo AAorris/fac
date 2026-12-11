@@ -1,0 +1,7 @@
+$ fac state claim BP_FrackingSatellite26
+exit: 0
+--- stdout
+Logged event 1 to fac.state: claim BP_FrackingSatellite26
+--- stderr
+--- file fac.state
+claim BP_FrackingSatellite26

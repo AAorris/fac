@@ -1,0 +1,6 @@
+$ fac state
+exit: 2
+--- stdout
+--- stderr
+fac: 'state' needs a subcommand: tier, power, belt, pipe, origin, radius, claim, unlock, undo, show, log
+Run 'fac help' for usage.

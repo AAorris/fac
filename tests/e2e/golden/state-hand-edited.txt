@@ -1,0 +1,31 @@
+--- file fac.state
+# my first base\r
+tier 2\r
+\r
+  belt   2  \r
+undo
+undo
+undo
+power 30
+\ no newline at end of file
+$ fac state log
+exit: 0
+--- stdout
+fac.state: 6 events.
+  1  tier 2    undone by 4
+  2  belt 2    undone by 3
+  3  undo      undoes 2
+  4  undo      undoes 1
+  5  undo      nothing to undo
+  6  power 30
+--- stderr
+--- file fac.state
+# my first base\r
+tier 2\r
+\r
+  belt   2  \r
+undo
+undo
+undo
+power 30
+\ no newline at end of file

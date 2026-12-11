@@ -1,0 +1,13 @@
+--- file fac.state
+tier 3
+
+warp 9
+$ fac state show
+exit: 1
+--- stdout
+--- stderr
+fac: fac.state:3: unknown event 'warp'; events are tier, power, belt, pipe, origin, radius, claim, unlock, and undo
+--- file fac.state
+tier 3
+
+warp 9

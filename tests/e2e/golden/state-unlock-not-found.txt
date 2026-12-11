@@ -1,0 +1,5 @@
+$ fac state unlock zzz
+exit: 1
+--- stdout
+--- stderr
+fac: no recipe matches 'zzz'

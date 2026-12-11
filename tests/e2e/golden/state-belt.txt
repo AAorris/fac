@@ -1,0 +1,7 @@
+$ fac state belt 3
+exit: 0
+--- stdout
+Logged event 1 to fac.state: belt 3
+--- stderr
+--- file fac.state
+belt 3

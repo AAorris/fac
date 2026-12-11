@@ -49,18 +49,20 @@ zig build ir-check              # fail if src/data/fac.zon is stale (needs boots
 |---|---|---|
 | `src/core/rational.zig` | Exact rational arithmetic; every quantity in fac | `std` |
 | `src/core/json_reader.zig` | The streaming JSON reader every decoder uses | `std` |
+| `src/core/map_point.zig` | Map positions and meters as the player types and reads them (`-249,899 / -190,381`) | `std`, `core` |
 | `src/catalog/` | The typed model: items, recipes, machines, lookup, the `Dataset`; and in `map.zig`, the map's nodes, wells, purities, positions, and capacities | `std`, `core` |
 | `src/docs/` | Decoding docs.json (UTF-16, JSON, Unreal property text) into a catalog | `std`, `core`, `catalog` |
 | `src/mapdata/` | Decoding mapdata.json's resource nodes and well satellites into a map | `std`, `core`, `catalog` |
 | `src/resolve/` | Recipe roles, the default recipe rule, and the unconstrained resolver (ROADMAP.md step 3) | `std`, `core`, `catalog` |
-| `src/cli/` | Arguments, commands, snapshots, text and JSON output | all of the above |
+| `src/state/` | The player's state as an event log: events, the pure `replay`, and the log's text format (ROADMAP.md step 5) | `std`, `core`, `catalog` |
+| `src/cli/` | Arguments, commands, snapshots, text and JSON output; reading and appending the state log | all of the above |
 | `src/fac.zig` | Library front door | |
 | `src/main.zig` | Wiring only: process, streams, exit code | `fac`, `dataset` |
 | `src/ir/` | `fac-ir`, which compiles bootstrap/ into the IR | `fac` |
 | `src/data/fac.zon` | The IR: a `catalog.Dataset` as ZON. Generated; read its diffs, never edit it | |
 | `src/data/dataset.zig` | The `dataset` module: the IR imported at compile time | `fac` |
 | `src/dataset_test.zig` | Invariants of the real data, run on the IR | `fac`, `dataset` |
-| `tests/e2e/` | Golden-transcript runner, cases, and golden files | `std` |
+| `tests/e2e/` | Golden-transcript runner, cases, and golden files. Each case runs in a fresh directory, with optional `files` and `setup` commands | `std` |
 | `bench/` | Benchmark and budgets | `fac`, `dataset` |
 
 `docs/agents.md` is the guide for an AI agent that drives fac: the JSON

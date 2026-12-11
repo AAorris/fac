@@ -1,0 +1,91 @@
+# setup: fac state tier 3
+# setup: fac state power 300
+# setup: fac state belt 3
+# setup: fac state origin '-249,899 / -190,381'
+# setup: fac state radius 150
+# setup: fac state claim BP_FrackingSatellite26
+# setup: fac state claim BP_FrackingSatellite25
+# setup: fac state unlock 'pure iron ingot'
+# setup: fac state tier 4
+# setup: fac state undo
+$ fac state log --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "exists": true,
+  "events": [
+    {
+      "number": 1,
+      "event": "tier 3",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "number": 2,
+      "event": "power 300",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "number": 3,
+      "event": "belt 3",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "number": 4,
+      "event": "origin -249,899 / -190,381",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "number": 5,
+      "event": "radius 150",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "number": 6,
+      "event": "claim BP_FrackingSatellite26",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "number": 7,
+      "event": "claim BP_FrackingSatellite25",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "number": 8,
+      "event": "unlock Recipe_Alternate_PureIronIngot_C",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "number": 9,
+      "event": "tier 4",
+      "undoes": null,
+      "undone_by": 10
+    },
+    {
+      "number": 10,
+      "event": "undo",
+      "undoes": 9,
+      "undone_by": null
+    }
+  ]
+}
+--- stderr
+--- file fac.state
+tier 3
+power 300
+belt 3
+origin -249,899 / -190,381
+radius 150
+claim BP_FrackingSatellite26
+claim BP_FrackingSatellite25
+unlock Recipe_Alternate_PureIronIngot_C
+tier 4
+undo

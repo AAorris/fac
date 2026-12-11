@@ -1,0 +1,36 @@
+# setup: fac state tier 3
+# setup: fac state power 300
+# setup: fac state belt 3
+# setup: fac state origin '-249,899 / -190,381'
+# setup: fac state radius 150
+# setup: fac state claim BP_FrackingSatellite26
+# setup: fac state claim BP_FrackingSatellite25
+# setup: fac state unlock 'pure iron ingot'
+# setup: fac state tier 4
+# setup: fac state undo
+$ fac state log
+exit: 0
+--- stdout
+fac.state: 10 events.
+  1   tier 3
+  2   power 300
+  3   belt 3
+  4   origin -249,899 / -190,381
+  5   radius 150
+  6   claim BP_FrackingSatellite26
+  7   claim BP_FrackingSatellite25
+  8   unlock Recipe_Alternate_PureIronIngot_C
+  9   tier 4                                   undone by 10
+  10  undo                                     undoes 9
+--- stderr
+--- file fac.state
+tier 3
+power 300
+belt 3
+origin -249,899 / -190,381
+radius 150
+claim BP_FrackingSatellite26
+claim BP_FrackingSatellite25
+unlock Recipe_Alternate_PureIronIngot_C
+tier 4
+undo

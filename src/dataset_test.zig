@@ -418,6 +418,9 @@ test "every example in 'fac help --json' runs on the real data" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
+    // State examples log to fac.state here, in order: unlock, then undo.
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
     const help = try runFac(a, &.{ "help", "--json" });
     const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, help.stdout, .{});
     for (parsed.object.get("commands").?.array.items) |command| {
@@ -436,8 +439,9 @@ test "every example in 'fac help --json' runs on the real data" {
         }
         try words.append(a, try a.dupeSentinel(u8, word.items, 0));
         try testing.expectEqualStrings("fac", words.items[0]);
-        try testing.expectEqualStrings(command.object.get("name").?.string, words.items[1]);
-        const result = try runFac(a, words.items[1..]);
+        const name = command.object.get("name").?.string;
+        try testing.expectEqualStrings(name, try std.mem.join(a, " ", words.items[1 .. 2 + std.mem.countScalar(u8, name, ' ')]));
+        const result = try runFacIn(a, tmp.dir, words.items[1..]);
         try testing.expectEqual(fac.cli.exit_ok, result.code);
         try testing.expectEqualStrings("", result.stderr);
         try testing.expect(result.stdout.len > 0);
@@ -448,8 +452,13 @@ const RunResult = struct { code: u8, stdout: []const u8, stderr: []const u8 };
 
 /// Runs fac's CLI on the real data, as the binary does.
 fn runFac(arena: std.mem.Allocator, args: []const [:0]const u8) !RunResult {
+    return runFacIn(arena, std.Io.Dir.cwd(), args);
+}
+
+/// `runFac` with `dir` as the current directory, where state logs go.
+fn runFacIn(arena: std.mem.Allocator, dir: std.Io.Dir, args: []const [:0]const u8) !RunResult {
     var stdout: std.Io.Writer.Allocating = .init(arena);
     var stderr: std.Io.Writer.Allocating = .init(arena);
-    const code = try fac.cli.run(.{ .arena = arena, .stdout = &stdout.writer, .stderr = &stderr.writer, .data = &dataset }, args);
+    const code = try fac.cli.run(.{ .arena = arena, .stdout = &stdout.writer, .stderr = &stderr.writer, .data = &dataset, .io = testing.io, .dir = dir }, args);
     return .{ .code = code, .stdout = stdout.written(), .stderr = stderr.written() };
 }

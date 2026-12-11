@@ -5,12 +5,25 @@
 //! `<golden dir>/<case name>.txt`. With `--update` it writes the transcripts
 //! instead; read the diff before committing (ROADMAP.md Q5.3). A golden
 //! file with no case is stale and fails the run, so none outlives its case.
+//!
+//! Each case runs in a fresh, empty directory, so cases cannot see each
+//! other's files. A case may first write `files` there and run `setup`
+//! commands; its transcript then starts with them, and ends with every file
+//! the directory holds after the run, such as a state log fac appended to.
 
 const std = @import("std");
 
 const Case = struct {
     name: []const u8,
     args: []const []const u8,
+    files: []const File = &.{},
+    /// fac commands run before `args`, each as its arguments.
+    setup: []const []const []const u8 = &.{},
+};
+
+const File = struct {
+    name: []const u8,
+    data: []const u8,
 };
 
 /// Largest output a case may print; larger means a runaway command.
@@ -29,9 +42,12 @@ pub fn main(init: std.process.Init) !u8 {
         try out.writeAll("usage: e2e-runner <fac> <cases.zon> <golden dir> [--update]\n");
         return 2;
     }
-    const fac_path = args[1];
     const update = args.len == 5;
     const cwd = std.Io.Dir.cwd();
+    // Cases run in their own directories, so fac is named absolutely.
+    const fac_path = try cwd.realPathFileAlloc(io, args[1], arena);
+    var work = try cwd.createDirPathOpen(io, ".zig-cache/e2e", .{});
+    defer work.close(io);
 
     const source = try cwd.readFileAllocOptions(io, args[2], arena, .limited(1024 * 1024), .of(u8), 0);
     var diagnostics: std.zon.parse.Diagnostics = undefined;
@@ -57,7 +73,7 @@ pub fn main(init: std.process.Init) !u8 {
                 failures += 1;
             }
         }
-        const transcript = try runCase(arena, io, fac_path, case);
+        const transcript = try runCase(arena, io, work, fac_path, case);
         const file_name = try arena.print("{s}.txt", .{case.name});
         if (update) {
             try golden_dir.writeFile(io, .{ .sub_path = file_name, .data = transcript });
@@ -105,32 +121,84 @@ pub fn main(init: std.process.Init) !u8 {
     return 0;
 }
 
-/// Runs fac with the case's arguments and returns the transcript.
-fn runCase(arena: std.mem.Allocator, io: std.Io, fac_path: []const u8, case: Case) ![]const u8 {
-    const argv = try arena.alloc([]const u8, case.args.len + 1);
+/// Runs the case in a fresh directory under `work` and returns the
+/// transcript.
+fn runCase(arena: std.mem.Allocator, io: std.Io, work: std.Io.Dir, fac_path: []const u8, case: Case) ![]const u8 {
+    try work.deleteTree(io, case.name);
+    var dir = try work.createDirPathOpen(io, case.name, .{ .open_options = .{ .iterate = true } });
+    defer dir.close(io);
+    defer work.deleteTree(io, case.name) catch {}; // a leftover is cleared by the next run
+
+    var transcript: std.Io.Writer.Allocating = .init(arena);
+    const w = &transcript.writer;
+    for (case.files) |file| {
+        try dir.writeFile(io, .{ .sub_path = file.name, .data = file.data });
+        try w.print("--- file {s}\n", .{file.name});
+        try writeFileText(w, file.data);
+    }
+    for (case.setup) |setup| {
+        const result = try runFac(arena, io, dir, fac_path, setup);
+        try w.writeAll("# setup: fac");
+        try writeArgs(w, setup);
+        if (result.term != .exited or result.term.exited != 0) try w.print(" -> {any}", .{result.term});
+        try w.writeByte('\n');
+    }
+
+    const result = try runFac(arena, io, dir, fac_path, case.args);
+    try w.writeAll("$ fac");
+    try writeArgs(w, case.args);
+    switch (result.term) {
+        .exited => |code| try w.print("\nexit: {d}\n", .{code}),
+        .signal, .stopped, .unknown => try w.print("\nexit: crashed ({any})\n", .{result.term}),
+    }
+    try w.print("--- stdout\n{s}--- stderr\n{s}", .{ result.stdout, result.stderr });
+
+    // Every file the case's directory holds now, in name order.
+    var names: std.ArrayList([]const u8) = .empty;
+    var entries = dir.iterate();
+    while (try entries.next(io)) |entry| try names.append(arena, try arena.dupe(u8, entry.name));
+    std.mem.sort([]const u8, names.items, {}, struct {
+        fn less(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.lessThan(u8, a, b);
+        }
+    }.less);
+    for (names.items) |name| {
+        try w.print("--- file {s}\n", .{name});
+        try writeFileText(w, try dir.readFileAlloc(io, name, arena, .limited(max_output_bytes)));
+    }
+    return transcript.written();
+}
+
+fn runFac(arena: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, fac_path: []const u8, args: []const []const u8) !std.process.RunResult {
+    const argv = try arena.alloc([]const u8, args.len + 1);
     argv[0] = fac_path;
-    @memcpy(argv[1..], case.args);
-    const result = try std.process.run(arena, io, .{
+    @memcpy(argv[1..], args);
+    return std.process.run(arena, io, .{
         .argv = argv,
+        .cwd = .{ .dir = dir },
         .stdout_limit = .limited(max_output_bytes),
         .stderr_limit = .limited(max_output_bytes),
     });
-    var transcript: std.Io.Writer.Allocating = .init(arena);
-    const w = &transcript.writer;
-    try w.writeAll("$ fac");
-    for (case.args) |arg| {
+}
+
+fn writeArgs(w: *std.Io.Writer, args: []const []const u8) !void {
+    for (args) |arg| {
         if (arg.len == 0 or std.mem.findAny(u8, arg, " \"'") != null) {
             try w.print(" '{s}'", .{arg});
         } else {
             try w.print(" {s}", .{arg});
         }
     }
-    switch (result.term) {
-        .exited => |code| try w.print("\nexit: {d}\n", .{code}),
-        .signal, .stopped, .unknown => try w.print("\nexit: crashed ({any})\n", .{result.term}),
+}
+
+/// A file's bytes, ending in a newline even when the file does not, as a
+/// diff marks it. A carriage return shows as `\r`, since golden files are
+/// kept with LF line ends.
+fn writeFileText(w: *std.Io.Writer, data: []const u8) !void {
+    for (data) |byte| {
+        if (byte == '\r') try w.writeAll("\\r") else try w.writeByte(byte);
     }
-    try w.print("--- stdout\n{s}--- stderr\n{s}", .{ result.stdout, result.stderr });
-    return transcript.written();
+    if (data.len > 0 and data[data.len - 1] != '\n') try w.writeAll("\n\\ no newline at end of file\n");
 }
 
 /// Prints the first line that differs, with its line number.

@@ -1,0 +1,7 @@
+$ fac state origin -249,899 / -190,381
+exit: 0
+--- stdout
+Logged event 1 to fac.state: origin -249,899 / -190,381
+--- stderr
+--- file fac.state
+origin -249,899 / -190,381

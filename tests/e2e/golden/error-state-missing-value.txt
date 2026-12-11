@@ -1,0 +1,6 @@
+$ fac state tier
+exit: 2
+--- stdout
+--- stderr
+fac: 'state tier' needs a tier from 0 to 9
+Run 'fac help' for usage.

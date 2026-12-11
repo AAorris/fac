@@ -1,0 +1,5 @@
+$ fac state unlock iron plate
+exit: 1
+--- stdout
+--- stderr
+fac: Iron Plate (Recipe_IronPlate_C) is a standard recipe; only alternate recipes are unlocked one by one

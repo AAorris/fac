@@ -1,0 +1,6 @@
+$ fac state show --at x
+exit: 2
+--- stdout
+--- stderr
+fac: --at 'x' is not a number of events, such as 3
+Run 'fac help' for usage.

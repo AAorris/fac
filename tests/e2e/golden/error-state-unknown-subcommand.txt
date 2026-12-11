@@ -1,0 +1,8 @@
+$ fac state teir 3
+exit: 2
+--- stdout
+--- stderr
+fac: unknown command 'state teir'
+Did you mean:
+  state tier
+Run 'fac help' for usage.

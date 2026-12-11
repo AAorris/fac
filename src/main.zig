@@ -19,6 +19,8 @@ pub fn main(init: std.process.Init) !u8 {
         .stdout = &stdout.interface,
         .stderr = &stderr.interface,
         .data = &dataset,
+        .io = init.io,
+        .dir = std.Io.Dir.cwd(),
     }, args[1..]) catch |err| switch (err) {
         // stdout closed early, such as by `fac items | head`: stop quietly.
         error.WriteFailed => return fac.cli.exit_failed,

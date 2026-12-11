@@ -1,0 +1,78 @@
+# setup: fac state tier 3
+# setup: fac state power 300
+# setup: fac state belt 3
+# setup: fac state origin '-249,899 / -190,381'
+# setup: fac state radius 150
+# setup: fac state claim BP_FrackingSatellite26
+# setup: fac state claim BP_FrackingSatellite25
+# setup: fac state unlock 'pure iron ingot'
+# setup: fac state tier 4
+# setup: fac state undo
+$ fac state show --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "exists": true,
+  "events": 10,
+  "replayed": 10,
+  "tier": 3,
+  "power_mw": 300,
+  "belt": 3,
+  "pipe": null,
+  "origin": {
+    "x": -249899,
+    "y": -190381
+  },
+  "radius_m": 150,
+  "claimed": [
+    {
+      "id": "BP_FrackingSatellite25",
+      "resource": {
+        "key": "Desc_NitrogenGas_C",
+        "name": "Nitrogen Gas"
+      },
+      "purity": "normal",
+      "site": "well",
+      "position": {
+        "x": -249899,
+        "y": -190381,
+        "z": -1740
+      },
+      "distance_m": 0
+    },
+    {
+      "id": "BP_FrackingSatellite26",
+      "resource": {
+        "key": "Desc_NitrogenGas_C",
+        "name": "Nitrogen Gas"
+      },
+      "purity": "pure",
+      "site": "well",
+      "position": {
+        "x": -249449,
+        "y": -188216,
+        "z": -1740
+      },
+      "distance_m": 22.11
+    }
+  ],
+  "unlocked": [
+    {
+      "key": "Recipe_Alternate_PureIronIngot_C",
+      "name": "Alternate: Pure Iron Ingot"
+    }
+  ]
+}
+--- stderr
+--- file fac.state
+tier 3
+power 300
+belt 3
+origin -249,899 / -190,381
+radius 150
+claim BP_FrackingSatellite26
+claim BP_FrackingSatellite25
+unlock Recipe_Alternate_PureIronIngot_C
+tier 4
+undo

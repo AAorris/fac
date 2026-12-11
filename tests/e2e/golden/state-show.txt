@@ -1,0 +1,40 @@
+# setup: fac state tier 3
+# setup: fac state power 300
+# setup: fac state belt 3
+# setup: fac state origin '-249,899 / -190,381'
+# setup: fac state radius 150
+# setup: fac state claim BP_FrackingSatellite26
+# setup: fac state claim BP_FrackingSatellite25
+# setup: fac state unlock 'pure iron ingot'
+# setup: fac state tier 4
+# setup: fac state undo
+$ fac state show
+exit: 0
+--- stdout
+fac.state: 10 events.
+
+Tier    3
+Power   300 MW
+Belt    Mk 3
+Pipe    not set
+Origin  -249,899 / -190,381
+Radius  150 m
+
+Claimed nodes (2), with meters from the origin:
+  Nitrogen Gas  normal  well  -249,899 / -190,381  0      BP_FrackingSatellite25
+  Nitrogen Gas  pure    well  -249,449 / -188,216  22.11  BP_FrackingSatellite26
+
+Unlocked alternate recipes (1):
+  Alternate: Pure Iron Ingot  Recipe_Alternate_PureIronIngot_C
+--- stderr
+--- file fac.state
+tier 3
+power 300
+belt 3
+origin -249,899 / -190,381
+radius 150
+claim BP_FrackingSatellite26
+claim BP_FrackingSatellite25
+unlock Recipe_Alternate_PureIronIngot_C
+tier 4
+undo

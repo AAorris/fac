@@ -15,6 +15,17 @@ Commands:
   resources                  List raw resources, their map nodes, and map limits
   resource <name or key>     Describe a raw resource: nodes by purity, extraction
   nodes                      List map nodes and wells with their positions
+  state tier <0-9>           Log the highest milestone tier you have unlocked
+  state power <MW>           Log your power budget
+  state belt <Mk>            Log the fastest conveyor belt you have unlocked
+  state pipe <Mk>            Log the fastest pipeline you have unlocked
+  state origin "<x> / <y>"   Log where you build, as the map shows it
+  state radius <meters>      Log how far from the origin nodes are in reach
+  state claim <node id>      Log a map node you use, by its id in 'fac nodes'
+  state unlock <name or key> Log an alternate recipe you have unlocked
+  state undo                 Log an undo of the latest event still in effect
+  state show                 Replay the log and show your state
+  state log                  List the log's events, numbered, with their undos
   help                       Show this help
   version                    Show fac's version
 
@@ -27,10 +38,14 @@ Flags:
   --resource <name or key>   nodes: only nodes of this resource
   --near "<x> / <y>"         nodes: only those near this map position, nearest first
   --within <meters>          nodes: the radius for --near (default 300)
+  --state <path>             state: the log to read and append (default fac.state)
+  --at <n>                   state show: replay only the first n events
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids
-are in cubic meters (m3).
+are in cubic meters (m3). Your state is an event log: a text file, fac.state
+in the current directory unless --state names another. Each 'state' command
+that changes something appends one line; 'state show' replays them in order.
 
 For agents: 'fac help --json' describes every command and flag as JSON.
 --- stderr

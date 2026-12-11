@@ -1,0 +1,11 @@
+--- file fac.state
+tier 2
+\ no newline at end of file
+$ fac state belt 2
+exit: 0
+--- stdout
+Logged event 2 to fac.state: belt 2
+--- stderr
+--- file fac.state
+tier 2
+belt 2

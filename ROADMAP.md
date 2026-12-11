@@ -56,7 +56,7 @@ cases, and its properties are tested.
 | 2 | **Node positions.** Each node's position as the map shows it (the game's units, `-249,899 / -190,381`); `fac nodes --near "<x> / <y>" --within <meters>` finds the nodes in reach and what they yield. | Done |
 | 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, unpackaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. `fac item` names the default, `fac recipe` the role. | Done |
 | 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | |
-| 5 | **State as an event log.** `fac state tier/power/belt/origin/claim/unlock/show/undo`, and `--state <path>`; replay is a pure function. | |
+| 5 | **State as an event log.** `fac state tier/power/belt/pipe/origin/radius/claim/unlock/undo` append events to a text log, `fac state show` replays it (`--at <n>` replays a prefix), `fac state log` lists it, and `--state <path>` picks the file; replay is a pure function. | Done |
 | 6 | **The plan.** `fac plan <item> <rate>` under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
@@ -111,6 +111,36 @@ How step 3 settled it (`src/resolve/resolve.zig`):
   Compacted Coal that its own Turbofuel would otherwise need. Every item in
   the game resolves at two rates and balances item by item.
 
+### How step 5 settled the state
+
+`src/state/` holds the event type, the pure `replay`, and the log's text
+format; the CLI reads and appends the file.
+
+- **The log** is a UTF-8 text file, `fac.state` in the current directory
+  unless `--state` names another: one event per line (`tier 3`, `power
+  300.5`, `belt 3`, `pipe 1`, `origin -249,899 / -190,381`, `radius 500`,
+  `claim BP_ResourceNode555`, `unlock Recipe_Alternate_PureIronIngot_C`,
+  `undo`), with blank lines and `#` comment lines skipped, so it can be read
+  and edited by hand. fac writes canonical forms: node ids and recipe keys
+  after resolving loose names, power with at most 6 decimals, radius to the
+  centimeter. So a log replays the same anywhere. A hand-edited log is
+  decoded with bounds (1 MiB) and refused with its line number on any error.
+- **Undo is an event**, so the log only grows. It cancels the latest event
+  still in effect that is not an undo; repeated undos walk back one event at
+  a time. Undos are never undone (no redo yet), and an undo with nothing left
+  to cancel changes nothing on replay; `fac state undo` refuses it (exit 1)
+  rather than log it.
+- **An event that changes nothing is not logged** (exit 0, says so), so
+  setting the same tier twice is safe for an agent and keeps the log clean.
+- **Limits fac owns until step 4:** tiers 0 to 9, belts Mk 1 to 6, pipes Mk
+  1 and 2 (`src/state/state.zig`). Step 4 should replace them with what
+  docs.json says. Claims must be map node ids; unlocks must be alternate
+  recipes. Claims are not checked against the radius: the state records
+  facts, and the planner decides what is in reach.
+- **Not yet:** releasing one claim or lock other than by undoing back to it,
+  redo, and import from a save file (the importer will emit these same
+  events).
+
 ### Known gaps in the data
 
 These are true of docs.json as fac reads it today. Each must be handled
@@ -124,7 +154,7 @@ before the level named.
   this). Generators and fuels belong with step 9.
 - **Alternates are marked two inconsistent ways** in docs.json (key prefix
   and display name). fac counts either (`isAlternate` in `src/docs/docs.zig`).
-  Which alternates a player has unlocked is a later input, not data.
+  Which alternates a player has unlocked is state (step 5), not data.
 
 And of mapdata.json, found when fac learned the map:
 
@@ -155,8 +185,8 @@ These rules hold for every change. Cite their IDs in plans and reviews.
   centimeters, rounded once when mapdata.json is decoded, so distances
   compare exactly in integers (`Position` in `src/catalog/map.zig`).
 - **Q1.2** Outside bytes never crash or hang fac. `docs.json`, command-line
-  arguments, and any future input file are decoded with bounds and return
-  errors with context. Every decoder of outside bytes has a property test that
+  arguments, the player's state log, and any future input file are decoded
+  with bounds and return errors with context. Every decoder of outside bytes has a property test that
   feeds it random bytes.
 - **Q1.3** The real dataset's invariants are tested against
   `bootstrap/docs.json`: every reference resolves, every recipe has one machine and at
@@ -184,14 +214,16 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 ### Q4 Architecture
 
 - **Q4.1** Dependencies point one way: `core` ← `catalog` ← `docs`,
-  `mapdata`, and `resolve` ← `cli` ← `main.zig`. `catalog` never parses bytes; decoders
-  never print and never import each other; `cli` never reads either file's
-  format.
+  `mapdata`, `resolve`, and `state` ← `cli` ← `main.zig`. `catalog` never
+  parses bytes; decoders never print and never import each other; `cli`
+  never decodes a file's format itself: it reads and appends the state log's
+  bytes, and `state` decodes them.
 - **Q4.2** `src/main.zig` only wires. Feature logic lives in the module that
   owns it.
-- **Q4.3** fac reads no outside bytes at run time: decoders run only in
-  `fac-ir`, and fac's data is the IR compiled in. The originals never enter
-  git; the IR, which holds facts only, does.
+- **Q4.3** fac reads no game or map bytes at run time: their decoders run
+  only in `fac-ir`, and fac's data is the IR compiled in. The originals never
+  enter git; the IR, which holds facts only, does. The one file fac reads at
+  run time is the player's own state log (step 5).
 
 ### Q5 Tests
 

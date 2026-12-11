@@ -1,0 +1,5 @@
+$ fac state log
+exit: 0
+--- stdout
+fac.state does not exist yet: no events.
+--- stderr

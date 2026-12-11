@@ -1,0 +1,10 @@
+# setup: fac state tier 1
+$ fac state tier 2 --state=mine.state
+exit: 0
+--- stdout
+Logged event 1 to mine.state: tier 2
+--- stderr
+--- file fac.state
+tier 1
+--- file mine.state
+tier 2

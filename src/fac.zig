@@ -9,16 +9,20 @@ pub const catalog = @import("catalog/catalog.zig");
 pub const docs = @import("docs/docs.zig");
 pub const mapdata = @import("mapdata/mapdata.zig");
 pub const resolve = @import("resolve/resolve.zig");
+pub const state = @import("state/state.zig");
 pub const cli = @import("cli/cli.zig");
 
 test {
     _ = @import("core/rational.zig");
     _ = @import("core/json_reader.zig");
+    _ = @import("core/map_point.zig");
     _ = @import("catalog/catalog.zig");
     _ = @import("catalog/map.zig");
     _ = @import("docs/ue_text.zig");
     _ = @import("docs/docs.zig");
     _ = @import("mapdata/mapdata.zig");
     _ = @import("resolve/resolve.zig");
+    _ = @import("state/state.zig");
+    _ = @import("state/log.zig");
     _ = @import("cli/cli.zig");
 }
