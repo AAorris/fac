@@ -384,6 +384,9 @@ pub fn resolve(
             if (source != .recipe or source.recipe != recipe_index) continue;
             // An item listed twice counts once, with both amounts.
             if (listedBefore(recipe.outputs, position, output.item)) continue;
+            // What runs make is never negative, so with nothing used
+            // nothing is short. Most recipes stop here, cheaply.
+            if (used[output.item].isZero()) continue;
             const shortfall = try used[output.item].sub(made[output.item]);
             if (!shortfall.isPositive()) continue;
             // Net of what the recipe uses of the same item; the rule only

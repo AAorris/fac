@@ -20,6 +20,12 @@ const Budgets = struct {
 
 const warmup_runs = 2;
 const measured_runs = 15;
+/// A case over budget is measured again, up to this many times in all, and
+/// keeps its best median. A machine that slows for a moment (on a shared
+/// host, now and then a case runs 1.5 times slower for tens of
+/// milliseconds) then fails no budget, while a real regression fails every
+/// attempt.
+const max_attempts = 3;
 
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
@@ -59,16 +65,18 @@ pub fn main(init: std.process.Init) !u8 {
         try measure(io, "fac plan ACU (cold process)", budgets.plan_acu_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "adaptive control unit", "1", "--json", "--state", "bench-no-such.state" } }),
     };
 
-    try out.print("{s: <30}{s: >11}{s: >11}{s: >11}  result\n", .{ "benchmark", "median", "min", "budget" });
+    try out.print("{s: <34}{s: >11}{s: >11}{s: >11}  result\n", .{ "benchmark", "median", "min", "budget" });
     var over: usize = 0;
     for (results) |r| {
         const ok = r.median_ms <= r.budget_ms;
         if (!ok) over += 1;
-        try out.print("{s: <30}{d: >8.2} ms{d: >8.2} ms{d: >8.2} ms  {s}\n", .{
+        try out.print("{s: <34}{d: >8.2} ms{d: >8.2} ms{d: >8.2} ms  {s}", .{
             r.name, r.median_ms, r.min_ms, r.budget_ms, if (ok) "ok" else "OVER BUDGET",
         });
+        if (r.attempts > 1) try out.print(" (best of {d} attempts)", .{r.attempts});
+        try out.writeByte('\n');
     }
-    try out.print("ReleaseSafe, {d} runs each after {d} warmup runs.\n", .{ measured_runs, warmup_runs });
+    try out.print("ReleaseSafe, {d} runs each after {d} warmup runs; a case over budget is measured again, up to {d} attempts.\n", .{ measured_runs, warmup_runs, max_attempts });
     return if (over == 0) 0 else 1;
 }
 
@@ -77,19 +85,36 @@ const Result = struct {
     median_ms: f64,
     min_ms: f64,
     budget_ms: f64,
+    attempts: usize,
 };
 
+/// Times `func`: its median and fastest of `measured_runs`, after
+/// `warmup_runs`. Over budget, it measures again, up to `max_attempts`.
 fn measure(io: std.Io, name: []const u8, budget_ms: f64, comptime func: anytype, args: anytype) !Result {
-    for (0..warmup_runs) |_| try @call(.auto, func, args);
-    var samples: [measured_runs]f64 = undefined;
-    for (&samples) |*sample| {
-        const start = std.Io.Timestamp.now(io, .awake);
-        try @call(.auto, func, args);
-        const elapsed = start.durationTo(std.Io.Timestamp.now(io, .awake));
-        sample.* = @as(f64, @floatFromInt(elapsed.nanoseconds)) / std.time.ns_per_ms;
+    var best: ?Result = null;
+    var attempts: usize = 0;
+    while (attempts < max_attempts) {
+        attempts += 1;
+        for (0..warmup_runs) |_| try @call(.auto, func, args);
+        var samples: [measured_runs]f64 = undefined;
+        for (&samples) |*sample| {
+            const start = std.Io.Timestamp.now(io, .awake);
+            try @call(.auto, func, args);
+            const elapsed = start.durationTo(std.Io.Timestamp.now(io, .awake));
+            sample.* = @as(f64, @floatFromInt(elapsed.nanoseconds)) / std.time.ns_per_ms;
+        }
+        std.mem.sort(f64, &samples, {}, std.sort.asc(f64));
+        const median = samples[measured_runs / 2];
+        // The best median, and the fastest run of any attempt.
+        const fastest = if (best) |b| @min(b.min_ms, samples[0]) else samples[0];
+        if (best == null or median < best.?.median_ms) {
+            best = .{ .name = name, .median_ms = median, .min_ms = fastest, .budget_ms = budget_ms, .attempts = 0 };
+        } else best.?.min_ms = fastest;
+        if (best.?.median_ms <= budget_ms) break;
     }
-    std.mem.sort(f64, &samples, {}, std.sort.asc(f64));
-    return .{ .name = name, .median_ms = samples[measured_runs / 2], .min_ms = samples[0], .budget_ms = budget_ms };
+    var result = best.?;
+    result.attempts = attempts;
+    return result;
 }
 
 /// What every data command does before its own work: index the IR.

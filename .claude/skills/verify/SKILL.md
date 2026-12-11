@@ -51,7 +51,9 @@ zig build bench
 Run it when a change touches decoding, the docs processor, the dataset,
 startup, CLI dispatch, or building the catalog, and at every checkpoint. It
 builds ReleaseSafe whatever `-Doptimize` says, times each case 15 times after
-2 warmups, and fails when a median exceeds `bench/budgets.zon`.
+2 warmups, and fails when a median exceeds `bench/budgets.zon`. A case over
+budget is measured again, up to 3 attempts, since a shared machine slows
+for moments; the table says when it took more than one.
 
 - Faster now? Tighten the budget to about 30% over the new median and update
   the comment with the date and numbers.

@@ -24,13 +24,26 @@
 // on the same plan code, 3.64 to 3.66 ms, against 3.57 to 3.60 before step
 // 7. The plan itself grew by about 0.05 ms; the rest moves with the
 // benchmark binary's layout. Both stay under their budgets.
+//
+// Tightened 2026-12-11 on the same Linux machine, after the integration
+// review. `zig build bench` had failed now and then: run 60 times, 8 runs
+// put one in-process case over budget, its median 1.2 to 1.6 times the
+// usual (plan 4.76 to 6.39 ms, suggest 8.25 and 8.41), often with the
+// slowdown starting mid-case: the machine, not fac, since the same code
+// measured again a moment later is back at its usual time. So a case over
+// budget is now measured again, up to 3 attempts (`bench.zig`); 60 runs
+// then had no failure and 3 retries. And `Rational`
+// reduces in 64 bits when it can and the resolver skips items nothing
+// uses: plan every item 3.86 to 3.95 ms before, 3.10 to 3.16 after;
+// suggest each item 5.87 to 5.96 before, 4.74 to 4.77 after. Both
+// budgets sit about 30% above the new medians.
 .{
     .catalog_init_ms = 0.1,
     .help_cold_ms = 18,
     .recipe_cold_ms = 19,
     .resources_cold_ms = 19,
-    .plan_every_item_ms = 4.5,
-    .suggest_every_item_ms = 7.6,
+    .plan_every_item_ms = 4.1,
+    .suggest_every_item_ms = 6.2,
     .plan_hmf_cold_ms = 19,
     .plan_acu_cold_ms = 19,
 }

@@ -191,12 +191,28 @@ pub const Rational = struct {
             n = -n;
             d = -d;
         }
-        const divisor: i128 = @intCast(gcd(@abs(n), @abs(d)));
-        n = @divExact(n, divisor);
-        d = @divExact(d, divisor);
+        // Most values fit in 64 bits, where the gcd and the divisions are
+        // several times faster than in 128, and planning does many.
+        const magnitude = @abs(n);
+        if (magnitude <= std.math.maxInt(u64) and d <= std.math.maxInt(u64)) {
+            const m: u64 = @intCast(magnitude);
+            const e: u64 = @intCast(d);
+            const divisor = std.math.gcd(m, e); // e > 0, so divisor >= 1
+            const reduced: i128 = m / divisor;
+            return .{
+                .num = std.math.cast(i64, if (n < 0) -reduced else reduced) orelse return error.Overflow,
+                .den = std.math.cast(i64, e / divisor) orelse return error.Overflow,
+            };
+        }
+        return reduceWide(n, d);
+    }
+
+    /// `reduce` in 128 bits, for a positive `den`.
+    fn reduceWide(num: i128, den: i128) Error!Rational {
+        const divisor: i128 = @intCast(gcd(@abs(num), @abs(den)));
         return .{
-            .num = std.math.cast(i64, n) orelse return error.Overflow,
-            .den = std.math.cast(i64, d) orelse return error.Overflow,
+            .num = std.math.cast(i64, @divExact(num, divisor)) orelse return error.Overflow,
+            .den = std.math.cast(i64, @divExact(den, divisor)) orelse return error.Overflow,
         };
     }
 
@@ -360,6 +376,36 @@ test "property: every result is normalized and order agrees with subtraction" {
         const expected: std.math.Order = if (difference.num > 0) .gt else if (difference.num < 0) .lt else .eq;
         try testing.expectEqual(expected, a.order(b));
     }
+}
+
+test "property: reducing in 64 bits gives what 128 bits give" {
+    var prng: std.Random.DefaultPrng = .init(0x64_128);
+    const random = prng.random();
+    for (0..20000) |index| {
+        // Magnitudes of every width up to 2^126, as products and sums of
+        // i64 values reach, with a shared factor so most values reduce.
+        const bits = random.uintAtMost(u7, 126);
+        const factor: i128 = random.intRangeAtMost(i64, 1, 1 << 20);
+        var num: i128 = @divTrunc(random.int(i128) >> @intCast(127 - bits), factor) * factor;
+        var den: i128 = @max(1, @divTrunc(@as(i128, @intCast(@abs(random.int(i128)) >> @intCast(127 - bits))), factor)) * factor;
+        // Edges: zero, one, and the ends of i64 and u64.
+        switch (index % 50) {
+            0 => num = 0,
+            1 => den = 1,
+            2 => num = std.math.minInt(i64),
+            3 => num = -@as(i128, std.math.maxInt(u64)),
+            4 => den = std.math.maxInt(u64),
+            else => {},
+        }
+        if (random.boolean()) den = -den;
+        const want = if (den < 0) Rational.reduceWide(-num, -den) else Rational.reduceWide(num, den);
+        const got = Rational.reduce(num, den);
+        if (want) |w| try testing.expectEqual(w, try got) else |err| try testing.expectError(err, got);
+    }
+    try testing.expectEqual(Rational.int(std.math.minInt(i64)), try Rational.reduce(std.math.minInt(i64), 1));
+    try testing.expectEqual(Rational.int(std.math.minInt(i64)), try Rational.reduce(std.math.maxInt(i64) + 1, -1));
+    try testing.expectError(error.Overflow, Rational.reduce(std.math.maxInt(i64) + 1, 1));
+    try testing.expectError(error.Overflow, Rational.reduce(1, std.math.maxInt(u64)));
 }
 
 test "property: format then parseDecimal returns a terminating value exactly" {
