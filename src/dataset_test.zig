@@ -64,6 +64,46 @@ test "the map has every node of bootstrap/mapdata.json, by resource and purity" 
     try testing.expectEqual(map.nodes.len, total);
 }
 
+test "every node lies on the map, and each well's satellites cluster" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try decodeDataset(arena.allocator());
+    const map = try decodeMap(arena.allocator(), c);
+    // The playable map spans about -3 km to 4.1 km; 5 km bounds it.
+    const bound_cm = 5000 * fac.catalog.Position.cm_per_meter;
+    for (map.nodes, 0..) |node, index| {
+        try testing.expect(@abs(node.position.x) < bound_cm and @abs(node.position.y) < bound_cm);
+        // No two nodes share a spot.
+        for (map.nodes[index + 1 ..]) |other| {
+            try testing.expect(!std.meta.eql(node.position, other.position));
+        }
+        // A satellite sits within 150 m of every other satellite of its well
+        // (64 to 115 m apart on this map).
+        const well = node.well orelse continue;
+        for (map.nodes) |other| {
+            if (other.well != well) continue;
+            try testing.expect(node.position.within(other.position, 150 * fac.catalog.Position.cm_per_meter));
+        }
+    }
+}
+
+test "positions match the map players read" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try decodeDataset(arena.allocator());
+    const map = try decodeMap(arena.allocator(), c);
+    // The stakeholder read this nitrogen node off the map as
+    // "-249,899 / -190,381": the map shows the game's own units, x then y.
+    const shown: fac.catalog.Position = .{ .x = -249899, .y = -190381, .z = 0 };
+    var found: ?fac.catalog.Node = null;
+    for (map.nodes) |node| {
+        if (node.position.x == shown.x and node.position.y == shown.y) found = node;
+    }
+    const node = found orelse return error.TestUnexpectedResult;
+    try testing.expectEqualStrings("Desc_NitrogenGas_C", c.items[node.resource].key);
+    try testing.expectEqual(fac.catalog.Site.well, node.site());
+}
+
 test "every node can be worked by an extractor that stands on it" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -176,7 +216,7 @@ test "the inputs no recipe makes are exactly the gathered ones" {
     defer arena.deinit();
     const c = try decodeDataset(arena.allocator());
     // Gathered from the world, or made by power plants, which fac does not
-    // model yet (ROADMAP.md L5).
+    // model yet (ROADMAP.md step 9).
     const expected = [_][]const u8{
         "Desc_Crystal_C",      "Desc_Crystal_mk2_C",    "Desc_Crystal_mk3_C",  "Desc_Gift_C",
         "Desc_HatcherParts_C", "Desc_HogParts_C",       "Desc_Leaves_C",       "Desc_Mycelia_C",

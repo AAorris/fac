@@ -73,12 +73,13 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
         .machine => session.showMachine(parsed.query),
         .resources => session.listResources(),
         .resource => session.showResource(parsed.query),
+        .nodes => session.listNodes(parsed),
     };
 }
 
 // ------------------------------------------------------------- arguments
 
-const Command = enum { help, version, items, item, recipes, recipe, machines, machine, resources, resource };
+const Command = enum { help, version, items, item, recipes, recipe, machines, machine, resources, resource, nodes };
 
 const Flag = enum {
     json,
@@ -86,10 +87,13 @@ const Flag = enum {
     produces,
     consumes,
     alternate,
+    resource,
+    near,
+    within,
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes => true,
+            .machine, .produces, .consumes, .resource, .near, .within => true,
             .json, .alternate => false,
         };
     }
@@ -120,6 +124,7 @@ const specs = [_]Spec{
     .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine", .takes_query = true, .flags = &.{.json} },
     .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json} },
     .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json} },
+    .{ .command = .nodes, .usage = "nodes", .summary = "List map nodes and wells with their positions", .flags = &.{ .json, .resource, .near, .within } },
     .{ .command = .help, .usage = "help", .summary = "Show this help" },
     .{ .command = .version, .usage = "version", .summary = "Show fac's version" },
 };
@@ -130,6 +135,9 @@ const flag_help = [_]struct { []const u8, []const u8 }{
     .{ "--produces <name or key>", "recipes: only those that output this item" },
     .{ "--consumes <name or key>", "recipes: only those that take this item" },
     .{ "--alternate", "recipes: only alternate recipes" },
+    .{ "--resource <name or key>", "nodes: only nodes of this resource" },
+    .{ "--near \"<x> / <y>\"", "nodes: only those near this map position, nearest first" },
+    .{ "--within <meters>", "nodes: the radius for --near (default 300)" },
 };
 
 const help_text = blk: {
@@ -164,7 +172,18 @@ const Parsed = struct {
     produces: ?[]const u8 = null,
     consumes: ?[]const u8 = null,
     alternate: bool = false,
+    resource: ?[]const u8 = null,
+    near: ?[]const u8 = null,
+    within: ?[]const u8 = null,
+    /// `near` and `within`, read: a map point in centimeters, and a radius.
+    center: ?catalog.Position = null,
+    radius_cm: u64 = default_radius_m * catalog.Position.cm_per_meter,
 };
+
+/// The radius `nodes --near` uses without `--within`.
+const default_radius_m = 300;
+/// The largest `--within` accepted, in meters: wider than the whole map.
+const max_radius_m = 20_000;
 
 /// Why arguments were refused. Fields borrow the arguments.
 const UsageError = union(enum) {
@@ -175,9 +194,13 @@ const UsageError = union(enum) {
     repeated_flag: []const u8,
     missing_query: []const u8,
     unexpected_argument: struct { argument: []const u8, command: []const u8 },
+    invalid_value: struct { flag: []const u8, value: []const u8, expected: []const u8 },
+    needs_flag: struct { flag: []const u8, needs: []const u8 },
 
     pub fn format(err: UsageError, writer: *Writer) Writer.Error!void {
         switch (err) {
+            .invalid_value => |e| try writer.print("{s} '{s}' is not {s}", .{ e.flag, e.value, e.expected }),
+            .needs_flag => |e| try writer.print("{s} needs {s}", .{ e.flag, e.needs }),
             .unknown_command => |name| try writer.print("unknown command '{s}'", .{name}),
             .unknown_flag => |name| try writer.print("unknown flag '{s}'", .{name}),
             .flag_not_allowed => |e| try writer.print("'{s}' does not take {s}", .{ e.command, e.flag }),
@@ -250,6 +273,9 @@ fn parse(arena: Allocator, args: []const [:0]const u8, usage_error: *UsageError)
             .machine => setValue(&parsed.machine, value.?),
             .produces => setValue(&parsed.produces, value.?),
             .consumes => setValue(&parsed.consumes, value.?),
+            .resource => setValue(&parsed.resource, value.?),
+            .near => setValue(&parsed.near, value.?),
+            .within => setValue(&parsed.within, value.?),
         };
         if (repeated) {
             usage_error.* = .{ .repeated_flag = flag.name() };
@@ -261,7 +287,69 @@ fn parse(arena: Allocator, args: []const [:0]const u8, usage_error: *UsageError)
         return error.Usage;
     }
     parsed.query = words.items;
+    if (parsed.near) |text| {
+        parsed.center = parsePoint(text) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--near", .value = text, .expected = "a map position as the map shows it, such as \"-249,899 / -190,381\"" } };
+            return error.Usage;
+        };
+    }
+    if (parsed.within) |text| {
+        if (parsed.near == null) {
+            usage_error.* = .{ .needs_flag = .{ .flag = "--within", .needs = "--near" } };
+            return error.Usage;
+        }
+        parsed.radius_cm = parseRadius(text) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--within", .value = text, .expected = "a distance in meters from 0 to 20000" } };
+            return error.Usage;
+        };
+    }
     return parsed;
+}
+
+/// A position as the map shows it, `-249,899 / -190,381`: x and y in the
+/// game's units (centimeters), split by a slash, with optional thousands
+/// separators.
+fn parsePoint(text: []const u8) ?catalog.Position {
+    const slash = std.mem.findScalar(u8, text, '/') orelse return null;
+    const x = parseMapNumber(std.mem.trim(u8, text[0..slash], " ")) orelse return null;
+    const y = parseMapNumber(std.mem.trim(u8, text[slash + 1 ..], " ")) orelse return null;
+    return .{ .x = x, .y = y, .z = 0 };
+}
+
+/// `-249,899`, `-249899`, or `-249899.5`, rounded to a whole unit. Commas
+/// must group thousands, so `1,2` is refused rather than read as 12.
+fn parseMapNumber(text: []const u8) ?i32 {
+    var digits: [32]u8 = undefined;
+    var len: usize = 0;
+    const point = std.mem.findScalar(u8, text, '.') orelse text.len;
+    const sign: usize = if (text.len > 0 and text[0] == '-') 1 else 0;
+    const whole = text[sign..point];
+    if (std.mem.findScalar(u8, whole, ',') != null) {
+        var groups = std.mem.splitScalar(u8, whole, ',');
+        const first = groups.first();
+        if (first.len == 0 or first.len > 3) return null;
+        while (groups.next()) |group| if (group.len != 3) return null;
+    }
+    for (text) |char| {
+        if (char == ',') continue;
+        if (len == digits.len) return null;
+        digits[len] = char;
+        len += 1;
+    }
+    const value = Rational.parseDecimal(digits[0..len]) catch return null;
+    return std.math.cast(i32, value.round());
+}
+
+fn parseRadius(text: []const u8) ?u64 {
+    const meters = Rational.parseDecimal(text) catch return null;
+    if (meters.num < 0 or meters.order(Rational.int(max_radius_m)) == .gt) return null;
+    return @intCast(metersToCm(text) orelse return null);
+}
+
+fn metersToCm(text: []const u8) ?i32 {
+    const meters = Rational.parseDecimal(text) catch return null;
+    const cm = meters.mul(Rational.int(catalog.Position.cm_per_meter)) catch return null;
+    return std.math.cast(i32, cm.round());
 }
 
 /// Sets a boolean flag; true when it was already set.
@@ -617,6 +705,126 @@ const ResourceSnapshot = struct {
     }
 };
 
+/// A horizontal map position in the game's units (centimeters), as the map
+/// shows it and as `--near` takes it.
+const MapPoint = struct {
+    x: i32,
+    y: i32,
+};
+
+/// A node's position in the game's units (centimeters); z is height.
+const Point = struct {
+    x: i32,
+    y: i32,
+    z: i32,
+
+    fn of(position: catalog.Position) Point {
+        return .{ .x = position.x, .y = position.y, .z = position.z };
+    }
+};
+
+/// `-249,899`: a map coordinate with thousands separators, as the map
+/// shows it.
+const MapNumber = struct {
+    value: i32,
+
+    pub fn format(n: MapNumber, writer: *Writer) Writer.Error!void {
+        var digits: [16]u8 = undefined;
+        const text = std.mem.print(&digits, "{d}", .{@abs(n.value)}) catch unreachable; // 10 digits at most
+        if (n.value < 0) try writer.writeByte('-');
+        for (text, 0..) |digit, index| {
+            if (index > 0 and (text.len - index) % 3 == 0) try writer.writeByte(',');
+            try writer.writeByte(digit);
+        }
+    }
+};
+
+fn cmToMeters(cm: i64) Rational.Error!Rational {
+    return Rational.init(cm, catalog.Position.cm_per_meter);
+}
+
+const NodesSnapshot = struct {
+    map_version: []const u8,
+    /// The point asked for with `--near`, and its radius in meters.
+    near: ?MapPoint,
+    within_m: ?Rational,
+    nodes: []const Row,
+    /// Per resource among the listed nodes, in name order.
+    totals: []const Total,
+
+    const Row = struct {
+        id: []const u8,
+        resource: Ref,
+        unit: []const u8,
+        purity: catalog.Purity,
+        site: catalog.Site,
+        /// The well's core, for a well satellite.
+        well: ?[]const u8,
+        position: Point,
+        /// Horizontal, from the `--near` point, rounded down to the centimeter.
+        distance_m: ?Rational,
+        /// The fastest extractor that stands here, and what it yields at 100%.
+        fastest: ?Ref,
+        per_minute: Rational,
+    };
+
+    const Total = struct {
+        resource: Ref,
+        unit: []const u8,
+        nodes: catalog.PurityCounts,
+        well_satellites: catalog.PurityCounts,
+        /// The listed nodes' `per_minute`, summed.
+        per_minute: Rational,
+    };
+
+    fn text(s: NodesSnapshot, out: *Output) Error!void {
+        if (s.near) |p| {
+            try out.w.print("Nodes within {f} m of {f} / {f}, nearest first.", .{ s.within_m.?, MapNumber{ .value = p.x }, MapNumber{ .value = p.y } });
+        } else {
+            try out.w.print("{f} listed.", .{count(s.nodes.len, "node")});
+        }
+        try out.w.print(" Map data version {s}.\n", .{s.map_version});
+        if (s.nodes.len == 0) {
+            try out.w.writeAll("No nodes match.\n");
+            return;
+        }
+        try out.w.writeAll("Positions are as the map shows them; distances are in meters. Rates are per\nminute at 100% clock with the fastest extractor.\n\n");
+        var table = if (s.near != null)
+            try out.table(&.{ "Distance", "Resource", "Purity", "Site", "Fastest extractor", "Per minute", "Position", "Height", "Id" })
+        else
+            try out.table(&.{ "Resource", "Purity", "Site", "Fastest extractor", "Per minute", "Position", "Height", "Id" });
+        for (s.nodes) |row| {
+            const cells = [_][]const u8{
+                if (row.distance_m) |d| try out.number(d) else "",
+                row.resource.name,
+                @tagName(row.purity),
+                @tagName(row.site),
+                if (row.fastest) |f| f.name else "-",
+                try out.number(row.per_minute),
+                try out.arena.print("{f} / {f}", .{ MapNumber{ .value = row.position.x }, MapNumber{ .value = row.position.y } }),
+                try out.arena.print("{f}", .{MapNumber{ .value = row.position.z }}),
+                row.id,
+            };
+            try table.row(if (s.near != null) &cells else cells[1..]);
+        }
+        try table.finish();
+
+        try out.w.writeAll("\nTotals (impure/normal/pure):\n");
+        var totals = try out.table(null);
+        for (s.totals) |t| {
+            try totals.row(&.{
+                t.resource.name,
+                try out.arena.print("{f}", .{count(t.nodes.total(), "node")}),
+                try out.purityCounts(t.nodes),
+                try out.arena.print("{f}", .{count(t.well_satellites.total(), "well satellite")}),
+                try out.purityCounts(t.well_satellites),
+                try out.arena.print("{f} {s} per minute", .{ t.per_minute, t.unit }),
+            });
+        }
+        try totals.finish();
+    }
+};
+
 // --------------------------------------------------------------- commands
 
 const Session = struct {
@@ -853,6 +1061,110 @@ const Session = struct {
             .extraction = extraction,
             .map_max_per_minute = try mapMaximum(extraction),
         });
+    }
+
+    fn listNodes(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        var only: ?catalog.ItemIndex = null;
+        if (parsed.resource) |query| {
+            const index = try session.lookup(catalog.Item, "resource", "items", session.data.items, query) orelse return exit_failed;
+            const found = session.data.items[index];
+            if (!found.raw) {
+                try session.ctx.stderr.print("fac: {s} ({s}) is not a raw resource, so it has no nodes\n", .{ found.name, found.key });
+                return exit_failed;
+            }
+            only = index;
+        }
+        const map = try session.loadMap() orelse return exit_failed;
+
+        var picked: std.ArrayList(Picked) = .empty;
+        for (map.nodes) |node| {
+            if (only) |resource| if (node.resource != resource) continue;
+            var distance_squared: u128 = 0;
+            if (parsed.center) |center| {
+                if (!node.position.within(center, parsed.radius_cm)) continue;
+                distance_squared = node.position.horizontalDistanceSquared(center);
+            }
+            try picked.append(arena, .{ .node = node, .distance_squared = distance_squared });
+        }
+        const SortContext = struct { items: []const catalog.Item, by_distance: bool };
+        std.mem.sort(Picked, picked.items, SortContext{ .items = session.data.items, .by_distance = parsed.center != null }, struct {
+            fn less(context: SortContext, a: Picked, b: Picked) bool {
+                if (context.by_distance and a.distance_squared != b.distance_squared) return a.distance_squared < b.distance_squared;
+                if (!context.by_distance and a.node.resource != b.node.resource) {
+                    return lessByName(context.items[a.node.resource], context.items[b.node.resource]);
+                }
+                // Richest first, then by id so the order never depends on the file.
+                if (a.node.purity != b.node.purity) return @backingInt(a.node.purity) > @backingInt(b.node.purity);
+                return std.mem.lessThan(u8, a.node.id, b.node.id);
+            }
+        }.less);
+
+        const rows = try arena.alloc(NodesSnapshot.Row, picked.items.len);
+        const totals = try arena.alloc(?NodesSnapshot.Total, session.data.items.len);
+        @memset(totals, null);
+        for (picked.items, rows) |p, *row| {
+            const node = p.node;
+            const it = session.data.items[node.resource];
+            const fastest = session.fastestExtractor(node.resource, node.site());
+            const per_minute = if (fastest) |f| try f.per_minute.mul(node.purity.multiplier()) else Rational.zero;
+            row.* = .{
+                .id = node.id,
+                .resource = .of(it),
+                .unit = it.form.unit(),
+                .purity = node.purity,
+                .site = node.site(),
+                .well = if (node.well) |well| map.wells[well] else null,
+                .position = Point.of(node.position),
+                .distance_m = if (parsed.center != null) try cmToMeters(@intCast(std.math.sqrt(p.distance_squared))) else null,
+                .fastest = if (fastest) |f| Ref.of(session.data.machines[f.machine]) else null,
+                .per_minute = per_minute,
+            };
+            const total = &totals[node.resource];
+            if (total.* == null) total.* = .{ .resource = .of(it), .unit = it.form.unit(), .nodes = .{}, .well_satellites = .{}, .per_minute = .zero };
+            switch (node.site()) {
+                .node => total.*.?.nodes.add(node.purity),
+                .well => total.*.?.well_satellites.add(node.purity),
+                .water => unreachable, // a map node never stands on open water
+            }
+            total.*.?.per_minute = try total.*.?.per_minute.add(per_minute);
+        }
+        var summary: std.ArrayList(NodesSnapshot.Total) = .empty;
+        for (try byName(catalog.Item, arena, session.data.items)) |index| {
+            if (totals[index]) |total| try summary.append(arena, total);
+        }
+        return session.emit(NodesSnapshot{
+            .map_version = map.version,
+            .near = if (parsed.center) |c| .{ .x = c.x, .y = c.y } else null,
+            .within_m = if (parsed.center != null) try cmToMeters(@intCast(parsed.radius_cm)) else null,
+            .nodes = rows,
+            .totals = summary.items,
+        });
+    }
+
+    const Picked = struct { node: catalog.Node, distance_squared: u128 };
+    const Fastest = struct { machine: catalog.MachineIndex, per_minute: Rational };
+
+    /// The extractor with the highest rate that can stand on `site` and
+    /// extract `resource`; ties go to the name that sorts first.
+    fn fastestExtractor(session: Session, resource: catalog.ItemIndex, site: catalog.Site) ?Fastest {
+        var best: ?Fastest = null;
+        for (session.data.machines, 0..) |m, index| {
+            if (m.kind != .extractor) continue;
+            const extractor = m.kind.extractor;
+            if (extractor.site != site) continue;
+            if (std.mem.findScalar(catalog.ItemIndex, extractor.resources, resource) == null) continue;
+            const rate = extractor.perMinute() catch continue; // a rate that overflows is never the fastest
+            if (best) |b| {
+                switch (rate.order(b.per_minute)) {
+                    .lt => continue,
+                    .eq => if (!lessByName(m, session.data.machines[b.machine])) continue,
+                    .gt => {},
+                }
+            }
+            best = .{ .machine = @intCast(index), .per_minute = rate };
+        }
+        return best;
     }
 
     /// Decodes the embedded map, or explains on stderr why not (exit 1).
@@ -1154,6 +1466,84 @@ test "a resource counts its nodes by purity and its map limits" {
     try testing.expectEqualStrings("fac: Iron Ingot (Desc_IronIngot_C) is not a raw resource; see 'fac item Desc_IronIngot_C'\n", ingot.stderr);
 }
 
+test "nodes near a point are filtered by exact distance, nearest first" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Fixture iron nodes sit at (10, 20) m and (510, 20) m: 22.36 m and
+    // 510.39 m from the origin.
+    const close = try runForTest(a, &.{ "nodes", "--near", "0 / 0", "--within", "500", "--json" });
+    try testing.expectEqual(exit_ok, close.code);
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, close.stdout, .{});
+    const nodes = parsed.object.get("nodes").?.array.items;
+    try testing.expectEqual(@as(usize, 1), nodes.len);
+    try testing.expectEqualStrings("Level.BP_ResourceNode2", nodes[0].object.get("id").?.string);
+    try testing.expect(std.mem.find(u8, close.stdout, "\"distance_m\": 22.36,") != null);
+    // A pure node with a 60 per minute miner yields 120.
+    try testing.expectEqual(@as(i64, 120), nodes[0].object.get("per_minute").?.integer);
+
+    const wider = try runForTest(a, &.{ "nodes", "--near=0/0", "--within=510.4", "--resource", "iron ore" });
+    try testing.expectEqual(exit_ok, wider.code);
+    const second = std.mem.find(u8, wider.stdout, "Level.BP_ResourceNode3").?;
+    try testing.expect(std.mem.find(u8, wider.stdout, "Level.BP_ResourceNode2").? < second);
+
+    const empty = try runForTest(a, &.{ "nodes", "--near", "-300,000 / -300,000", "--within", "10" });
+    try testing.expectEqual(exit_ok, empty.code);
+    try testing.expect(std.mem.find(u8, empty.stdout, "No nodes match.") != null);
+
+    const ingot = try runForTest(a, &.{ "nodes", "--resource", "iron ingot" });
+    try testing.expectEqual(exit_failed, ingot.code);
+    try testing.expectEqualStrings("fac: Iron Ingot (Desc_IronIngot_C) is not a raw resource, so it has no nodes\n", ingot.stderr);
+}
+
+test "nodes refuses a bad point or radius as a usage error" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const cases = [_]struct { args: []const [:0]const u8, message: []const u8 }{
+        .{ .args = &.{ "nodes", "--within", "10" }, .message = "--within needs --near" },
+        .{ .args = &.{ "nodes", "--near", "12" }, .message = "--near '12' is not a map position as the map shows it" },
+        .{ .args = &.{ "nodes", "--near", "a / b" }, .message = "--near 'a / b' is not a map position" },
+        .{ .args = &.{ "nodes", "--near", "1,2 / 0" }, .message = "--near '1,2 / 0' is not a map position" },
+        .{ .args = &.{ "nodes", "--near", "-249,89 / 0" }, .message = "--near '-249,89 / 0' is not a map position" },
+        .{ .args = &.{ "nodes", "--near", "9,999,999,999 / 0" }, .message = "--near '9,999,999,999 / 0' is not a map position" },
+        .{ .args = &.{ "nodes", "--near", "0 / 0", "--within", "-5" }, .message = "--within '-5' is not a distance" },
+        .{ .args = &.{ "nodes", "--near", "0 / 0", "--within", "20001" }, .message = "--within '20001' is not a distance" },
+        .{ .args = &.{ "recipes", "--near", "0 / 0" }, .message = "'recipes' does not take --near" },
+    };
+    for (cases) |case| {
+        const result = try runForTest(a, case.args);
+        try testing.expectEqual(exit_usage, result.code);
+        try testing.expect(std.mem.find(u8, result.stderr, case.message) != null);
+    }
+}
+
+test "map positions read as the map writes them" {
+    try testing.expectEqual(catalog.Position{ .x = -249899, .y = -190381, .z = 0 }, parsePoint("-249,899 / -190,381").?);
+    try testing.expectEqual(catalog.Position{ .x = -249899, .y = 1000, .z = 0 }, parsePoint("-249899/1000").?);
+    try testing.expectEqual(@as(?i32, 2), parseMapNumber("1.5"));
+    try testing.expectEqual(@as(?i32, 999), parseMapNumber("999"));
+    for ([_][]const u8{ "", "-", ",123", "1,23", "1234,567", "12,345,67", "1,,234", "x" }) |bad| {
+        try testing.expectEqual(@as(?i32, null), parseMapNumber(bad));
+    }
+    var buffer: [32]u8 = undefined;
+    try testing.expectEqualStrings("-249,899", try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = -249899 }}));
+    try testing.expectEqualStrings("0", try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = 0 }}));
+    try testing.expectEqualStrings("999", try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = 999 }}));
+    try testing.expectEqualStrings("-2,147,483,648", try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = std.math.minInt(i32) }}));
+}
+
+test "property: a map number prints as the map does and parses back" {
+    var prng: std.Random.DefaultPrng = .init(0x3A9_9E7);
+    const random = prng.random();
+    var buffer: [32]u8 = undefined;
+    for (0..5000) |_| {
+        const value = random.int(i32);
+        const text = try std.mem.print(&buffer, "{f}", .{MapNumber{ .value = value }});
+        try testing.expectEqual(@as(?i32, value), parseMapNumber(text));
+    }
+}
+
 test "a broken map fails only the commands that read it" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -1256,9 +1646,10 @@ test "property: random arguments never crash the CLI" {
     var prng: std.Random.DefaultPrng = .init(0xC11_0001);
     const random = prng.random();
     const words = [_][:0]const u8{
-        "items",       "item",      "recipes",    "recipe",     "machines",    "machine",  "resources", "help",     "version",
-        "--json",      "--machine", "--produces", "--consumes", "--alternate", "--help",   "iron",      "Iron Ore", "Desc_Water_C",
-        "--machine=x", "",          "-",          "--",         "smelter",     "\x1b[31m", "water",     "resource", "ore",
+        "items",       "item",      "recipes",    "recipe",     "machines",    "machine",  "resources",  "help",     "version",
+        "--json",      "--machine", "--produces", "--consumes", "--alternate", "--help",   "iron",       "Iron Ore", "Desc_Water_C",
+        "--machine=x", "",          "-",          "--",         "smelter",     "\x1b[31m", "water",      "resource", "ore",
+        "nodes",       "--near",    "0 / 0",      "1,2 / 3",    "--within",    "50",       "--resource",
     };
     for (0..2000) |_| {
         _ = arena.reset(.retain_capacity);

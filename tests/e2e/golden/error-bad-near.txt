@@ -1,0 +1,6 @@
+$ fac nodes --near north
+exit: 2
+--- stdout
+--- stderr
+fac: --near 'north' is not a map position as the map shows it, such as "-249,899 / -190,381"
+Run 'fac help' for usage.

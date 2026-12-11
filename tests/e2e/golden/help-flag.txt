@@ -14,6 +14,7 @@ Commands:
   machine <name or key>      Describe a machine
   resources                  List raw resources, their map nodes, and map limits
   resource <name or key>     Describe a raw resource: nodes by purity, extraction
+  nodes                      List map nodes and wells with their positions
   help                       Show this help
   version                    Show fac's version
 
@@ -23,6 +24,9 @@ Flags:
   --produces <name or key>   recipes: only those that output this item
   --consumes <name or key>   recipes: only those that take this item
   --alternate                recipes: only alternate recipes
+  --resource <name or key>   nodes: only nodes of this resource
+  --near "<x> / <y>"         nodes: only those near this map position, nearest first
+  --within <meters>          nodes: the radius for --near (default 300)
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids

@@ -10,8 +10,8 @@ pub const mapdata = @import("mapdata/mapdata.zig");
 pub const cli = @import("cli/cli.zig");
 
 /// The dataset the docs processor made from docs.json at build time
-/// (ROADMAP.md L0). Step 1 of the processor passes docs.json through, so this
-/// is docs.json's bytes.
+/// (ROADMAP.md step 0). For now the processor passes docs.json through, so
+/// this is docs.json's bytes.
 pub const dataset: []const u8 = @embedFile("dataset");
 
 /// bootstrap/mapdata.json's bytes, embedded at build time like the dataset.

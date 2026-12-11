@@ -7,8 +7,8 @@
 // help 13.2, recipe 45.4. Process start alone is most of `help`. Map data
 // added the same day: resources (docs and map) 55.6, and map decode either
 // 6.1 or 7.8 depending on the bench process (each run is tight around one of
-// the two, five runs seen), so its budget sits 30% over the slower mode. L0
-// step 2 (a compact dataset) should bring the cold commands to within a few
+// the two, five runs seen), so its budget sits 30% over the slower mode.
+// Compacting the dataset (ROADMAP step 0) should bring the cold commands within a few
 // milliseconds of `help_cold_ms`, and these budgets will tighten with it.
 .{
     .decode_ms = 36,

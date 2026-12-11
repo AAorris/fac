@@ -16,6 +16,7 @@ pub const Map = @import("map.zig").Map;
 pub const Node = @import("map.zig").Node;
 pub const PurityCounts = @import("map.zig").PurityCounts;
 pub const WellIndex = @import("map.zig").WellIndex;
+pub const Position = @import("map.zig").Position;
 
 pub const Form = enum {
     solid,

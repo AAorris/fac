@@ -1,0 +1,5 @@
+$ fac nodes --resource 'iron plate'
+exit: 1
+--- stdout
+--- stderr
+fac: Iron Plate (Desc_IronPlate_C) is not a raw resource, so it has no nodes

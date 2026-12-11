@@ -1,0 +1,158 @@
+$ fac nodes --near=38000/91700 --within=300 --json
+exit: 0
+--- stdout
+{
+  "map_version": "1796743281",
+  "near": {
+    "x": 38000,
+    "y": 91700
+  },
+  "within_m": 300,
+  "nodes": [
+    {
+      "id": "Persistent_Level:PersistentLevel.BP_ResourceNode576",
+      "resource": {
+        "key": "Desc_OreUranium_C",
+        "name": "Uranium"
+      },
+      "unit": "items",
+      "purity": "normal",
+      "site": "node",
+      "well": null,
+      "position": {
+        "x": 38000,
+        "y": 91736,
+        "z": -4809
+      },
+      "distance_m": 0.36,
+      "fastest": {
+        "key": "Build_MinerMk3_C",
+        "name": "Miner Mk.3"
+      },
+      "per_minute": 240
+    },
+    {
+      "id": "Persistent_Level:PersistentLevel.BP_ResourceNode547_UAID_40B076DF2F79AEE101_1979010387",
+      "resource": {
+        "key": "Desc_OreCopper_C",
+        "name": "Copper Ore"
+      },
+      "unit": "items",
+      "purity": "normal",
+      "site": "node",
+      "well": null,
+      "position": {
+        "x": 58031,
+        "y": 82305,
+        "z": 11801
+      },
+      "distance_m": 221.24,
+      "fastest": {
+        "key": "Build_MinerMk3_C",
+        "name": "Miner Mk.3"
+      },
+      "per_minute": 240
+    },
+    {
+      "id": "Persistent_Level:PersistentLevel.BP_ResourceNode137_2248",
+      "resource": {
+        "key": "Desc_RawQuartz_C",
+        "name": "Raw Quartz"
+      },
+      "unit": "items",
+      "purity": "normal",
+      "site": "node",
+      "well": null,
+      "position": {
+        "x": 34968,
+        "y": 118464,
+        "z": 13410
+      },
+      "distance_m": 269.35,
+      "fastest": {
+        "key": "Build_MinerMk3_C",
+        "name": "Miner Mk.3"
+      },
+      "per_minute": 240
+    },
+    {
+      "id": "Persistent_Level:PersistentLevel.BP_ResourceNode136",
+      "resource": {
+        "key": "Desc_RawQuartz_C",
+        "name": "Raw Quartz"
+      },
+      "unit": "items",
+      "purity": "pure",
+      "site": "node",
+      "well": null,
+      "position": {
+        "x": 37926,
+        "y": 120939,
+        "z": 13370
+      },
+      "distance_m": 292.39,
+      "fastest": {
+        "key": "Build_MinerMk3_C",
+        "name": "Miner Mk.3"
+      },
+      "per_minute": 480
+    }
+  ],
+  "totals": [
+    {
+      "resource": {
+        "key": "Desc_OreCopper_C",
+        "name": "Copper Ore"
+      },
+      "unit": "items",
+      "nodes": {
+        "impure": 0,
+        "normal": 1,
+        "pure": 0
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "per_minute": 240
+    },
+    {
+      "resource": {
+        "key": "Desc_RawQuartz_C",
+        "name": "Raw Quartz"
+      },
+      "unit": "items",
+      "nodes": {
+        "impure": 0,
+        "normal": 1,
+        "pure": 1
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "per_minute": 720
+    },
+    {
+      "resource": {
+        "key": "Desc_OreUranium_C",
+        "name": "Uranium"
+      },
+      "unit": "items",
+      "nodes": {
+        "impure": 0,
+        "normal": 1,
+        "pure": 0
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "per_minute": 240
+    }
+  ]
+}
+--- stderr

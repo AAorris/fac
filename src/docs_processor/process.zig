@@ -1,9 +1,10 @@
 //! The docs processor's transform: docs.json's bytes in, the dataset fac
-//! embeds out (ROADMAP.md L0). It imports only `std` (Q4.3).
+//! embeds out (ROADMAP.md step 0). It imports only `std` (Q4.3).
 //!
-//! Step 1 is the identity, so the pipeline, its build wiring, and its tests
-//! exist before any real transform does. Step 2 will decode once here and
-//! emit a compact dataset, so fac's startup stops parsing 10 MB of JSON.
+//! For now it is the identity, so the pipeline, its build wiring, and its
+//! tests exist before any real transform does. Compaction will decode once
+//! here and emit a compact dataset, so fac's startup stops parsing 10 MB of
+//! JSON.
 
 const std = @import("std");
 

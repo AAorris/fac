@@ -8,6 +8,34 @@ const catalog = @import("catalog.zig");
 
 pub const WellIndex = u16;
 
+/// A point on the map in whole centimeters, the game's own unit: x and y are
+/// horizontal, z is height. The map file writes coordinates as float-like
+/// decimals; they are rounded to the centimeter once, on decoding, so
+/// distances compare exactly in integers. This is the one place fac rounds
+/// outside data (ROADMAP.md Q1.1): a centimeter is far below any building
+/// decision, and exact fractions of those decimals overflow when squared.
+pub const Position = struct {
+    x: i32,
+    y: i32,
+    z: i32,
+
+    pub const cm_per_meter = 100;
+
+    /// The squared horizontal distance to `other`, in cm², exactly.
+    pub fn horizontalDistanceSquared(a: Position, b: Position) u128 {
+        const dx: i128 = @as(i128, a.x) - b.x;
+        const dy: i128 = @as(i128, a.y) - b.y;
+        return @intCast(dx * dx + dy * dy);
+    }
+
+    /// Whether `a` lies within `radius_cm` of `center`, horizontally. A point
+    /// exactly on the circle is within.
+    pub fn within(a: Position, center: Position, radius_cm: u64) bool {
+        const radius: u128 = radius_cm;
+        return a.horizontalDistanceSquared(center) <= radius * radius;
+    }
+};
+
 pub const Node = struct {
     /// The map's own name for the node, such as
     /// `Persistent_Level:PersistentLevel.BP_ResourceNode555`. Unique.
@@ -18,6 +46,7 @@ pub const Node = struct {
     /// For a satellite of a resource well, its well in `Map.wells`; null for
     /// a resource node.
     well: ?WellIndex,
+    position: Position,
 
     pub fn site(node: Node) catalog.Site {
         return if (node.well == null) .node else .well;
@@ -42,7 +71,7 @@ pub const PurityCounts = struct {
         };
     }
 
-    fn add(counts: *PurityCounts, purity: catalog.Purity) void {
+    pub fn add(counts: *PurityCounts, purity: catalog.Purity) void {
         switch (purity) {
             .impure => counts.impure += 1,
             .normal => counts.normal += 1,
@@ -105,7 +134,36 @@ pub const Map = struct {
 const testing = std.testing;
 
 fn testNode(id: []const u8, resource: catalog.ItemIndex, purity: catalog.Purity, well: ?WellIndex) catalog.Node {
-    return .{ .id = id, .resource = resource, .purity = purity, .well = well };
+    return .{ .id = id, .resource = resource, .purity = purity, .well = well, .position = .{ .x = 0, .y = 0, .z = 0 } };
+}
+
+test "horizontal distance is exact and ignores height" {
+    const origin: Position = .{ .x = 0, .y = 0, .z = 0 };
+    const p: Position = .{ .x = 30000, .y = -40000, .z = 999999 };
+    try testing.expectEqual(@as(u128, 50000 * 50000), p.horizontalDistanceSquared(origin));
+    try testing.expect(p.within(origin, 50000));
+    try testing.expect(!p.within(origin, 49999));
+    // The extremes of i32 do not overflow.
+    const far: Position = .{ .x = std.math.minInt(i32), .y = std.math.minInt(i32), .z = 0 };
+    const other: Position = .{ .x = std.math.maxInt(i32), .y = std.math.maxInt(i32), .z = 0 };
+    try testing.expect(!far.within(other, std.math.maxInt(u32)));
+}
+
+test "property: within agrees with a float distance away from the boundary" {
+    var prng: std.Random.DefaultPrng = .init(0x9_05_17);
+    const random = prng.random();
+    for (0..5000) |_| {
+        const a: Position = .{ .x = random.intRangeAtMost(i32, -500_000, 500_000), .y = random.intRangeAtMost(i32, -500_000, 500_000), .z = 0 };
+        const b: Position = .{ .x = random.intRangeAtMost(i32, -500_000, 500_000), .y = random.intRangeAtMost(i32, -500_000, 500_000), .z = 0 };
+        const radius = random.uintAtMost(u64, 1_000_000);
+        const dx: f64 = @floatFromInt(@as(i64, a.x) - b.x);
+        const dy: f64 = @floatFromInt(@as(i64, a.y) - b.y);
+        const distance = @sqrt(dx * dx + dy * dy);
+        const r: f64 = @floatFromInt(radius);
+        if (@abs(distance - r) < 1) continue; // too close to call in floats
+        try testing.expectEqual(distance < r, a.within(b, radius));
+        try testing.expect(a.within(a, radius));
+    }
 }
 
 const sample: Map = .{

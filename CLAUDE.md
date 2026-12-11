@@ -4,7 +4,7 @@ fac is a fast, exact command-line planner for Satisfactory factories, written
 in Zig. It reads the game's data from `docs.json` and builds up, level by
 level, from items and recipes to whole factory designs.
 
-`ROADMAP.md` holds the vision, the ladder of levels (L0 to L7), the
+`ROADMAP.md` holds the vision, the ladder of steps (0 to 9), the
 checkpoints, and the quality rules (Q1 to Q7). Read it before planning work,
 and cite Q rule IDs in plans and reports.
 
@@ -66,7 +66,7 @@ commit it.
 | File | Source | Used by |
 |---|---|---|
 | `bootstrap/docs.json` | The game's `CommunityResources/Docs/en-US.json`, unchanged (UTF-16 LE with a byte order mark). On this machine: `C:\Program Files (x86)\Steam\steamapps\common\Satisfactory\CommunityResources\Docs\en-US.json` | The build: `fac-docs` turns it into the dataset fac embeds |
-| `bootstrap/mapdata.json` | Resource node map data from satisfactory-calculator.com, UTF-8 | The build embeds it as is; `fac resources` and `fac resource` decode it for node counts by purity and map limits |
+| `bootstrap/mapdata.json` | Resource node map data from satisfactory-calculator.com, UTF-8 | The build embeds it as is; `fac resources`, `fac resource`, and `fac nodes` decode it for node positions, counts by purity, and map limits |
 
 The build needs both files; in a fresh checkout it fails with
 `file_open FileNotFound ...\bootstrap\<file>` until they are copied in.

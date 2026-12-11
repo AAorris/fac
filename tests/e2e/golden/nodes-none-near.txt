@@ -1,0 +1,6 @@
+$ fac nodes --near '0 / 0' --within 1
+exit: 0
+--- stdout
+Nodes within 1 m of 0 / 0, nearest first. Map data version 1796743281.
+No nodes match.
+--- stderr

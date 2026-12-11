@@ -103,7 +103,7 @@ End with a short report:
 
 - The real dataset tests and the e2e cases decode 10 MB of UTF-16 JSON per
   run, about 0.3 s each in a Debug build. `zig build e2e` takes about 12 s.
-  That cost is why L0 step 2 exists; do not trim cases to save time.
+  That cost is why compacting the dataset (ROADMAP step 0) is planned; do not trim cases to save time.
 - docs.json is UTF-16 LE with a byte order mark. Python reads it with
   `open(path, 'rb').read().decode('utf-16')`. Run Python with `-I`.
 - Counts in `src/dataset_test.zig` are pinned to the current

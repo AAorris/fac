@@ -45,6 +45,17 @@
     .{ .name = "resource-not-raw", .args = .{ "resource", "iron", "plate" } },
     .{ .name = "resource-not-found", .args = .{ "resource", "ore" } },
 
+    // Nodes on the map, with positions in meters.
+    .{ .name = "nodes", .args = .{"nodes"} },
+    .{ .name = "nodes-resource", .args = .{ "nodes", "--resource", "uranium" } },
+    .{ .name = "nodes-near", .args = .{ "nodes", "--near", "-104,000 / -203,000", "--within", "400" } },
+    .{ .name = "nodes-near-a-well", .args = .{ "nodes", "--near", "-249,899 / -190,381", "--within", "150" } },
+    .{ .name = "nodes-near-json", .args = .{ "nodes", "--near=38000/91700", "--within=300", "--json" } },
+    .{ .name = "nodes-none-near", .args = .{ "nodes", "--near", "0 / 0", "--within", "1" } },
+    .{ .name = "nodes-not-raw", .args = .{ "nodes", "--resource", "iron plate" } },
+    .{ .name = "error-within-without-near", .args = .{ "nodes", "--within", "300" } },
+    .{ .name = "error-bad-near", .args = .{ "nodes", "--near", "north" } },
+
     // Usage errors exit 2 and print nothing on stdout.
     .{ .name = "error-unknown-command", .args = .{"plan"} },
     .{ .name = "error-unknown-flag", .args = .{ "items", "--all" } },

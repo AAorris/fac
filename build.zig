@@ -13,7 +13,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const update_golden = b.option(bool, "update-golden", "Rewrite e2e golden files from the current output") orelse false;
 
-    // L0: the docs processor runs on the build host and turns the game's
+    // Step 0: the docs processor runs on the build host and turns the game's
     // docs.json into the dataset fac embeds. The file is copied into the
     // gitignored bootstrap/ folder, never committed (CLAUDE.md, Data).
     const docs_json = b.path("bootstrap/docs.json");
@@ -107,7 +107,7 @@ fn facModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
         .optimize = optimize,
     });
     module.addAnonymousImport("dataset", .{ .root_source_file = dataset });
-    // The map is embedded as is. L0 step 2 will compact it with the dataset.
+    // The map is embedded as is; compaction (ROADMAP step 0) will cover it too.
     module.addAnonymousImport("mapdata", .{ .root_source_file = b.path("bootstrap/mapdata.json") });
     return module;
 }

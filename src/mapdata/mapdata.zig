@@ -14,6 +14,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const JsonReader = @import("../core/json_reader.zig").JsonReader;
+const Rational = @import("../core/rational.zig").Rational;
 const catalog = @import("../catalog/catalog.zig");
 
 pub const DecodeError = error{
@@ -91,6 +92,7 @@ const RawNode = struct {
     resource: catalog.ItemIndex,
     purity: catalog.Purity,
     core: ?[]const u8,
+    position: catalog.Position,
 };
 
 const State = struct {
@@ -156,7 +158,12 @@ const State = struct {
         var item_key: ?[]const u8 = null;
         var purity_text: ?[]const u8 = null;
         var core: ?[]const u8 = null;
+        var coordinates: [3]?[]const u8 = @splat(null);
         while (try r.objectKey()) |key| {
+            if (key.len == 1 and key[0] >= 'x' and key[0] <= 'z') {
+                coordinates[key[0] - 'x'] = try scalarText(r);
+                continue;
+            }
             const slot: *?[]const u8 = if (std.mem.eql(u8, key, "pathName"))
                 &id
             else if (std.mem.eql(u8, key, "type"))
@@ -191,11 +198,19 @@ const State = struct {
             return error.InvalidValue;
         };
         if (tab == .resource_wells and core == null) return state.missing("core");
+        var position: [3]i32 = undefined;
+        for (coordinates, &position, [_][]const u8{ "x", "y", "z" }) |text, *out, name| {
+            out.* = parseCoordinate(text orelse return state.missing(name)) orelse {
+                diagnostic.* = .{ .where = path, .field = name, .detail = text.? };
+                return error.InvalidValue;
+            };
+        }
         try state.nodes.append(state.arena, .{
             .id = path,
             .resource = resource,
             .purity = purity,
             .core = if (tab == .resource_wells) core else null,
+            .position = .{ .x = position[0], .y = position[1], .z = position[2] },
         });
     }
 
@@ -235,6 +250,7 @@ const State = struct {
                 .resource = node.resource,
                 .purity = node.purity,
                 .well = if (node.core) |core| wellIndex(wells.items, core) else null,
+                .position = node.position,
             };
         }
         return .{ .nodes = nodes, .wells = wells.items, .version = version };
@@ -268,6 +284,14 @@ fn parsePurity(text: []const u8) ?catalog.Purity {
     return null;
 }
 
+/// A coordinate in centimeters, written as a decimal, rounded to the whole
+/// centimeter (`catalog.Position`). Null when it is not a decimal or does not
+/// fit an i32.
+fn parseCoordinate(text: []const u8) ?i32 {
+    const value = Rational.parseDecimal(text) catch return null;
+    return std.math.cast(i32, value.round());
+}
+
 /// A string or a number, as written.
 fn scalarText(r: *JsonReader) DecodeError![]const u8 {
     return switch (try r.token()) {
@@ -287,16 +311,16 @@ pub const minimal_mapdata =
     \\    {"tabId": "resource_nodes", "name": "Resource nodes", "options": [
     \\      {"name": "Iron Ore", "type": "Desc_OreIron_C", "options": [
     \\        {"layerId": "ironImpure", "purity": "RP_Inpure", "markers": [
-    \\          {"pathName": "Level.BP_ResourceNode1", "x": -62536.7734375, "y": 2, "z": 3, "type": "Desc_OreIron_C", "purity": "RP_Inpure", "obstructed": false, "lastCheck": "1"}]},
+    \\          {"pathName": "Level.BP_ResourceNode1", "x": -62536.7734375, "y": 228042.59375, "z": -3279.111328125, "type": "Desc_OreIron_C", "purity": "RP_Inpure", "obstructed": false, "lastCheck": "1"}]},
     \\        {"layerId": "ironPure", "purity": "RP_Pure", "markers": [
-    \\          {"pathName": "Level.BP_ResourceNode2", "x": 1, "y": 2, "z": 3, "type": "Desc_OreIron_C", "purity": "RP_Pure"},
-    \\          {"pathName": "Level.BP_ResourceNode3", "x": 1, "y": 2, "z": 3, "type": "Desc_OreIron_C", "purity": "RP_Pure"}]}]},
+    \\          {"pathName": "Level.BP_ResourceNode2", "x": 1000, "y": 2000, "z": 0, "type": "Desc_OreIron_C", "purity": "RP_Pure"},
+    \\          {"pathName": "Level.BP_ResourceNode3", "x": 51000, "y": 2000, "z": 0, "type": "Desc_OreIron_C", "purity": "RP_Pure"}]}]},
     \\      {"name": "Unknown nodes", "options": [{"layerId": "unknown", "markers": []}]}]},
     \\    {"tabId": "resource_wells", "name": "Resource wells", "options": [
     \\      {"name": "Water", "type": "Desc_Water_C", "options": [
     \\        {"layerId": "waterWellNormal", "purity": "RP_Normal", "markers": [
-    \\          {"pathName": "Level.BP_FrackingSatellite1", "type": "Desc_Water_C", "purity": "RP_Normal", "core": "Level.BP_FrackingCore1"},
-    \\          {"pathName": "Level.BP_FrackingSatellite2", "type": "Desc_Water_C", "purity": "RP_Pure", "core": "Level.BP_FrackingCore1"}]}]},
+    \\          {"pathName": "Level.BP_FrackingSatellite1", "type": "Desc_Water_C", "purity": "RP_Normal", "x": 100000, "y": 0, "z": 0, "core": "Level.BP_FrackingCore1"},
+    \\          {"pathName": "Level.BP_FrackingSatellite2", "type": "Desc_Water_C", "purity": "RP_Pure", "x": 106000, "y": 0, "z": 0, "core": "Level.BP_FrackingCore1"}]}]},
     \\      {"name": "Geysers", "type": "Desc_Geyser_C", "options": [
     \\        {"layerId": "geyserNormal", "purity": "RP_Normal", "markers": [
     \\          {"pathName": "Level.BP_Geyser1", "purity": "RP_Normal", "x": 1, "y": 2, "z": 3}]}]}]},
@@ -333,6 +357,10 @@ test "decodes nodes and well satellites, and skips geysers and other tabs" {
     try testing.expectEqual(@as(usize, 1), map.wells.len);
     try testing.expectEqual(@as(usize, 1), map.wellCount(2));
     try testing.expectEqual(@as(?catalog.WellIndex, 0), map.nodes[0].well);
+    // Coordinates round to the whole centimeter.
+    const first_iron = map.nodes[2];
+    try testing.expectEqualStrings("Level.BP_ResourceNode1", first_iron.id);
+    try testing.expectEqual(catalog.Position{ .x = -62537, .y = 228043, .z = -3279 }, first_iron.position);
 }
 
 test "accepts a UTF-8 byte order mark and refuses UTF-16" {
@@ -354,6 +382,9 @@ test "reports where a bad map fails" {
         .{ .from = "\"type\": \"Desc_OreIron_C\", \"purity\": \"RP_Pure\"}]", .to = "\"type\": \"Desc_IronIngot_C\", \"purity\": \"RP_Pure\"}]", .err = error.InvalidValue, .where = "Level.BP_ResourceNode3", .field = "type" },
         .{ .from = "\"purity\": \"RP_Inpure\", \"obstructed\"", .to = "\"purity\": \"RP_Rich\", \"obstructed\"", .err = error.InvalidValue, .where = "Level.BP_ResourceNode1", .field = "purity" },
         .{ .from = "\"core\": \"Level.BP_FrackingCore1\"}]", .to = "\"x\": 1}]", .err = error.MissingField, .where = "Level.BP_FrackingSatellite2", .field = "core" },
+        .{ .from = "\"y\": 2000, \"z\": 0, \"type\": \"Desc_OreIron_C\", \"purity\": \"RP_Pure\"}]", .to = "\"y\": 2000, \"type\": \"Desc_OreIron_C\", \"purity\": \"RP_Pure\"}]", .err = error.MissingField, .where = "Level.BP_ResourceNode3", .field = "z" },
+        .{ .from = "\"x\": 51000,", .to = "\"x\": \"far\",", .err = error.InvalidValue, .where = "Level.BP_ResourceNode3", .field = "x" },
+        .{ .from = "\"x\": 51000,", .to = "\"x\": 2147483648,", .err = error.InvalidValue, .where = "Level.BP_ResourceNode3", .field = "x" },
         .{ .from = "Level.BP_ResourceNode3", .to = "Level.BP_ResourceNode2", .err = error.UnexpectedShape, .where = "Level.BP_ResourceNode2", .field = "" },
         .{ .from = "\"tabId\": \"resource_wells\"", .to = "\"tabId\": \"wells\"", .err = error.MissingField, .where = "resource_wells", .field = "" },
         .{ .from = "\"tabId\": \"artifacts\"", .to = "\"tabId\": \"resource_nodes\"", .err = error.UnexpectedShape, .where = "resource_nodes", .field = "" },

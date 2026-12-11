@@ -2,20 +2,39 @@
 
 ## Vision
 
-fac is a fast, exact, deterministic command-line planner for Satisfactory
-factories. It reads the game's own data (`docs.json`, the game's
-`CommunityResources/Docs/en-US.json`, copied into the gitignored
-`bootstrap/` folder) and answers questions about it,
-from "what is Iron Plate" up to "what is a good factory for 10 Fused Modular
-Frames per minute under these constraints".
+fac is an exact gameplay planning companion for Satisfactory. A player, or an
+AI agent working with one, starts from a goal a few steps ahead, such as 1
+Heavy Modular Frame per minute, and from where they are: what is unlocked,
+how much power there is, which belts, where on the map. fac answers with the
+supply chain that reaches the goal, or names exactly what stops it.
 
-There is no single optimal factory. A factory is a set of choices (recipes,
-machines, clock speeds, boosts, node purities, logistics), each with costs
-(raw resources, power, buildings, space, belt throughput), under local
-constraints (one machine, one belt) and global ones (map resources, power
-grid). fac's job is to make each of those choices an explicit, typed, tested
-primitive, then compose them, so that every higher-level answer is built from
-lower-level answers that are already trusted.
+fac reads the game's own data (`docs.json`, the game's
+`CommunityResources/Docs/en-US.json`) and the map's resource nodes
+(`mapdata.json`), both copied into the gitignored `bootstrap/` folder. It
+makes every choice in a factory (recipes, machines, clock speeds, nodes,
+belts) an explicit, typed, tested primitive, and builds each answer only from
+answers already trusted.
+
+What the stakeholder settled at the CP1 interview:
+
+- **Driven by an agent.** fac is the exact engine; an AI agent talks the plan
+  through with the player and calls fac's CLI with `--json`. JSON output is
+  the agent's API, so it is complete and only ever grows (Q2.2).
+- **State is an event log.** `fac state ...` commands append events; the
+  player's state is their replay. History, undo, and what-ifs branched from
+  any event come free, and tests and the verifier build exact scenarios the
+  same way. Reading the save file is the long-term goal; an importer will
+  emit the same events.
+- **Simple plans first.** Default recipes, nearby nodes, few buildings,
+  modular blocks, little fiddling. Whole machines at one shared clock speed:
+  2.4 Constructors become 3 at 80%.
+- **Limits from the start:** unlocked tiers and milestones, belt and pipe
+  tiers, a power budget, and nodes within a straight-line radius (in meters)
+  of a map position, written as the map shows it.
+- **When a goal does not fit, name the binding limit**, exactly: "power:
+  needs 212 MW, budget 30".
+- **A plan reads as a flow tree** (goal on top, rates on every edge) **and
+  totals** (raw input, power, machines, belt tiers).
 
 The whole dataset fits in memory, so fac never pages, caches to disk, or
 talks to a network. Its speed comes from doing little work, in one process,
@@ -23,39 +42,61 @@ on compact data.
 
 ## The ladder
 
-Each level uses only the levels below it and lands with its own tests. A
-level is done when its contract is typed, its CLI surface (if any) has golden
-end-to-end tests, and its properties are tested.
+Each step uses only the steps before it and lands with its own tests. A step
+is done when its contract is typed, its CLI surface has golden end-to-end
+cases, and its properties are tested.
 
-| Level | Primitive | Status |
+| Step | Primitive | Status |
 |---|---|---|
-| L0 | **Data ingest.** The docs processor turns `bootstrap/docs.json` into the dataset fac embeds. | Step 1 (no-op pass-through) done |
-| L1 | **Primitives.** Items, raw resources, recipes, machines, and their per-minute rates; the map's resource nodes and wells by purity, and what each extractor yields from them. Described by `fac`. | Step 1 done; map data done |
-| L2 | **Relations.** The recipe graph: producers and consumers of each item, reachability from raw resources, tiers, loops. | Next |
-| L3 | **One chain.** A target rate with one fixed recipe per item gives machine counts, raw inputs, power, and byproducts, exactly. | |
-| L4 | **Best mix.** An exact rational linear program over all recipes, with objectives (raw use, power, machine count) and constraints (resource caps, banned or locked recipes). | |
-| L5 | **Modifiers.** Clock speed and its power curve, production boost (Somersloops), node purity, miner tier. | |
-| L6 | **Decomposition.** Subfactories, belt and pipe limits, whole machine counts, manifolds, local against global constraints. | |
-| L7 | **Arrangement.** Spatial layout. Research, not yet scoped. | |
+| 0 | **Data ingest.** The docs processor turns `bootstrap/docs.json` into the dataset fac embeds; the map is embedded beside it. | Pass-through done; compaction later |
+| 1 | **Primitives.** Items, raw resources, recipes, machines, per-minute rates; map nodes and wells by purity and what each extractor yields. | Done |
+| 2 | **Node positions.** Each node's position as the map shows it (the game's units, `-249,899 / -190,381`); `fac nodes --near "<x> / <y>" --within <meters>` finds the nodes in reach and what they yield. | Done |
+| 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. | Next |
+| 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | |
+| 5 | **State as an event log.** `fac state tier/power/belt/origin/claim/unlock/show/undo`, and `--state <path>`; replay is a pure function. | |
+| 6 | **The plan.** `fac plan <item> <rate>` under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | |
+| 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | |
+| 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
+| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | |
 
-L0 has its own steps. Step 1 makes the pipeline real with an identity
-transform, so the build graph, the embedding, and the tests exist before any
-transform does. Step 2 moves decoding out of fac's startup: the processor
-emits a compact UTF-8 dataset, and fac's cold start drops from parsing 10 MB
-of UTF-16 JSON to reading a few hundred KB. The benchmark in `bench/` is the
-measure that decides when step 2 is due.
+### Why step 3 comes before any planner
 
-### Known gaps in the data, found at CP1
+A probe of the real data at CP1 showed that "the default recipe for an item"
+is not something docs.json says, and that the obvious rule (the one standard
+recipe whose main output is the item) fails four ways:
+
+- **Ambiguity:** 21 items have several standard recipes with the same main
+  output. Packaging round trips (Fuel and Unpackage Fuel, and six more),
+  Converter recipes that turn one raw resource into another (Coal (Iron),
+  Copper Ore (Quartz)), byproduct recovery (Residual Plastic, Residual Rubber,
+  Residual Fuel), and variants (Ficsite Ingot ×3, Power Shard ×4, Biomass ×4).
+- **Loops through packaging:** the only standard recipe whose main output is
+  Heavy Oil Residue is Unpackage Heavy Oil Residue, and Turbofuel's only
+  standard source is unpackaging, so a naive resolver cycles through the
+  Packager.
+- **Byproducts:** Heavy Oil Residue really comes from Plastic and Rubber, and
+  Water from Aluminum Scrap and Battery, as byproducts. A resolver that walks
+  main outputs as a tree cannot see them; resolution must balance flows, not
+  walk greedily.
+- **No default at all:** 17 inputs, among them Plastic, Rubber, and Fuel until
+  the ambiguity is settled, and Biomass, Mycelia, and the nuclear wastes,
+  which come from gathering or power plants.
+
+So recipe roles are derived (from machine, name, and schematics), the default
+rule is written down in one place, and a test resolves every item in the game
+before step 6 builds on it.
+
+### Known gaps in the data
 
 These are true of docs.json as fac reads it today. Each must be handled
 before the level named.
 
 - **Resource Well Extractor draws 0 MW** in docs.json. Its power comes from
   the Resource Well Pressurizer (`FGBuildableFrackingActivator`), which fac
-  does not read yet. Needed for L3 power totals.
+  does not read yet. Needed for the plan's power totals (step 6).
 - **Power plants are not modeled.** Uranium Waste and Plutonium Waste are
   recipe inputs that only power plants make (`src/dataset_test.zig` pins
-  this). Generators and fuels belong with L5.
+  this). Generators and fuels belong with step 9.
 - **Alternates are marked two inconsistent ways** in docs.json (key prefix
   and display name). fac counts either (`isAlternate` in `src/docs/docs.zig`).
   Which alternates a player has unlocked is a later input, not data.
@@ -66,12 +107,12 @@ And of mapdata.json, found when fac learned the map:
   impure ×½, normal ×1, pure ×2, in one place (`Purity.multiplier` in
   `src/catalog/catalog.zig`).
 - **Map limits are at 100% clock, without belts or pipes.** Overclocking and
-  the conveyor and pipe throughput that caps a fast miner belong with L5 and
-  L6; until then "map maximum" is the 100% figure.
+  the conveyor and pipe throughput that caps a fast miner arrive in steps 4
+  and 9; until then "map maximum" is the 100% figure.
 - **A well needs a pressurizer per core** to run any of its satellites. fac
   counts wells (17) but not their power. Needed with the 0 MW gap above.
 - **Geysers are skipped.** They sit among the wells with no resource and
-  belong to geothermal power, with L5.
+  belong to geothermal power, with step 9.
 - **The `obstructed` flag is ignored.** Every node that has it says false;
   fac counts every node as usable.
 
@@ -85,7 +126,9 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 - **Q1.1** Every amount, rate, duration, and power figure is an exact
   `Rational` (`src/core/rational.zig`). No floating point in the model or in
   any computation. Text and JSON print decimals rounded to 6 places, exact
-  when the value terminates.
+  when the value terminates. One exception: map positions are whole
+  centimeters, rounded once when mapdata.json is decoded, so distances
+  compare exactly in integers (`Position` in `src/catalog/map.zig`).
 - **Q1.2** Outside bytes never crash or hang fac. `docs.json`, command-line
   arguments, and any future input file are decoded with bounds and return
   errors with context. Every decoder of outside bytes has a property test that
@@ -151,8 +194,10 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 A checkpoint is where the stakeholder reviews direction before the next
 levels start.
 
-- **CP1** (this one): repository, verification, L0 step 1, L1 step 1.
-- **CP2**: L0 step 2, L2, L3. fac answers "what does 60 Iron Plate per minute
-  take" exactly.
-- **CP3**: L4 and L5. fac finds the best mix under constraints.
-- **CP4**: L6.
+- **CP1** (done): repository, verification, steps 0 and 1, the map, and the
+  interview that set the vision above.
+- **CP2**: steps 2 to 4. fac knows where nodes are, resolves every item's
+  default chain without loops, and knows what each tier unlocks.
+- **CP3**: steps 5 and 6. fac answers "1 Heavy Modular Frame per minute, from
+  here, with what I have" or names the binding limit.
+- **CP4**: steps 7 and 8.

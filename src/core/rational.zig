@@ -124,6 +124,14 @@ pub const Rational = struct {
         try writer.writeAll(digits[0..len]);
     }
 
+    /// The nearest integer, halves rounded away from zero. Always fits: the
+    /// magnitude cannot exceed |num|.
+    pub fn round(self: Rational) i64 {
+        const num: i128 = self.num;
+        const twice = 2 * num + (if (num < 0) -@as(i128, self.den) else self.den);
+        return @intCast(@divTrunc(twice, 2 * @as(i128, self.den)));
+    }
+
     /// Writes the value as a JSON number, the same digits `format` prints.
     pub fn jsonStringify(self: Rational, jw: anytype) !void {
         try jw.print("{f}", .{self});
@@ -216,6 +224,30 @@ test "format prints short exact decimals and rounds the rest" {
     try expectFormat("1", try Rational.init(9999999, 10000000));
     try expectFormat("0", try Rational.init(-1, 10000000));
     try expectFormat("-9223372036854775808", Rational.int(std.math.minInt(i64)));
+}
+
+test "round takes the nearest integer, halves away from zero" {
+    const cases = [_]struct { Rational, i64 }{
+        .{ try Rational.init(5, 2), 3 },
+        .{ try Rational.init(-5, 2), -3 },
+        .{ try Rational.init(7, 3), 2 },
+        .{ try Rational.init(-7, 3), -2 },
+        .{ try Rational.init(-1, 3), 0 },
+        .{ try Rational.parseDecimal("-62536.7734375"), -62537 },
+        .{ Rational.int(std.math.maxInt(i64)), std.math.maxInt(i64) },
+        .{ Rational.int(std.math.minInt(i64)), std.math.minInt(i64) },
+    };
+    for (cases) |case| try testing.expectEqual(case[1], case[0].round());
+}
+
+test "property: round is within half of the value" {
+    var prng: std.Random.DefaultPrng = .init(0x20_0D);
+    const random = prng.random();
+    for (0..5000) |_| {
+        const value = randomRational(random, 1 << 30);
+        const error_ = try (try Rational.int(value.round()).sub(value)).mul(Rational.int(2));
+        try testing.expect(error_.order(Rational.one) != .gt and error_.order(Rational.int(-1)) != .lt);
+    }
 }
 
 /// A random value with numerator and denominator below `bound`, so the laws
