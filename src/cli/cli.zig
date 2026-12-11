@@ -1776,15 +1776,37 @@ const Session = struct {
     /// (null). A log that does not exist is empty.
     fn readLog(session: Session, path: []const u8) Error!?Log {
         const ctx = session.ctx;
-        const bytes = ctx.dir.readFileAlloc(ctx.io, path, ctx.arena, .limited(state.log.max_bytes)) catch |err| switch (err) {
+        // A shared lock waits out an append that is under way.
+        const file = ctx.dir.openFile(ctx.io, path, .{ .lock = .shared }) catch |err| switch (err) {
             error.FileNotFound => return .{ .exists = false, .bytes = "", .events = &.{} },
-            error.OutOfMemory => return error.OutOfMemory,
             else => {
-                try session.cannot("read", path, err);
+                try session.cannot("open", path, err);
                 return null;
             },
         };
+        defer file.close(ctx.io);
+        const bytes = try session.readAll(file, path) orelse return null;
         return session.decodeLog(path, bytes);
+    }
+
+    /// The bytes of the log `file`, at most `state.log.max_bytes`, or null
+    /// after explaining on stderr.
+    fn readAll(session: Session, file: std.Io.File, path: []const u8) Error!?[]const u8 {
+        const ctx = session.ctx;
+        var reader = file.reader(ctx.io, &.{});
+        return reader.interface.allocRemaining(ctx.arena, .limited(state.log.max_bytes)) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.ReadFailed => {
+                try session.cannot("read", path, reader.err orelse err);
+                return null;
+            },
+            error.StreamTooLong => {
+                try session.ctx.stderr.writeAll("fac: ");
+                try writeSafe(session.ctx.stderr, path);
+                try session.ctx.stderr.print(": {s}\n", .{state.log.too_large});
+                return null;
+            },
+        };
     }
 
     fn decodeLog(session: Session, path: []const u8, bytes: []const u8) Error!?Log {
@@ -1840,21 +1862,7 @@ const Session = struct {
             },
         };
         defer if (opened) |file| file.close(ctx.io);
-        var bytes: []const u8 = "";
-        if (opened) |file| {
-            var reader = file.reader(ctx.io, &.{});
-            bytes = reader.interface.allocRemaining(ctx.arena, .limited(state.log.max_bytes)) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.ReadFailed => {
-                    try session.cannot("read", path, reader.err orelse err);
-                    return exit_failed;
-                },
-                error.StreamTooLong => {
-                    try session.cannot("read", path, err);
-                    return exit_failed;
-                },
-            };
-        }
+        const bytes = if (opened) |file| try session.readAll(file, path) orelse return exit_failed else "";
         const log = try session.decodeLog(path, bytes) orelse return exit_failed;
 
         const events = try std.mem.concat(ctx.arena, state.Event, &.{ log.events, &.{event} });
@@ -1875,13 +1883,24 @@ const Session = struct {
             try ctx.stdout.print(" already says {s}.\n", .{line.written()});
             return exit_ok;
         }
-        const file = opened orelse ctx.dir.createFile(ctx.io, path, .{ .exclusive = true, .lock = .exclusive }) catch |err| {
-            try session.cannot("create", path, err);
-            return exit_failed;
-        };
-        opened = file;
         const separator = if (bytes.len > 0 and bytes[bytes.len - 1] != '\n') "\n" else "";
         const appended = try std.mem.concat(ctx.arena, u8, &.{ separator, line.written(), "\n" });
+        if (bytes.len + appended.len > state.log.max_bytes) {
+            try ctx.stderr.writeAll("fac: ");
+            try writeSafe(ctx.stderr, path);
+            try ctx.stderr.print(": the event would make the log larger than {d} bytes; start another with --state\n", .{state.log.max_bytes});
+            return exit_failed;
+        }
+        const file = opened orelse ctx.dir.createFile(ctx.io, path, .{ .exclusive = true, .lock = .exclusive }) catch |err| switch (err) {
+            // Another run created the log since we looked: start over and
+            // read what it wrote.
+            error.PathAlreadyExists => return session.logEvent(parsed),
+            else => {
+                try session.cannot("create", path, err);
+                return exit_failed;
+            },
+        };
+        opened = file;
         file.writePositionalAll(ctx.io, appended, bytes.len) catch |err| {
             try session.cannot("write", path, err);
             return exit_failed;
@@ -1902,13 +1921,13 @@ const Session = struct {
     fn findAlternate(session: Session, query: []const u8) Error!?catalog.RecipeIndex {
         const recipes = session.data.recipes;
         const arena = session.ctx.arena;
-        const index = switch (try catalog.find(catalog.Recipe, recipes, arena, query)) {
-            .one => |index| index,
-            else => switch (try catalog.find(catalog.Recipe, recipes, arena, try std.mem.concat(arena, u8, &.{ "alternate ", query }))) {
-                .one => |index| index,
-                else => try session.lookup(catalog.Recipe, "recipe", "recipes", recipes, query) orelse return null,
-            },
-        };
+        const named = try catalog.find(catalog.Recipe, recipes, arena, query);
+        if (named == .one and recipes[named.one].alternate) return named.one;
+        // "turbofuel" names a standard recipe, and "alternate turbofuel" the
+        // alternate a player unlocks.
+        const prefixed = try catalog.find(catalog.Recipe, recipes, arena, try std.mem.concat(arena, u8, &.{ "alternate ", query }));
+        if (prefixed == .one and recipes[prefixed.one].alternate) return prefixed.one;
+        const index = if (named == .one) named.one else try session.lookup(catalog.Recipe, "recipe", "recipes", recipes, query) orelse return null;
         const recipe = recipes[index];
         if (!recipe.alternate) {
             try session.ctx.stderr.print("fac: {s} ({s}) is a standard recipe; only alternate recipes are unlocked one by one\n", .{ recipe.name, recipe.key });
@@ -2420,6 +2439,24 @@ test "state commands refuse bad values, lookups, and logs" {
         try testing.expectEqualStrings("", result.stdout);
         try testing.expect(std.mem.startsWith(u8, result.stderr, "fac: broken.state:3: unknown event 'warp'"));
     }
+    // A log near the limit refuses an event that would carry it past, so it
+    // stays readable; one past the limit says so.
+    const full = try a.alloc(u8, state.log.max_bytes - 3);
+    @memset(full, '\n');
+    try dir.writeFile(testing.io, .{ .sub_path = "full.state", .data = full });
+    const past = try runInDir(a, dir, &.{ "state", "tier", "4", "--state", "full.state" });
+    try testing.expectEqual(exit_failed, past.code);
+    try testing.expectEqualStrings("fac: full.state: the event would make the log larger than 1048576 bytes; start another with --state\n", past.stderr);
+    try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "show", "--state", "full.state" })).code);
+    const over = try a.alloc(u8, state.log.max_bytes + 1);
+    @memset(over, '\n');
+    try dir.writeFile(testing.io, .{ .sub_path = "over.state", .data = over });
+    for ([_][]const [:0]const u8{ &.{ "state", "log", "--state", "over.state" }, &.{ "state", "undo", "--state", "over.state" } }) |args| {
+        const result = try runInDir(a, dir, args);
+        try testing.expectEqual(exit_failed, result.code);
+        try testing.expectEqualStrings("fac: over.state: the log is larger than 1048576 bytes\n", result.stderr);
+    }
+
     // A log without a final newline gets one before the next event.
     try dir.writeFile(testing.io, .{ .sub_path = "short.state", .data = "tier 3" });
     try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "belt", "2", "--state", "short.state" })).code);

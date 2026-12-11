@@ -21,6 +21,8 @@ const World = state.World;
 
 /// The largest log `decode` reads: tens of thousands of events.
 pub const max_bytes = 1024 * 1024;
+/// Why a log over `max_bytes` is refused.
+pub const too_large = std.fmt.comptimePrint("the log is larger than {d} bytes", .{max_bytes});
 
 pub const DecodeError = Allocator.Error || error{InvalidLog};
 
@@ -35,7 +37,7 @@ pub const Diagnostic = struct {
 /// allocated with `arena`.
 pub fn decode(arena: Allocator, bytes: []const u8, world: World, diagnostic: *Diagnostic) DecodeError![]const Event {
     if (bytes.len > max_bytes) {
-        diagnostic.* = .{ .detail = std.fmt.comptimePrint("the log is larger than {d} bytes", .{max_bytes}) };
+        diagnostic.* = .{ .detail = too_large };
         return error.InvalidLog;
     }
     var events: std.ArrayList(Event) = .empty;

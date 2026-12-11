@@ -124,7 +124,10 @@ format; the CLI reads and appends the file.
   and edited by hand. fac writes canonical forms: node ids and recipe keys
   after resolving loose names, power with at most 6 decimals, radius to the
   centimeter. So a log replays the same anywhere. A hand-edited log is
-  decoded with bounds (1 MiB) and refused with its line number on any error.
+  decoded with bounds (1 MiB) and refused with its line number on any error,
+  on purpose also when a game or map update drops a node id or recipe key it
+  names: fac says which line, and the player edits it, rather than replay a
+  different state without saying so.
 - **Undo is an event**, so the log only grows. It cancels the latest event
   still in effect that is not an undo; repeated undos walk back one event at
   a time. Undos are never undone (no redo yet), and an undo with nothing left
