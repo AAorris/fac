@@ -26,8 +26,11 @@
 //!   one is suggested: more nodes in reach changes the extractors, and so
 //!   the power.
 //!
-//! What a tier unlocks (a faster extractor, an alternate) is step 4 data,
-//! not in fac yet, so no suggestion names an unlock.
+//! - **A higher tier.** When a machine the plan builds is unlocked above
+//!   the state's tier, no rate fits, and the tier that unlocks every one
+//!   of them is the suggestion. No other unlock is suggested: what a tier
+//!   unlocks beyond machines (a recipe, an alternate) is step 4 data, not
+//!   in fac yet.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -65,6 +68,13 @@ pub const Suggestions = struct {
     /// stands. Null when the state sets no budget or it fits. It can pass
     /// `state.max_power_mw`: then no budget fits the plan's rate.
     power: ?Rational,
+    /// The lowest tier that unlocks every machine the plan builds, when a
+    /// tier limit binds; else null.
+    tier: ?u8,
+    /// With `tier`: the most of each goal that fits together once the
+    /// state has it, as `max_rates` reads; null when no rates fit even
+    /// then, or without `tier`.
+    max_rates_at_tier: ?[]const Rational,
 };
 
 /// What would lift one binding supply limit.
@@ -133,11 +143,21 @@ pub fn suggest(
     if (s.power) |budget| {
         if (needed.order(budget) == .gt) power = try ceilScaled(needed);
     }
+    var tier: ?u8 = null;
+    for (p.limits) |limit| {
+        if (limit.kind != .tier or !limit.binding()) continue;
+        const needs: u8 = @intCast(limit.needed.num); // a whole tier, from `catalog.Unlock`
+        tier = @max(tier orelse 0, needs);
+    }
     return .{
         .max_rates = try maxRates(arena, c, p),
         .supply = supply.items,
         .radius = radius,
         .power = power,
+        .tier = tier,
+        // The plan builds the same machines at any tier, so at `tier` its
+        // other limits are what they are now.
+        .max_rates_at_tier = if (tier != null) try maxRatesAnyTier(arena, c, p) else null,
     };
 }
 
@@ -293,8 +313,15 @@ pub fn maxRate(arena: Allocator, c: Catalog, p: Plan) Error!?Rational {
 /// planned under, scaling every goal together, in goal order: each as
 /// `fac plan` takes a rate, exactly when it can, else rounded down to 6
 /// decimals; each at most `plan.max_rate`. Null when no such rates fit,
-/// which includes a most below 0.000001, the least rate `fac plan` takes.
+/// which includes a most below 0.000001, the least rate `fac plan` takes,
+/// and a machine above the state's tier, which no rate lifts.
 pub fn maxRates(arena: Allocator, c: Catalog, p: Plan) Error!?[]const Rational {
+    for (p.limits) |limit| if (limit.kind == .tier and limit.binding()) return null;
+    return maxRatesAnyTier(arena, c, p);
+}
+
+/// `maxRates` as if every tier limit fit: power and supply alone.
+fn maxRatesAnyTier(arena: Allocator, c: Catalog, p: Plan) Error!?[]const Rational {
     // In i64 first; the rare plan whose walk passes it walks again,
     // exactly, on big integers.
     return mostThatFits(Small, arena, c, p) catch |err| switch (err) {
@@ -581,6 +608,62 @@ test "the most that fits: supply alone, power alone, both, and neither" {
     const none: state.State = .{ .origin = .{ .x = -500000, .y = 0 }, .radius = 100 };
     try testing.expectEqual(@as(?Rational, null), try maxRate(a, w.c, try F.planned(a, none, F.ore, .one)));
     try testing.expectEqual(@as(?Rational, null), try maxRate(a, w.c, try F.planned(a, .{ .power = .zero }, F.plate, .one)));
+}
+
+test "a machine above the tier: no rate fits, and the tier that unlocks every machine lifts it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var w = try F.world(a);
+    const at = struct {
+        fn tier(t: u8) ?catalog.Unlock {
+            return .{ .tier = t, .milestone = "M" };
+        }
+    };
+    // Smelter, Constructor, Miner, Miner Mk2, Pump, Well.
+    w.c.unlocks = &.{ at.tier(0), at.tier(4), at.tier(0), at.tier(4), at.tier(3), at.tier(8) };
+    // Plates take the Constructor (tier 4) and the Pump (tier 3): at tier
+    // 2 both bind, so tier 4 is the suggestion, under a budget too.
+    const s: state.State = .{ .tier = 2, .power = .int(18) };
+    const p = try plan_.plan(a, w.c, w.d, F.map, s, F.plate, .int(10));
+    try testing.expectEqual(@as(?Rational, null), try maxRate(a, w.c, p));
+    const lift = try suggest(a, w.c, w.d, F.map, s, p);
+    try testing.expectEqual(@as(?u8, 4), lift.tier);
+    try testing.expectEqual(@as(?[]const Rational, null), lift.max_rates);
+    try testing.expectEqual(try Rational.init(1080, 113), lift.max_rates_at_tier.?[0]);
+    // At tier 4 the budget alone limits the rate, as without a tier.
+    var lifted = s;
+    lifted.tier = lift.tier;
+    const at_tier = try plan_.plan(a, w.c, w.d, F.map, lifted, F.plate, .int(10));
+    const after = try suggest(a, w.c, w.d, F.map, lifted, at_tier);
+    try testing.expectEqual(@as(?u8, null), after.tier);
+    try testing.expectEqual(@as(?[]const Rational, null), after.max_rates_at_tier);
+    try testing.expectEqual(try Rational.init(1080, 113), (try maxRate(a, w.c, at_tier)).?);
+
+    // Below the tier with nothing in reach either: no rate fits at the
+    // suggested tier, and the suggestion says so.
+    const none: state.State = .{ .tier = 2, .origin = .{ .x = -500000, .y = 0 }, .radius = 100 };
+    const short = try suggest(a, w.c, w.d, F.map, none, try plan_.plan(a, w.c, w.d, F.map, none, F.plate, .int(10)));
+    try testing.expectEqual(@as(?u8, 4), short.tier);
+    try testing.expectEqual(@as(?[]const Rational, null), short.max_rates_at_tier);
+
+    // Two goals: Ingots alone need only tier 0 machines, Plates the
+    // Constructor and the Pump. Together they bind at tier 2 as Plates
+    // alone do, and the most of both at tier 4 is the most once the
+    // state has it, in the same ratio.
+    const goals = [_]resolve.ItemRate{ .{ .item = F.ingot, .per_minute = .int(30) }, .{ .item = F.plate, .per_minute = .int(10) } };
+    try testing.expect((try plan_.plan(a, w.c, w.d, F.map, s, F.ingot, .int(30))).fits());
+    const both = try plan_.planGoals(a, w.c, w.d, F.map, s, &goals);
+    try testing.expect(!both.fits());
+    try testing.expectEqual(@as(?[]const Rational, null), try maxRates(a, w.c, both));
+    const together = try suggest(a, w.c, w.d, F.map, s, both);
+    try testing.expectEqual(@as(?u8, 4), together.tier);
+    const at_four = try plan_.planGoals(a, w.c, w.d, F.map, lifted, &goals);
+    const most = (try maxRates(a, w.c, at_four)).?;
+    const most_at_tier = together.max_rates_at_tier.?;
+    try testing.expectEqual(@as(usize, 2), most_at_tier.len);
+    for (most, most_at_tier) |want, got| try testing.expectEqual(want, got);
+    try testing.expectEqual(try most_at_tier[0].mul(.int(10)), try most_at_tier[1].mul(.int(30)));
 }
 
 test "the most that fits when power drops as a rich node joins a poor claimed one" {

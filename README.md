@@ -50,9 +50,11 @@ them as one factory, with what both need made once and one power total.
 `fac help` lists every command; `fac state undo` takes back the last
 change.
 
-fac does not check tiers and unlocks yet, so a plan may use machines you
-have not unlocked; its power figure is an upper bound; and it extracts
-with Miner Mk.1 rates.
+Log your milestone tier (`fac state tier 2`) and a plan names each
+machine it needs above it, with the milestone that unlocks it. Recipes are
+not checked against your tier yet, so a plan may use recipes you have not
+unlocked; its power figure is an upper bound; and it extracts with Miner
+Mk.1 rates.
 
 ## With an agent
 

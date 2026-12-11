@@ -16,18 +16,21 @@
 //!   less than its share of that, but the curve is not rational and
 //!   belongs to step 9, so fac reports the bound and never less.
 //! - **Extraction on real nodes.** Each raw resource has one extractor: the
-//!   slowest that works it (Miner Mk.1, say), since fac does not know the
-//!   player's tier until step 4. Water comes from Water Extractors, which
-//!   nothing limits. Other resources come from nodes, or for Nitrogen Gas
+//!   slowest that works it (Miner Mk.1, say), the first one the game
+//!   unlocks, whatever the tier. Water comes from Water Extractors, whose
+//!   supply nothing limits. Other resources come from nodes, or for Nitrogen Gas
 //!   well satellites. With an origin and a radius, the nodes in reach are
 //!   those within the radius and those the player claimed, wherever they
 //!   are; extractors go on the richest first, then claimed, then nearest,
 //!   so the plan needs the fewest. Without both, claimed nodes are used
 //!   first and the rest of the need is counted on the map's other nodes,
 //!   richest first and by purity only, checked against the whole map.
-//! - **Limits.** Power against the budget, and each resource against what
-//!   its nodes give at 100%. A limit binds when the plan needs more than it
-//!   allows. Tiers are not checked: what a tier unlocks is step 4.
+//! - **Limits.** Power against the budget, each resource against what
+//!   its nodes give at 100%, and with a tier in the state, each machine the
+//!   plan builds against the tier whose milestone unlocks it
+//!   (`catalog.machine_unlocks`). A limit binds when the plan needs more
+//!   than it allows. Recipes are not checked against the tier: what a
+//!   tier unlocks beyond machines is step 4.
 //! - **Belts and pipes.** Every edge of the flow gets the slowest belt or
 //!   pipe that carries it in one line, up to the player's fastest; past
 //!   that, as many lines of their fastest as it takes. That is a note for
@@ -218,11 +221,14 @@ pub fn take(rungs: []const Rung, demand: Rational, taken: []u32) Rational.Error!
 }
 
 pub const Limit = struct {
-    kind: enum { power, supply },
+    kind: enum { power, supply, tier },
     /// For supply: the resource, and whether the reach or the map limits it.
     resource: ?ItemIndex = null,
     scope: ?Scope = null,
-    /// In MW for power, per minute for supply.
+    /// For tier: the machine, built by a step or extracting.
+    machine: ?MachineIndex = null,
+    /// In MW for power, per minute for supply; for tier, the tier that
+    /// unlocks the machine, and the state's tier.
     needed: Rational,
     available: Rational,
 
@@ -245,7 +251,7 @@ pub const Plan = struct {
     /// MW, at most: every step and extractor.
     power: Rational,
     /// Every limit the state sets, binding or not: power first, then
-    /// supply by resource index.
+    /// supply by resource index, then tier by machine index.
     limits: []const Limit,
     /// The player's fastest belt and pipe, when the state says.
     belt: ?u8,
@@ -342,6 +348,23 @@ pub fn planGoals(
         });
     }
     if (s.power) |budget| try limits.insert(arena, 0, .{ .kind = .power, .needed = power, .available = budget });
+    if (s.tier) |tier| {
+        // Each machine the plan builds once, in machine order.
+        const used = try arena.alloc(bool, c.machines.len);
+        @memset(used, false);
+        for (steps) |step| used[c.recipes[step.recipe].machine] = true;
+        for (extraction.items) |e| used[e.machine] = true;
+        for (used, c.unlocks, 0..) |is_used, unlock, index| {
+            if (!is_used) continue;
+            const u = unlock orelse continue; // a machine fac has no unlock for is not checked
+            try limits.append(arena, .{
+                .kind = .tier,
+                .machine = @intCast(index),
+                .needed = .int(u.tier),
+                .available = .int(tier),
+            });
+        }
+    }
 
     return .{
         .goals = goals,
@@ -914,6 +937,48 @@ test "a plan with no state: whole machines, the richest nodes, water, power" {
     // No budget, so only the map's ore limit, and it fits.
     try testing.expectEqual(@as(usize, 1), p.limits.len);
     try testing.expect(p.fits());
+}
+
+test "with a tier, each machine the plan builds is a limit, binding above it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    var w = try F.world(a);
+    const at = struct {
+        fn tier(t: u8) ?catalog.Unlock {
+            return .{ .tier = t, .milestone = "M" };
+        }
+    };
+    // Smelter, Constructor, Miner, Miner Mk2, Pump, and a Well fac has no
+    // unlock for.
+    w.c.unlocks = &.{ at.tier(0), at.tier(1), at.tier(0), at.tier(4), at.tier(3), null };
+
+    // No tier in the state: no tier limits.
+    const free = try plan(a, w.c, w.d, F.map, .{}, F.plate, .int(10));
+    for (free.limits) |limit| try testing.expect(limit.kind != .tier);
+
+    // At tier 2 the plate's Smelter, Constructor, Miner, and Pump are each
+    // a limit, in machine order after the ore; only the Pump binds. The
+    // Miner Mk2 is not built, so it is no limit.
+    const low = try plan(a, w.c, w.d, F.map, .{ .tier = 2 }, F.plate, .int(10));
+    try testing.expect(!low.fits());
+    try testing.expectEqual(@as(usize, 5), low.limits.len);
+    try testing.expectEqual(low.limits[0].kind, .supply);
+    const Expected = struct { MachineIndex, i64, bool };
+    for ([_]Expected{ .{ 0, 0, false }, .{ 1, 1, false }, .{ 2, 0, false }, .{ 4, 3, true } }, low.limits[1..]) |want, limit| {
+        try testing.expectEqual(limit.kind, .tier);
+        try testing.expectEqual(want[0], limit.machine.?);
+        try testing.expectEqual(Rational.int(want[1]), limit.needed);
+        try testing.expectEqual(Rational.int(2), limit.available);
+        try testing.expectEqual(want[2], limit.binding());
+    }
+    // At the Pump's tier it fits.
+    try testing.expect((try plan(a, w.c, w.d, F.map, .{ .tier = 3 }, F.plate, .int(10))).fits());
+
+    // Gas from the Well, which fac has no unlock for, is not checked.
+    const gas = try plan(a, w.c, w.d, F.map, .{ .tier = 0 }, F.gas, .int(1));
+    for (gas.limits) |limit| try testing.expect(limit.kind != .tier or limit.machine.? != 5);
 }
 
 test "a power budget binds exactly when the plan needs more" {

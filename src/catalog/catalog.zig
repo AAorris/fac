@@ -120,6 +120,68 @@ pub const Purity = enum {
 pub const belt_per_minute = [_]i64{ 60, 120, 270, 480, 780, 1200 };
 pub const pipe_per_minute = [_]i64{ 300, 600 };
 
+/// Where the game unlocks a machine: a milestone in a tier of the HUB.
+pub const Unlock = struct {
+    /// The milestone tier, 0 to 9.
+    tier: u8,
+    /// The milestone in that tier, as the game names it.
+    milestone: []const u8,
+};
+
+/// The milestone that unlocks each machine, by key, as in Satisfactory
+/// 1.0. Every machine fac knows is unlocked by a milestone, none by MAM
+/// research or anything else, so a row holds only the tier and its
+/// milestone. The IR does not hold schematics yet, so fac owns this table,
+/// read from the official wiki (satisfactory.wiki.gg, 2026-12-11), until
+/// step 4 reads unlocks from docs.json (ROADMAP.md, Known gaps). Each row
+/// cites the wiki page it was read from. A dataset test holds that every
+/// machine in the IR has a row, and every row a machine.
+pub const machine_unlocks = [_]struct { key: []const u8, unlock: Unlock }{
+    // wiki/Assembler: "Tier 2 - Part Assembly".
+    .{ .key = "Build_AssemblerMk1_C", .unlock = .{ .tier = 2, .milestone = "Part Assembly" } },
+    // wiki/Blender: "Tier 7 - Control System Development".
+    .{ .key = "Build_Blender_C", .unlock = .{ .tier = 7, .milestone = "Control System Development" } },
+    // wiki/Constructor: "Tier 0 - HUB Upgrade 3".
+    .{ .key = "Build_ConstructorMk1_C", .unlock = .{ .tier = 0, .milestone = "HUB Upgrade 3" } },
+    // wiki/Patch_1.0 lists the Converter under Tier 9; wiki/Converter
+    // gives its recipes "Tier 9 - Matter Conversion".
+    .{ .key = "Build_Converter_C", .unlock = .{ .tier = 9, .milestone = "Matter Conversion" } },
+    // wiki/Foundry: "Tier 3 - Basic Steel Production".
+    .{ .key = "Build_FoundryMk1_C", .unlock = .{ .tier = 3, .milestone = "Basic Steel Production" } },
+    // wiki/Resource_Well_Extractor: "Tier 8 - Advanced Aluminum Production".
+    .{ .key = "Build_FrackingExtractor_C", .unlock = .{ .tier = 8, .milestone = "Advanced Aluminum Production" } },
+    // wiki/Particle_Accelerator: "Tier 8 - Particle Enrichment".
+    .{ .key = "Build_HadronCollider_C", .unlock = .{ .tier = 8, .milestone = "Particle Enrichment" } },
+    // wiki/Manufacturer: "Tier 6 - Industrial Manufacturing".
+    .{ .key = "Build_ManufacturerMk1_C", .unlock = .{ .tier = 6, .milestone = "Industrial Manufacturing" } },
+    // wiki/Miner: Mk.1 "Tier 0 - HUB Upgrade 5".
+    .{ .key = "Build_MinerMk1_C", .unlock = .{ .tier = 0, .milestone = "HUB Upgrade 5" } },
+    // wiki/Miner: Mk.2 "Tier 4 - Advanced Steel Production".
+    .{ .key = "Build_MinerMk2_C", .unlock = .{ .tier = 4, .milestone = "Advanced Steel Production" } },
+    // wiki/Miner: Mk.3 "Tier 8 - Leading-Edge Production".
+    .{ .key = "Build_MinerMk3_C", .unlock = .{ .tier = 8, .milestone = "Leading-Edge Production" } },
+    // wiki/Oil_Extractor: "Tier 5 - Oil Processing".
+    .{ .key = "Build_OilPump_C", .unlock = .{ .tier = 5, .milestone = "Oil Processing" } },
+    // wiki/Refinery: "Tier 5 - Oil Processing".
+    .{ .key = "Build_OilRefinery_C", .unlock = .{ .tier = 5, .milestone = "Oil Processing" } },
+    // wiki/Milestones, Tier 5: "Fluid Packaging" unlocks the Packager.
+    .{ .key = "Build_Packager_C", .unlock = .{ .tier = 5, .milestone = "Fluid Packaging" } },
+    // wiki/Patch_1.0 lists the Quantum Encoder under Tier 9;
+    // wiki/Quantum_Encoder gives its recipes "Tier 9 - Quantum Encoding".
+    .{ .key = "Build_QuantumEncoder_C", .unlock = .{ .tier = 9, .milestone = "Quantum Encoding" } },
+    // wiki/Smelter: "Tier 0 - HUB Upgrade 2".
+    .{ .key = "Build_SmelterMk1_C", .unlock = .{ .tier = 0, .milestone = "HUB Upgrade 2" } },
+    // wiki/Water_Extractor: "Tier 3 - Coal Power".
+    .{ .key = "Build_WaterPump_C", .unlock = .{ .tier = 3, .milestone = "Coal Power" } },
+};
+
+/// The milestone that unlocks the machine with `key`, or null when
+/// `machine_unlocks` has no row for it.
+pub fn unlockOf(key: []const u8) ?Unlock {
+    for (machine_unlocks) |row| if (std.mem.eql(u8, row.key, key)) return row.unlock;
+    return null;
+}
+
 pub const Extractor = struct {
     site: Site,
     /// Seconds per cycle at 100% clock speed. Always positive.
@@ -172,6 +234,9 @@ pub const Catalog = struct {
     producers: []const []const RecipeIndex,
     /// For each item, the recipes that take it as input, in key order.
     consumers: []const []const RecipeIndex,
+    /// For each machine, the milestone that unlocks it (`unlockOf`), or
+    /// null when fac does not know it.
+    unlocks: []const ?Unlock,
 
     /// Builds the producer and consumer indexes. The lists must already be
     /// sorted by key and their indexes valid. Everything is allocated with
@@ -188,6 +253,11 @@ pub const Catalog = struct {
             .machines = machines,
             .producers = try indexBy(arena, items.len, recipes, .outputs),
             .consumers = try indexBy(arena, items.len, recipes, .inputs),
+            .unlocks = unlocks: {
+                const unlocks = try arena.alloc(?Unlock, machines.len);
+                for (machines, unlocks) |machine, *unlock| unlock.* = unlockOf(machine.key);
+                break :unlocks unlocks;
+            },
         };
     }
 
@@ -704,4 +774,18 @@ test "rates and indexes on a two-recipe catalog" {
     try testing.expectEqual(@as(usize, 0), catalog.producers[0].len);
     const power: PowerRange = .{ .min = Rational.int(250), .max = Rational.int(750) };
     try testing.expectEqual(Rational.int(500), try power.average());
+}
+
+test "machine unlocks: one row per key, in key order, each a milestone tier" {
+    for (machine_unlocks[1..], machine_unlocks[0 .. machine_unlocks.len - 1]) |current, previous| {
+        try testing.expect(std.mem.lessThan(u8, previous.key, current.key));
+    }
+    for (machine_unlocks) |row| {
+        try testing.expect(row.unlock.tier <= 9);
+        try testing.expect(row.unlock.milestone.len > 0);
+    }
+    const assembler = unlockOf("Build_AssemblerMk1_C").?;
+    try testing.expectEqual(@as(u8, 2), assembler.tier);
+    try testing.expectEqualStrings("Part Assembly", assembler.milestone);
+    try testing.expectEqual(@as(?Unlock, null), unlockOf("Build_Nothing_C"));
 }

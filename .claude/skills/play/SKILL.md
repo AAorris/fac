@@ -42,13 +42,13 @@ command, flag, and failure. This page is the loop.
 
 ## 1. Turn what the player says into state
 
-"I'm at tier 4, 300 MW of coal power, Mk2 belts, base at -104,000 /
+"I'm at tier 6, 300 MW of coal power, Mk2 belts, base at -104,000 /
 -203,000" is four events. Ask what fac needs and they did not say,
 usually how far they will go for ore (the radius, in meters).
 
 | They say | You run |
 |---|---|
-| tier 4 | `fac state tier 4 --json` (0 to 9) |
+| tier 6 | `fac state tier 6 --json` (0 to 9) |
 | 300 MW of power | `fac state power 300 --json` (the budget, MW) |
 | Mk2 belts, Mk1 pipes | `fac state belt 2 --json`, `fac state pipe 1 --json` |
 | base at -104,000 / -203,000 | `fac state origin "-104,000 / -203,000" --json` (as the map shows it) |
@@ -110,7 +110,25 @@ player the real choices, smallest first, in their words:
 - **More reach**: `suggestions.radius_m` covers every short resource;
   each `supply[]` row gives that resource's own `radius_m` and the
   nodes to `claim` instead (id, purity, position, distance).
+- **A higher tier**: a `limits[]` row with `kind: "tier"` binds when a
+  machine the plan builds is unlocked above the player's tier; no rate
+  fits until then (`max_rate` is `null`). `suggestions.tier` is the tier
+  that unlocks every such machine, and `max_per_minute_at_tier` the most
+  that fits there (`null` when something else must change too). Name the
+  machine and its `milestone`:
+  "Computers need a Manufacturer, from Industrial Manufacturing in tier
+  6". Log the new tier only once the player has it.
 - Several limits can bind at once; fac lists every one. Name them all.
+
+Asked at tier 4, `fac plan computer 1` names three machines to unlock:
+
+<!-- golden: play-computer -->
+```text
+  binds  Manufacturer: needs tier 6 (Industrial Manufacturing), you have tier 4
+  binds  Oil Extractor: needs tier 5 (Oil Processing), you have tier 4
+  binds  Refinery: needs tier 5 (Oil Processing), you have tier 4
+  No rate of Computer fits below tier 6; at tier 6, at most 2.728926 Computer per minute.
+```
 
 Then log what the player decides and plan again. The player's state
 changes only when they say so.
@@ -138,6 +156,21 @@ rate, and the `To fit:` command plans them. `max` plans one item only;
 beside other goals it is a usage error. Tell the player how long the
 delivery takes at those rates, or what power or reach keeps the rates
 they chose.
+
+A machine any part needs above the player's tier binds the whole set,
+even when the other parts could be built now. `suggestions.tier` names
+the tier, and `goals[].max_rate_at_tier` each part's rate there:
+
+<!-- golden: plan-goals-tier-binds -->
+```text
+$ fac plan 'iron plate' 30 rip 5
+  binds  Assembler: needs tier 2 (Part Assembly), you have tier 0
+  No rates of Iron Plate and Reinforced Iron Plate fit together below tier 2; at tier 2, at most 18420/7 Iron Plate and 3070/7 Reinforced Iron Plate per minute, together.
+```
+
+Say which part needs the machine ("Reinforced Iron Plate needs an
+Assembler, from Part Assembly in tier 2"), and offer to plan the parts
+the tier allows on their own.
 
 ## 3. Explain a plan as a build list
 
@@ -189,29 +222,28 @@ m) and -102,630 / -140,320 (627 m), both at 75%; 38 machines in all;
 
 Say these when they matter, every time, not once per session:
 
-- **Tiers and unlocks are not checked yet** (ROADMAP.md step 4). `fac
-  state tier` is recorded, but a plan may use machines and recipes the
-  player does not have. At tier 4, `fac plan computer 1` fits and uses a
-  Manufacturer and two Refineries; check every machine in
-  `totals.machines` against what they have unlocked before they build.
+- **Machines are checked against the tier; recipes are not** (ROADMAP.md
+  step 4). The milestone that unlocks each machine comes from a table fac
+  owns, read from the wiki for 1.0, and a tier counts as every milestone
+  in it: at tier 2, ask whether they bought Part Assembly before they
+  build Assemblers. A plan may still use recipes they have not unlocked.
 - **Power is an upper bound**: each machine's 100% draw times its work.
   Underclocked machines draw less in game.
 - **Extraction uses the slowest extractor**: Miner Mk.1 rates, so a
   player with Mk.2 or Mk.3 miners needs fewer, or can underclock.
 - Alternates the player unlocked are listed (`unlocked_alternates`), never
   used. Resource Well pressurizer power is not counted (a plan note says
-  so). Unlocks are never suggested.
+  so). Recipe unlocks are never suggested.
 
 ## A first session, end to end
 
 ```sh
-fac state tier 4 --json
+fac state tier 6 --json
 fac state power 300 --json
 fac state belt 2 --json
 fac state origin "-104,000 / -203,000" --json
 fac state radius 1000 --json
 fac plan heavy modular frame 1 --json   # exit 0: fits, 241.25 MW of 300
-fac plan computer 1 --json              # exit 0: check its machines' tiers
 fac plan acu 1 --json                   # exit 1: power binds, 706.0125 MW
 fac plan acu max                        # the most that fits, as text
 fac plan rip 5 rotor 4 --json           # a milestone's parts, as one plan

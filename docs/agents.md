@@ -98,8 +98,8 @@ an item, recipe, or machine.
 | `item <name>` | `key, name, form, unit, raw, sink_points, description, default_source, default_recipe, extracted_by, produced_by, consumed_by` |
 | `recipes [--machine m] [--produces i] [--consumes i] [--alternate]` | `recipes: [{key, name, machine, alternate, outputs}]` |
 | `recipe <name>` | `key, name, machine, alternate, role, default_for, cycle_seconds, power_mw, power_range_mw, inputs, outputs` |
-| `machines` | `machines: [{key, name, kind, power_mw, variable_power}]` |
-| `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor` |
+| `machines` | `machines: [{key, name, kind, power_mw, variable_power, unlock}]` |
+| `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor, unlock` |
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
 | `plan <item> <rate\|max> [<item> <rate> ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, taken_in, surplus, totals, notes` |
@@ -199,8 +199,13 @@ $ fac state show --json
 - fac writes the log as UTF-8. It also reads one saved as UTF-8 with a byte
   order mark or as UTF-16 with one, LE or BE (PowerShell 5's `>` writes
   UTF-16 LE), and appends to such a log in its own encoding.
-- fac does not yet check the state against tier unlocks, or claims against
-  the radius (ROADMAP.md, step 4).
+- A machine's `unlock` is `{tier, milestone}`: the milestone tier and the
+  milestone that unlocks it in Satisfactory 1.0 (`fac machine assembler`:
+  tier 2, Part Assembly). fac owns this table, read from the official
+  wiki, until step 4 reads unlocks from docs.json; `null` for a machine it
+  does not know. A plan checks its machines against `fac state tier`
+  (below); recipes are not checked against the tier yet, and claims are
+  not checked against the radius.
 
 ## Worked example: Heavy Modular Frame, Computer, Adaptive Control Unit
 
@@ -277,27 +282,37 @@ Fields, from real runs:
 - `item`, `unit`, `per_minute`: the goal; with several goals, the first.
   `goals: [{item, unit, per_minute}]`: every goal, in the order asked (one
   entry for a plan of one). `state`: what the plan read
-  (`path, exists, events, power_mw, belt, pipe, origin, radius_m, claimed,
-  unlocked`). `power_mw`, `belt`, `pipe`, `origin`, and `radius_m` are
-  `null` when the player has not set them; `claimed` and `unlocked` are
-  counts.
+  (`path, exists, events, tier, power_mw, belt, pipe, origin, radius_m,
+  claimed, unlocked`). `tier`, `power_mw`, `belt`, `pipe`, `origin`, and
+  `radius_m` are `null` when the player has not set them; `claimed` and
+  `unlocked` are counts.
 - `fits`: true when no limit binds. `limits: [{kind, resource, unit, scope,
-  needed, available, binding, message}]`, every limit the state sets, fitting
-  or not. `kind` is `power` (`needed` is the plan's power, `available` the
-  budget, both MW) or `supply` (a raw resource per minute; `scope` is `reach`,
-  the nodes within the radius of the origin plus claimed ones, or `map`, the
-  whole map, when no origin and radius are set). Water is never a limit.
+  machine, milestone, needed, available, binding, message}]`, every limit
+  the state sets, fitting or not: power, then supply, then tier. `kind` is
+  `power` (`needed` is the plan's power, `available` the budget, both MW),
+  `supply` (a raw resource per minute; `scope` is `reach`, the nodes within
+  the radius of the origin plus claimed ones, or `map`, the whole map, when
+  no origin and radius are set), or `tier`, one per machine the plan builds
+  when the state sets a tier (`machine` and the `milestone` that unlocks
+  it; `needed` is that milestone's tier, `available` the state's, `unit`
+  is `tier`). A tier limit binds at any rate: the plan cannot be built
+  until the player reaches that tier. A tier counts as every milestone in
+  it. `machine` and `milestone` are `null` on the other kinds. Water is
+  never a supply limit, though the Water Extractor, like every machine,
+  is checked against the tier.
   A binding limit's `message` rounds `needed` up to 6 places, so it never
   reads as equal to `available`; `needed` itself is exact.
 - `suggestions: {max_per_minute, max_rate, radius_m, power_mw, supply,
-  goals}`: what makes the plan fit, exactly, or how far a plan that fits
-  goes. With several goals, `max_per_minute` and `max_rate` are the first
-  goal's, and `goals: [{item, unit, max_per_minute, max_rate}]` gives
-  every goal's (see Several goals at once).
+  goals, tier, max_per_minute_at_tier, max_rate_at_tier}`: what makes
+  the plan fit, exactly, or how far a plan that fits goes. With several
+  goals, `max_per_minute`, `max_rate`, and the `_at_tier` pair are the
+  first goal's, and `goals: [{item, unit, max_per_minute, max_rate,
+  max_per_minute_at_tier, max_rate_at_tier}]` gives every goal's (see
+  Several goals at once).
   - `max_per_minute` is the most of the item per minute that fits the
     state, at most 1000000; `null` when no rate `fac plan` takes does (a
-    resource with nothing in reach, or a most below 0.000001, the least
-    rate it takes). `max_rate` is the same rate as a string `fac plan`
+    resource with nothing in reach, a machine above the state's tier, or
+    a most below 0.000001, the least rate it takes). `max_rate` is the same rate as a string `fac plan`
     takes exactly: `"2/3"`, or `"432000/497309"`. Pass `max_rate`, or the
     word `max`, never the printed number: a number printed to 6 places can
     round up past the most that fits. (`max_per_minute_fraction` is the
@@ -333,8 +348,19 @@ Fields, from real runs:
     the nearest set, as node rows (`{id, purity, claimed, position,
     distance_m, per_minute}`). Both are `null` and empty when the scope is
     the whole map or the whole map falls short.
-  - Unlocks are not suggested: what a tier unlocks (a faster extractor,
-    an alternate) is step 4 data that fac does not have yet.
+  - `tier` is the lowest tier that unlocks every machine the plan
+    builds, when a tier limit binds; `null` otherwise. Once the player
+    has it, `fac state tier <tier>`. `max_per_minute_at_tier` is the most
+    that fits at that tier, read as `max_per_minute` is (the plan builds
+    the same machines at any tier), and `max_rate_at_tier` the same rate
+    as `fac plan` takes it, as `max_rate` is; both `null` when no rate
+    fits even there, because another limit binds at any rate (nothing in
+    reach), or without `tier`. With several goals, a machine any goal
+    needs binds the whole set, and `goals[i].max_rate_at_tier` is each
+    goal's rate at the largest scale that fits there, together. `radius_m` and `power_mw` are what the plan needs
+    beside the tier, not instead of it. Other unlocks are not suggested: what
+    a tier unlocks beyond machines (a recipe, an alternate) is step 4
+    data that fac does not have yet.
 - `steps: [{recipe, machine, makes, machines, clock_percent, machines_exact,
   power_mw, inputs, outputs, unlocked_alternates}]`: each default recipe the
   plan runs. `machines` whole machines all run at `clock_percent`;
@@ -346,7 +372,7 @@ Fields, from real runs:
 - `extraction: [{resource, unit, per_minute, machine, site, machines,
   clock_percent, machines_exact, power_mw, scope, available_per_minute,
   nodes, assumed_nodes}]`: each raw resource, with the slowest
-  extractor that works it (tiers are not checked yet). `site` is `water`,
+  extractor that works it, whatever the tier. `site` is `water`,
   `node`, or `well`. `nodes: [{id, purity, claimed, position, distance_m,
   per_minute}]` are the real nodes the plan stands on, richest first, then
   claimed, then nearest. With no reach to pick from (no origin and radius),
@@ -385,6 +411,32 @@ name also finds another item, such as Fuel, it names the key
 `fac plan <item> max` plans the most that fits: `max_rate` of the plan at
 1 a minute. When no rate fits, it plans 1 a minute, fails as `infeasible`
 like any plan that does not fit, and its `message` starts `no rate fits`.
+
+A machine above the player's tier binds at any rate. In a new game at
+tier 0, Reinforced Iron Plate needs an Assembler:
+
+```
+$ fac state tier 0 --json
+$ fac plan reinforced iron plate 5 --json      # exit 1, stderr:
+{
+  "error": "infeasible",
+  "message": "the plan does not fit: Assembler: needs tier 2 (Part Assembly), you have tier 0",
+  ...
+  "suggestions": {
+    "max_per_minute": null,
+    ...
+    "goals": [ { ..., "max_rate_at_tier": "767.5" } ],
+    "tier": 2,
+    "max_per_minute_at_tier": 767.5,
+    "max_per_minute_at_tier_fraction": "1535/2",
+    "max_rate_at_tier": "767.5"
+  },
+```
+
+`plan.limits` also lists the Constructor, Miner Mk.1, and Smelter, each
+tier 0 and fitting. Tell the player what to unlock next (the Part
+Assembly milestone, tier 2); once they have it, `fac state tier 2` and
+the plan fits, up to 767.5 a minute.
 
 ## Several goals at once
 
@@ -428,6 +480,13 @@ $ fac plan rip 5 rotor 4 --json
   others stay fixed is not what a milestone asks.
 - The radius, claims, and power in `suggestions` are for the whole set:
   they read the plan's one extraction and power total.
+- A machine above the player's tier that any goal needs binds the whole
+  set, though the other goals alone would fit: at tier 0, `fac plan iron
+  plate 30 rip 5` fails on the Assembler that Reinforced Iron Plate
+  needs. `suggestions.tier` is `2`, and `goals[i].max_rate_at_tier` is
+  each goal's rate at the largest scale that fits there, together
+  (`"18420/7"` and `"3070/7"`). Plan a goal on its own to see whether
+  the tier allows it now.
 - When the set does not fit, the failure's `query` is every word typed
   (`"rip 5 rotor 4"`); a name that does not match fails as `not_found`
   with that name alone as `query`.
@@ -454,6 +513,8 @@ $ fac plan adaptive control unit 1 --json      # exit 1, stdout empty, stderr:
       "resource": null,
       "unit": "MW",
       "scope": null,
+      "machine": null,
+      "milestone": null,
       "needed": 706.0125,
       "needed_fraction": "56481/80",
       "available": 600,
@@ -470,7 +531,12 @@ $ fac plan adaptive control unit 1 --json      # exit 1, stdout empty, stderr:
     "radius_m_fraction": null,
     "power_mw": 706.0125,
     "power_mw_fraction": "56481/80",
-    "supply": []
+    "supply": [],
+    "goals": [ ... ],
+    "tier": null,
+    "max_per_minute_at_tier": null,
+    "max_per_minute_at_tier_fraction": null,
+    "max_rate_at_tier": null
   },
   "plan": { ... }
 }
@@ -511,10 +577,12 @@ These are on the roadmap (ROADMAP.md, The ladder) and are not commands
 yet. `fac help --json` lists what exists.
 
 - Unlocks by tier, and belt and pipe speeds from the game data (step 4).
-  Until then the plan may use recipes and machines the player has not
-  unlocked, and uses belt and pipe speeds fac owns.
-- Unlocks as a suggestion (step 7 waits on step 4): `suggestions` gives a
-  lower rate, a radius or nodes to claim, and power, but not the tier
-  whose unlock would make a plan fit.
+  Until then the plan checks machines against a tier table fac owns (from
+  the wiki), may use recipes the player has not unlocked, and uses belt
+  and pipe speeds fac owns.
+- Recipe unlocks as a suggestion (step 7 waits on step 4): `suggestions`
+  gives a lower rate, a radius or nodes to claim, power, and the tier
+  that unlocks the plan's machines, but not the milestone or research
+  that unlocks a recipe.
 - Optimization over alternates (step 8). The plan lists unlocked alternates
   but does not use them.

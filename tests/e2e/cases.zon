@@ -148,6 +148,19 @@
     .{ .name = "error-plan-max-only", .args = .{ "plan", "max" } },
     // One tick past the most that fits: the need reads above the budget.
     .{ .name = "plan-binds-one-tick-over", .setup = .{.{ "state", "power", "50" }}, .args = .{ "plan", "iron plate", "108108109/1000000" } },
+    // A tier: each machine the plan builds is a limit, from the milestone
+    // that unlocks it; one above the tier binds at any rate, and the tier
+    // that unlocks them all is the suggestion.
+    .{ .name = "plan-tier-binds", .setup = .{.{ "state", "tier", "0" }}, .args = .{ "plan", "reinforced iron plate", "5" } },
+    .{ .name = "plan-tier-binds-json", .setup = .{.{ "state", "tier", "0" }}, .args = .{ "plan", "reinforced iron plate", "5", "--json" } },
+    .{ .name = "plan-tier-max-none", .setup = .{ .{ "state", "tier", "0" }, .{ "state", "power", "30" } }, .args = .{ "plan", "reinforced iron plate", "max" } },
+    // Below the tier and short of nodes and power: the tier alone is not
+    // enough, and the radius and power are named beside it.
+    .{ .name = "plan-tier-and-reach", .setup = .{ .{ "state", "tier", "4" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "500" }, .{ "state", "power", "2" } }, .args = .{ "plan", "computer", "1" } },
+    // Water needs the tier 3 Water Extractor; above it any rate fac plans
+    // fits, and fac's own cap is not named as the most.
+    .{ .name = "plan-tier-water", .setup = .{.{ "state", "tier", "2" }}, .args = .{ "plan", "water", "30" } },
+    .{ .name = "plan-tier-fits", .setup = .{.{ "state", "tier", "2" }}, .args = .{ "plan", "reinforced iron plate", "5" } },
 
     // Several goals at once, as a milestone asks for its parts: one plan,
     // shared items made once, one extraction and set of limits; the most
@@ -160,6 +173,12 @@
     .{ .name = "plan-goals-infeasible", .setup = .{ .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "heavy modular frame", "1", "computer", "2", "smart plating", "2" } },
     .{ .name = "plan-goals-infeasible-json", .setup = .{.{ "state", "power", "50" }}, .args = .{ "plan", "rip", "5", "rotor", "4", "--json" } },
     .{ .name = "plan-goals-none-fit", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "rip", "5", "rotor", "4" } },
+    // At tier 0, Iron Plate alone fits, but Reinforced Iron Plate beside
+    // it needs the tier 2 Assembler: the set binds, and the most of both
+    // at tier 2 is named, with the power to keep the rates asked.
+    .{ .name = "plan-goals-tier-binds", .setup = .{.{ "state", "tier", "0" }}, .args = .{ "plan", "iron plate", "30", "rip", "5" } },
+    .{ .name = "plan-goals-tier-binds-json", .setup = .{.{ "state", "tier", "0" }}, .args = .{ "plan", "iron plate", "30", "rip", "5", "--json" } },
+    .{ .name = "plan-goals-tier-and-power", .setup = .{ .{ "state", "tier", "0" }, .{ "state", "power", "20" } }, .args = .{ "plan", "iron plate", "30", "rip", "5" } },
     .{ .name = "error-plan-goals-max", .args = .{ "plan", "rip", "5", "rotor", "max" } },
     .{ .name = "error-plan-goals-max-json", .args = .{ "plan", "rip", "max", "rotor", "4", "--json" } },
     .{ .name = "error-plan-goals-missing-rate", .args = .{ "plan", "rip", "5", "rotor" } },
@@ -170,10 +189,12 @@
     // A playthrough, as README.md's quick start and the play skill
     // (.claude/skills/play/SKILL.md) quote it. The e2e runner checks every
     // line those files quote under `<!-- golden: name -->` against these.
+    // The player is at tier 6; play-computer asks at tier 4, below the
+    // Manufacturer's.
     .{ .name = "play-quick-start", .setup = .{ .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "heavy", "modular", "frame", "1" } },
-    .{ .name = "play-state", .setup = .{ .{ "state", "tier", "4" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" } }, .args = .{ "state", "radius", "1000", "--json" } },
-    .{ .name = "play-acu-json", .setup = .{ .{ "state", "tier", "4" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "acu", "1", "--json" } },
-    .{ .name = "play-acu-max", .setup = .{ .{ "state", "tier", "4" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "acu", "max" } },
+    .{ .name = "play-state", .setup = .{ .{ "state", "tier", "6" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" } }, .args = .{ "state", "radius", "1000", "--json" } },
+    .{ .name = "play-acu-json", .setup = .{ .{ "state", "tier", "6" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "acu", "1", "--json" } },
+    .{ .name = "play-acu-max", .setup = .{ .{ "state", "tier", "6" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "acu", "max" } },
     .{ .name = "play-computer", .setup = .{ .{ "state", "tier", "4" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "computer", "1" } },
     // Past the widest radius, claims still cover it.
     .{ .name = "plan-suggest-claim-far", .setup = .{ .{ "state", "origin", "-2,900,000 / 0" }, .{ "state", "radius", "100" }, .{ "state", "power", "1" } }, .args = .{ "plan", "iron plate", "100" } },

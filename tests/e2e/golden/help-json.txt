@@ -64,7 +64,7 @@ exit: 0
     {
       "name": "machines",
       "usage": "machines",
-      "summary": "List manufacturers and extractors",
+      "summary": "List manufacturers and extractors, and the tier that unlocks each",
       "query": null,
       "flags": [
         "--json"
@@ -74,7 +74,7 @@ exit: 0
     {
       "name": "machine",
       "usage": "machine <name or key>",
-      "summary": "Describe a machine",
+      "summary": "Describe a machine and the milestone that unlocks it",
       "query": "<name or key>",
       "flags": [
         "--json"
