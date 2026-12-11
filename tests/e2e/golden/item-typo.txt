@@ -1,0 +1,7 @@
+$ fac item heavy modlar frame
+exit: 1
+--- stdout
+--- stderr
+fac: no item matches 'heavy modlar frame'
+Did you mean:
+  Heavy Modular Frame (Desc_ModularFrameHeavy_C)

@@ -235,8 +235,8 @@ pub const Match = union(enum) {
     one: u16,
     /// More than one matched equally well; indexes in list order.
     many: []const u16,
-    /// Nothing matched. Holds up to `max_suggestions` whose names contain
-    /// the query, in list order.
+    /// Nothing matched. Holds up to `max_suggestions` near misses, closest
+    /// first (see `find`).
     none: []const u16,
 };
 
@@ -249,7 +249,11 @@ const max_query_bytes = 128;
 /// 2. otherwise everything whose name or short key matches when both are
 ///    lowercased with punctuation and spaces removed, so `iron-plate`,
 ///    `Iron Plate`, and `IronPlate` all find Iron Plate;
-/// 3. otherwise nothing, with names that contain the query as suggestions.
+/// 3. otherwise nothing, with near misses as suggestions: entries whose
+///    name or short key holds the query, normalized, within a few typos
+///    (`typoAllowance`). The closest come first: fewer typos, then a hit in
+///    the name before one only in the key, then a length nearer the
+///    query's, then by name ignoring case, then by key.
 /// Result slices are allocated with `arena`.
 pub fn find(comptime T: type, list: []const T, arena: Allocator, query: []const u8) Allocator.Error!Match {
     for (list, 0..) |entry, index| {
@@ -270,13 +274,82 @@ pub fn find(comptime T: type, list: []const T, arena: Allocator, query: []const 
         1 => return .{ .one = matches.items[0] },
         else => return .{ .many = matches.items },
     }
+    const allowance = typoAllowance(wanted.len);
+    var near: std.ArrayList(NearMiss) = .empty;
     for (list, 0..) |entry, index| {
-        if (matches.items.len == max_suggestions) break;
-        var name_buffer: [256]u8 = undefined;
-        const name = normalize(entry.name, &name_buffer) orelse continue;
-        if (std.mem.find(u8, name, wanted) != null) try matches.append(arena, @intCast(index));
+        var best: ?NearMiss = null;
+        for ([_][]const u8{ entry.name, shortKey(entry.key) }, [_]bool{ true, false }) |text, in_name| {
+            var buffer: [256]u8 = undefined;
+            const normal = normalize(text, &buffer) orelse continue;
+            const typos = substringDistance(wanted, normal);
+            if (typos > allowance) continue;
+            const miss: NearMiss = .{
+                .index = @intCast(index),
+                .typos = typos,
+                .in_name = in_name,
+                .length_gap = @max(normal.len, wanted.len) - @min(normal.len, wanted.len),
+            };
+            if (best == null or miss.closer(best.?)) best = miss;
+        }
+        if (best) |miss| try near.append(arena, miss);
     }
-    return .{ .none = matches.items };
+    std.mem.sort(NearMiss, near.items, list, struct {
+        fn less(context: []const T, a: NearMiss, b: NearMiss) bool {
+            if (a.closer(b) or b.closer(a)) return a.closer(b);
+            const by_name = std.ascii.orderIgnoreCase(context[a.index].name, context[b.index].name);
+            if (by_name != .eq) return by_name == .lt;
+            return std.mem.lessThan(u8, context[a.index].key, context[b.index].key);
+        }
+    }.less);
+    const shown = near.items[0..@min(near.items.len, max_suggestions)];
+    const suggestions = try arena.alloc(u16, shown.len);
+    for (shown, suggestions) |miss, *slot| slot.* = miss.index;
+    return .{ .none = suggestions };
+}
+
+const NearMiss = struct {
+    index: u16,
+    typos: usize,
+    /// Whether the name matched, rather than only the short key.
+    in_name: bool,
+    /// How far the matched text's length is from the query's.
+    length_gap: usize,
+
+    fn closer(a: NearMiss, b: NearMiss) bool {
+        if (a.typos != b.typos) return a.typos < b.typos;
+        if (a.in_name != b.in_name) return a.in_name;
+        return a.length_gap < b.length_gap;
+    }
+};
+
+/// How many typos a suggestion may need: none below 4 bytes, so short
+/// queries suggest only names that hold them, then one per 4 bytes, at
+/// most 3.
+fn typoAllowance(query_len: usize) usize {
+    return @min(query_len / 4, 3);
+}
+
+/// The fewest single-byte insertions, deletions, and substitutions that
+/// turn `query` into some substring of `text`: 0 when `text` holds `query`.
+/// `query` is at most `max_query_bytes` long.
+fn substringDistance(query: []const u8, text: []const u8) usize {
+    std.debug.assert(query.len <= max_query_bytes);
+    // row[i]: the fewest edits matching query[0..i] to a substring that
+    // ends at the current byte of `text`.
+    var row: [max_query_bytes + 1]usize = undefined;
+    for (row[0 .. query.len + 1], 0..) |*cell, i| cell.* = i;
+    var best = query.len;
+    for (text) |char| {
+        var diagonal = row[0];
+        row[0] = 0; // a substring may start anywhere
+        for (query, 1..) |wanted, i| {
+            const above = row[i];
+            row[i] = @min(above + 1, row[i - 1] + 1, diagonal + @intFromBool(wanted != char));
+            diagonal = above;
+        }
+        best = @min(best, row[query.len]);
+    }
+    return best;
 }
 
 /// The key without its class prefix and `_C` suffix: `IronPlate` for
@@ -348,13 +421,84 @@ test "find reports ambiguity and suggests near misses" {
     const a = arena.allocator();
     const ambiguous = try find(Named, &sample, a, "turbo rifle ammo");
     try testing.expectEqualSlices(u16, &.{ 2, 3 }, ambiguous.many);
+    // Closest first: Iron Plate is nearer "plate" in length.
     const missing = try find(Named, &sample, a, "plate");
     try testing.expectEqualSlices(u16, &.{ 0, 1 }, missing.none);
+    // A hit in the name beats one only in the key, though the key is
+    // nearer the query's length.
+    const keyed = [_]Named{
+        .{ .key = "Desc_SteelPlate_C", .name = "Steel Beam" },
+        .{ .key = "Desc_IronPlateReinforced_C", .name = "Reinforced Iron Plate" },
+    };
+    try testing.expectEqualSlices(u16, &.{ 1, 0 }, (try find(Named, &keyed, a, "plate")).none);
+    const typo = try find(Named, &sample, a, "reinforced iron plat");
+    try testing.expectEqualSlices(u16, &.{1}, typo.none);
+    // A typo in a whole name, and one in a short key.
+    try testing.expectEqualSlices(u16, &.{4}, (try find(Named, &sample, a, "construktor")).none);
+    try testing.expectEqualSlices(u16, &.{4}, (try find(Named, &sample, a, "constructormk2")).none);
+    // Short queries allow no typos.
+    try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, "irn")).none.len);
     try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, "zzz")).none.len);
     try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, "---")).none.len);
     try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, "")).none.len);
     const long: [max_query_bytes + 1]u8 = @splat('a');
     try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, &long)).none.len);
+}
+
+test "substringDistance counts typos to the closest substring" {
+    try testing.expectEqual(@as(usize, 0), substringDistance("plate", "reinforcedironplate"));
+    try testing.expectEqual(@as(usize, 0), substringDistance("", "anything"));
+    try testing.expectEqual(@as(usize, 3), substringDistance("abc", ""));
+    try testing.expectEqual(@as(usize, 1), substringDistance("heavymodlarframe", "heavymodularframe"));
+    try testing.expectEqual(@as(usize, 1), substringDistance("computr", "supercomputer"));
+    try testing.expectEqual(@as(usize, 1), substringDistance("assembly", "assembler"));
+}
+
+test "property: substringDistance is 0 exactly on a substring, and one edit moves it by at most 1" {
+    var prng: std.Random.DefaultPrng = .init(0x5B_D157);
+    const random = prng.random();
+    const alphabet = "abcde";
+    for (0..5000) |_| {
+        var text_buffer: [24]u8 = undefined;
+        const text = text_buffer[0..random.uintAtMost(usize, text_buffer.len)];
+        for (text) |*char| char.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        var query_buffer: [12]u8 = undefined;
+        const query = query_buffer[0..random.uintAtMost(usize, query_buffer.len - 1)];
+        for (query) |*char| char.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+
+        const d = substringDistance(query, text);
+        try testing.expect(d <= query.len);
+        try testing.expectEqual(std.mem.find(u8, text, query) != null, d == 0);
+        // Any substring of `text` is at distance 0.
+        const start = random.uintAtMost(usize, text.len);
+        const end = start + random.uintAtMost(usize, text.len - start);
+        try testing.expectEqual(@as(usize, 0), substringDistance(text[start..end], text));
+
+        // One insertion, deletion, or substitution in the query.
+        var edited_buffer: [12]u8 = undefined;
+        const at = random.uintAtMost(usize, query.len);
+        const char = alphabet[random.uintLessThan(usize, alphabet.len)];
+        const edited: []const u8 = switch (random.uintLessThan(u8, 3)) {
+            0 => blk: {
+                @memcpy(edited_buffer[0..at], query[0..at]);
+                edited_buffer[at] = char;
+                @memcpy(edited_buffer[at + 1 .. query.len + 1], query[at..]);
+                break :blk edited_buffer[0 .. query.len + 1];
+            },
+            1 => if (at == query.len) query else blk: {
+                @memcpy(edited_buffer[0..at], query[0..at]);
+                @memcpy(edited_buffer[at .. query.len - 1], query[at + 1 ..]);
+                break :blk edited_buffer[0 .. query.len - 1];
+            },
+            else => if (at == query.len) query else blk: {
+                @memcpy(edited_buffer[0..query.len], query);
+                edited_buffer[at] = char;
+                break :blk edited_buffer[0..query.len];
+            },
+        };
+        const e = substringDistance(edited, text);
+        try testing.expect(e <= d + 1 and d <= e + 1);
+    }
 }
 
 test "shortKey strips one prefix and the class suffix" {

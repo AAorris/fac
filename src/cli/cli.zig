@@ -1829,10 +1829,13 @@ test "lookups that fail exit 1 and explain" {
     try testing.expectEqualStrings(
         \\fac: no item matches 'iron'
         \\Did you mean:
-        \\  Iron Ingot (Desc_IronIngot_C)
         \\  Iron Ore (Desc_OreIron_C)
+        \\  Iron Ingot (Desc_IronIngot_C)
         \\
     , missing.stderr);
+    const typo = try runForTest(a, &.{ "recipe", "iron", "ingto" });
+    try testing.expectEqual(exit_failed, typo.code);
+    try testing.expect(std.mem.find(u8, typo.stderr, "Did you mean:\n  Iron Ingot (Recipe_IngotIron_C)\n") != null);
     const filtered = try runForTest(a, &.{ "recipes", "--machine", "nothing" });
     try testing.expectEqual(exit_failed, filtered.code);
     try testing.expectEqualStrings("", filtered.stdout);

@@ -4,5 +4,8 @@ exit: 1
 --- stderr
 fac: no item matches 'plate'
 Did you mean:
-  Reinforced Iron Plate (Desc_IronPlateReinforced_C)
   Iron Plate (Desc_IronPlate_C)
+  Reinforced Iron Plate (Desc_IronPlateReinforced_C)
+  Steel Beam (Desc_SteelPlate_C)
+  Alclad Aluminum Sheet (Desc_AluminumPlate_C)
+  Encased Industrial Beam (Desc_SteelPlateReinforced_C)

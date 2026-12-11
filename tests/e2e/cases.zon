@@ -17,6 +17,7 @@
     .{ .name = "item-no-sink-points", .args = .{ "item", "Desc_XmasDataCartridge1_C" } },
     .{ .name = "item-json", .args = .{ "item", "iron-plate", "--json" } },
     .{ .name = "item-not-found", .args = .{ "item", "plate" } },
+    .{ .name = "item-typo", .args = .{ "item", "heavy", "modlar", "frame" } },
     .{ .name = "item-default-byproduct", .args = .{ "item", "heavy oil residue" } },
     .{ .name = "item-default-unmade", .args = .{ "item", "FICSMAS Gift" } },
 

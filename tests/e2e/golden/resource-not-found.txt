@@ -4,6 +4,8 @@ exit: 1
 --- stderr
 fac: no resource matches 'ore'
 Did you mean:
+  Iron Ore (Desc_OreIron_C)
   Copper Ore (Desc_OreCopper_C)
   Caterium Ore (Desc_OreGold_C)
-  Iron Ore (Desc_OreIron_C)
+  Bauxite (Desc_OreBauxite_C)
+  Uranium (Desc_OreUranium_C)
