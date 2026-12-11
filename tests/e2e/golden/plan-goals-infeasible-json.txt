@@ -15,6 +15,8 @@ exit: 1
       "resource": null,
       "unit": "MW",
       "scope": null,
+      "machine": null,
+      "milestone": null,
       "needed": 86.375,
       "needed_fraction": "691/8",
       "available": 50,
@@ -41,7 +43,10 @@ exit: 1
         "unit": "items",
         "max_per_minute": 2.894356,
         "max_per_minute_fraction": "2000/691",
-        "max_rate": "2000/691"
+        "max_rate": "2000/691",
+        "max_per_minute_at_tier": null,
+        "max_per_minute_at_tier_fraction": null,
+        "max_rate_at_tier": null
       },
       {
         "item": {
@@ -51,9 +56,16 @@ exit: 1
         "unit": "items",
         "max_per_minute": 2.315485,
         "max_per_minute_fraction": "1600/691",
-        "max_rate": "1600/691"
+        "max_rate": "1600/691",
+        "max_per_minute_at_tier": null,
+        "max_per_minute_at_tier_fraction": null,
+        "max_rate_at_tier": null
       }
-    ]
+    ],
+    "tier": null,
+    "max_per_minute_at_tier": null,
+    "max_per_minute_at_tier_fraction": null,
+    "max_rate_at_tier": null
   },
   "plan": {
     "item": {
@@ -87,6 +99,7 @@ exit: 1
       "path": "fac.state",
       "exists": true,
       "events": 1,
+      "tier": null,
       "power_mw": 50,
       "power_mw_fraction": "50",
       "belt": null,
@@ -104,6 +117,8 @@ exit: 1
         "resource": null,
         "unit": "MW",
         "scope": null,
+        "machine": null,
+        "milestone": null,
         "needed": 86.375,
         "needed_fraction": "691/8",
         "available": 50,
@@ -119,6 +134,8 @@ exit: 1
         },
         "unit": "items",
         "scope": "map",
+        "machine": null,
+        "milestone": null,
         "needed": 105,
         "needed_fraction": "105",
         "available": 9210,
@@ -145,7 +162,10 @@ exit: 1
           "unit": "items",
           "max_per_minute": 2.894356,
           "max_per_minute_fraction": "2000/691",
-          "max_rate": "2000/691"
+          "max_rate": "2000/691",
+          "max_per_minute_at_tier": null,
+          "max_per_minute_at_tier_fraction": null,
+          "max_rate_at_tier": null
         },
         {
           "item": {
@@ -155,9 +175,16 @@ exit: 1
           "unit": "items",
           "max_per_minute": 2.315485,
           "max_per_minute_fraction": "1600/691",
-          "max_rate": "1600/691"
+          "max_rate": "1600/691",
+          "max_per_minute_at_tier": null,
+          "max_per_minute_at_tier_fraction": null,
+          "max_rate_at_tier": null
         }
-      ]
+      ],
+      "tier": null,
+      "max_per_minute_at_tier": null,
+      "max_per_minute_at_tier_fraction": null,
+      "max_rate_at_tier": null
     },
     "flow": [
       {
@@ -780,7 +807,7 @@ exit: 1
     },
     "notes": [
       "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
-      "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.",
+      "Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.",
       "Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; 'fac state origin' and 'fac state radius' plan on the real nodes near you."
     ]
   }

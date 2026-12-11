@@ -44,7 +44,7 @@ Totals:
 
 Notes:
 - Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
-- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+- Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
 --- stderr
 fac: the plan does not fit: Iron Ore: needs 105 items per minute, 0 in reach with Miner Mk.1
 --- file fac.state

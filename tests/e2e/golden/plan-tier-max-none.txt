@@ -1,0 +1,54 @@
+# setup: fac state tier 0
+# setup: fac state power 30
+$ fac plan 'reinforced iron plate' max
+exit: 1
+--- stdout
+Plan: 1 Reinforced Iron Plate per minute.
+State: fac.state, 2 events: tier 0, power 30 MW.
+
+Does not fit.
+  fits   power: needs up to 8.3 MW, budget 30 MW
+  fits   Iron Ore: needs 12 items per minute, 9210 on the whole map with Miner Mk.1
+  binds  Assembler: needs tier 2 (Part Assembly), you have tier 0
+  fits   Constructor: needs tier 0 (HUB Upgrade 3), you have tier 0
+  fits   Miner Mk.1: needs tier 0 (HUB Upgrade 5), you have tier 0
+  fits   Smelter: needs tier 0 (HUB Upgrade 2), you have tier 0
+
+To fit:
+  No rate of Reinforced Iron Plate fits below tier 2; at tier 2, at most 3.614457 Reinforced Iron Plate per minute.
+  Unlock tier 2, then log it:
+    fac state tier 2
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item                   Made by          Clock  Line
+1           Reinforced Iron Plate  1 x Assembler    20%    belt Mk 1
+6             Iron Plate           1 x Constructor  30%    belt Mk 1
+9 of 12         Iron Ingot         1 x Smelter      40%    belt Mk 1
+12                Iron Ore         1 x Miner Mk.1   10%    belt Mk 1
+12            Screws               1 x Constructor  30%    belt Mk 1
+3               Iron Rod           1 x Constructor  20%    belt Mk 1
+3                 Iron Ingot       (above)                 belt Mk 1
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Iron Ore: 12 items per minute, 1 x Miner Mk.1 at 10%, on 1 pure node of your choice (the whole map gives 9210).
+
+Totals:
+  Raw input per minute  Iron Ore 12
+  Surplus per minute    none
+  Machines              6, all whole
+                        1 x Assembler
+                        3 x Constructor
+                        1 x Miner Mk.1
+                        1 x Smelter
+  Power                 up to 8.3 MW
+  Fastest line          belt Mk 1, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Machines are checked against your tier, as if you had every milestone in it; the milestone that unlocks each is from the Satisfactory wiki (1.0). Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
+- Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; 'fac state origin' and 'fac state radius' plan on the real nodes near you.
+--- stderr
+fac: no rate fits; at 1 per minute the plan does not fit: Assembler: needs tier 2 (Part Assembly), you have tier 0
+--- file fac.state
+tier 0
+power 30

@@ -3,6 +3,7 @@ exit: 0
 --- stdout
 Constructor (Build_ConstructorMk1_C)
 Manufacturer. Power: 4 MW.
+Unlocked by: tier 0, HUB Upgrade 3.
 
 Crafts 1 part into another part.
 

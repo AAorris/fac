@@ -61,6 +61,10 @@ exit: 0
       }
     ],
     "site": "node"
+  },
+  "unlock": {
+    "tier": 0,
+    "milestone": "HUB Upgrade 5"
   }
 }
 --- stderr

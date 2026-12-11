@@ -1,4 +1,4 @@
-# setup: fac state tier 4
+# setup: fac state tier 6
 # setup: fac state power 300
 # setup: fac state belt 2
 # setup: fac state origin '-104,000 / -203,000'
@@ -19,6 +19,8 @@ exit: 1
       "resource": null,
       "unit": "MW",
       "scope": null,
+      "machine": null,
+      "milestone": null,
       "needed": 706.0125,
       "needed_fraction": "56481/80",
       "available": 300,
@@ -45,9 +47,16 @@ exit: 1
         "unit": "items",
         "max_per_minute": 0.435986,
         "max_per_minute_fraction": "72000/165143",
-        "max_rate": "72000/165143"
+        "max_rate": "72000/165143",
+        "max_per_minute_at_tier": null,
+        "max_per_minute_at_tier_fraction": null,
+        "max_rate_at_tier": null
       }
-    ]
+    ],
+    "tier": null,
+    "max_per_minute_at_tier": null,
+    "max_per_minute_at_tier_fraction": null,
+    "max_rate_at_tier": null
   },
   "plan": {
     "item": {
@@ -72,6 +81,7 @@ exit: 1
       "path": "fac.state",
       "exists": true,
       "events": 5,
+      "tier": 6,
       "power_mw": 300,
       "power_mw_fraction": "300",
       "belt": 2,
@@ -92,6 +102,8 @@ exit: 1
         "resource": null,
         "unit": "MW",
         "scope": null,
+        "machine": null,
+        "milestone": null,
         "needed": 706.0125,
         "needed_fraction": "56481/80",
         "available": 300,
@@ -107,6 +119,8 @@ exit: 1
         },
         "unit": "items",
         "scope": "reach",
+        "machine": null,
+        "milestone": null,
         "needed": 112.5,
         "needed_fraction": "225/2",
         "available": 240,
@@ -122,6 +136,8 @@ exit: 1
         },
         "unit": "m3",
         "scope": "reach",
+        "machine": null,
+        "milestone": null,
         "needed": 126,
         "needed_fraction": "126",
         "available": 240,
@@ -137,6 +153,8 @@ exit: 1
         },
         "unit": "items",
         "scope": "reach",
+        "machine": null,
+        "milestone": null,
         "needed": 188,
         "needed_fraction": "188",
         "available": 300,
@@ -152,6 +170,8 @@ exit: 1
         },
         "unit": "items",
         "scope": "reach",
+        "machine": null,
+        "milestone": null,
         "needed": 262.5,
         "needed_fraction": "525/2",
         "available": 720,
@@ -167,12 +187,150 @@ exit: 1
         },
         "unit": "items",
         "scope": "reach",
+        "machine": null,
+        "milestone": null,
         "needed": 90,
         "needed_fraction": "90",
         "available": 540,
         "available_fraction": "540",
         "binding": false,
         "message": "Limestone: needs 90 items per minute, 540 in reach with Miner Mk.1"
+      },
+      {
+        "kind": "tier",
+        "resource": null,
+        "unit": "tier",
+        "scope": null,
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "milestone": "Part Assembly",
+        "needed": 2,
+        "needed_fraction": "2",
+        "available": 6,
+        "available_fraction": "6",
+        "binding": false,
+        "message": "Assembler: needs tier 2 (Part Assembly), you have tier 6"
+      },
+      {
+        "kind": "tier",
+        "resource": null,
+        "unit": "tier",
+        "scope": null,
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "milestone": "HUB Upgrade 3",
+        "needed": 0,
+        "needed_fraction": "0",
+        "available": 6,
+        "available_fraction": "6",
+        "binding": false,
+        "message": "Constructor: needs tier 0 (HUB Upgrade 3), you have tier 6"
+      },
+      {
+        "kind": "tier",
+        "resource": null,
+        "unit": "tier",
+        "scope": null,
+        "machine": {
+          "key": "Build_FoundryMk1_C",
+          "name": "Foundry"
+        },
+        "milestone": "Basic Steel Production",
+        "needed": 3,
+        "needed_fraction": "3",
+        "available": 6,
+        "available_fraction": "6",
+        "binding": false,
+        "message": "Foundry: needs tier 3 (Basic Steel Production), you have tier 6"
+      },
+      {
+        "kind": "tier",
+        "resource": null,
+        "unit": "tier",
+        "scope": null,
+        "machine": {
+          "key": "Build_ManufacturerMk1_C",
+          "name": "Manufacturer"
+        },
+        "milestone": "Industrial Manufacturing",
+        "needed": 6,
+        "needed_fraction": "6",
+        "available": 6,
+        "available_fraction": "6",
+        "binding": false,
+        "message": "Manufacturer: needs tier 6 (Industrial Manufacturing), you have tier 6"
+      },
+      {
+        "kind": "tier",
+        "resource": null,
+        "unit": "tier",
+        "scope": null,
+        "machine": {
+          "key": "Build_MinerMk1_C",
+          "name": "Miner Mk.1"
+        },
+        "milestone": "HUB Upgrade 5",
+        "needed": 0,
+        "needed_fraction": "0",
+        "available": 6,
+        "available_fraction": "6",
+        "binding": false,
+        "message": "Miner Mk.1: needs tier 0 (HUB Upgrade 5), you have tier 6"
+      },
+      {
+        "kind": "tier",
+        "resource": null,
+        "unit": "tier",
+        "scope": null,
+        "machine": {
+          "key": "Build_OilPump_C",
+          "name": "Oil Extractor"
+        },
+        "milestone": "Oil Processing",
+        "needed": 5,
+        "needed_fraction": "5",
+        "available": 6,
+        "available_fraction": "6",
+        "binding": false,
+        "message": "Oil Extractor: needs tier 5 (Oil Processing), you have tier 6"
+      },
+      {
+        "kind": "tier",
+        "resource": null,
+        "unit": "tier",
+        "scope": null,
+        "machine": {
+          "key": "Build_OilRefinery_C",
+          "name": "Refinery"
+        },
+        "milestone": "Oil Processing",
+        "needed": 5,
+        "needed_fraction": "5",
+        "available": 6,
+        "available_fraction": "6",
+        "binding": false,
+        "message": "Refinery: needs tier 5 (Oil Processing), you have tier 6"
+      },
+      {
+        "kind": "tier",
+        "resource": null,
+        "unit": "tier",
+        "scope": null,
+        "machine": {
+          "key": "Build_SmelterMk1_C",
+          "name": "Smelter"
+        },
+        "milestone": "HUB Upgrade 2",
+        "needed": 0,
+        "needed_fraction": "0",
+        "available": 6,
+        "available_fraction": "6",
+        "binding": false,
+        "message": "Smelter: needs tier 0 (HUB Upgrade 2), you have tier 6"
       }
     ],
     "suggestions": {
@@ -193,9 +351,16 @@ exit: 1
           "unit": "items",
           "max_per_minute": 0.435986,
           "max_per_minute_fraction": "72000/165143",
-          "max_rate": "72000/165143"
+          "max_rate": "72000/165143",
+          "max_per_minute_at_tier": null,
+          "max_per_minute_at_tier_fraction": null,
+          "max_rate_at_tier": null
         }
-      ]
+      ],
+      "tier": null,
+      "max_per_minute_at_tier": null,
+      "max_per_minute_at_tier_fraction": null,
+      "max_rate_at_tier": null
     },
     "flow": [
       {
@@ -2705,13 +2870,13 @@ exit: 1
     },
     "notes": [
       "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
-      "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.",
+      "Machines are checked against your tier, as if you had every milestone in it; the milestone that unlocks each is from the Satisfactory wiki (1.0). Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.",
       "Some flows need more than one line of your fastest belt or pipe; the Line column says how many."
     ]
   }
 }
 --- file fac.state
-tier 4
+tier 6
 power 300
 belt 2
 origin -104,000 / -203,000

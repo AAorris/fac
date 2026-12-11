@@ -57,8 +57,8 @@ cases, and its properties are tested.
 | 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, unpackaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. `fac item` names the default, `fac recipe` the role. | Done |
 | 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | |
 | 5 | **State as an event log.** `fac state tier/power/belt/pipe/origin/radius/claim/unlock/undo` append events to a text log, `fac state show` replays it (`--at <n>` replays a prefix), `fac state log` lists it, and `--state <path>` picks the file; replay is a pure function. | Done |
-| 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; tiers and unlocks wait for step 4 |
-| 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, and power; unlocks wait for step 4 |
+| 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; machines are checked against the tier from a table fac owns until step 4; recipe unlocks wait for step 4 |
+| 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, power, and the tier for the plan's machines; recipe unlocks wait for step 4 |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
 | 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | |
 
@@ -170,7 +170,8 @@ render the same snapshot.
   pressurizer each well needs is not counted; the plan says so in a note
   rather than invent a number.
 - **Extraction** uses the slowest extractor of each kind (Miner Mk.1, not
-  Mk.3), since tiers are not checked yet (step 4); the plan says so. Water is
+  Mk.3), the first one the game unlocks, whatever the tier; the plan says
+  so. Water is
   pumped anywhere, unlimited. Other resources go on nodes, or on wells when
   the map has no nodes of them. With both an origin and a radius set, the
   nodes in reach are the claimed ones, wherever they are, and every node
@@ -198,16 +199,23 @@ render the same snapshot.
   past that, as many lines of the state's tier as it takes. That is a note,
   not a limit: more lines always fit.
 - **Alternates** the player has unlocked are listed beside the step they
-  could replace, never used; choosing among them is step 8. Tiers are not
-  checked at all yet: the plan may use recipes and machines the player has
-  not unlocked, and says so.
+  could replace, never used; choosing among them is step 8.
+- **Tiers**, when the state sets one: each machine the plan builds is a
+  limit, `Assembler: needs tier 2 (Part Assembly), you have tier 0`, from
+  the milestone that unlocks it (`machine_unlocks` in
+  `src/catalog/catalog.zig`, a table fac owns, read from the official
+  wiki for Satisfactory 1.0, until step 4 reads unlocks from docs.json;
+  a dataset test holds a row for every machine). A tier counts as every
+  milestone in it. One above the tier binds at any rate, for one goal or
+  several. Recipes are not checked against the tier: the plan may use
+  recipes the player has not unlocked, and says so.
 - **Several goals are one plan.** `fac plan rip 5 rotor 4` resolves
   every goal at once, so what two goals need is made by one step, from
   one extraction, under one set of limits; planned one by one, their
   shared ore and power would count twice. The most that fits scales the
   goals together, keeping their ratio as a milestone does; `max` plans
   one goal alone.
-- **Not yet:** tier and unlock checks (step 4), the power curve and
+- **Not yet:** recipe unlock checks (step 4), the power curve and
   overclocking (step 9). Suggestions for a plan that does not fit came
   with step 7, below.
 
@@ -260,8 +268,11 @@ the real map.
   tested). When the plan at that radius would pass what fac computes
   exactly, no radius is suggested and the power is the plan's as it
   stands.
-- **Unlocks are not suggested.** What a tier unlocks is step 4 data fac
-  does not have; no suggestion names one until it does.
+- **The tier**: when a machine binds above the state's tier, no rate
+  fits, and the suggestion is the lowest tier that unlocks every machine
+  the plan builds, with the most of every goal that fits together
+  there. No other unlock is suggested: what a tier unlocks beyond
+  machines is step 4 data fac does not have.
 
 Beside step 7, names learned players' shorthand (`src/catalog/catalog.zig`):
 when no name or key matches loosely, initials do, so `hmf` is Heavy Modular
@@ -287,6 +298,10 @@ before the level named.
 - **Alternates are marked two inconsistent ways** in docs.json (key prefix
   and display name). fac counts either (`isAlternate` in `src/docs/docs.zig`).
   Which alternates a player has unlocked is state (step 5), not data.
+- **Schematics are not in the IR**, so fac does not read what a milestone
+  unlocks. Until step 4 does, fac owns the milestone that unlocks each
+  machine (`machine_unlocks` in `src/catalog/catalog.zig`), read from the
+  official wiki for 1.0; recipes are not checked against the tier.
 
 And of mapdata.json, found when fac learned the map:
 

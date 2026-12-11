@@ -18,6 +18,8 @@ exit: 1
       "resource": null,
       "unit": "MW",
       "scope": null,
+      "machine": null,
+      "milestone": null,
       "needed": 480,
       "needed_fraction": "480",
       "available": 300,
@@ -33,6 +35,8 @@ exit: 1
       },
       "unit": "items",
       "scope": "reach",
+      "machine": null,
+      "milestone": null,
       "needed": 480,
       "needed_fraction": "480",
       "available": 240,
@@ -48,6 +52,8 @@ exit: 1
       },
       "unit": "items",
       "scope": "reach",
+      "machine": null,
+      "milestone": null,
       "needed": 180,
       "needed_fraction": "180",
       "available": 60,
@@ -159,9 +165,16 @@ exit: 1
         "unit": "items",
         "max_per_minute": 0.666667,
         "max_per_minute_fraction": "2/3",
-        "max_rate": "2/3"
+        "max_rate": "2/3",
+        "max_per_minute_at_tier": null,
+        "max_per_minute_at_tier_fraction": null,
+        "max_rate_at_tier": null
       }
-    ]
+    ],
+    "tier": null,
+    "max_per_minute_at_tier": null,
+    "max_per_minute_at_tier_fraction": null,
+    "max_rate_at_tier": null
   },
   "plan": {
     "item": {
@@ -186,6 +199,7 @@ exit: 1
       "path": "fac.state",
       "exists": true,
       "events": 4,
+      "tier": null,
       "power_mw": 300,
       "power_mw_fraction": "300",
       "belt": 2,
@@ -206,6 +220,8 @@ exit: 1
         "resource": null,
         "unit": "MW",
         "scope": null,
+        "machine": null,
+        "milestone": null,
         "needed": 480,
         "needed_fraction": "480",
         "available": 300,
@@ -221,6 +237,8 @@ exit: 1
         },
         "unit": "items",
         "scope": "reach",
+        "machine": null,
+        "milestone": null,
         "needed": 180,
         "needed_fraction": "180",
         "available": 240,
@@ -236,6 +254,8 @@ exit: 1
         },
         "unit": "items",
         "scope": "reach",
+        "machine": null,
+        "milestone": null,
         "needed": 480,
         "needed_fraction": "480",
         "available": 240,
@@ -251,6 +271,8 @@ exit: 1
         },
         "unit": "items",
         "scope": "reach",
+        "machine": null,
+        "milestone": null,
         "needed": 180,
         "needed_fraction": "180",
         "available": 60,
@@ -362,9 +384,16 @@ exit: 1
           "unit": "items",
           "max_per_minute": 0.666667,
           "max_per_minute_fraction": "2/3",
-          "max_rate": "2/3"
+          "max_rate": "2/3",
+          "max_per_minute_at_tier": null,
+          "max_per_minute_at_tier_fraction": null,
+          "max_rate_at_tier": null
         }
-      ]
+      ],
+      "tier": null,
+      "max_per_minute_at_tier": null,
+      "max_per_minute_at_tier_fraction": null,
+      "max_rate_at_tier": null
     },
     "flow": [
       {
@@ -1755,7 +1784,7 @@ exit: 1
     },
     "notes": [
       "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
-      "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.",
+      "Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.",
       "Some flows need more than one line of your fastest belt or pipe; the Line column says how many."
     ]
   }

@@ -174,6 +174,25 @@ test "the dataset decodes to the expected size" {
     try testing.expectEqual(@as(usize, 111), alternates);
 }
 
+test "every machine has the milestone that unlocks it, and every unlock a machine" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try decodeDataset(arena.allocator());
+    for (c.machines, c.unlocks) |machine, unlock| {
+        const u = unlock orelse {
+            std.debug.print("{s} has no row in catalog.machine_unlocks\n", .{machine.key});
+            return error.TestUnexpectedResult;
+        };
+        try testing.expect(u.tier <= fac.state.max_tier);
+    }
+    for (fac.catalog.machine_unlocks) |row| {
+        if (fac.catalog.indexOfKey(fac.catalog.Machine, c.machines, row.key) == null) {
+            std.debug.print("catalog.machine_unlocks names {s}, which the IR does not have\n", .{row.key});
+            return error.TestUnexpectedResult;
+        }
+    }
+}
+
 test "every recipe is well formed" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -436,6 +455,35 @@ test "every item in the game plans at 1 a minute with no state, and fits the map
             try testing.expect(step.whole.clock.isPositive() and step.whole.clock.order(.one) != .gt);
         }
         _ = try fac.plan.flow(a, c, d, p);
+    }
+}
+
+test "machines bind above the state's tier: Reinforced Iron Plate needs the tier 2 Assembler, and at tier 9 every item fits" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    const plate = try itemIndex(c, "Desc_IronPlateReinforced_C");
+    const low = try fac.plan.plan(a, c, d, dataset.map, .{ .tier = 0 }, plate, .int(5));
+    try testing.expect(!low.fits());
+    var binding: usize = 0;
+    for (low.limits) |limit| {
+        if (!limit.binding()) continue;
+        binding += 1;
+        try testing.expectEqual(limit.kind, .tier);
+        try testing.expectEqualStrings("Build_AssemblerMk1_C", c.machines[limit.machine.?].key);
+        try testing.expectEqual(Rational.int(2), limit.needed);
+    }
+    try testing.expectEqual(@as(usize, 1), binding);
+    const lift = try fac.plan.suggest(a, c, d, dataset.map, .{ .tier = 0 }, low);
+    try testing.expectEqual(@as(?u8, 2), lift.tier);
+    try testing.expect((try fac.plan.plan(a, c, d, dataset.map, .{ .tier = 2 }, plate, .int(5))).fits());
+
+    for (0..c.items.len) |index| {
+        const item: fac.catalog.ItemIndex = @intCast(index);
+        const p = try fac.plan.plan(a, c, d, dataset.map, .{ .tier = fac.state.max_tier }, item, .one);
+        for (p.limits) |limit| if (limit.kind == .tier) try testing.expect(!limit.binding());
     }
 }
 
