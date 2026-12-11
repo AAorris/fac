@@ -4,6 +4,7 @@
 //! a query fails, 2 on a usage error (Q2.1).
 
 const std = @import("std");
+const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 const Rational = @import("../core/rational.zig").Rational;
@@ -79,7 +80,15 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
     var given: ?Failure = null;
     var quiet = ctx;
     quiet.stderr = &held.writer;
-    const code = try dispatch(quiet, parsed, &given);
+    const code = dispatch(quiet, parsed, &given) catch |err| switch (err) {
+        // Numbers past what fac computes exactly: fac's own failure, which
+        // text reports as an internal error, still one JSON object here.
+        error.Overflow, error.DivisionByZero => |e| {
+            const failure: Failure = .{ .@"error" = .failed, .message = try ctx.arena.print("internal error: {t}", .{e}), .exit_code = exit_failed, .query = if (parsed.query.len > 0) parsed.query else null };
+            return failure.write(ctx.stderr, true);
+        },
+        else => |e| return e,
+    };
     if (code == exit_ok) {
         try ctx.stderr.writeAll(held.written());
         return code;
@@ -261,24 +270,45 @@ fn flagLabel(comptime flag: Flag) []const u8 {
 }
 
 /// A flag's help line: its help, after the names of the commands that take
-/// it unless every command does. When several commands of one group, such
-/// as `state`, take it, the group names them.
+/// it unless every command does. A group, such as `state`, whose every
+/// command takes it is named once, as `state`.
 fn flagLine(comptime flag: Flag) []const u8 {
     comptime {
+        @setEvalBranchQuota(200000);
         const commands = commandsTaking(flag);
         if (commands.len == specs.len) return flag.help();
-        const group = std.mem.cutScalar(u8, @tagName(commands[0]), '_') orelse .{ "", "" };
-        var in_group = 0;
-        for (specs) |spec| {
-            if (std.mem.startsWith(u8, @tagName(spec.command), group[0] ++ "_")) in_group += 1;
-        }
-        const grouped = commands.len > 1 and group[0].len > 0 and commands.len == in_group and for (commands) |command| {
-            if (!std.mem.startsWith(u8, @tagName(command), group[0] ++ "_")) break false;
-        } else true;
-        if (grouped) return group[0] ++ ": " ++ flag.help();
         var line: []const u8 = "";
-        for (commands, 0..) |command, index| line = line ++ (if (index > 0) ", " else "") ++ commandName(command);
+        var listed: []const []const u8 = &.{};
+        for (commands) |command| {
+            const name = if (groupOf(command)) |group| named: {
+                for (specs) |spec| {
+                    const other = groupOf(spec.command) orelse continue;
+                    if (std.mem.eql(u8, other, group) and std.mem.findScalar(Command, commands, spec.command) == null) break :named commandName(command);
+                }
+                break :named group;
+            } else commandName(command);
+            const seen = for (listed) |done| {
+                if (std.mem.eql(u8, done, name)) break true;
+            } else false;
+            if (seen) continue;
+            line = line ++ (if (listed.len > 0) ", " else "") ++ name;
+            listed = listed ++ .{name};
+        }
         return line ++ ": " ++ flag.help();
+    }
+}
+
+/// The group a command belongs to, its first word when it has several:
+/// `state` for `state_tier`, null for `plan`.
+fn groupOf(comptime command: Command) ?[]const u8 {
+    comptime {
+        const parts = std.mem.cutScalar(u8, @tagName(command), '_') orelse return null;
+        var members = 0;
+        for (specs) |spec| {
+            const other = std.mem.cutScalar(u8, @tagName(spec.command), '_') orelse continue;
+            if (std.mem.eql(u8, other[0], parts[0])) members += 1;
+        }
+        return if (members > 1) parts[0] else null;
     }
 }
 
@@ -326,7 +356,7 @@ const HelpSnapshot = struct {
     flags: []const FlagHelp,
     exit_codes: []const ExitCodeHelp = &.{
         .{ .code = exit_ok, .meaning = "success: the result is on stdout" },
-        .{ .code = exit_failed, .meaning = "the query failed (not found, ambiguous, the wrong kind of thing, or a plan that does not fit); why is on stderr" },
+        .{ .code = exit_failed, .meaning = "the query failed (not found, ambiguous, the wrong kind of thing, a plan that does not fit, or a state log that cannot be read or changed as asked); why is on stderr" },
         .{ .code = exit_usage, .meaning = "usage error: the arguments are wrong; why is on stderr" },
     },
     notes: []const u8,
@@ -342,7 +372,7 @@ const HelpSnapshot = struct {
         break :blk "With --json, a failure prints nothing on stdout and one JSON object on stderr: " ++
             "{error, message, exit_code, query, candidates}. error is one of " ++ reasons ++
             ". candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous " ++
-            "(pick one by key), the nearest commands or flags when usage, the one thing found when not_raw. " ++
+            "(pick one by key), the nearest commands or flags when usage, the one thing found when not_raw or not_alternate. " ++
             "infeasible (a plan that does not fit your state) adds limits, the binding ones; suggestions, what makes it fit; and plan, the whole plan.";
     },
 
@@ -737,7 +767,8 @@ const Failure = struct {
     query: ?[]const u8 = null,
     /// `not_found`: the nearest names, closest first. `ambiguous`: every
     /// match, any of whose keys picks one. `usage`: the nearest commands or
-    /// flags to an unknown one. `not_raw`: the one thing the query found.
+    /// flags to an unknown one. `not_raw`, `not_alternate`: the one thing
+    /// the query found.
     candidates: []const Ref = &.{},
     /// `infeasible` only: the limits that bind, and below the whole plan,
     /// as `fac plan` prints it when the plan fits. Left out of other
@@ -757,6 +788,8 @@ const Failure = struct {
         ambiguous,
         /// The thing exists but is not a raw resource.
         not_raw,
+        /// The recipe exists but is standard, not an alternate to unlock.
+        not_alternate,
         /// A plan does not fit the limits in the player's state.
         infeasible,
         /// Any other failure; the message says why.
@@ -805,7 +838,7 @@ const Failure = struct {
                 break :blk f.candidates;
             } else f.candidates,
             // The message names the one thing found, or every limit.
-            .not_raw, .infeasible, .failed => &.{},
+            .not_raw, .not_alternate, .infeasible, .failed => &.{},
         };
         for (listed) |ref| {
             if (std.mem.eql(u8, ref.key, ref.name)) {
@@ -817,7 +850,7 @@ const Failure = struct {
         switch (f.@"error") {
             .ambiguous => try w.writeAll("Use a key to pick one.\n"),
             .usage => try w.writeAll("Run 'fac help' for usage.\n"),
-            .not_found, .not_raw, .infeasible, .failed => {},
+            .not_found, .not_raw, .not_alternate, .infeasible, .failed => {},
         }
         return f.exit_code;
     }
@@ -1685,9 +1718,10 @@ const PlanSnapshot = struct {
         try w.writeAll("\nFlow, per minute. An item's later rows refer to its first; \"of\" is its total.\n");
         var flow = try out.table(&.{ "Per minute", "Item", "Made by", "Clock", "Line" });
         for (s.flow) |row| {
+            const goal_at_most = at_most and row.depth == 0;
             const rate = if (row.first and !row.per_minute.eql(row.total_per_minute))
-                try out.arena.print("{f} of {f}", .{ row.per_minute, row.total_per_minute })
-            else if (at_most and row.depth == 0)
+                try out.arena.print("{s} of {f}", .{ if (goal_at_most) try readableRate(out.arena, row.per_minute, .down) else try out.number(row.per_minute), row.total_per_minute })
+            else if (goal_at_most)
                 try readableRate(out.arena, row.per_minute, .down)
             else
                 try out.number(row.per_minute);
@@ -1787,7 +1821,13 @@ const PlanSnapshot = struct {
         for (s.totals.machines) |m| machines += @intCast(m.count);
         try totals.row(&.{ "Machines", try out.arena.print("{d}, all whole", .{machines}) });
         for (s.totals.machines) |m| try totals.row(&.{ "", try out.arena.print("{d} x {s}", .{ m.count, m.machine.name }) });
-        try totals.row(&.{ "Power", try out.arena.print("up to {f} MW", .{s.totals.power_mw}) });
+        // Over a budget, the power rounds up as the binding limit does, so
+        // it never reads as the budget.
+        const power_binds = for (s.limits) |limit| {
+            if (limit.kind == .power and limit.binding) break true;
+        } else false;
+        const power = if (power_binds) try plan.ceilScaled(s.totals.power_mw) else s.totals.power_mw;
+        try totals.row(&.{ "Power", try out.arena.print("up to {f} MW", .{power}) });
         const belt = if (s.totals.belt_mk) |mk| try out.arena.print("belt Mk {d}", .{mk}) else "no belt";
         const pipe = if (s.totals.pipe_mk) |mk| try out.arena.print("pipe Mk {d}", .{mk}) else "no pipe";
         try totals.row(&.{ "Fastest line", try out.arena.print("{s}, {s}", .{ belt, pipe }) });
@@ -1820,9 +1860,10 @@ const PlanSnapshot = struct {
             try lifts.append(out.arena, try out.arena.print("a power budget of {f} MW", .{mw}));
             try commands.append(out.arena, try out.arena.print("fac state power {f}", .{mw}));
         };
-        const lifted = for (lift.supply) |row| {
-            if (row.radius_m == null) break false;
-        } else true;
+        // The radius covers every supply limit that binds, or none binds.
+        // A row's own radius is not enough: the radius goes unsuggested when
+        // the plan there passes what fac computes exactly.
+        const lifted = lift.supply.len == 0 or lift.radius_m != null;
         if (!settable) {
             try w.print("  At {s} per minute the plan needs up to {f} MW, past the {d} MW a budget can be.\n", .{ try readableRate(out.arena, s.per_minute, .nearest), lift.power_mw.?, state.max_power_mw });
         } else if (!lifted and lift.power_mw != null) {
@@ -2451,14 +2492,28 @@ const Session = struct {
             try ctx.stderr.print(": the event would make the log larger than {d} bytes; start another with --state\n", .{state.log.max_bytes});
             return exit_failed;
         }
-        const file = opened orelse ctx.dir.createFile(ctx.io, path, .{ .exclusive = true, .lock = .exclusive }) catch |err| switch (err) {
-            // Another run created the log since we looked: start over and
-            // read what it wrote.
-            error.PathAlreadyExists => return session.logEvent(parsed),
-            else => {
-                try session.cannot("create", path, err);
+        const file = opened orelse created: {
+            const new = ctx.dir.createFile(ctx.io, path, .{ .read = true, .exclusive = true, .lock = .exclusive }) catch |err| switch (err) {
+                // Another run created the log since we looked: start over and
+                // read what it wrote.
+                error.PathAlreadyExists => return session.logEvent(parsed),
+                else => {
+                    try session.cannot("create", path, err);
+                    return exit_failed;
+                },
+            };
+            // The lock is taken after the file is created, so another run
+            // can lock it first and append. Then start over and read that.
+            const length = new.length(ctx.io) catch |err| {
+                new.close(ctx.io);
+                try session.cannot("read", path, err);
                 return exit_failed;
-            },
+            };
+            if (length > 0) {
+                new.close(ctx.io);
+                return session.logEvent(parsed);
+            }
+            break :created new;
         };
         opened = file;
         file.writePositionalAll(ctx.io, appended, bytes.len) catch |err| {
@@ -2482,23 +2537,58 @@ const Session = struct {
     }
 
     /// The alternate recipe `query` names. "pure iron ingot" finds
-    /// "Alternate: Pure Iron Ingot". Null after explaining on stderr.
+    /// "Alternate: Pure Iron Ingot". Null after explaining why not.
     fn findAlternate(session: Session, query: []const u8) Error!?catalog.RecipeIndex {
         const recipes = session.data.recipes;
         const arena = session.ctx.arena;
         const named = try catalog.find(catalog.Recipe, recipes, arena, query);
         if (named == .one and recipes[named.one].alternate) return named.one;
-        // "turbofuel" names a standard recipe, and "alternate turbofuel" the
-        // alternate a player unlocks.
-        const prefixed = try catalog.find(catalog.Recipe, recipes, arena, try std.mem.concat(arena, u8, &.{ "alternate ", query }));
-        if (prefixed == .one and recipes[prefixed.one].alternate) return prefixed.one;
-        const index = if (named == .one) named.one else try session.lookup(catalog.Recipe, "recipe", "recipes", recipes, query) orelse return null;
-        const recipe = recipes[index];
-        if (!recipe.alternate) {
-            try session.ctx.stderr.print("fac: {s} ({s}) is a standard recipe; only alternate recipes are unlocked one by one\n", .{ recipe.name, recipe.key });
+        // An alternate named "Alternate: <query>". By name first: a key can
+        // hold a standard recipe's name, as Recipe_Alternate_Rotor_C does
+        // for Alternate: Steel Rotor, and "rotor" means the standard Rotor.
+        const prefixed = try std.mem.concat(arena, u8, &.{ "alternate ", query });
+        var found: ?catalog.RecipeIndex = null;
+        var matches: usize = 0;
+        for (recipes, 0..) |recipe, index| {
+            if (!recipe.alternate or !catalog.looselyNamed(recipe.name, prefixed)) continue;
+            found = @intCast(index);
+            matches += 1;
+        }
+        if (matches == 1) return found;
+        if (matches > 1) {
+            const indexes = try arena.alloc(u16, matches);
+            var at: usize = 0;
+            for (recipes, 0..) |recipe, index| {
+                if (!recipe.alternate or !catalog.looselyNamed(recipe.name, prefixed)) continue;
+                indexes[at] = @intCast(index);
+                at += 1;
+            }
+            _ = try session.fail(.{
+                .@"error" = .ambiguous,
+                .message = try arena.print("'{s}' matches {d} alternate recipes", .{ query, matches }),
+                .exit_code = exit_failed,
+                .query = query,
+                .candidates = try refs(catalog.Recipe, arena, recipes, indexes),
+            });
             return null;
         }
-        return index;
+        // By the words of a key ("coal 1" is Recipe_Alternate_Coal_1_C),
+        // only when no recipe at all answers to the query.
+        if (named == .none) {
+            const keyed = try catalog.find(catalog.Recipe, recipes, arena, prefixed);
+            if (keyed == .one and recipes[keyed.one].alternate) return keyed.one;
+        }
+        const index = if (named == .one) named.one else try session.lookup(catalog.Recipe, "recipe", "recipes", recipes, query) orelse return null;
+        // Only a standard recipe is left: an alternate returned above.
+        const recipe = recipes[index];
+        _ = try session.fail(.{
+            .@"error" = .not_alternate,
+            .message = try arena.print("{s} ({s}) is a standard recipe; only alternate recipes are unlocked one by one", .{ recipe.name, recipe.key }),
+            .exit_code = exit_failed,
+            .query = query,
+            .candidates = try arena.dupe(Ref, &.{.of(recipe)}),
+        });
+        return null;
     }
 
     fn showState(session: Session, parsed: Parsed) Error!u8 {
@@ -2691,6 +2781,9 @@ const Session = struct {
 
         const limits = try arena.alloc(PlanSnapshot.LimitRow, p.limits.len);
         for (p.limits, limits) |limit, *row| {
+            // A limit that binds never reads as needing what is available:
+            // its need is rounded up, not to the nearest.
+            const needed = if (limit.binding()) try plan.ceilScaled(limit.needed) else limit.needed;
             row.* = .{
                 .kind = limit.kind,
                 .resource = if (limit.resource) |r| Ref.of(c.items[r]) else null,
@@ -2700,7 +2793,7 @@ const Session = struct {
                 .available = limit.available,
                 .binding = limit.binding(),
                 .message = switch (limit.kind) {
-                    .power => try arena.print("power: needs up to {f} MW, budget {f} MW", .{ limit.needed, limit.available }),
+                    .power => try arena.print("power: needs up to {f} MW, budget {f} MW", .{ needed, limit.available }),
                     .supply => blk: {
                         const resource = c.items[limit.resource.?];
                         const extractor = for (p.extraction) |e| {
@@ -2708,7 +2801,7 @@ const Session = struct {
                         } else unreachable; // every supply limit is an extraction's
                         const where = if (limit.scope.? == .reach) "in reach" else "on the whole map";
                         break :blk try arena.print("{s}: needs {f} {s} per minute, {f} {s} with {s}", .{
-                            resource.name, limit.needed, resource.form.unit(), limit.available, where, extractor,
+                            resource.name, needed, resource.form.unit(), limit.available, where, extractor,
                         });
                     },
                 },
@@ -3268,15 +3361,22 @@ test "state commands append events that show replays" {
     try testing.expectEqual(exit_failed, nothing.code);
     try testing.expectEqualStrings("fac: nothing to undo in fac.state\n", nothing.stderr);
 
-    // A path with a newline in it stays on one line of text output.
+    // A path with a newline in it stays on one line of text output. Windows
+    // refuses such a name, so there the failure that says so is one line.
     for ([_][]const [:0]const u8{
         &.{ "state", "tier", "1", "--state", "two\nlines" },
         &.{ "state", "show", "--state", "two\nlines" },
         &.{ "state", "log", "--state", "two\nlines" },
     }) |args| {
         const result = try runInDir(a, dir, args);
-        try testing.expectEqual(exit_ok, result.code);
-        try testing.expect(std.mem.find(u8, result.stdout, "twolines") != null);
+        if (builtin.os.tag == .windows) {
+            try testing.expectEqual(exit_failed, result.code);
+            try testing.expect(std.mem.find(u8, result.stderr, "twolines") != null);
+            try testing.expectEqual(result.stderr.len - 1, std.mem.findScalar(u8, result.stderr, '\n').?);
+        } else {
+            try testing.expectEqual(exit_ok, result.code);
+            try testing.expect(std.mem.find(u8, result.stdout, "twolines") != null);
+        }
     }
 
     // --json may come before or among the command's words.
@@ -3288,6 +3388,96 @@ test "state commands append events that show replays" {
         const result = try runInDir(a, dir, args);
         try testing.expectEqual(exit_ok, result.code);
         try testing.expect(std.mem.startsWith(u8, result.stdout, "{"));
+    }
+}
+
+test "state commands that race to create a log keep every event" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const Logger = struct {
+        fn run(dir: std.Io.Dir, args: []const [:0]const u8, code: *u8) void {
+            var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+            defer arena.deinit();
+            const result = runInDir(arena.allocator(), dir, args) catch {
+                code.* = 255;
+                return;
+            };
+            code.* = result.code;
+        }
+    };
+    // Four runs, each logging an event of another kind, start together on
+    // a log that does not exist yet. Whichever creates it, none may write
+    // over another: the log ends with all four, in some order.
+    var scratch: [64]u8 = undefined;
+    for (0..200) |round| {
+        const path = try std.fmt.bufPrintSentinel(&scratch, "race{d}.state", .{round}, 0);
+        const commands = [_][3][:0]const u8{ .{ "state", "tier", "1" }, .{ "state", "power", "10" }, .{ "state", "belt", "2" }, .{ "state", "pipe", "1" } };
+        var args: [commands.len][5][:0]const u8 = undefined;
+        var codes: [commands.len]u8 = undefined;
+        var threads: [commands.len]std.Thread = undefined;
+        for (&args, commands, &codes, &threads) |*a, command, *code, *thread| {
+            a.* = .{ command[0], command[1], command[2], "--state", path };
+            thread.* = try std.Thread.spawn(.{}, Logger.run, .{ tmp.dir, a, code });
+        }
+        for (threads) |thread| thread.join();
+        for (codes) |code| try testing.expectEqual(exit_ok, code);
+        var buffer: [256]u8 = undefined;
+        const log = try tmp.dir.readFile(testing.io, path, &buffer);
+        var lines: usize = 0;
+        for (log) |char| lines += @intFromBool(char == '\n');
+        try testing.expectEqual(@as(usize, 4), lines);
+        for ([_][]const u8{ "tier 1\n", "power 10\n", "belt 2\n", "pipe 1\n" }) |line| {
+            try testing.expect(std.mem.find(u8, log, line) != null);
+        }
+    }
+}
+
+test "state unlock: alternates by name, then by a key's words, and every match" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var docs_diagnostic: docs.Diagnostic = .{};
+    const fixture = try docs.decode(a, docs.minimal_docs, &docs_diagnostic);
+    var map_diagnostic: mapdata.Diagnostic = .{};
+    // Two alternates of one name beside the standard Iron Ingot, as a game
+    // update could make.
+    const standard = for (fixture.recipes) |recipe| {
+        if (std.mem.eql(u8, recipe.key, "Recipe_IngotIron_C")) break recipe;
+    } else unreachable;
+    var first = standard;
+    first.key = "Recipe_Alternate_First_C";
+    first.name = "Alternate: Iron Ingot";
+    first.alternate = true;
+    var second = first;
+    second.key = "Recipe_Alternate_Second_C";
+    const recipes = try std.mem.concat(a, catalog.Recipe, &.{ fixture.recipes, &.{ first, second } });
+    const data: catalog.Dataset = .{
+        .items = fixture.items,
+        .recipes = recipes,
+        .machines = fixture.machines,
+        .map = try mapdata.decode(a, mapdata.minimal_mapdata, fixture.items, &map_diagnostic),
+    };
+    const Case = struct { args: []const [:0]const u8, code: u8, out: []const u8 };
+    for ([_]Case{
+        // The name finds both alternates: every match, not the standard one.
+        .{ .args = &.{ "state", "unlock", "iron", "ingot", "--json" }, .code = exit_failed, .out = "\"error\": \"ambiguous\"" },
+        // No recipe answers to "first", so the words of a key do.
+        .{ .args = &.{ "state", "unlock", "first", "--json" }, .code = exit_ok, .out = "unlock Recipe_Alternate_First_C" },
+    }) |case| {
+        var stdout: std.Io.Writer.Allocating = .init(a);
+        var stderr: std.Io.Writer.Allocating = .init(a);
+        const code = try run(.{ .arena = a, .stdout = &stdout.writer, .stderr = &stderr.writer, .data = &data, .io = testing.io, .dir = tmp.dir }, case.args);
+        try testing.expectEqual(case.code, code);
+        const out = if (code == exit_ok) stdout.written() else stderr.written();
+        try testing.expect(std.mem.find(u8, out, case.out) != null);
+        if (code != exit_ok) {
+            const parsed = try std.json.parseFromSliceLeaky(Failure, a, out, .{});
+            try testing.expectEqual(@as(usize, 2), parsed.candidates.len);
+            try testing.expectEqualStrings("Recipe_Alternate_First_C", parsed.candidates[0].key);
+            try testing.expectEqualStrings("Recipe_Alternate_Second_C", parsed.candidates[1].key);
+        }
     }
 }
 
@@ -3364,6 +3554,10 @@ test "state commands refuse bad values, lookups, and logs" {
 test "help lists every command and flag in the spec table" {
     for (specs) |spec| try testing.expect(std.mem.find(u8, help_text, spec.usage) != null);
     for (std.enums.values(Flag)) |flag| try testing.expect(std.mem.find(u8, help_text, flag.name()) != null);
+    // A group that takes a flag in every command is named once.
+    try testing.expectEqualStrings("plan, state: the log to use (default fac.state)", comptime flagLine(.state));
+    try testing.expectEqualStrings("state show: replay only the first n events", comptime flagLine(.at));
+    try testing.expectEqualStrings("recipes: only alternate recipes", comptime flagLine(.alternate));
 }
 
 test "help as JSON lists every command and flag" {
@@ -3518,6 +3712,33 @@ test "with --json, a failure is one JSON object on stderr" {
     try testing.expectEqualStrings("--machine needs a value", failure.message);
 }
 
+test "with --json, numbers past what fac computes are one JSON failure too" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var docs_diagnostic: docs.Diagnostic = .{};
+    const fixture = try docs.decode(a, docs.minimal_docs, &docs_diagnostic);
+    var map_diagnostic: mapdata.Diagnostic = .{};
+    // A cycle so short that a rate per minute passes i64.
+    const recipes = try a.dupe(catalog.Recipe, fixture.recipes);
+    for (recipes) |*recipe| recipe.duration = .{ .num = 1, .den = std.math.maxInt(i64) };
+    const data: catalog.Dataset = .{
+        .items = fixture.items,
+        .recipes = recipes,
+        .machines = fixture.machines,
+        .map = try mapdata.decode(a, mapdata.minimal_mapdata, fixture.items, &map_diagnostic),
+    };
+    var stdout: std.Io.Writer.Allocating = .init(a);
+    var stderr: std.Io.Writer.Allocating = .init(a);
+    const code = try run(.{ .arena = a, .stdout = &stdout.writer, .stderr = &stderr.writer, .data = &data, .io = testing.io, .dir = std.Io.Dir.cwd() }, &.{ "recipe", "iron", "ingot", "--json" });
+    try testing.expectEqual(exit_failed, code);
+    try testing.expectEqualStrings("", stdout.written());
+    const parsed = try std.json.parseFromSliceLeaky(Failure, a, stderr.written(), .{});
+    try testing.expectEqual(Failure.Reason.failed, parsed.@"error");
+    try testing.expectEqualStrings("internal error: Overflow", parsed.message);
+    try testing.expectEqualStrings("iron ingot", parsed.query.?);
+}
+
 test "a plan gives the same numbers as text and as JSON" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -3598,6 +3819,84 @@ test "a plan's rate is parsed with bounds" {
         try testing.expectEqual(exit_usage, missing.code);
         try testing.expect(std.mem.find(u8, missing.stderr, "'plan' needs an item and a rate per minute") != null);
     }
+}
+
+/// A plan snapshot with one flow row, the goal, for tests of the text.
+fn snapshotForTest(per_minute: Rational, total: Rational, fits: bool, suggestions: PlanSnapshot.SuggestionsRow) PlanSnapshot {
+    const item: Ref = .{ .key = "Desc_Goal_C", .name = "Goal" };
+    const flow = struct {
+        var rows: [1]PlanSnapshot.FlowRow = undefined;
+    };
+    flow.rows[0] = .{
+        .depth = 0,
+        .item = item,
+        .unit = "items",
+        .per_minute = per_minute,
+        .total_per_minute = total,
+        .first = true,
+        .source = .taken_in,
+        .step = null,
+        .shows_step = false,
+        .extraction = null,
+        .byproduct_per_minute = .zero,
+        .line = .{ .carrier = .belt, .mk = 1, .count = 1 },
+    };
+    return .{
+        .item = item,
+        .query = item.name,
+        .unit = "items",
+        .per_minute = per_minute,
+        .state = .{ .path = "fac.state", .exists = false, .events = 0, .power_mw = null, .belt = null, .pipe = null, .origin = null, .radius_m = null, .claimed = 0, .unlocked = 0 },
+        .fits = fits,
+        .limits = &.{},
+        .suggestions = suggestions,
+        .flow = &flow.rows,
+        .steps = &.{},
+        .extraction = &.{},
+        .taken_in = &.{},
+        .surplus = &.{},
+        .totals = .{ .power_mw = .zero, .raw = &.{}, .machines = &.{}, .belt_mk = null, .pipe_mk = null },
+        .notes = &.{},
+    };
+}
+
+test "plan text: the goal's rate reads down at the most, also beside its total" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // 0.3333336..., which rounds to 0.333334 but fits only as 0.333333.
+    const most = try Rational.init(1000001, 3000000);
+    const s = snapshotForTest(most, try most.add(.one), true, .{ .max_per_minute = most, .max_rate = "1000001/3000000", .radius_m = null, .power_mw = null, .supply = &.{} });
+    var text: Writer.Allocating = .init(a);
+    var out: Output = .{ .arena = a, .w = &text.writer };
+    try s.text(&out);
+    try testing.expect(std.mem.find(u8, text.written(), "0.333333 of 1.333334") != null);
+    try testing.expect(std.mem.find(u8, text.written(), "0.333334 of") == null);
+}
+
+test "plan text: power alone is never offered while a supply limit still binds" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // The supply row has its own radius, but the radius that lifts every
+    // limit went unsuggested (the plan there passed i64), so power alone
+    // does not make the plan fit.
+    const supply = [_]PlanSnapshot.SupplyRow{.{
+        .resource = .{ .key = "Desc_OreIron_C", .name = "Iron Ore" },
+        .unit = "items",
+        .machine = .{ .key = "Build_MinerMk1_C", .name = "Miner Mk.1" },
+        .needed = .int(100),
+        .available = .int(50),
+        .map_per_minute = .int(1000),
+        .radius_m = .int(800),
+        .claim = &.{},
+    }};
+    const s = snapshotForTest(.one, .one, false, .{ .max_per_minute = null, .max_rate = null, .radius_m = null, .power_mw = .int(90), .supply = &supply });
+    var text: Writer.Allocating = .init(a);
+    var out: Output = .{ .arena = a, .w = &text.writer };
+    try s.text(&out);
+    try testing.expect(std.mem.find(u8, text.written(), "Or keep") == null);
+    try testing.expect(std.mem.find(u8, text.written(), "Power: the plan as it stands needs a budget of 90 MW") != null);
 }
 
 test "a plan's suggestions: the most that fits, and 'max' plans it" {

@@ -48,13 +48,15 @@ pub const MapNumber = struct {
 };
 
 /// `-249,899`, `-249899`, or `-249899.5`, rounded to a whole unit. Commas
-/// must group thousands, so `1,2` is refused rather than read as 12.
+/// group thousands before the point, so `1,2` and `1.5,0` are refused
+/// rather than read as 12 and 1.50.
 pub fn parseNumber(text: []const u8) ?i32 {
     var digits: [32]u8 = undefined;
     var len: usize = 0;
     const point = std.mem.findScalar(u8, text, '.') orelse text.len;
     const sign: usize = if (text.len > 0 and text[0] == '-') 1 else 0;
     const whole = text[sign..point];
+    if (std.mem.findScalar(u8, text[point..], ',') != null) return null;
     if (std.mem.findScalar(u8, whole, ',') != null) {
         var groups = std.mem.splitScalar(u8, whole, ',');
         const first = groups.first();
@@ -93,7 +95,7 @@ test "map positions read as the map writes them" {
     try testing.expectEqual(@as(?MapPoint, null), MapPoint.parse("12"));
     try testing.expectEqual(@as(?i32, 2), parseNumber("1.5"));
     try testing.expectEqual(@as(?i32, 999), parseNumber("999"));
-    for ([_][]const u8{ "", "-", ",123", "1,23", "1234,567", "12,345,67", "1,,234", "x" }) |bad| {
+    for ([_][]const u8{ "", "-", ",123", "1,23", "1234,567", "12,345,67", "1,,234", "x", "1,234.5,6", "1.5,0" }) |bad| {
         try testing.expectEqual(@as(?i32, null), parseNumber(bad));
     }
     var buffer: [32]u8 = undefined;

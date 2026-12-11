@@ -51,6 +51,8 @@ const suggestions = @import("suggest.zig");
 pub const Suggestions = suggestions.Suggestions;
 pub const suggest = suggestions.suggest;
 pub const maxRate = suggestions.maxRate;
+/// A value rounded up to 6 decimals, as a figure that must not read low.
+pub const ceilScaled = suggestions.ceilScaled;
 
 /// The largest rate a plan takes, per minute: far beyond any factory.
 pub const max_rate = 1_000_000;

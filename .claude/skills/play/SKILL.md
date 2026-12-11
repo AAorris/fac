@@ -31,9 +31,12 @@ command, flag, and failure. This page is the loop.
   session instead of asking again.
 - Exit codes: 0 success (result on stdout). 1 the query failed: JSON on
   stderr, stdout empty. `error` is `not_found` or `ambiguous` (retry with a
-  `candidates[].key`, or ask the player which), or `infeasible`: the plan
-  does not fit, and stderr holds `limits`, `suggestions`, and the whole
-  `plan`. 2 usage: read `message`, fix the call.
+  `candidates[].key`, or ask the player which); `not_raw` or
+  `not_alternate` (the name found something else, the one candidate: tell
+  the player); `infeasible`: the plan does not fit, and stderr holds
+  `limits`, `suggestions`, and the whole `plan`; or `failed`: read
+  `message` (an unreadable log, nothing left to undo). 2 usage: read
+  `message`, fix the call.
 - Numbers: every field `x` has `x_fraction`, the exact value (`"10/3"`).
   Compute with fractions; show the player the decimal.
 

@@ -98,6 +98,11 @@
     .{ .name = "state-claim-unknown-json", .args = .{ "state", "claim", "BP_ResourceNode0", "--json" } },
     .{ .name = "state-unlock-standard", .args = .{ "state", "unlock", "iron", "plate" } },
     .{ .name = "state-unlock-not-found", .args = .{ "state", "unlock", "zzz" } },
+    // Recipe_Alternate_Rotor_C is Alternate: Steel Rotor; "rotor" is the standard Rotor.
+    .{ .name = "state-unlock-standard-alternate-key", .args = .{ "state", "unlock", "rotor" } },
+    .{ .name = "state-unlock-standard-json", .args = .{ "state", "unlock", "iron", "plate", "--json" } },
+    // No recipe answers to "coal 1"; the words of Recipe_Alternate_Coal_1_C do.
+    .{ .name = "state-unlock-alternate-key-words", .args = .{ "state", "unlock", "coal", "1" } },
     .{ .name = "state-undo-nothing", .args = .{ "state", "undo" } },
     .{ .name = "state-at-past-end", .setup = .{.{ "state", "tier", "3" }}, .args = .{ "state", "show", "--at", "2" } },
     .{ .name = "state-bad-log", .files = .{.{ .name = "fac.state", .data = "tier 3\n\nwarp 9\n" }}, .args = .{ "state", "show" } },
@@ -141,6 +146,8 @@
     .{ .name = "plan-max-none", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "computer", "max" } },
     .{ .name = "plan-max-none-json", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "computer", "max", "--json" } },
     .{ .name = "error-plan-max-only", .args = .{ "plan", "max" } },
+    // One tick past the most that fits: the need reads above the budget.
+    .{ .name = "plan-binds-one-tick-over", .setup = .{.{ "state", "power", "50" }}, .args = .{ "plan", "iron plate", "108108109/1000000" } },
 
     // A playthrough, as README.md's quick start and the play skill
     // (.claude/skills/play/SKILL.md) quote it. The e2e runner checks every

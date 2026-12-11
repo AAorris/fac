@@ -324,6 +324,15 @@ pub fn find(comptime T: type, list: []const T, arena: Allocator, query: []const 
     return .{ .none = suggestions };
 }
 
+/// Whether `name` equals `query` as `find` compares names, with case,
+/// spaces, and punctuation ignored. Unlike `find`, it never looks at keys
+/// or initials.
+pub fn looselyNamed(name: []const u8, query: []const u8) bool {
+    var buffer: [max_query_bytes]u8 = undefined;
+    const wanted = normalize(query, &buffer) orelse return false;
+    return wanted.len > 0 and normalizedEql(name, wanted);
+}
+
 const NearMiss = struct {
     index: u16,
     typos: usize,
@@ -463,6 +472,15 @@ test "find matches keys exactly, then names and short keys loosely" {
     try testing.expectEqual(Match{ .one = 4 }, try find(Named, &sample, a, "constructor-mk1"));
     try testing.expectEqual(Match{ .one = 4 }, try find(Named, &sample, a, "constructor"));
     try testing.expectEqual(Match{ .one = 2 }, try find(Named, &sample, a, "Recipe_CartridgeChaos_C"));
+}
+
+test "looselyNamed compares names only" {
+    try testing.expect(looselyNamed("Alternate: Pure Iron Ingot", "alternate pure-iron ingot"));
+    try testing.expect(looselyNamed("Iron Plate", "IRON PLATE"));
+    // Neither a short key nor initials name it.
+    try testing.expect(!looselyNamed("Alternate: Steel Rotor", "alternate rotor"));
+    try testing.expect(!looselyNamed("Heavy Modular Frame", "hmf"));
+    try testing.expect(!looselyNamed("Iron Plate", " - "));
 }
 
 test "find reports ambiguity and suggests near misses" {

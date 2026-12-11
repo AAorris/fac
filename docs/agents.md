@@ -17,7 +17,8 @@ reference.
   may change.
 - `--json` may go anywhere, also before the command: `fac --json item water`.
 - Exit codes: 0 success, 1 the query failed (not found, ambiguous, not a raw
-  resource, a plan that does not fit the state), 2 usage error. Results go to stdout; diagnostics to stderr.
+  resource, not an alternate recipe, a plan that does not fit the state,
+  or `fac state undo` with nothing left to undo), 2 usage error. Results go to stdout; diagnostics to stderr.
 - With `--json`, a failure prints nothing on stdout and one JSON object on
   stderr (below). Read stderr whenever the exit code is not 0.
 - `fac help --json` describes every command, flag, exit code, and the
@@ -75,10 +76,13 @@ $ fac item computr --json          # exit 1, stdout empty, stderr:
 ```
 
 `error` is one of `usage`, `not_found`, `ambiguous`, `not_raw`,
-`infeasible`, `failed`. `candidates` are the nearest names (typos allowed)
-for `not_found`, every match for `ambiguous`, the nearest commands or flags
-for `usage` (`fac recipies` suggests `recipes`), and the thing that was found
-for `not_raw`. Retry with a candidate's `key` rather than guessing a new
+`not_alternate`, `infeasible`, `failed`. `candidates` are the nearest names
+(typos allowed) for `not_found`, every match for `ambiguous`, the nearest
+commands or flags for `usage` (`fac recipies` suggests `recipes`), and the
+thing that was found for `not_raw` and `not_alternate` (`fac state unlock`
+given a standard recipe). `failed` is anything else: a log fac cannot read
+or write, nothing left to undo, `--at` past the end, or a number past what
+fac computes exactly. Retry with a candidate's `key` rather than guessing a new
 spelling. `infeasible` comes only from `fac plan`, and adds three fields:
 `limits`, the binding ones; `suggestions`, what makes the plan fit; and
 `plan`, the whole plan (see Planning a goal).
@@ -180,7 +184,12 @@ $ fac state show --json
   event an undo cancels, as `state log` numbers them.
 - `claim` takes a node's exact `id` from `fac nodes`; `unlock` takes an
   alternate recipe's name or key (`pure iron ingot` finds Alternate: Pure
-  Iron Ingot) and refuses a standard recipe.
+  Iron Ingot), or the words of its key when no recipe answers to the name
+  (`coal 1` is `Recipe_Alternate_Coal_1_C`, Alternate: Charcoal). It
+  refuses a standard recipe as `not_alternate`, with that recipe as the
+  candidate (`rotor` is the standard Rotor, not Alternate: Steel Rotor,
+  whose key holds `Rotor`), and names every alternate that shares a name
+  as `ambiguous`.
 - `state show --at n` replays only the first n events: what the state was
   then.
 - A log line fac cannot read (hand edited, or naming a node or recipe the
@@ -273,6 +282,8 @@ Fields, from real runs:
   budget, both MW) or `supply` (a raw resource per minute; `scope` is `reach`,
   the nodes within the radius of the origin plus claimed ones, or `map`, the
   whole map, when no origin and radius are set). Water is never a limit.
+  A binding limit's `message` rounds `needed` up to 6 places, so it never
+  reads as equal to `available`; `needed` itself is exact.
 - `suggestions: {max_per_minute, max_rate, radius_m, power_mw, supply}`:
   what makes the plan fit, exactly, or how far a plan that fits goes.
   - `max_per_minute` is the most of the item per minute that fits the
@@ -295,7 +306,8 @@ Fields, from real runs:
     in reach for every supply limit that binds: `null` when none binds in
     reach, or when no radius up to 20000 m covers one (a resource the map
     falls short of, or nodes farther than that: `supply` then still names
-    the nodes to claim). `power_mw` is the budget the plan needs with that
+    the nodes to claim), or when the plan at that radius passes what fac
+    computes exactly. `power_mw` is the budget the plan needs with that
     radius set, rounded up to 6 places: more nodes in reach changes the
     extractors, so it can differ from the power limit's `needed`. Without
     `radius_m` it is the budget as the plan stands, and claims change it.

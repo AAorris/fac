@@ -1,0 +1,5 @@
+$ fac state unlock rotor
+exit: 1
+--- stdout
+--- stderr
+fac: Rotor (Recipe_Rotor_C) is a standard recipe; only alternate recipes are unlocked one by one

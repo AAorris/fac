@@ -1,0 +1,7 @@
+$ fac state unlock coal 1
+exit: 0
+--- stdout
+Logged event 1 to fac.state: unlock Recipe_Alternate_Coal_1_C
+--- stderr
+--- file fac.state
+unlock Recipe_Alternate_Coal_1_C

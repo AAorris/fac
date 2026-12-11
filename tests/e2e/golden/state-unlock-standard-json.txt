@@ -1,0 +1,16 @@
+$ fac state unlock iron plate --json
+exit: 1
+--- stdout
+--- stderr
+{
+  "error": "not_alternate",
+  "message": "Iron Plate (Recipe_IronPlate_C) is a standard recipe; only alternate recipes are unlocked one by one",
+  "exit_code": 1,
+  "query": "iron plate",
+  "candidates": [
+    {
+      "key": "Recipe_IronPlate_C",
+      "name": "Iron Plate"
+    }
+  ]
+}

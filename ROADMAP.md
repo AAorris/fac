@@ -138,7 +138,10 @@ format; the CLI reads and appends the file.
 - **Limits fac owns until step 4:** tiers 0 to 9, belts Mk 1 to 6, pipes Mk
   1 and 2 (`src/state/state.zig`). Step 4 should replace them with what
   docs.json says. Claims must be map node ids; unlocks must be alternate
-  recipes. Claims are not checked against the radius: the state records
+  recipes, so a name that finds a standard recipe fails as `not_alternate`
+  rather than reach for an alternate whose key holds the word (`rotor` is
+  not Alternate: Steel Rotor). Concurrent state commands lock the log
+  while they append, so each keeps its event. Claims are not checked against the radius: the state records
   facts, and the planner decides what is in reach.
 - **Not yet:** releasing one claim or lock other than by undoing back to it,
   redo, and import from a save file (the importer will emit these same
@@ -196,9 +199,9 @@ render the same snapshot.
   could replace, never used; choosing among them is step 8. Tiers are not
   checked at all yet: the plan may use recipes and machines the player has
   not unlocked, and says so.
-- **Not yet:** tier and unlock checks (step 4), suggestions for an
-  infeasible plan (step 7, since built), the power curve and overclocking
-  (step 9).
+- **Not yet:** tier and unlock checks (step 4), the power curve and
+  overclocking (step 9). Suggestions for a plan that does not fit came
+  with step 7, below.
 
 ### How step 7 settled suggestions
 
@@ -246,7 +249,9 @@ the real map.
   rounded up to 6 decimals, since a wider reach changes the extractors and
   so the power. The radius suggestion is the largest of the resources';
   setting it and the power makes the plan fit at the same rate (property
-  tested).
+  tested). When the plan at that radius would pass what fac computes
+  exactly, no radius is suggested and the power is the plan's as it
+  stands.
 - **Unlocks are not suggested.** What a tier unlocks is step 4 data fac
   does not have; no suggestion names one until it does.
 
