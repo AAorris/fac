@@ -1,0 +1,16 @@
+$ fac item acu
+exit: 0
+--- stdout
+Adaptive Control Unit (Desc_SpaceElevatorPart_5_C)
+Form: solid   Unit: items   Sink points: 76368
+
+Project Part #5. Ship via the Space Elevator to complete phases of Project Assembly.
+
+By default: made by Adaptive Control Unit, in a Manufacturer.
+
+Made by 1 recipe (items per minute per machine):
+  Adaptive Control Unit  Manufacturer  1
+
+Used by 1 recipe (items per minute per machine):
+  Assembly Director System  Assembler  1.5
+--- stderr

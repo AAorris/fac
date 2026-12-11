@@ -1,0 +1,7 @@
+$ fac state unlock pii
+exit: 0
+--- stdout
+Logged event 1 to fac.state: unlock Recipe_Alternate_PureIronIngot_C
+--- stderr
+--- file fac.state
+unlock Recipe_Alternate_PureIronIngot_C

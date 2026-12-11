@@ -501,6 +501,30 @@ test "suggestions on the real map: the most fits, a tick more binds, and lifting
     try testing.expect(lifted > 20);
 }
 
+test "player shorthand finds the items players mean" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const Case = struct { []const u8, []const u8 };
+    for ([_]Case{
+        .{ "hmf", "Desc_ModularFrameHeavy_C" },
+        .{ "acu", "Desc_SpaceElevatorPart_5_C" },
+        .{ "rip", "Desc_IronPlateReinforced_C" },
+        .{ "eib", "Desc_SteelPlateReinforced_C" },
+        .{ "al", "Desc_CircuitBoardHighSpeed_C" },
+        .{ "fmf", "Desc_ModularFrameFused_C" },
+        .{ "mfg", "Desc_SpaceElevatorPart_6_C" }, // Magnetic Field Generator
+    }) |case| {
+        const match = try c.findItem(a, case[0]);
+        if (match != .one) {
+            std.debug.print("'{s}' finds {t}\n", .{ case[0], match });
+            return error.TestUnexpectedResult;
+        }
+        try testing.expectEqualStrings(case[1], c.items[match.one].key);
+    }
+}
+
 test "the plan for a Heavy Modular Frame matches the chain worked by hand" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

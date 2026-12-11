@@ -293,7 +293,8 @@ const usage_line = "fac <command> [<name or key>] [flags]";
 
 const help_notes =
     \\Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
-    \\Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids
+    \\Iron Plate, and when no name matches, initials do: "hmf" finds Heavy
+    \\Modular Frame. Rates are per machine at 100% clock speed, per minute. Fluids
     \\are in cubic meters (m3). Your state is an event log: a text file, fac.state
     \\in the current directory unless --state names another. Each 'state' command
     \\that changes something appends one line; 'state show' replays them in order.

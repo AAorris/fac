@@ -250,6 +250,15 @@ the real map.
 - **Unlocks are not suggested.** What a tier unlocks is step 4 data fac
   does not have; no suggestion names one until it does.
 
+Beside step 7, names learned players' shorthand (`src/catalog/catalog.zig`):
+when no name or key matches loosely, initials do, so `hmf` is Heavy Modular
+Frame and `acu` Adaptive Control Unit. A word is a run of letters (its first
+letter) or a run of digits (every digit); a name needs two words to have
+initials; a recipe named `Alternate: X` also answers to X's initials. A
+loose match always wins, so initials never change what a name already
+meant (property tested), and initials several names share are `ambiguous`
+with every match.
+
 ### Known gaps in the data
 
 These are true of docs.json as fac reads it today. Each must be handled

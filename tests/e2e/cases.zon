@@ -146,6 +146,12 @@
     // Fuel's name also finds Packaged Fuel's key, so the command names its key.
     .{ .name = "plan-suggest-ambiguous-name", .setup = .{.{ "state", "power", "1" }}, .args = .{ "plan", "Desc_LiquidFuel_C", "1000" } },
 
+    // Player shorthand: initials find a name when no name matches loosely.
+    .{ .name = "plan-initials", .args = .{ "plan", "hmf", "1" } },
+    .{ .name = "item-initials", .args = .{ "item", "acu" } },
+    .{ .name = "error-initials-ambiguous", .args = .{ "item", "sp" } },
+    .{ .name = "state-unlock-initials", .args = .{ "state", "unlock", "pii" } },
+
     .{ .name = "error-plan-bad-rate", .args = .{ "plan", "computer", "0" } },
     .{ .name = "error-plan-missing-rate", .args = .{ "plan", "computer" } },
     .{ .name = "error-plan-missing-rate-long", .args = .{ "plan", "heavy", "modular", "frame" } },

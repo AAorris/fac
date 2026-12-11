@@ -1,0 +1,9 @@
+$ fac item sp
+exit: 1
+--- stdout
+--- stderr
+fac: 'sp' matches 3 items:
+  Smokeless Powder (Desc_GunpowderMK2_C)
+  Smart Plating (Desc_SpaceElevatorPart_1_C)
+  Steel Pipe (Desc_SteelPipe_C)
+Use a key to pick one.

@@ -1,0 +1,57 @@
+$ fac plan hmf 1
+exit: 0
+--- stdout
+Plan: 1 Heavy Modular Frame per minute.
+State: fac.state does not exist yet, so only the map limits the plan.
+
+Fits, up to 38.375 Heavy Modular Frame per minute.
+  fits  Coal: needs 90 items per minute, 4230 on the whole map with Miner Mk.1
+  fits  Iron Ore: needs 240 items per minute, 9210 on the whole map with Miner Mk.1
+  fits  Limestone: needs 90 items per minute, 6930 on the whole map with Miner Mk.1
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute    Item                       Made by           Clock       Line
+1             Heavy Modular Frame        1 x Manufacturer  50%         belt Mk 1
+5               Modular Frame            3 x Assembler     83.333333%  belt Mk 1
+7.5               Reinforced Iron Plate  2 x Assembler     75%         belt Mk 1
+45                  Iron Plate           3 x Constructor   75%         belt Mk 1
+67.5 of 150           Iron Ingot         5 x Smelter       100%        belt Mk 2
+150 of 240              Iron Ore         2 x Miner Mk.1    100%        belt Mk 3
+90 of 210           Screws               6 x Constructor   87.5%       belt Mk 2
+52.5 of 82.5          Iron Rod           6 x Constructor   91.666667%  belt Mk 1
+82.5                    Iron Ingot       (above)                       belt Mk 2
+30                Iron Rod               (above)                       belt Mk 1
+20              Steel Pipe               1 x Constructor   100%        belt Mk 1
+30 of 90          Steel Ingot            2 x Foundry       100%        belt Mk 1
+90                  Iron Ore             (above)                       belt Mk 2
+90                  Coal                 1 x Miner Mk.1    75%         belt Mk 2
+5               Encased Industrial Beam  1 x Assembler     83.333333%  belt Mk 1
+15                Steel Beam             1 x Constructor   100%        belt Mk 1
+60                  Steel Ingot          (above)                       belt Mk 1
+30                Concrete               2 x Constructor   100%        belt Mk 1
+90                  Limestone            1 x Miner Mk.1    75%         belt Mk 2
+120             Screws                   (above)                       belt Mk 2
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Coal: 90 items per minute, 1 x Miner Mk.1 at 75%, on 1 pure node of your choice (the whole map gives 4230).
+Iron Ore: 240 items per minute, 2 x Miner Mk.1 at 100%, on 2 pure nodes of your choice (the whole map gives 9210).
+Limestone: 90 items per minute, 1 x Miner Mk.1 at 75%, on 1 pure node of your choice (the whole map gives 6930).
+
+Totals:
+  Raw input per minute  Coal 90, Iron Ore 240, Limestone 90
+  Surplus per minute    none
+  Machines              37, all whole
+                        6 x Assembler
+                        19 x Constructor
+                        2 x Foundry
+                        1 x Manufacturer
+                        4 x Miner Mk.1
+                        5 x Smelter
+  Power                 up to 237.5 MW
+  Fastest line          belt Mk 3, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+- Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; 'fac state origin' and 'fac state radius' plan on the real nodes near you.
+--- stderr

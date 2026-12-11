@@ -28,6 +28,17 @@ Every item, recipe, and machine has a display name and a key:
 - Names match loosely: case, spaces, and punctuation are ignored, so
   `heavy modular frame`, `Heavy-Modular-Frame`, and `ModularFrameHeavy` (the
   short key) all work.
+- When no name or short key matches loosely, initials do, as players
+  shorten names: `hmf` is Heavy Modular Frame, `acu` Adaptive Control
+  Unit, `rip` Reinforced Iron Plate, `eib` Encased Industrial Beam, `al` AI
+  Limiter. Each word gives its first letter, and a run of digits gives
+  every digit (`mm1` is Miner Mk.1); punctuation and hyphens split words
+  (`Heat-Fused Frame` is `hff`). A name of one word has no initials. A
+  recipe named `Alternate: Pure Iron Ingot` answers to `apii` and to the
+  initials after the colon, `pii`, so `fac state unlock pii` works. A loose
+  match always wins over initials, so no name means anything new. Initials
+  that several names share fail as `ambiguous` with every match: `fac item
+  sp` lists Smokeless Powder, Smart Plating, and Steel Pipe.
 - Positional words are joined with spaces, so `fac item heavy modular frame`
   needs no quotes. A flag value with spaces does: `--produces "iron plate"`.
 - An item and its recipe often share a name. That is fine: `fac item` looks

@@ -257,7 +257,11 @@ const max_query_bytes = 128;
 /// 2. otherwise everything whose name or short key matches when both are
 ///    lowercased with punctuation and spaces removed, so `iron-plate`,
 ///    `Iron Plate`, and `IronPlate` all find Iron Plate;
-/// 3. otherwise nothing, with near misses as suggestions: entries whose
+/// 3. otherwise everything whose name's initials are the query, as players
+///    shorten names: `hmf` finds Heavy Modular Frame, `acu` Adaptive
+///    Control Unit (`initialsEql`). A loose match in step 2 always wins
+///    over initials, so no name that matched before means anything else;
+/// 4. otherwise nothing, with near misses as suggestions: entries whose
 ///    name or short key holds the query, normalized, within a few typos
 ///    (`typoAllowance`). The closest come first: fewer typos, then a hit in
 ///    the name before one only in the key, then a length nearer the
@@ -275,6 +279,11 @@ pub fn find(comptime T: type, list: []const T, arena: Allocator, query: []const 
     for (list, 0..) |entry, index| {
         if (normalizedEql(entry.name, wanted) or normalizedEql(shortKey(entry.key), wanted)) {
             try matches.append(arena, @intCast(index));
+        }
+    }
+    if (matches.items.len == 0) {
+        for (list, 0..) |entry, index| {
+            if (initialsEql(entry.name, wanted)) try matches.append(arena, @intCast(index));
         }
     }
     switch (matches.items.len) {
@@ -387,6 +396,39 @@ fn normalize(text: []const u8, out: []u8) ?[]const u8 {
     return out[0..len];
 }
 
+/// Whether `wanted`, normalized, is the initials of `name`: the first
+/// letter of each word, where a word is a run of ASCII letters, and every
+/// digit of a run of digits, so `Heavy Modular Frame` is `hmf`, `Heat-Fused
+/// Frame` is `hff`, and `Miner Mk.2` is `mm2`. A name of one word has no
+/// initials: they would only repeat its first letter. A recipe named
+/// `Alternate: Pure Iron Ingot` also answers to the initials after its
+/// colon, `pii`, beside `apii`.
+fn initialsEql(name: []const u8, wanted: []const u8) bool {
+    if (initialsOf(name, wanted)) return true;
+    const colon = std.mem.findScalar(u8, name, ':') orelse return false;
+    return initialsOf(name[colon + 1 ..], wanted);
+}
+
+fn initialsOf(name: []const u8, wanted: []const u8) bool {
+    var index: usize = 0;
+    var words: usize = 0;
+    var previous: enum { other, letter, digit } = .other;
+    for (name) |char| {
+        const now: @TypeOf(previous) = if (std.ascii.isAlphabetic(char)) .letter else if (std.ascii.isDigit(char)) .digit else .other;
+        defer previous = now;
+        const counts = switch (now) {
+            .other => false,
+            .letter => previous != .letter,
+            .digit => true,
+        };
+        if (now != .other and now != previous) words += 1;
+        if (!counts) continue;
+        if (index == wanted.len or wanted[index] != std.ascii.toLower(char)) return false;
+        index += 1;
+    }
+    return words >= 2 and index == wanted.len;
+}
+
 /// Whether `text` normalizes to `wanted`, without a buffer.
 fn normalizedEql(text: []const u8, wanted: []const u8) bool {
     var index: usize = 0;
@@ -451,6 +493,85 @@ test "find reports ambiguity and suggests near misses" {
     try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, "")).none.len);
     const long: [max_query_bytes + 1]u8 = @splat('a');
     try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, &long)).none.len);
+}
+
+test "initials find a name of two or more words; a loose match wins over them" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const named = [_]Named{
+        .{ .key = "Desc_ModularFrameHeavy_C", .name = "Heavy Modular Frame" },
+        .{ .key = "Desc_SpaceElevatorPart_5_C", .name = "Adaptive Control Unit" },
+        .{ .key = "Desc_SteelPipe_C", .name = "Steel Pipe" },
+        .{ .key = "Desc_SpaceElevatorPart_1_C", .name = "Smart Plating" },
+        .{ .key = "Recipe_Alternate_PureIronIngot_C", .name = "Alternate: Pure Iron Ingot" },
+        .{ .key = "Recipe_Alternate_HeatFusedFrame_C", .name = "Alternate: Heat-Fused Frame" },
+        .{ .key = "Build_MinerMk2_C", .name = "Miner Mk.2" },
+        .{ .key = "Desc_Data14_C", .name = "Data Day 14" },
+        .{ .key = "Desc_Spanner_C", .name = "Spanner" },
+        .{ .key = "Desc_Hub_C", .name = "HUB" },
+        .{ .key = "Desc_Ab_C", .name = "Abacus Builder" },
+    };
+    try testing.expectEqual(Match{ .one = 0 }, try find(Named, &named, a, "hmf"));
+    try testing.expectEqual(Match{ .one = 0 }, try find(Named, &named, a, "H.M.F."));
+    try testing.expectEqual(Match{ .one = 1 }, try find(Named, &named, a, "ACU"));
+    try testing.expectEqual(Match{ .one = 4 }, try find(Named, &named, a, "pii"));
+    try testing.expectEqual(Match{ .one = 4 }, try find(Named, &named, a, "apii"));
+    try testing.expectEqual(Match{ .one = 5 }, try find(Named, &named, a, "hff"));
+    try testing.expectEqual(Match{ .one = 6 }, try find(Named, &named, a, "mm2"));
+    try testing.expectEqual(Match{ .one = 7 }, try find(Named, &named, a, "dd14"));
+    // Several names share initials: ambiguous, every one listed.
+    try testing.expectEqualSlices(u16, &.{ 2, 3 }, (try find(Named, &named, a, "sp")).many);
+    // A short key that is a loose match wins over initials ("ab" is also
+    // Abacus Builder's initials).
+    const keyed = [_]Named{
+        .{ .key = "Desc_Ab_C", .name = "Abacus" },
+        .{ .key = "Desc_Other_C", .name = "Abacus Builder" },
+    };
+    try testing.expectEqual(Match{ .one = 0 }, try find(Named, &keyed, a, "ab"));
+    // A one-word name has no initials; partial initials match nothing.
+    try testing.expect(try find(Named, &named, a, "h") == .none);
+    try testing.expect(try find(Named, &named, a, "hm") == .none);
+    try testing.expect(try find(Named, &named, a, "dd1") == .none);
+    try testing.expect(try find(Named, &named, a, "mm") == .none);
+}
+
+test "property: initials never change a loose match or an exact key" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var prng: std.Random.DefaultPrng = .init(0x1A17_1A15);
+    const random = prng.random();
+    const words = [_][]const u8{ "Iron", "Plate", "Heavy", "Modular", "Frame", "Mk.1", "of", "Rod", "HUB", "Heat-Fused", "2", "Ab" };
+    for (0..2000) |_| {
+        var list: [6]Named = undefined;
+        var keys: [6][16]u8 = undefined;
+        for (&list, &keys, 0..) |*entry, *key, index| {
+            var name: std.ArrayList(u8) = .empty;
+            for (0..random.intRangeAtMost(usize, 1, 3)) |n| {
+                if (n > 0) try name.append(a, ' ');
+                try name.appendSlice(a, words[random.uintLessThan(usize, words.len)]);
+            }
+            entry.* = .{ .key = try std.fmt.bufPrint(key, "Desc_K{d}_C", .{index}), .name = name.items };
+        }
+        // Every name and key still finds what it found by name alone.
+        for (list, 0..) |entry, index| {
+            switch (try find(Named, &list, a, entry.key)) {
+                .one => |found| try testing.expectEqual(index, found),
+                else => return error.TestUnexpectedResult,
+            }
+            switch (try find(Named, &list, a, entry.name)) {
+                .one => |found| try testing.expectEqualStrings(entry.name, list[found].name),
+                .many => |found| for (found) |f| try testing.expect(normalizedEqlNames(list[f].name, entry.name)),
+                .none => return error.TestUnexpectedResult,
+            }
+        }
+    }
+}
+
+fn normalizedEqlNames(a: []const u8, b: []const u8) bool {
+    var buffer: [256]u8 = undefined;
+    return normalizedEql(a, normalize(b, &buffer).?);
 }
 
 test "substringDistance counts typos to the closest substring" {
