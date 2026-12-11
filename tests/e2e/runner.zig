@@ -1,5 +1,5 @@
 //! End-to-end runner:
-//! `e2e-runner <fac> <cases.zon> <golden dir> [--update] [quoting.md ...]`
+//! `e2e-runner <fac> <cases.zon> <golden dir> [--update] [--features=<map.md>] [quoting.md ...]`
 //!
 //! Runs the built fac once per case in cases.zon and compares a transcript
 //! of the run (arguments, exit code, stdout, stderr) with
@@ -17,8 +17,17 @@
 //! of such a block must be a line of that case's golden file, ignoring
 //! indentation and a trailing comma, so an excerpt of JSON reads as a
 //! line of the whole; a line `...` is skipped, and a command line, `$ fac
-//! ...`, may use double quotes where the transcript has single ones. So
-//! docs that quote fac cannot drift from what it prints.
+//! ...`, may use double quotes where the transcript has single ones. The
+//! block's last command must be the case's own; commands before it may
+//! be the case's setup lines, `# setup: fac ...`, so a quote can show
+//! every command it takes to get there, in order. So docs that quote fac cannot
+//! drift from what it prints.
+//!
+//! `--features=<map.md>` names the feature map (docs/features.md). Each
+//! line that starts `Cases:` lists, in backticks, the cases that test one
+//! feature. Every case must be listed exactly once, and every listed name
+//! must be a case, so a new case lands with its feature on the map. The
+//! map is also checked for quotes, like the quoting files.
 
 const std = @import("std");
 
@@ -47,16 +56,24 @@ pub fn main(init: std.process.Init) !u8 {
     defer out.flush() catch {}; // The exit code still reports the result.
 
     const args = try init.minimal.args.toSlice(arena);
-    const usage = "usage: e2e-runner <fac> <cases.zon> <golden dir> [--update] [quoting.md ...]\n";
+    const usage = "usage: e2e-runner <fac> <cases.zon> <golden dir> [--update] [--features=<map.md>] [quoting.md ...]\n";
     if (args.len < 4) {
         try out.writeAll(usage);
         return 2;
     }
     var update = false;
     var quoting: std.ArrayList([]const u8) = .empty;
+    var feature_map: ?[]const u8 = null;
     for (args[4..]) |arg| {
         if (std.mem.eql(u8, arg, "--update")) {
             update = true;
+        } else if (std.mem.startsWith(u8, arg, "--features=")) {
+            if (arg.len == "--features=".len) {
+                try out.writeAll(usage);
+                return 2;
+            }
+            feature_map = arg["--features=".len..];
+            try quoting.append(arena, feature_map.?);
         } else if (std.mem.startsWith(u8, arg, "-")) {
             try out.writeAll(usage);
             return 2;
@@ -131,13 +148,18 @@ pub fn main(init: std.process.Init) !u8 {
 
     if (update) {
         try out.print("e2e: wrote {d} golden files\n", .{cases.len});
+        // Said now, so a new case finds its place on the map before the
+        // next run fails on it.
+        if (feature_map) |path| _ = try checkFeatureMap(arena, io, out, cases, path);
         return 0;
     }
     var quote_failures: usize = 0;
     for (quoting.items) |path| quote_failures += try checkQuotes(arena, io, out, golden_dir, cases, path);
+    const map_failures = if (feature_map) |path| try checkFeatureMap(arena, io, out, cases, path) else 0;
     if (failures > 0) try out.print("e2e: {d} of {d} cases failed\n", .{ failures, cases.len });
     if (quote_failures > 0) try out.print("e2e: {d} quoted lines are not in their golden files\n", .{quote_failures});
-    if (failures + quote_failures > 0) return 1;
+    if (map_failures > 0) try out.print("e2e: the feature map has {d} problems\n", .{map_failures});
+    if (failures + quote_failures + map_failures > 0) return 1;
     return 0;
 }
 
@@ -174,10 +196,17 @@ fn checkQuotes(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, golden
             continue;
         }
         index += 2;
+        // The block's last command is the case's own; a command before it
+        // may be one of the case's setup commands.
+        var last_command: usize = index;
+        var scan = index;
+        while (scan < lines.items.len and !std.mem.startsWith(u8, lines.items[scan], "```")) : (scan += 1) {
+            if (std.mem.startsWith(u8, lines.items[scan], "$ ")) last_command = scan;
+        }
         while (index < lines.items.len and !std.mem.startsWith(u8, lines.items[index], "```")) : (index += 1) {
             const quoted = lines.items[index];
             if (quoted.len == 0 or std.mem.eql(u8, quoted, "...")) continue;
-            const found = if (golden) |g| hasLine(g, quoted) else true;
+            const found = if (golden) |g| hasLine(g, quoted, index < last_command) else true;
             if (!found) {
                 try out.print("FAIL {s}:{d}: not in golden/{s}.txt: {s}\n", .{ path, index + 1, name, quoted });
                 failures += 1;
@@ -191,23 +220,78 @@ fn checkQuotes(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, golden
     return failures;
 }
 
+/// Checks the feature map at `path`: every case is listed on a `Cases:`
+/// line exactly once, and every name listed is a case. Returns how many
+/// problems it found.
+fn checkFeatureMap(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, cases: []const Case, path: []const u8) !usize {
+    const text = try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(max_output_bytes));
+    var failures: usize = 0;
+    const listed = try arena.alloc(usize, cases.len);
+    @memset(listed, 0);
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var number: usize = 0;
+    while (lines.next()) |raw| {
+        number += 1;
+        const line = std.mem.trim(u8, raw, " \r");
+        if (!std.mem.startsWith(u8, line, "Cases:")) continue;
+        var parts = std.mem.splitScalar(u8, line["Cases:".len..], '`');
+        _ = parts.next(); // before the first backtick
+        while (parts.next()) |name| {
+            const known = for (cases, 0..) |case, index| {
+                if (std.mem.eql(u8, case.name, name)) break index;
+            } else null;
+            if (known) |index| {
+                listed[index] += 1;
+            } else {
+                try out.print("FAIL {s}:{d}: `{s}` is not a case in cases.zon\n", .{ path, number, name });
+                failures += 1;
+            }
+            _ = parts.next(); // the text between this name and the next
+        }
+    }
+    for (cases, listed, 0..) |case, count, index| {
+        // A repeated name is reported as such; its first case counts for it.
+        const repeated = for (cases[0..index]) |earlier| {
+            if (std.mem.eql(u8, earlier.name, case.name)) break true;
+        } else false;
+        if (repeated or count == 1) continue;
+        if (count == 0) {
+            try out.print("FAIL {s}: not on the feature map; list it under the feature it tests in {s}\n", .{ case.name, path });
+        } else {
+            try out.print("FAIL {s}: listed {d} times in {s}; list it once\n", .{ case.name, count, path });
+        }
+        failures += 1;
+    }
+    return failures;
+}
+
 /// Whether `text` has a line equal to `quoted`, both without indentation
 /// or a trailing comma. A command, `$ fac ...`, may quote its words with
-/// double quotes where the transcript has single ones.
-fn hasLine(text: []const u8, quoted: []const u8) bool {
+/// double quotes where the transcript has single ones, and, when `setup`
+/// is true, matches a setup line, `# setup: fac ...`, instead.
+fn hasLine(text: []const u8, quoted: []const u8, setup: bool) bool {
     const want = std.mem.trimEnd(u8, quoted, ",");
     const command = std.mem.startsWith(u8, want, "$ ");
     var lines = std.mem.splitScalar(u8, text, '\n');
     while (lines.next()) |line| {
         const have = std.mem.trimEnd(u8, std.mem.trim(u8, line, " "), ",");
         if (std.mem.eql(u8, have, want)) return true;
-        if (command and have.len == want.len) {
-            for (have, want) |h, w| {
-                if (h != w and !(h == '\'' and w == '"')) break;
-            } else return true;
-        }
+        if (!command) continue;
+        if (sameCommand(have, want)) return true;
+        const setup_prefix = "# setup: ";
+        if (setup and std.mem.startsWith(u8, have, setup_prefix) and sameCommand(have[setup_prefix.len..], want["$ ".len..])) return true;
     }
     return false;
+}
+
+/// Whether two command lines are the same where `want` may have double
+/// quotes in place of `have`'s single ones.
+fn sameCommand(have: []const u8, want: []const u8) bool {
+    if (have.len != want.len) return false;
+    for (have, want) |h, w| {
+        if (h != w and !(h == '\'' and w == '"')) return false;
+    }
+    return true;
 }
 
 /// Runs the case in a fresh directory under `work` and returns the

@@ -1,0 +1,292 @@
+# fac's feature map
+
+Every feature fac has, how to play it in a minute, and the golden cases
+that test it. A worker who lands a feature adds or updates its section
+here; a lead uses the map to see what a change touches and to play those
+features together on main before wrapping up with that worker.
+
+`zig build e2e` checks this file in two ways. Every case in
+`tests/e2e/cases.zon` must be listed on exactly one `Cases:` line, so a new
+case cannot land without its feature. And every block under `<!-- golden:
+<case> -->` must match that case's golden file, so each "Play it" here is
+what fac really prints.
+
+## How to play a feature
+
+Build fac (`zig build`), then start each feature in a new, empty folder,
+since `fac state` writes `fac.state` in the current folder. Run the `$`
+lines in order, with `./zig-out/bin/fac` (or the full path) in place of
+`fac`. A `...` stands for output left out here. The commands work the same
+in a Linux shell and in PowerShell.
+
+## The gate before wrapping up with a worker
+
+1. List the features the worker's commits touch: the sections whose cases
+   or code paths changed (`git diff --stat <base>..main -- tests/e2e src`).
+2. On main, after the worker pushed, run `zig build verify`.
+3. Play each touched feature here, and then the playthrough at the end,
+   reading the output as a player would. Two features that meet, such as
+   names and unlock, or a built line and a plan, are played one after the
+   other in the same folder.
+4. Anything that reads wrong goes back to that worker before it wraps up.
+
+`docs/review.md` says what a reviewer looks for in the same change.
+
+## Help and version
+
+fac describes itself: text help for people, and `help --json` for agents,
+both from the same table in `src/cli/cli.zig`.
+
+<!-- golden: help-json -->
+```text
+$ fac help --json
+  "name": "fac",
+  "usage": "fac <command> [<name or key>] [flags]",
+...
+```
+
+Cases: `help`, `help-no-args`, `help-flag`, `version`, `help-json`, `version-json`, `json-before-command`
+
+## Items
+
+Look up an item: its form, sink points, the recipe fac uses by default,
+and every recipe that makes or uses it.
+
+<!-- golden: item-iron-plate -->
+```text
+$ fac item iron plate
+Iron Plate (Desc_IronPlate_C)
+Form: solid   Unit: items   Sink points: 6
+...
+By default: made by Iron Plate, in a Constructor.
+```
+
+Cases: `items`, `item-iron-plate`, `item-water`, `item-no-sink-points`, `item-json`, `item-default-byproduct`, `item-default-unmade`
+
+## Recipes
+
+List recipes by machine, product, input, or alternate, and read one
+recipe's rates per cycle and per minute.
+
+<!-- golden: recipe-iron-plate -->
+```text
+$ fac recipe "iron plate"
+Iron Plate (Recipe_IronPlate_C)
+Standard production recipe in a Constructor. Cycle: 6 s. Power: 4 MW.
+...
+  Iron Ingot  items  3          30
+...
+  Iron Plate  items  2          20
+```
+
+Cases: `recipes`, `recipes-machine`, `recipes-produces`, `recipes-consumes-alternate`, `recipes-json`, `recipes-unknown-machine`, `recipe-iron-plate`, `recipe-fluid-alternate`, `recipe-variable-power`, `recipe-no-inputs`, `recipe-json`, `recipe-default-for-two`, `recipe-unpackaging`, `recipe-conversion`, `recipe-byproduct-recovery`, `recipe-event`
+
+## Machines
+
+List manufacturers and extractors, and read one machine's power, its size
+(the box it takes, from the official wiki), and the recipes it makes.
+
+<!-- golden: machine-constructor -->
+```text
+$ fac machine constructor
+Constructor (Build_ConstructorMk1_C)
+Manufacturer. Power: 4 MW.
+Size: 8 x 10 m, 8.5 m tall.
+...
+Makes 48 recipes:
+```
+
+Cases: `machines`, `machines-json`, `machine-constructor`, `machine-extractor`, `machine-json`
+
+## Names, initials, and did-you-mean
+
+Every lookup takes names loosely ("iron plate", "Iron-Plate"), then
+players' initials ("hmf", "acu"), and when nothing matches, suggests near
+misses. Ambiguity is always reported, never guessed. This is the part of
+fac most worth a careful review: see `docs/review.md`.
+
+<!-- golden: item-initials -->
+```text
+$ fac item acu
+Adaptive Control Unit (Desc_SpaceElevatorPart_5_C)
+```
+
+<!-- golden: error-initials-ambiguous -->
+```text
+$ fac item sp
+fac: 'sp' matches 3 items:
+  Smokeless Powder (Desc_GunpowderMK2_C)
+  Smart Plating (Desc_SpaceElevatorPart_1_C)
+  Steel Pipe (Desc_SteelPipe_C)
+```
+
+<!-- golden: error-unknown-command-near -->
+```text
+$ fac recipies
+fac: unknown command 'recipies'
+Did you mean:
+  recipes
+```
+
+Cases: `item-not-found`, `item-typo`, `plan-initials`, `item-initials`, `error-initials-ambiguous`, `state-unlock-initials`, `error-unknown-command-near`, `error-unknown-flag-near`, `error-json-not-found`, `error-json-ambiguous`
+
+## Resources and the map
+
+Raw resources with their nodes and wells by purity, and the map's nodes
+with positions in meters, filtered by resource or by distance from a point.
+
+<!-- golden: nodes-near -->
+```text
+$ fac nodes --near "-104,000 / -203,000" --within 400
+Distance  Resource  Purity  Site  Fastest extractor  Per minute  Position             Height  Id
+326.44    Uranium   impure  node  Miner Mk.3         120         -132,772 / -187,579  46,528  BP_ResourceNode632
+```
+
+Cases: `resources`, `resources-json`, `resource-iron-ore`, `resource-nodes-and-wells`, `resource-water`, `resource-json`, `resource-not-raw`, `resource-not-found`, `nodes`, `nodes-resource`, `nodes-near`, `nodes-near-a-well`, `nodes-near-json`, `nodes-none-near`, `nodes-not-raw`, `error-within-without-near`, `error-bad-near`, `error-json-not-raw`
+
+## Your state as an event log
+
+`fac state` logs your limits one line at a time in `fac.state`: tier,
+power, belt, pipe, where you build, how far you reach, and the nodes you
+claim. `state show` replays the log; `state undo` is itself an event. The
+log is plain text you may edit by hand; on Windows it may be saved as
+UTF-16 or with a byte order mark (unit tests in `src/state/`).
+
+<!-- golden: state-show -->
+```text
+$ fac state tier 3
+$ fac state power 300
+$ fac state belt 3
+$ fac state origin "-249,899 / -190,381"
+$ fac state radius 150
+$ fac state show
+...
+Tier    3
+Power   300 MW
+Belt    Mk 3
+```
+
+Cases: `state-show-empty`, `state-show-json-among-words`, `state-tier`, `state-power`, `state-belt`, `state-pipe`, `state-origin`, `state-radius`, `state-claim`, `state-tier-json`, `state-undo-json`, `state-no-change-json`, `state-undo`, `state-no-change`, `state-file-flag`, `state-show`, `state-show-json`, `state-show-at`, `state-log`, `state-log-json`, `state-log-empty`, `state-hand-edited`, `state-append-no-newline`, `state-claim-unknown`, `state-claim-unknown-json`, `state-undo-nothing`, `state-at-past-end`, `state-bad-log`, `state-bad-log-refuses-append`, `state-cannot-open`, `error-state-no-subcommand`, `error-state-unknown-subcommand`, `error-state-missing-value`, `error-state-bad-tier`, `error-state-bad-origin`, `error-state-undo-argument`, `error-state-flag-not-allowed`, `error-state-bad-at`
+
+## Unlocking alternate recipes
+
+`state unlock` logs an alternate you have unlocked, by name, initials, or
+the words of its key. A standard recipe is refused, even where an
+alternate's key holds its name: "rotor" is the standard Rotor, not
+Alternate: Steel Rotor, whose key is `Recipe_Alternate_Rotor_C`.
+
+<!-- golden: state-unlock-standard-alternate-key -->
+```text
+$ fac state unlock rotor
+fac: Rotor (Recipe_Rotor_C) is a standard recipe; only alternate recipes are unlocked one by one
+```
+
+Cases: `state-unlock`, `state-unlock-standard`, `state-unlock-not-found`, `state-unlock-standard-alternate-key`, `state-unlock-standard-json`, `state-unlock-alternate-key-words`
+
+## Plan an item under your limits
+
+`fac plan <item> <rate>` plans whole machines at one shared clock, power
+as an upper bound, and mining on the nodes in your reach, and says
+whether it fits your state. It exits 1 when it does not fit, and still
+prints the plan.
+
+<!-- golden: plan-hmf-power -->
+```text
+$ fac state power 30
+$ fac plan "heavy modular frame" 2
+Does not fit.
+  binds  power: needs up to 475 MW, budget 30 MW
+```
+
+Cases: `plan-hmf`, `plan-hmf-power`, `plan-hmf-reach`, `plan-computer`, `plan-computer-power`, `plan-acu`, `plan-acu-state`, `plan-acu-state-json`, `plan-acu-fits-json`, `plan-acu-claims`, `plan-fluid`, `plan-fluid-json`, `plan-well`, `plan-water`, `plan-alternates`, `plan-state-file`, `error-plan-bad-rate`, `error-plan-missing-rate`, `error-plan-missing-rate-long`, `error-plan-unknown-item`, `error-plan-json-bad-rate`
+
+## What would make it fit, and max
+
+A plan that does not fit says the most that fits, and the radius, claims,
+and power budget that would let the rate you asked for fit, as commands to
+run. `fac plan <item> max` plans the most that fits.
+
+<!-- golden: plan-suggest -->
+```text
+$ fac state power 300
+$ fac state belt 2
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 800
+$ fac plan "heavy modular frame" 2
+To fit:
+  Plan at most 2/3 Heavy Modular Frame per minute: fac plan Heavy Modular Frame max
+  Or keep 2 per minute with a radius of 867.83 m and a power budget of 492.5 MW:
+    fac state radius 867.83
+    fac state power 492.5
+```
+
+Cases: `plan-suggest`, `plan-suggest-json`, `plan-suggest-map`, `plan-max`, `plan-max-json`, `plan-max-none`, `plan-max-none-json`, `error-plan-max-only`, `plan-binds-one-tick-over`, `plan-suggest-claim-far`, `plan-suggest-power-past-max`, `plan-suggest-ambiguous-name`
+
+## Several goals at once
+
+A milestone asks for several parts: one plan makes them all, with what
+they share made once and one set of limits. The most that fits scales
+every goal together.
+
+<!-- golden: plan-goals-two -->
+```text
+$ fac plan rip 5 rotor 4
+Plan: 5 Reinforced Iron Plate and 4 Rotor per minute.
+```
+
+Cases: `plan-goals-two`, `plan-goals-two-json`, `plan-goals-three`, `plan-goals-shared`, `plan-goals-same-item`, `plan-goals-infeasible`, `plan-goals-infeasible-json`, `plan-goals-none-fit`, `error-plan-goals-max`, `error-plan-goals-max-json`, `error-plan-goals-missing-rate`, `error-plan-goals-bad-rate`, `error-plan-goals-unknown-item`, `error-plan-goals-sum-past-max`
+
+## Lines you built
+
+`state built` logs a line you built, as fac plans it now, or one part of
+it by id with `--part`. Later plans count its power and nodes as spent;
+an undo gives them back.
+
+<!-- golden: state-built-plan-power -->
+```text
+$ fac state power 60
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 1000
+$ fac state built rip 5
+$ fac plan "smart plating" 2
+  binds  power: needs up to 54.0375 MW, 18.5 MW left of the 60 MW budget after 41.5 MW built
+```
+
+Cases: `state-built`, `state-built-json`, `state-built-plan-power`, `state-built-plan-node`, `state-built-show`, `state-built-show-json`, `state-built-undo`, `state-built-undone-plan`, `state-built-not-fit`, `state-built-not-fit-json`, `state-built-no-reach`, `state-built-not-found`, `state-built-bad-log`, `error-state-built-max`, `state-built-part`, `state-built-part-json`, `state-built-part-nested`, `state-built-part-plan`, `state-built-part-plan-json`, `state-built-part-rest`, `state-built-part-show`, `state-built-part-show-json`, `state-built-part-all-built`, `state-built-part-already`, `state-built-part-not-found`, `state-built-part-not-found-json`, `state-built-part-near`, `state-built-part-undo`, `state-built-old-line-show`, `state-built-old-line-plan`
+
+## Usage errors and the JSON contract
+
+Usage errors exit 2 and print nothing on stdout. With `--json`, every
+failure is one JSON object on stderr, and every number in JSON output has
+an exact `_fraction` beside it. `docs/agents.md` is the contract.
+
+<!-- golden: error-json-not-found -->
+```text
+$ fac item computr --json
+  "error": "not_found",
+  "message": "no item matches 'computr'",
+```
+
+Cases: `error-unknown-command`, `error-unknown-flag`, `error-flag-not-allowed`, `error-missing-value`, `error-repeated-flag`, `error-missing-query`, `error-unexpected-argument`, `error-flag-before-command`, `error-json-usage`
+
+## The playthrough
+
+The quick start in `README.md` and the play skill
+(`.claude/skills/play/SKILL.md`): set up a state, plan Heavy Modular
+Frames, Computers, and Adaptive Control Units. Play it last, as the check
+of everything together.
+
+<!-- golden: play-quick-start -->
+```text
+$ fac state power 300
+$ fac state belt 2
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 1000
+$ fac plan heavy modular frame 1
+Fits, up to 1.243523 Heavy Modular Frame per minute.
+```
+
+Then `fac plan acu 1`, `fac plan acu max`, and `fac plan computer 1` in
+the same folder.
+
+Cases: `play-quick-start`, `play-state`, `play-acu-json`, `play-acu-max`, `play-computer`

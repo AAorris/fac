@@ -69,7 +69,8 @@ for moments; the table says when it took more than one.
 | Arithmetic, a solver, any algebra | Property tests of its laws with a fixed seed and thousands of cases, like `src/core/rational.zig` (Q5.2). |
 | A decoder of outside bytes | A property test over random bytes and over mutated real input, like `src/docs/docs.zig`. Errors return with a `Diagnostic`, never a panic (Q1.2). |
 | What fac reads from docs.json or mapdata.json | The decoder change with its fixture tests; then `zig build ir`, a read of the `src/data/fac.zon` diff, and `zig build ir-check`. And an invariant in `src/dataset_test.zig` that checks it across the whole real data (Q1.3), including where the two sources meet, as every map node needing an extractor that stands on it does. |
-| A command, flag, JSON field, or error | A row in `specs` in `src/cli/cli.zig`, its help line, and a golden case in `tests/e2e/cases.zon` for success and each failure (Q2.3). Text and JSON render the same snapshot (Q2.2). `docs/agents.md` updated, with output taken from the built fac. |
+| A command, flag, JSON field, or error | A row in `specs` in `src/cli/cli.zig`, its help line, and a golden case in `tests/e2e/cases.zon` for success and each failure (Q2.3). Text and JSON render the same snapshot (Q2.2). `docs/agents.md` updated, with output taken from the built fac. Each new case listed under its feature in `docs/features.md`. |
+| A new feature | Its section in `docs/features.md`: what it gives the player, a short "Play it" block quoted from a golden case, and its `Cases:` line. |
 | A hot path | A benchmark case in `bench/bench.zig` with a budget. |
 
 Property tests use `std.Random.DefaultPrng` with a literal seed, so a failure
@@ -90,9 +91,11 @@ Read every changed line of that diff. Each must be a change you intended and
 can explain; anything else is a bug the golden test just caught. A new case
 needs a new entry in `cases.zon`; the runner fails on a case with no golden
 file and on a golden file with no case. It also fails when a line that
-`README.md` or `.claude/skills/play/SKILL.md` quotes under `<!-- golden:
-<case> -->` is no longer in that case's golden file: update the quote, and
-any prose that restates its numbers, with the golden. Remember Q2.2: a JSON field may be
+`README.md`, `.claude/skills/play/SKILL.md`, or `docs/features.md` quotes
+under `<!-- golden: <case> -->` is no longer in that case's golden file:
+update the quote, and any prose that restates its numbers, with the
+golden. And it fails when a case is not listed, exactly once, on a
+`Cases:` line of `docs/features.md`: add it under the feature it tests. Remember Q2.2: a JSON field may be
 added, but never renamed or removed.
 
 ## 6. Report

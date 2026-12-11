@@ -24,6 +24,21 @@ asks for, and you said what you could not check. A change to a command,
 flag, JSON field, or failure also updates `docs/agents.md`, with output
 taken from the built fac.
 
+Every golden case is listed under the feature it tests in
+`docs/features.md`, the feature map; `zig build e2e` fails on a case that
+is not on it. A new feature adds its section there, with a short way to
+play it. A lead plays the features a worker touched, together on main,
+before wrapping up with that worker (the map's gate).
+
+To review a change, read `docs/review.md` first: name the tree you review,
+start from the golden diffs, and test anything that guesses what someone
+meant (loose names, initials, did-you-mean, unlock) with care.
+
+GitHub Actions runs `zig build verify` on Linux and Windows for every push
+to main and every pull request (`.github/workflows/verify.yml`), then the
+bench: a case over budget there is a warning, since shared runners are
+noisy, but a bench that fails to build or crashes fails the run.
+
 ## Toolchain
 
 Zig 0.17.1 exactly (`build.zig.zon`), installed on Windows with winget. Zig
@@ -68,12 +83,16 @@ zig build ir-check              # fail if src/data/fac.zon is stale (needs boots
 | `bench/` | Benchmark and budgets | `fac`, `dataset` |
 
 `docs/agents.md` is the guide for an AI agent that drives fac: the JSON
-contract, failures, and a worked example. `.claude/skills/play/SKILL.md` is
+contract, failures, and a worked example. `docs/features.md` is the feature
+map: every feature, how to play it, and its cases. `docs/review.md` is
+how to review a change. `.claude/skills/play/SKILL.md` is
 the skill an agent uses to play along with the player: their words to state
-events, plans, the next step, and a build list. `README.md` and that skill
-quote fac's output in blocks marked `<!-- golden: <case> -->`; `zig build
-e2e` fails when a quoted line is not in that case's golden file, so update
-the quote with the golden.
+events, plans, the next step, and a build list. `README.md`, that skill,
+and `docs/features.md` quote fac's output in blocks marked `<!-- golden:
+<case> -->`; `zig build e2e` fails when a quoted line is not in that case's
+golden file, so update the quote with the golden. A quote's last `$ fac
+...` line is the case's own command; `$` lines before it may be its setup
+commands.
 
 Dependencies point one way (Q4.1). A new module gets its own folder and is
 reached only through its front door.

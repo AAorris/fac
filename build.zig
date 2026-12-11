@@ -91,6 +91,8 @@ pub fn build(b: *std.Build) void {
     // Docs that quote fac's output, checked against the golden files.
     run_e2e.addFileArg2(b.path("README.md"), .{});
     run_e2e.addFileArg2(b.path(".claude/skills/play/SKILL.md"), .{});
+    // The feature map: every case under the feature it tests, and quotes.
+    run_e2e.addFileArg2(b.path("docs/features.md"), .{ .prefix = "--features=" });
     run_e2e.has_side_effects = true;
     const e2e_step = b.step("e2e", "Run the built fac against tests/e2e golden files");
     e2e_step.dependOn(&run_e2e.step);
