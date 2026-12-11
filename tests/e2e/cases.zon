@@ -74,4 +74,14 @@
     .{ .name = "error-repeated-flag", .args = .{ "recipes", "--alternate", "--alternate" } },
     .{ .name = "error-missing-query", .args = .{"recipe"} },
     .{ .name = "error-unexpected-argument", .args = .{ "machines", "extra" } },
+    .{ .name = "error-unknown-command-near", .args = .{"recipies"} },
+    .{ .name = "error-unknown-flag-near", .args = .{ "recipes", "--produce", "computer" } },
+    .{ .name = "error-flag-before-command", .args = .{ "--machine", "smelter", "recipes" } },
+
+    // With --json, a failure is one JSON object on stderr.
+    .{ .name = "error-json-usage", .args = .{ "--json", "recipies" } },
+    .{ .name = "error-json-not-found", .args = .{ "item", "computr", "--json" } },
+    .{ .name = "error-json-ambiguous", .args = .{ "recipe", "Turbo Rifle Ammo", "--json" } },
+    .{ .name = "error-json-not-raw", .args = .{ "nodes", "--resource", "iron plate", "--json" } },
+    .{ .name = "json-before-command", .args = .{ "--json", "version" } },
 }

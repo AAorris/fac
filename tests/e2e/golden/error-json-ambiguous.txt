@@ -1,0 +1,20 @@
+$ fac recipe 'Turbo Rifle Ammo' --json
+exit: 1
+--- stdout
+--- stderr
+{
+  "error": "ambiguous",
+  "message": "'Turbo Rifle Ammo' matches 2 recipes",
+  "exit_code": 1,
+  "query": "Turbo Rifle Ammo",
+  "candidates": [
+    {
+      "key": "Recipe_CartridgeChaos_C",
+      "name": "Turbo Rifle Ammo"
+    },
+    {
+      "key": "Recipe_CartridgeChaos_Packaged_C",
+      "name": "Turbo Rifle Ammo"
+    }
+  ]
+}

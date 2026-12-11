@@ -1,0 +1,8 @@
+$ fac --json version
+exit: 0
+--- stdout
+{
+  "name": "fac",
+  "version": "0.1.0"
+}
+--- stderr

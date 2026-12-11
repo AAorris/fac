@@ -1,0 +1,6 @@
+$ fac --machine smelter recipes
+exit: 2
+--- stdout
+--- stderr
+fac: --machine comes before the command; the command comes first, then flags
+Run 'fac help' for usage.

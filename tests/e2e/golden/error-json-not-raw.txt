@@ -1,0 +1,16 @@
+$ fac nodes --resource 'iron plate' --json
+exit: 1
+--- stdout
+--- stderr
+{
+  "error": "not_raw",
+  "message": "Iron Plate (Desc_IronPlate_C) is not a raw resource, so it has no nodes",
+  "exit_code": 1,
+  "query": "iron plate",
+  "candidates": [
+    {
+      "key": "Desc_IronPlate_C",
+      "name": "Iron Plate"
+    }
+  ]
+}

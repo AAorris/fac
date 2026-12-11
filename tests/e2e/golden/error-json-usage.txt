@@ -1,0 +1,20 @@
+$ fac --json recipies
+exit: 2
+--- stdout
+--- stderr
+{
+  "error": "usage",
+  "message": "unknown command 'recipies'",
+  "exit_code": 2,
+  "query": null,
+  "candidates": [
+    {
+      "key": "recipes",
+      "name": "recipes"
+    },
+    {
+      "key": "recipe",
+      "name": "recipe"
+    }
+  ]
+}

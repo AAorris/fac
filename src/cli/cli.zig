@@ -33,13 +33,24 @@ pub const Error = Writer.Error || Allocator.Error || Rational.Error;
 
 /// Runs one fac command. `args` excludes the program name. Returns the exit
 /// code; an error means fac itself failed, such as a closed stdout.
+///
+/// With `--json` anywhere in `args`, a failure prints exactly one JSON
+/// object on stderr, a `Failure`, in place of the text diagnostic.
 pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
     var usage_error: UsageError = undefined;
     const parsed = parse(ctx.arena, args, &usage_error) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Usage => {
-            try ctx.stderr.print("fac: {f}\nRun 'fac help' for usage.\n", .{usage_error});
-            return exit_usage;
+            const json = for (args) |arg| {
+                if (std.mem.eql(u8, arg, "--json")) break true;
+            } else false;
+            const failure: Failure = .{
+                .@"error" = .usage,
+                .message = try ctx.arena.print("{f}", .{usage_error}),
+                .exit_code = exit_usage,
+                .candidates = try usage_error.suggestions(ctx.arena),
+            };
+            return failure.write(ctx.stderr, json);
         },
     };
     switch (parsed.command) {
@@ -47,8 +58,29 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
         .version => return render(ctx, parsed.json, VersionSnapshot{}),
         else => {},
     }
+    if (!parsed.json) return dispatch(ctx, parsed, null);
+
+    // With --json, every diagnostic is held back; a failure becomes one
+    // JSON object: the one the command gave, or its text wrapped. Other
+    // text from a failed command is dropped; after a success it follows.
+    var held: Writer.Allocating = .init(ctx.arena);
+    var given: ?Failure = null;
+    var quiet = ctx;
+    quiet.stderr = &held.writer;
+    const code = try dispatch(quiet, parsed, &given);
+    if (code == exit_ok) {
+        try ctx.stderr.writeAll(held.written());
+        return code;
+    }
+    const failure = given orelse try Failure.wrap(ctx.arena, code, held.written());
+    return failure.write(ctx.stderr, true);
+}
+
+/// Runs a command other than help and version. Failures that know their
+/// shape go to `given` when it is set, and to `ctx.stderr` as text when not.
+fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
     const data = try Catalog.init(ctx.arena, ctx.data.items, ctx.data.recipes, ctx.data.machines);
-    const session: Session = .{ .ctx = ctx, .data = data, .map = ctx.data.map, .json = parsed.json };
+    const session: Session = .{ .ctx = ctx, .data = data, .map = ctx.data.map, .json = parsed.json, .given = given };
     return switch (parsed.command) {
         .help, .version => unreachable, // answered above
         .items => session.listItems(),
@@ -205,6 +237,15 @@ const HelpSnapshot = struct {
         .{ .code = exit_usage, .meaning = "usage error: the arguments are wrong; why is on stderr" },
     },
     notes: []const u8,
+    /// How a failure reads under `--json`.
+    errors: []const u8 = blk: {
+        var reasons: []const u8 = "";
+        for (std.meta.fieldNames(Failure.Reason), 0..) |reason, index| reasons = reasons ++ (if (index > 0) ", " else "") ++ reason;
+        break :blk "With --json, a failure prints nothing on stdout and one JSON object on stderr: " ++
+            "{error, message, exit_code, query, candidates}. error is one of " ++ reasons ++
+            ". candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous " ++
+            "(pick one by key), the nearest commands or flags when usage, the one thing found when not_raw.";
+    },
 
     fn text(_: HelpSnapshot, out: *Output) Error!void {
         try out.w.writeAll(help_text);
@@ -292,11 +333,44 @@ const UsageError = union(enum) {
     unexpected_argument: struct { argument: []const u8, command: []const u8 },
     invalid_value: struct { flag: []const u8, value: []const u8, expected: []const u8 },
     needs_flag: struct { flag: []const u8, needs: []const u8 },
+    command_not_first: []const u8,
+
+    /// The commands or flags nearest an unknown one, closest first.
+    fn suggestions(err: UsageError, arena: Allocator) Allocator.Error![]const Ref {
+        const Named = struct { key: []const u8, name: []const u8 };
+        var names: []const Named = &.{};
+        var wanted: []const u8 = undefined;
+        switch (err) {
+            .unknown_command => |name| {
+                wanted = name;
+                names = comptime blk: {
+                    var list: []const Named = &.{};
+                    for (specs) |spec| list = list ++ .{Named{ .key = @tagName(spec.command), .name = @tagName(spec.command) }};
+                    break :blk list;
+                };
+            },
+            .unknown_flag => |name| {
+                wanted = name;
+                names = comptime blk: {
+                    var list: []const Named = &.{};
+                    for (std.enums.values(Flag)) |flag| list = list ++ .{Named{ .key = flag.name(), .name = flag.name() }};
+                    break :blk list;
+                };
+            },
+            else => return &.{},
+        }
+        return switch (try catalog.find(Named, names, arena, wanted)) {
+            // Loosely equal, such as `Items` for `items`.
+            .one => |index| refs(Named, arena, names, &.{index}),
+            .many, .none => |indexes| refs(Named, arena, names, indexes),
+        };
+    }
 
     pub fn format(err: UsageError, writer: *Writer) Writer.Error!void {
         switch (err) {
             .invalid_value => |e| try writer.print("{s} '{s}' is not {s}", .{ e.flag, e.value, e.expected }),
             .needs_flag => |e| try writer.print("{s} needs {s}", .{ e.flag, e.needs }),
+            .command_not_first => |flag| try writer.print("{s} comes before the command; the command comes first, then flags", .{flag}),
             .unknown_command => |name| try writer.print("unknown command '{s}'", .{name}),
             .unknown_flag => |name| try writer.print("unknown flag '{s}'", .{name}),
             .flag_not_allowed => |e| try writer.print("'{s}' does not take {s}", .{ e.command, e.flag }),
@@ -308,9 +382,22 @@ const UsageError = union(enum) {
     }
 };
 
-/// Parses `args` (without the program name). On `error.Usage`, `usage_error`
-/// says why. `--help` or `-h` anywhere asks for help.
-fn parse(arena: Allocator, args: []const [:0]const u8, usage_error: *UsageError) (Allocator.Error || error{Usage})!Parsed {
+/// Parses `given` (the arguments without the program name). On
+/// `error.Usage`, `usage_error` says why. `--help` or `-h` anywhere asks for
+/// help, and `--json` may also come before the command.
+fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError) (Allocator.Error || error{Usage})!Parsed {
+    // `fac --json items` reads as `fac items --json`; `fac --json` alone
+    // asks for help.
+    var leading: usize = 0;
+    while (leading < given.len and std.mem.eql(u8, given[leading], "--json")) leading += 1;
+    if (leading > 0 and leading == given.len) return .{ .command = .help, .json = true };
+    const args = if (leading == 0) given else blk: {
+        const moved = try arena.alloc([:0]const u8, given.len);
+        moved[0] = given[leading];
+        @memcpy(moved[1 .. leading + 1], given[0..leading]);
+        @memcpy(moved[leading + 1 ..], given[leading + 1 ..]);
+        break :blk moved;
+    };
     for (args) |arg| {
         if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
             // Help answers whatever else is wrong, in JSON if asked.
@@ -323,6 +410,14 @@ fn parse(arena: Allocator, args: []const [:0]const u8, usage_error: *UsageError)
     if (args.len == 0) return .{ .command = .help };
     // `--version` is the `version` command, flags and all.
     const command_name = if (std.mem.eql(u8, args[0], "--version")) "version" else args[0];
+    if (std.mem.startsWith(u8, args[0], "--") and !std.mem.eql(u8, command_name, "version")) {
+        const flag_name = args[0][0 .. std.mem.findScalar(u8, args[0], '=') orelse args[0].len];
+        usage_error.* = if (std.meta.stringToEnum(Flag, flag_name[2..]) == null)
+            .{ .unknown_flag = flag_name }
+        else
+            .{ .command_not_first = flag_name };
+        return error.Usage;
+    }
     const spec = for (specs) |spec| {
         if (std.mem.eql(u8, command_name, @tagName(spec.command))) break spec;
     } else {
@@ -362,7 +457,8 @@ fn parse(arena: Allocator, args: []const [:0]const u8, usage_error: *UsageError)
                 index += 1;
                 value = args[index];
             }
-            if (value == null or value.?.len == 0) {
+            // A value never starts with "--": `--machine --json` lacks one.
+            if (value == null or value.?.len == 0 or std.mem.startsWith(u8, value.?, "--")) {
                 usage_error.* = .{ .missing_value = flag_name };
                 return error.Usage;
             }
@@ -475,6 +571,82 @@ const Ref = struct {
 
     fn of(entry: anytype) Ref {
         return .{ .key = entry.key, .name = entry.name };
+    }
+};
+
+/// Why a command failed. Text prints it as lines that start "fac: ";
+/// `--json` prints it as one JSON object on stderr (ROADMAP.md Q2.1).
+const Failure = struct {
+    @"error": Reason,
+    /// One line, as text prints it after "fac: ".
+    message: []const u8,
+    exit_code: u8,
+    /// The name or key looked up, when a lookup failed.
+    query: ?[]const u8 = null,
+    /// `not_found`: the nearest names, closest first. `ambiguous`: every
+    /// match, any of whose keys picks one. `usage`: the nearest commands or
+    /// flags to an unknown one. `not_raw`: the one thing the query found.
+    candidates: []const Ref = &.{},
+
+    const Reason = enum {
+        /// The arguments are wrong (exit 2).
+        usage,
+        /// Nothing has this name or key.
+        not_found,
+        /// More than one thing has this name; use a key.
+        ambiguous,
+        /// The thing exists but is not a raw resource.
+        not_raw,
+        /// Any other failure; the message says why.
+        failed,
+    };
+
+    /// A failure that a command gave only as text, such as
+    /// "fac: cannot read x\n", for `--json`.
+    /// Its lines become one, each without its "fac: ".
+    fn wrap(arena: Allocator, code: u8, text: []const u8) Allocator.Error!Failure {
+        var message: std.ArrayList(u8) = .empty;
+        var lines = std.mem.tokenizeScalar(u8, text, '\n');
+        while (lines.next()) |raw| {
+            var line = std.mem.trim(u8, raw, " \r");
+            if (std.mem.startsWith(u8, line, "fac: ")) line = line["fac: ".len..];
+            if (line.len == 0) continue;
+            if (message.items.len > 0) try message.append(arena, ' ');
+            try message.appendSlice(arena, line);
+        }
+        return .{ .@"error" = if (code == exit_usage) .usage else .failed, .message = message.items, .exit_code = code };
+    }
+
+    /// Writes the failure to `w`, as JSON or text, and returns its exit code.
+    fn write(f: Failure, w: *Writer, json: bool) Error!u8 {
+        if (json) {
+            try std.json.Stringify.value(f, .{ .whitespace = .indent_2 }, w);
+            try w.writeByte('\n');
+            return f.exit_code;
+        }
+        try w.print("fac: {s}{s}\n", .{ f.message, if (f.@"error" == .ambiguous) ":" else "" });
+        const listed = switch (f.@"error") {
+            .ambiguous => f.candidates,
+            .not_found, .usage => if (f.candidates.len > 0) blk: {
+                try w.writeAll("Did you mean:\n");
+                break :blk f.candidates;
+            } else f.candidates,
+            // The message names the one thing found.
+            .not_raw, .failed => &.{},
+        };
+        for (listed) |ref| {
+            if (std.mem.eql(u8, ref.key, ref.name)) {
+                try w.print("  {s}\n", .{ref.name});
+            } else {
+                try w.print("  {s} ({s})\n", .{ ref.name, ref.key });
+            }
+        }
+        switch (f.@"error") {
+            .ambiguous => try w.writeAll("Use a key to pick one.\n"),
+            .usage => try w.writeAll("Run 'fac help' for usage.\n"),
+            .not_found, .not_raw, .failed => {},
+        }
+        return f.exit_code;
     }
 };
 
@@ -997,9 +1169,20 @@ const Session = struct {
     data: Catalog,
     map: catalog.Map,
     json: bool,
+    /// Where a failure goes under `--json`; see `run`.
+    given: ?*?Failure,
 
     fn emit(session: Session, snapshot: anytype) Error!u8 {
         return render(session.ctx, session.json, snapshot);
+    }
+
+    /// Reports a failure: to `run` under `--json`, else as text on stderr.
+    fn fail(session: Session, failure: Failure) Error!u8 {
+        if (session.given) |given| {
+            given.* = failure;
+            return failure.exit_code;
+        }
+        return failure.write(session.ctx.stderr, false);
     }
 
     fn listItems(session: Session) Error!u8 {
@@ -1233,7 +1416,13 @@ const Session = struct {
         const index = try session.lookup(catalog.Item, "resource", "items", session.data.items, query) orelse return exit_failed;
         const found = session.data.items[index];
         if (!found.raw) {
-            try session.ctx.stderr.print("fac: {s} ({s}) is not a raw resource; see 'fac item {s}'\n", .{ found.name, found.key, found.key });
+            _ = try session.fail(.{
+                .@"error" = .not_raw,
+                .message = try session.ctx.arena.print("{s} ({s}) is not a raw resource; see 'fac item {s}'", .{ found.name, found.key, found.key }),
+                .exit_code = exit_failed,
+                .query = query,
+                .candidates = try session.ctx.arena.dupe(Ref, &.{.of(found)}),
+            });
             return exit_failed;
         }
         const map = session.map;
@@ -1259,8 +1448,13 @@ const Session = struct {
             const index = try session.lookup(catalog.Item, "resource", "items", session.data.items, query) orelse return exit_failed;
             const found = session.data.items[index];
             if (!found.raw) {
-                try session.ctx.stderr.print("fac: {s} ({s}) is not a raw resource, so it has no nodes\n", .{ found.name, found.key });
-                return exit_failed;
+                return session.fail(.{
+                    .@"error" = .not_raw,
+                    .message = try arena.print("{s} ({s}) is not a raw resource, so it has no nodes", .{ found.name, found.key }),
+                    .exit_code = exit_failed,
+                    .query = query,
+                    .candidates = try arena.dupe(Ref, &.{.of(found)}),
+                });
             }
             only = index;
         }
@@ -1390,25 +1584,34 @@ const Session = struct {
         list: []const T,
         query: []const u8,
     ) Error!?u16 {
-        const stderr = session.ctx.stderr;
-        switch (try catalog.find(T, list, session.ctx.arena, query)) {
+        const arena = session.ctx.arena;
+        const failure: Failure = switch (try catalog.find(T, list, arena, query)) {
             .one => |index| return index,
-            .many => |indexes| {
-                try stderr.print("fac: '{s}' matches {d} {s}:\n", .{ query, indexes.len, plural });
-                for (indexes) |index| try stderr.print("  {s} ({s})\n", .{ list[index].name, list[index].key });
-                try stderr.writeAll("Use a key to pick one.\n");
+            .many => |indexes| .{
+                .@"error" = .ambiguous,
+                .message = try arena.print("'{s}' matches {d} {s}", .{ query, indexes.len, plural }),
+                .exit_code = exit_failed,
+                .query = query,
+                .candidates = try refs(T, arena, list, indexes),
             },
-            .none => |suggestions| {
-                try stderr.print("fac: no {s} matches '{s}'\n", .{ noun, query });
-                if (suggestions.len > 0) {
-                    try stderr.writeAll("Did you mean:\n");
-                    for (suggestions) |index| try stderr.print("  {s} ({s})\n", .{ list[index].name, list[index].key });
-                }
+            .none => |suggestions| .{
+                .@"error" = .not_found,
+                .message = try arena.print("no {s} matches '{s}'", .{ noun, query }),
+                .exit_code = exit_failed,
+                .query = query,
+                .candidates = try refs(T, arena, list, suggestions),
             },
-        }
+        };
+        _ = try session.fail(failure);
         return null;
     }
 };
+
+fn refs(comptime T: type, arena: Allocator, list: []const T, indexes: []const u16) Allocator.Error![]const Ref {
+    const result = try arena.alloc(Ref, indexes.len);
+    for (indexes, result) |index, *ref| ref.* = .of(list[index]);
+    return result;
+}
 
 fn kindOf(machine: catalog.Machine) Kind {
     return switch (machine.kind) {
@@ -1732,7 +1935,7 @@ test "help as JSON lists every command and flag" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    for ([_][]const [:0]const u8{ &.{ "help", "--json" }, &.{ "--json", "--help" }, &.{ "items", "-h", "--json" } }) |args| {
+    for ([_][]const [:0]const u8{ &.{ "help", "--json" }, &.{ "--json", "--help" }, &.{ "items", "-h", "--json" }, &.{"--json"}, &.{ "--json", "help" } }) |args| {
         const result = try runForTest(a, args);
         try testing.expectEqual(exit_ok, result.code);
         const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, result.stdout, .{});
@@ -1841,6 +2044,66 @@ test "lookups that fail exit 1 and explain" {
     try testing.expectEqualStrings("", filtered.stdout);
 }
 
+test "with --json, a failure is one JSON object on stderr" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const Case = struct { args: []const [:0]const u8, code: u8, reason: []const u8, candidate: ?[]const u8 };
+    const cases = [_]Case{
+        .{ .args = &.{ "recipies", "--json" }, .code = exit_usage, .reason = "usage", .candidate = "recipes" },
+        .{ .args = &.{ "items", "--jsonn", "--json" }, .code = exit_usage, .reason = "usage", .candidate = "--json" },
+        // --json may come first, as global flags often do.
+        .{ .args = &.{ "--json", "recipies" }, .code = exit_usage, .reason = "usage", .candidate = "recipes" },
+        .{ .args = &.{ "item", "iron", "ingto", "--json" }, .code = exit_failed, .reason = "not_found", .candidate = "Desc_IronIngot_C" },
+        .{ .args = &.{ "item", "zzzz", "--json" }, .code = exit_failed, .reason = "not_found", .candidate = null },
+        .{ .args = &.{ "resource", "iron", "ingot", "--json" }, .code = exit_failed, .reason = "not_raw", .candidate = "Desc_IronIngot_C" },
+    };
+    for (cases) |case| {
+        const result = try runForTest(a, case.args);
+        try testing.expectEqual(case.code, result.code);
+        try testing.expectEqualStrings("", result.stdout);
+        const parsed = try std.json.parseFromSliceLeaky(Failure, a, result.stderr, .{});
+        try testing.expectEqualStrings(case.reason, @tagName(parsed.@"error"));
+        try testing.expectEqual(case.code, parsed.exit_code);
+        if (case.candidate) |key| {
+            try testing.expectEqualStrings(key, parsed.candidates[0].key);
+        } else {
+            try testing.expectEqual(@as(usize, 0), parsed.candidates.len);
+        }
+    }
+    // Text a command printed by itself is wrapped, without its prefix.
+    const wrapped = try Failure.wrap(a, exit_failed, "fac: cannot read fac.state: denied\nfac: try again\n");
+    try testing.expectEqual(Failure.Reason.failed, wrapped.@"error");
+    try testing.expectEqualStrings("cannot read fac.state: denied try again", wrapped.message);
+    try testing.expectEqual(Failure.Reason.usage, (try Failure.wrap(a, exit_usage, "")).@"error");
+    // --json as another flag's value is no value, and still asks for JSON.
+    const valueless = try runForTest(a, &.{ "recipes", "--machine", "--json" });
+    try testing.expectEqual(exit_usage, valueless.code);
+    const failure = try std.json.parseFromSliceLeaky(Failure, a, valueless.stderr, .{});
+    try testing.expectEqualStrings("--machine needs a value", failure.message);
+}
+
+test "unknown commands and flags suggest the nearest ones" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const command = try runForTest(a, &.{"resourse"});
+    try testing.expectEqualStrings("fac: unknown command 'resourse'\nDid you mean:\n  resource\n  resources\nRun 'fac help' for usage.\n", command.stderr);
+    const flag = try runForTest(a, &.{ "nodes", "--withn", "5" });
+    try testing.expect(std.mem.find(u8, flag.stderr, "Did you mean:\n  --within\n") != null);
+    // Case and punctuation aside, an exact name is the suggestion.
+    const case = try runForTest(a, &.{ "Items", "--Json" });
+    try testing.expect(std.mem.find(u8, case.stderr, "Did you mean:\n  items\n") != null);
+    // A flag where the command goes.
+    const flag_first = try runForTest(a, &.{ "--machine", "smelter", "recipes" });
+    try testing.expect(std.mem.find(u8, flag_first.stderr, "--machine comes before the command") != null);
+    const typo_first = try runForTest(a, &.{ "--json", "--jsonn" });
+    try testing.expect(std.mem.find(u8, typo_first.stderr, "\"message\": \"unknown flag '--jsonn'\"") != null);
+    // Nothing near: no suggestion at all.
+    const none = try runForTest(a, &.{"plan"});
+    try testing.expectEqualStrings("fac: unknown command 'plan'\nRun 'fac help' for usage.\n", none.stderr);
+}
+
 test "property: random arguments never crash the CLI" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -1861,5 +2124,14 @@ test "property: random arguments never crash the CLI" {
         try testing.expect(result.code <= exit_usage);
         // A command either answers or explains: never silence on failure.
         if (result.code != exit_ok) try testing.expect(result.stderr.len > 0);
+        // Asked for JSON, a failure is exactly one JSON object on stderr.
+        const json = for (args[0..len]) |arg| {
+            if (std.mem.eql(u8, arg, "--json")) break true;
+        } else false;
+        if (json and result.code != exit_ok) {
+            try testing.expectEqualStrings("", result.stdout);
+            const failure = try std.json.parseFromSliceLeaky(Failure, arena.allocator(), result.stderr, .{});
+            try testing.expectEqual(result.code, failure.exit_code);
+        }
     }
 }

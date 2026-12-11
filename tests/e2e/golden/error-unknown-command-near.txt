@@ -1,0 +1,9 @@
+$ fac recipies
+exit: 2
+--- stdout
+--- stderr
+fac: unknown command 'recipies'
+Did you mean:
+  recipes
+  recipe
+Run 'fac help' for usage.

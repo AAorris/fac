@@ -1,0 +1,8 @@
+$ fac recipes --produce computer
+exit: 2
+--- stdout
+--- stderr
+fac: unknown flag '--produce'
+Did you mean:
+  --produces
+Run 'fac help' for usage.

@@ -1,0 +1,20 @@
+$ fac item computr --json
+exit: 1
+--- stdout
+--- stderr
+{
+  "error": "not_found",
+  "message": "no item matches 'computr'",
+  "exit_code": 1,
+  "query": "computr",
+  "candidates": [
+    {
+      "key": "Desc_Computer_C",
+      "name": "Computer"
+    },
+    {
+      "key": "Desc_ComputerSuper_C",
+      "name": "Supercomputer"
+    }
+  ]
+}

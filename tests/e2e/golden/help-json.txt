@@ -214,6 +214,7 @@ exit: 0
       "meaning": "usage error: the arguments are wrong; why is on stderr"
     }
   ],
-  "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3)."
+  "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3).",
+  "errors": "With --json, a failure prints nothing on stdout and one JSON object on stderr: {error, message, exit_code, query, candidates}. error is one of usage, not_found, ambiguous, not_raw, failed. candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous (pick one by key), the nearest commands or flags when usage, the one thing found when not_raw."
 }
 --- stderr
