@@ -1291,6 +1291,35 @@ const StateSnapshot = struct {
     }
 };
 
+/// What a `state` command that logs an event did.
+const LoggedSnapshot = struct {
+    path: []const u8,
+    /// False when the event would change nothing, so it was not logged.
+    logged: bool,
+    /// The event's number in the log, when logged.
+    number: ?usize,
+    /// As the log writes it.
+    event: []const u8,
+    /// For an undo, the event it cancels.
+    cancels: ?Cancelled,
+
+    const Cancelled = struct { number: usize, event: []const u8 };
+
+    fn text(s: LoggedSnapshot, out: *Output) Error!void {
+        if (s.number) |number| {
+            try out.w.print("Logged event {d} to ", .{number});
+            try out.safe(s.path);
+            try out.w.print(": {s}", .{s.event});
+            if (s.cancels) |c| try out.w.print(", which cancels event {d}: {s}", .{ c.number, c.event });
+        } else {
+            try out.w.writeAll("No change, so nothing was logged: ");
+            try out.safe(s.path);
+            try out.w.print(" already says {s}.", .{s.event});
+        }
+        try out.w.writeByte('\n');
+    }
+};
+
 /// A log's events (`fac state log`).
 const EventsSnapshot = struct {
     path: []const u8,
@@ -1878,10 +1907,7 @@ const Session = struct {
                 return exit_failed;
             };
         } else if ((try state.replay(ctx.arena, log.events)).eql(try state.replay(ctx.arena, events))) {
-            try ctx.stdout.writeAll("No change, so nothing was logged: ");
-            try writeSafe(ctx.stdout, path);
-            try ctx.stdout.print(" already says {s}.\n", .{line.written()});
-            return exit_ok;
+            return session.emit(LoggedSnapshot{ .path = path, .logged = false, .number = null, .event = line.written(), .cancels = null });
         }
         const separator = if (bytes.len > 0 and bytes[bytes.len - 1] != '\n') "\n" else "";
         const appended = try std.mem.concat(ctx.arena, u8, &.{ separator, line.written(), "\n" });
@@ -1905,15 +1931,13 @@ const Session = struct {
             try session.cannot("write", path, err);
             return exit_failed;
         };
-        try ctx.stdout.print("Logged event {d} to ", .{events.len});
-        try writeSafe(ctx.stdout, path);
-        try ctx.stdout.print(": {s}", .{line.written()});
+        var cancelled: ?LoggedSnapshot.Cancelled = null;
         if (cancels) |target| {
-            try ctx.stdout.print(", which cancels event {d}: ", .{target + 1});
-            try state.log.writeEvent(ctx.stdout, events[target], session.world());
+            var text: Writer.Allocating = .init(ctx.arena);
+            try state.log.writeEvent(&text.writer, events[target], session.world());
+            cancelled = .{ .number = target + 1, .event = text.written() };
         }
-        try ctx.stdout.writeAll("\n");
-        return exit_ok;
+        return session.emit(LoggedSnapshot{ .path = path, .logged = true, .number = events.len, .event = line.written(), .cancels = cancelled });
     }
 
     /// The alternate recipe `query` names. "pure iron ingot" finds

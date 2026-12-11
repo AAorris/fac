@@ -1,0 +1,20 @@
+# setup: fac state tier 3
+# setup: fac state tier 4
+$ fac state undo --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "logged": true,
+  "number": 3,
+  "event": "undo",
+  "cancels": {
+    "number": 2,
+    "event": "tier 4"
+  }
+}
+--- stderr
+--- file fac.state
+tier 3
+tier 4
+undo

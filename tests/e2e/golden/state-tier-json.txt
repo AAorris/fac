@@ -1,0 +1,13 @@
+$ fac state tier 3 --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "logged": true,
+  "number": 1,
+  "event": "tier 3",
+  "cancels": null
+}
+--- stderr
+--- file fac.state
+tier 3
