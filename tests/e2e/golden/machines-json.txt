@@ -1,0 +1,229 @@
+$ fac machines --json
+exit: 0
+--- stdout
+{
+  "machines": [
+    {
+      "key": "Build_AssemblerMk1_C",
+      "name": "Assembler",
+      "kind": "manufacturer",
+      "power_mw": 15,
+      "power_mw_fraction": "15",
+      "variable_power": false,
+      "size_cm": {
+        "width": 900,
+        "length": 1600,
+        "height": 1100
+      }
+    },
+    {
+      "key": "Build_Blender_C",
+      "name": "Blender",
+      "kind": "manufacturer",
+      "power_mw": 75,
+      "power_mw_fraction": "75",
+      "variable_power": false,
+      "size_cm": {
+        "width": 1800,
+        "length": 1600,
+        "height": 1500
+      }
+    },
+    {
+      "key": "Build_ConstructorMk1_C",
+      "name": "Constructor",
+      "kind": "manufacturer",
+      "power_mw": 4,
+      "power_mw_fraction": "4",
+      "variable_power": false,
+      "size_cm": {
+        "width": 800,
+        "length": 1000,
+        "height": 850
+      }
+    },
+    {
+      "key": "Build_Converter_C",
+      "name": "Converter",
+      "kind": "manufacturer",
+      "power_mw": 0,
+      "power_mw_fraction": "0",
+      "variable_power": true,
+      "size_cm": {
+        "width": 1600,
+        "length": 1600,
+        "height": 1600
+      }
+    },
+    {
+      "key": "Build_FoundryMk1_C",
+      "name": "Foundry",
+      "kind": "manufacturer",
+      "power_mw": 16,
+      "power_mw_fraction": "16",
+      "variable_power": false,
+      "size_cm": {
+        "width": 1000,
+        "length": 1000,
+        "height": 900
+      }
+    },
+    {
+      "key": "Build_ManufacturerMk1_C",
+      "name": "Manufacturer",
+      "kind": "manufacturer",
+      "power_mw": 55,
+      "power_mw_fraction": "55",
+      "variable_power": false,
+      "size_cm": {
+        "width": 1800,
+        "length": 2000,
+        "height": 1200
+      }
+    },
+    {
+      "key": "Build_MinerMk1_C",
+      "name": "Miner Mk.1",
+      "kind": "extractor",
+      "power_mw": 5,
+      "power_mw_fraction": "5",
+      "variable_power": false,
+      "size_cm": {
+        "width": 600,
+        "length": 1400,
+        "height": 1800
+      }
+    },
+    {
+      "key": "Build_MinerMk2_C",
+      "name": "Miner Mk.2",
+      "kind": "extractor",
+      "power_mw": 15,
+      "power_mw_fraction": "15",
+      "variable_power": false,
+      "size_cm": {
+        "width": 600,
+        "length": 1400,
+        "height": 1800
+      }
+    },
+    {
+      "key": "Build_MinerMk3_C",
+      "name": "Miner Mk.3",
+      "kind": "extractor",
+      "power_mw": 45,
+      "power_mw_fraction": "45",
+      "variable_power": false,
+      "size_cm": {
+        "width": 600,
+        "length": 1400,
+        "height": 1800
+      }
+    },
+    {
+      "key": "Build_OilPump_C",
+      "name": "Oil Extractor",
+      "kind": "extractor",
+      "power_mw": 40,
+      "power_mw_fraction": "40",
+      "variable_power": false,
+      "size_cm": {
+        "width": 800,
+        "length": 1400,
+        "height": 2000
+      }
+    },
+    {
+      "key": "Build_Packager_C",
+      "name": "Packager",
+      "kind": "manufacturer",
+      "power_mw": 10,
+      "power_mw_fraction": "10",
+      "variable_power": false,
+      "size_cm": {
+        "width": 800,
+        "length": 800,
+        "height": 1200
+      }
+    },
+    {
+      "key": "Build_HadronCollider_C",
+      "name": "Particle Accelerator",
+      "kind": "manufacturer",
+      "power_mw": 0,
+      "power_mw_fraction": "0",
+      "variable_power": true,
+      "size_cm": {
+        "width": 2400,
+        "length": 3800,
+        "height": 3200
+      }
+    },
+    {
+      "key": "Build_QuantumEncoder_C",
+      "name": "Quantum Encoder",
+      "kind": "manufacturer",
+      "power_mw": 0,
+      "power_mw_fraction": "0",
+      "variable_power": true,
+      "size_cm": {
+        "width": 2200,
+        "length": 4800,
+        "height": 800
+      }
+    },
+    {
+      "key": "Build_OilRefinery_C",
+      "name": "Refinery",
+      "kind": "manufacturer",
+      "power_mw": 30,
+      "power_mw_fraction": "30",
+      "variable_power": false,
+      "size_cm": {
+        "width": 1000,
+        "length": 2200,
+        "height": 3000
+      }
+    },
+    {
+      "key": "Build_FrackingExtractor_C",
+      "name": "Resource Well Extractor",
+      "kind": "extractor",
+      "power_mw": 0,
+      "power_mw_fraction": "0",
+      "variable_power": false,
+      "size_cm": {
+        "width": 400,
+        "length": 400,
+        "height": 500
+      }
+    },
+    {
+      "key": "Build_SmelterMk1_C",
+      "name": "Smelter",
+      "kind": "manufacturer",
+      "power_mw": 4,
+      "power_mw_fraction": "4",
+      "variable_power": false,
+      "size_cm": {
+        "width": 500,
+        "length": 1000,
+        "height": 850
+      }
+    },
+    {
+      "key": "Build_WaterPump_C",
+      "name": "Water Extractor",
+      "kind": "extractor",
+      "power_mw": 20,
+      "power_mw_fraction": "20",
+      "variable_power": false,
+      "size_cm": {
+        "width": 2000,
+        "length": 1950,
+        "height": 2600
+      }
+    }
+  ]
+}
+--- stderr

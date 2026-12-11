@@ -1,22 +1,22 @@
 $ fac machines
 exit: 0
 --- stdout
-Name                     Kind          Power (MW)  Key
-Assembler                manufacturer  15          Build_AssemblerMk1_C
-Blender                  manufacturer  75          Build_Blender_C
-Constructor              manufacturer  4           Build_ConstructorMk1_C
-Converter                manufacturer  by recipe   Build_Converter_C
-Foundry                  manufacturer  16          Build_FoundryMk1_C
-Manufacturer             manufacturer  55          Build_ManufacturerMk1_C
-Miner Mk.1               extractor     5           Build_MinerMk1_C
-Miner Mk.2               extractor     15          Build_MinerMk2_C
-Miner Mk.3               extractor     45          Build_MinerMk3_C
-Oil Extractor            extractor     40          Build_OilPump_C
-Packager                 manufacturer  10          Build_Packager_C
-Particle Accelerator     manufacturer  by recipe   Build_HadronCollider_C
-Quantum Encoder          manufacturer  by recipe   Build_QuantumEncoder_C
-Refinery                 manufacturer  30          Build_OilRefinery_C
-Resource Well Extractor  extractor     0           Build_FrackingExtractor_C
-Smelter                  manufacturer  4           Build_SmelterMk1_C
-Water Extractor          extractor     20          Build_WaterPump_C
+Name                     Kind          Power (MW)  W x L x H (m)   Key
+Assembler                manufacturer  15          9 x 16 x 11     Build_AssemblerMk1_C
+Blender                  manufacturer  75          18 x 16 x 15    Build_Blender_C
+Constructor              manufacturer  4           8 x 10 x 8.5    Build_ConstructorMk1_C
+Converter                manufacturer  by recipe   16 x 16 x 16    Build_Converter_C
+Foundry                  manufacturer  16          10 x 10 x 9     Build_FoundryMk1_C
+Manufacturer             manufacturer  55          18 x 20 x 12    Build_ManufacturerMk1_C
+Miner Mk.1               extractor     5           6 x 14 x 18     Build_MinerMk1_C
+Miner Mk.2               extractor     15          6 x 14 x 18     Build_MinerMk2_C
+Miner Mk.3               extractor     45          6 x 14 x 18     Build_MinerMk3_C
+Oil Extractor            extractor     40          8 x 14 x 20     Build_OilPump_C
+Packager                 manufacturer  10          8 x 8 x 12      Build_Packager_C
+Particle Accelerator     manufacturer  by recipe   24 x 38 x 32    Build_HadronCollider_C
+Quantum Encoder          manufacturer  by recipe   22 x 48 x 8     Build_QuantumEncoder_C
+Refinery                 manufacturer  30          10 x 22 x 30    Build_OilRefinery_C
+Resource Well Extractor  extractor     0           4 x 4 x 5       Build_FrackingExtractor_C
+Smelter                  manufacturer  4           5 x 10 x 8.5    Build_SmelterMk1_C
+Water Extractor          extractor     20          20 x 19.5 x 26  Build_WaterPump_C
 --- stderr

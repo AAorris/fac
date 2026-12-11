@@ -61,6 +61,11 @@ exit: 0
       }
     ],
     "site": "node"
+  },
+  "size_cm": {
+    "width": 600,
+    "length": 1400,
+    "height": 1800
   }
 }
 --- stderr

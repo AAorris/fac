@@ -99,8 +99,8 @@ an item, recipe, or machine.
 | `item <name>` | `key, name, form, unit, raw, sink_points, description, default_source, default_recipe, extracted_by, produced_by, consumed_by` |
 | `recipes [--machine m] [--produces i] [--consumes i] [--alternate]` | `recipes: [{key, name, machine, alternate, outputs}]` |
 | `recipe <name>` | `key, name, machine, alternate, role, default_for, cycle_seconds, power_mw, power_range_mw, inputs, outputs` |
-| `machines` | `machines: [{key, name, kind, power_mw, variable_power}]` |
-| `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor` |
+| `machines` | `machines: [{key, name, kind, power_mw, variable_power, size_cm}]` |
+| `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor, size_cm` |
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
 | `plan <item> <rate\|max> [<item> <rate> ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, totals, notes` |
@@ -127,9 +127,22 @@ Numbers:
   fraction reads as `[-]digits[/digits]`; parse it with your language's
   exact rationals (Python's `fractions.Fraction("10/3")`). Counts that
   are whole by nature (`machines`, `count`, `events`) are plain integers
-  with no fraction, and so are map positions in centimeters.
+  with no fraction, and so are map positions and machine sizes in
+  centimeters.
 - `power_mw` is the machine's draw; for a recipe whose power varies over a
   cycle it is the average, and `power_range_mw` holds `{min, max}`.
+- `size_cm: {width, length, height}` is the box a machine takes, in whole
+  centimeters: the official wiki's size, used as its clearance box
+  (satisfactory-calculator.com's for Converter, Packager, and Quantum
+  Encoder, which the wiki gives none for). Width and length lie across the
+  floor in the order the wiki gives them, so either may be the longer
+  (Blender is 18 x 16 m); height is up. `fac machine
+  constructor` reads `Size: 8 x 10 m, 8.5 m tall.`; JSON gives
+  `"size_cm": {"width": 800, "length": 1000, "height": 850}`. docs.json
+  holds no sizes, so fac owns them (`machine_sizes` in
+  `src/catalog/catalog.zig`). The wiki does not say which side holds the
+  inputs, and fac places nothing yet: a size is a fact for layouts, not a
+  layout. `null` if a game update adds a machine fac has no size for.
 
 ## Defaults: the recipe fac picks
 

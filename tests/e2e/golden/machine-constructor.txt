@@ -3,6 +3,7 @@ exit: 0
 --- stdout
 Constructor (Build_ConstructorMk1_C)
 Manufacturer. Power: 4 MW.
+Size: 8 x 10 m, 8.5 m tall.
 
 Crafts 1 part into another part.
 

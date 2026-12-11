@@ -29,6 +29,24 @@ test "the IR is sorted by key, as every catalog index assumes" {
     }
 }
 
+test "every machine has a size, and every size names a machine" {
+    for (dataset.machines) |machine| {
+        const size = fac.catalog.sizeOf(machine.key) orelse {
+            std.debug.print("no size for {s}\n", .{machine.key});
+            return error.TestUnexpectedResult;
+        };
+        // Positive, and in whole meters or halves, as the wiki gives them.
+        inline for (.{ size.width_cm, size.length_cm, size.height_cm }) |cm| {
+            try testing.expect(cm > 0);
+            try testing.expectEqual(@as(u32, 0), cm % 50);
+        }
+    }
+    for (fac.catalog.machine_sizes) |row| {
+        try testing.expect(fac.catalog.indexOfKey(fac.catalog.Machine, dataset.machines, row.key) != null);
+    }
+    try testing.expectEqual(dataset.machines.len, fac.catalog.machine_sizes.len);
+}
+
 fn itemIndex(c: fac.catalog.Catalog, key: []const u8) !fac.catalog.ItemIndex {
     return fac.catalog.indexOfKey(fac.catalog.Item, c.items, key) orelse error.TestUnexpectedResult;
 }

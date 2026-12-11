@@ -11,8 +11,8 @@ Commands:
   item <name or key>         Describe an item and the recipes that make and use it
   recipes                    List production recipes
   recipe <name or key>       Describe a recipe and its rates
-  machines                   List manufacturers and extractors
-  machine <name or key>      Describe a machine
+  machines                   List manufacturers and extractors, with power and size
+  machine <name or key>      Describe a machine: power, size, and what it makes or extracts
   resources                  List raw resources, their map nodes, and map limits
   resource <name or key>     Describe a raw resource: nodes by purity, extraction
   nodes                      List map nodes and wells with their positions

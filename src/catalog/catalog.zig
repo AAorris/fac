@@ -120,6 +120,74 @@ pub const Purity = enum {
 pub const belt_per_minute = [_]i64{ 60, 120, 270, 480, 780, 1200 };
 pub const pipe_per_minute = [_]i64{ 300, 600 };
 
+/// The box a building takes, in whole centimeters: the official wiki's
+/// size (or satisfactory-calculator.com's, where the wiki shows none), used
+/// as its clearance box. Width and length lie across the floor, in the
+/// order the wiki gives them, which says nothing of which is longer or
+/// which side holds the ports; height is up, along Unreal's z.
+pub const Size = struct {
+    width_cm: u32,
+    length_cm: u32,
+    height_cm: u32,
+};
+
+/// The size of the machine whose docs.json class name is `key`.
+pub const MachineSize = struct {
+    key: []const u8,
+    size: Size,
+};
+
+/// Each machine's size, sorted by key. docs.json holds no building sizes,
+/// so fac owns them here, in one place, as it owns `belt_per_minute`. Each
+/// row is the infobox of the building's page on the official wiki
+/// (satisfactory.wiki.gg, read 2026-12-11): width x length x height as
+/// the wiki gives them. Where the wiki's page shows no size, the row names
+/// the source it took instead. The wiki does not say which side holds a
+/// machine's inputs, so neither does fac.
+pub const machine_sizes = [_]MachineSize{
+    // https://satisfactory.wiki.gg/wiki/Assembler
+    .{ .key = "Build_AssemblerMk1_C", .size = .{ .width_cm = 900, .length_cm = 1600, .height_cm = 1100 } },
+    // https://satisfactory.wiki.gg/wiki/Blender
+    .{ .key = "Build_Blender_C", .size = .{ .width_cm = 1800, .length_cm = 1600, .height_cm = 1500 } },
+    // https://satisfactory.wiki.gg/wiki/Constructor (satisfactory-calculator.com says 8 m tall)
+    .{ .key = "Build_ConstructorMk1_C", .size = .{ .width_cm = 800, .length_cm = 1000, .height_cm = 850 } },
+    // The wiki's page shows no size: satisfactory-calculator.com, Build_Converter_C
+    .{ .key = "Build_Converter_C", .size = .{ .width_cm = 1600, .length_cm = 1600, .height_cm = 1600 } },
+    // https://satisfactory.wiki.gg/wiki/Foundry
+    .{ .key = "Build_FoundryMk1_C", .size = .{ .width_cm = 1000, .length_cm = 1000, .height_cm = 900 } },
+    // https://satisfactory.wiki.gg/wiki/Resource_Well_Extractor, the extractor
+    // alone; its pressurizer is another building (satisfactory-calculator.com
+    // says 5 x 5 m)
+    .{ .key = "Build_FrackingExtractor_C", .size = .{ .width_cm = 400, .length_cm = 400, .height_cm = 500 } },
+    // https://satisfactory.wiki.gg/wiki/Particle_Accelerator
+    .{ .key = "Build_HadronCollider_C", .size = .{ .width_cm = 2400, .length_cm = 3800, .height_cm = 3200 } },
+    // https://satisfactory.wiki.gg/wiki/Manufacturer
+    .{ .key = "Build_ManufacturerMk1_C", .size = .{ .width_cm = 1800, .length_cm = 2000, .height_cm = 1200 } },
+    // https://satisfactory.wiki.gg/wiki/Miner, the same for every Mk
+    .{ .key = "Build_MinerMk1_C", .size = .{ .width_cm = 600, .length_cm = 1400, .height_cm = 1800 } },
+    .{ .key = "Build_MinerMk2_C", .size = .{ .width_cm = 600, .length_cm = 1400, .height_cm = 1800 } },
+    .{ .key = "Build_MinerMk3_C", .size = .{ .width_cm = 600, .length_cm = 1400, .height_cm = 1800 } },
+    // https://satisfactory.wiki.gg/wiki/Oil_Extractor
+    .{ .key = "Build_OilPump_C", .size = .{ .width_cm = 800, .length_cm = 1400, .height_cm = 2000 } },
+    // https://satisfactory.wiki.gg/wiki/Refinery
+    .{ .key = "Build_OilRefinery_C", .size = .{ .width_cm = 1000, .length_cm = 2200, .height_cm = 3000 } },
+    // The wiki's page shows no size: satisfactory-calculator.com, Build_Packager_C
+    .{ .key = "Build_Packager_C", .size = .{ .width_cm = 800, .length_cm = 800, .height_cm = 1200 } },
+    // The wiki's page shows no size: satisfactory-calculator.com, Build_QuantumEncoder_C
+    .{ .key = "Build_QuantumEncoder_C", .size = .{ .width_cm = 2200, .length_cm = 4800, .height_cm = 800 } },
+    // https://satisfactory.wiki.gg/wiki/Smelter
+    .{ .key = "Build_SmelterMk1_C", .size = .{ .width_cm = 500, .length_cm = 1000, .height_cm = 850 } },
+    // https://satisfactory.wiki.gg/wiki/Water_Extractor (satisfactory-calculator.com says 20 m long)
+    .{ .key = "Build_WaterPump_C", .size = .{ .width_cm = 2000, .length_cm = 1950, .height_cm = 2600 } },
+};
+
+/// The size of the machine whose docs.json class name is `key`, or null
+/// when fac has none.
+pub fn sizeOf(key: []const u8) ?Size {
+    const index = indexOfKey(MachineSize, &machine_sizes, key) orelse return null;
+    return machine_sizes[index].size;
+}
+
 pub const Extractor = struct {
     site: Site,
     /// Seconds per cycle at 100% clock speed. Always positive.
@@ -658,6 +726,17 @@ test "shortKey strips one prefix and the class suffix" {
 test "belt and pipe speeds are the game's, fastest last" {
     try testing.expectEqualSlices(i64, &.{ 60, 120, 270, 480, 780, 1200 }, &belt_per_minute);
     try testing.expectEqualSlices(i64, &.{ 300, 600 }, &pipe_per_minute);
+}
+
+test "machine sizes are sorted by key, and sizeOf finds each row and no other" {
+    for (machine_sizes[1..], machine_sizes[0 .. machine_sizes.len - 1]) |current, previous| {
+        try testing.expect(std.mem.lessThan(u8, previous.key, current.key));
+    }
+    for (machine_sizes) |row| try testing.expectEqual(row.size, sizeOf(row.key).?);
+    try testing.expectEqual(Size{ .width_cm = 800, .length_cm = 1000, .height_cm = 850 }, sizeOf("Build_ConstructorMk1_C").?);
+    try testing.expectEqual(@as(?Size, null), sizeOf("Build_ConstructorMk2_C"));
+    try testing.expectEqual(@as(?Size, null), sizeOf(""));
+    try testing.expectEqual(@as(?Size, null), sizeOf("Build_ZZZ_C"));
 }
 
 test "rates and indexes on a two-recipe catalog" {

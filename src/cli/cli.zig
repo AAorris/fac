@@ -237,8 +237,8 @@ const specs = [_]Spec{
     .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
     .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
     .{ .command = .recipe, .usage = "recipe <name or key>", .summary = "Describe a recipe and its rates", .takes_query = true, .flags = &.{.json}, .example = "fac recipe Recipe_Computer_C --json" },
-    .{ .command = .machines, .usage = "machines", .summary = "List manufacturers and extractors", .flags = &.{.json}, .example = "fac machines --json" },
-    .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine", .takes_query = true, .flags = &.{.json}, .example = "fac machine manufacturer --json" },
+    .{ .command = .machines, .usage = "machines", .summary = "List manufacturers and extractors, with power and size", .flags = &.{.json}, .example = "fac machines --json" },
+    .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine: power, size, and what it makes or extracts", .takes_query = true, .flags = &.{.json}, .example = "fac machine manufacturer --json" },
     .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json}, .example = "fac resources --json" },
     .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json}, .example = "fac resource iron ore --json" },
     .{ .command = .nodes, .usage = "nodes", .summary = "List map nodes and wells with their positions", .flags = &.{ .json, .resource, .near, .within }, .example = "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json" },
@@ -373,7 +373,7 @@ const HelpSnapshot = struct {
     numbers: []const u8 = "Every number is exact in fac. In JSON it prints as a decimal rounded to 6 places, " ++
         "and a field x that holds one is followed by x" ++ fraction_suffix ++ ", the same value exactly as a string in lowest terms: " ++
         "\"10/3\", \"-3/2\", or \"20\"; null when x is null. Compute with the fractions, not the rounded decimals. " ++
-        "Counts that are whole by nature (machines, count, events) and positions in centimeters are plain integers with no fraction.",
+        "Counts that are whole by nature (machines, count, events) and positions and sizes in centimeters are plain integers with no fraction.",
     /// How a failure reads under `--json`.
     errors: []const u8 = blk: {
         var reasons: []const u8 = "";
@@ -1151,19 +1151,40 @@ const MachinesSnapshot = struct {
         kind: Kind,
         power_mw: Rational,
         variable_power: bool,
+        size_cm: ?SizeCm,
     };
 
     fn text(s: MachinesSnapshot, out: *Output) Error!void {
-        var table = try out.table(&.{ "Name", "Kind", "Power (MW)", "Key" });
+        var table = try out.table(&.{ "Name", "Kind", "Power (MW)", "W x L x H (m)", "Key" });
         for (s.machines) |row| {
             const power = if (row.variable_power) "by recipe" else try out.number(row.power_mw);
-            try table.row(&.{ row.name, @tagName(row.kind), power, row.key });
+            const size = if (row.size_cm) |size| try out.arena.print("{f} x {f} x {f}", .{ meters(size.width), meters(size.length), meters(size.height) }) else "";
+            try table.row(&.{ row.name, @tagName(row.kind), power, size, row.key });
         }
         try table.finish();
     }
 };
 
 const Kind = enum { manufacturer, extractor };
+
+/// A machine's box in whole centimeters (`catalog.Size`): width and length
+/// across the floor, height up.
+const SizeCm = struct {
+    width: u32,
+    length: u32,
+    height: u32,
+
+    fn of(key: []const u8) ?SizeCm {
+        const size = catalog.sizeOf(key) orelse return null;
+        return .{ .width = size.width_cm, .length = size.length_cm, .height = size.height_cm };
+    }
+};
+
+/// Whole centimeters as meters, exactly: 850 is 8.5.
+fn meters(cm: u32) Rational {
+    // A u32 over 100 always fits an i64 rational, so this cannot fail.
+    return Rational.init(cm, 100) catch unreachable;
+}
 
 const MachineSnapshot = struct {
     key: []const u8,
@@ -1175,6 +1196,8 @@ const MachineSnapshot = struct {
     /// The recipes a manufacturer makes; empty for an extractor.
     recipes: []const Ref,
     extractor: ?Extraction,
+    /// The box the machine takes; null when fac has no size for it.
+    size_cm: ?SizeCm,
 
     const Extraction = struct {
         cycle_seconds: Rational,
@@ -1192,6 +1215,9 @@ const MachineSnapshot = struct {
             try out.w.print("{s}. Power: set by each recipe.\n", .{if (s.kind == .manufacturer) "Manufacturer" else "Extractor"});
         } else {
             try out.w.print("{s}. Power: {f} MW.\n", .{ if (s.kind == .manufacturer) "Manufacturer" else "Extractor", s.power_mw });
+        }
+        if (s.size_cm) |size| {
+            try out.w.print("Size: {f} x {f} m, {f} m tall.\n", .{ meters(size.width), meters(size.length), meters(size.height) });
         }
         if (s.extractor) |e| {
             const from = switch (e.site) {
@@ -2479,6 +2505,7 @@ const Session = struct {
                 .kind = kindOf(machine),
                 .power_mw = machine.power,
                 .variable_power = variablePower(machine),
+                .size_cm = .of(machine.key),
             };
         }
         return session.emit(MachinesSnapshot{ .machines = rows });
@@ -2522,6 +2549,7 @@ const Session = struct {
             .variable_power = variablePower(found),
             .recipes = made.items,
             .extractor = extraction,
+            .size_cm = .of(found.key),
         });
     }
 

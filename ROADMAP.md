@@ -308,6 +308,13 @@ before the level named.
 - **Alternates are marked two inconsistent ways** in docs.json (key prefix
   and display name). fac counts either (`isAlternate` in `src/docs/docs.zig`).
   Which alternates a player has unlocked is state (step 5), not data.
+- **Building sizes are not in docs.json.** fac owns each machine's size,
+  whole centimeters, from the official wiki's infobox, used as its
+  clearance box (`machine_sizes` in `src/catalog/catalog.zig`, one cited
+  row per machine; the wiki shows none for Converter, Packager, and
+  Quantum Encoder, whose rows come from satisfactory-calculator.com).
+  `src/dataset_test.zig` fails when a machine has no size. Step 9's
+  layouts build on these.
 
 And of mapdata.json, found when fac learned the map:
 
@@ -337,9 +344,10 @@ These rules hold for every change. Cite their IDs in plans and reviews.
   any computation. Text and JSON print decimals rounded to 6 places, exact
   when the value terminates; JSON also gives every such field `x` exactly,
   as the string `x_fraction` (`"10/3"`), so nothing an agent chains is
-  rounded (`src/cli/json.zig`). One exception: map positions are whole
-  centimeters, rounded once when mapdata.json is decoded, so distances
-  compare exactly in integers (`Position` in `src/catalog/map.zig`).
+  rounded (`src/cli/json.zig`). Two exceptions, both whole centimeters so
+  distances compare exactly in integers: map positions, rounded once when
+  mapdata.json is decoded (`Position` in `src/catalog/map.zig`), and
+  machine sizes (`machine_sizes` in `src/catalog/catalog.zig`).
 - **Q1.2** Outside bytes never crash or hang fac. `docs.json`, command-line
   arguments, the player's state log, and any future input file are decoded
   with bounds and return errors with context. Every decoder of outside bytes has a property test that

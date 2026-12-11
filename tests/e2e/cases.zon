@@ -41,6 +41,7 @@
 
     // Machines and resources.
     .{ .name = "machines", .args = .{"machines"} },
+    .{ .name = "machines-json", .args = .{ "machines", "--json" } },
     .{ .name = "machine-constructor", .args = .{ "machine", "constructor" } },
     .{ .name = "machine-extractor", .args = .{ "machine", "Water Extractor" } },
     .{ .name = "machine-json", .args = .{ "machine", "miner-mk1", "--json" } },
