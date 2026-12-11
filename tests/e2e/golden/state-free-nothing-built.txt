@@ -1,0 +1,5 @@
+$ fac state free rip 5
+exit: 1
+--- stdout
+--- stderr
+fac: nothing was logged: no built line makes that, or all it makes is freed already; 'fac state show' lists what built lines make

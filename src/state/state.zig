@@ -67,7 +67,7 @@ fn parseUnsigned(text: []const u8) ?Rational {
     return Rational.parseDecimal(text) catch null;
 }
 
-pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, built, undo };
+pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, built, free, undo };
 
 /// An item made at a rate per minute.
 pub const Goal = struct {
@@ -105,6 +105,10 @@ pub const Built = struct {
     /// The steps built, in plan order; null on a line logged before steps
     /// were recorded.
     steps: ?[]const BuiltStep = null,
+    /// What its steps take of other lines' output that was freed for
+    /// other goals, by the line it comes from: each entry's `from` once,
+    /// each item once in it. No later plan takes it again.
+    takes: []const Free = &.{},
 
     /// What the line makes: `makes`, or the goals.
     pub fn outputs(line: Built) []const Goal {
@@ -115,14 +119,7 @@ pub const Built = struct {
     /// its steps, and its goals are the same items at the same rates, in
     /// any order. `goals` holds each item once.
     pub fn feeds(line: Built, goals: []const Goal) bool {
-        if (line.steps == null or line.goals.len != goals.len) return false;
-        for (line.goals) |mine| {
-            const same = for (goals) |goal| {
-                if (goal.item == mine.item) break goal.per_minute.eql(mine.per_minute);
-            } else false;
-            if (!same) return false;
-        }
-        return true;
+        return line.steps != null and sameGoals(line.goals, goals);
     }
 
     pub fn eql(a: Built, b: Built) bool {
@@ -131,6 +128,8 @@ pub const Built = struct {
         for (a.parts, b.parts) |x, y| if (!std.mem.eql(u8, x, y)) return false;
         if ((a.makes == null) != (b.makes == null) or (a.steps == null) != (b.steps == null)) return false;
         if (a.makes) |makes| if (!goalsEql(makes, b.makes.?)) return false;
+        if (a.takes.len != b.takes.len) return false;
+        for (a.takes, b.takes) |x, y| if (!x.eql(y)) return false;
         if (a.steps) |steps| {
             if (steps.len != b.steps.?.len) return false;
             for (steps, b.steps.?) |x, y| if (x.recipe != y.recipe or x.machines != y.machines or !x.clock.eql(y.clock)) return false;
@@ -142,6 +141,37 @@ pub const Built = struct {
         if (a.len != b.len) return false;
         for (a, b) |x, y| if (x.item != y.item or !x.per_minute.eql(y.per_minute)) return false;
         return true;
+    }
+};
+
+/// Whether `a` and `b` are the same items at the same rates, in any
+/// order. Each holds each item once.
+pub fn sameGoals(a: []const Goal, b: []const Goal) bool {
+    if (a.len != b.len) return false;
+    for (a) |mine| {
+        const same = for (b) |goal| {
+            if (goal.item == mine.item) break goal.per_minute.eql(mine.per_minute);
+        } else false;
+        if (!same) return false;
+    }
+    return true;
+}
+
+/// Output of a built factory that the player frees for other goals: from
+/// now on it is supply for any plan of other goals, and no longer made
+/// for its own. Only what the factory's built lines make can be taken,
+/// so a plan caps it there (`plan.builtFor`); the event holds what the
+/// player said, and replay stays pure.
+pub const Free = struct {
+    /// What is freed, each item once, each at a positive amount per
+    /// minute.
+    items: []const Goal,
+    /// The goals of the factory it comes from, each item once: its built
+    /// lines are those whose goals these are (`Built.feeds`).
+    from: []const Goal,
+
+    pub fn eql(a: Free, b: Free) bool {
+        return Built.goalsEql(a.items, b.items) and Built.goalsEql(a.from, b.from);
     }
 };
 
@@ -261,6 +291,8 @@ pub const Event = union(Kind) {
     unlock: catalog.RecipeIndex,
     /// A line the player built: its power and nodes are spent.
     built: Built,
+    /// Output of built lines freed for other goals.
+    free: Free,
     /// Cancels the latest event still in effect.
     undo,
 
@@ -270,6 +302,7 @@ pub const Event = union(Kind) {
         if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
         return switch (a) {
             .built => |line| line.eql(b.built),
+            .free => |freed| freed.eql(b.free),
             else => std.meta.eql(a, b),
         };
     }
@@ -316,7 +349,7 @@ pub fn parseValue(kind: Kind, text: []const u8) ?Event {
         .power => .{ .power = parsePower(text) orelse return null },
         .origin => .{ .origin = MapPoint.parse(text) orelse return null },
         .radius => .{ .radius = map_point.parseMeters(text, max_radius_m) orelse return null },
-        .claim, .unlock, .built, .undo => null,
+        .claim, .unlock, .built, .free, .undo => null,
     };
 }
 
@@ -332,6 +365,7 @@ pub fn expected(kind: Kind) []const u8 {
         .claim => "a map node id, as 'fac nodes' lists them",
         .unlock => "an alternate recipe",
         .built => "what you built, as you planned it: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'; with --part, only that part of the plan",
+        .free => "what a built line makes that now feeds other goals: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'",
         .undo => "empty",
     };
 }
@@ -376,6 +410,9 @@ pub const State = struct {
     built: []const Built = &.{},
     /// The nodes the built lines stand on, sorted: no plan uses them.
     occupied: []const NodeIndex = &.{},
+    /// What is freed of built lines' output and still in effect, in log
+    /// order.
+    freed: []const Free = &.{},
 
     /// What the built lines draw at most, in MW: the sum of their power.
     pub fn builtPower(s: State) Rational.Error!Rational {
@@ -394,8 +431,9 @@ pub const State = struct {
     }
 
     pub fn eql(a: State, b: State) bool {
-        if (a.built.len != b.built.len) return false;
+        if (a.built.len != b.built.len or a.freed.len != b.freed.len) return false;
         for (a.built, b.built) |x, y| if (!x.eql(y)) return false;
+        for (a.freed, b.freed) |x, y| if (!x.eql(y)) return false;
         return std.meta.eql(a.tier, b.tier) and
             std.meta.eql(a.power, b.power) and
             std.meta.eql(a.belt, b.belt) and
@@ -437,6 +475,7 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
     var unlocked: std.ArrayList(catalog.RecipeIndex) = .empty;
     var built: std.ArrayList(Built) = .empty;
     var occupied: std.ArrayList(NodeIndex) = .empty;
+    var freed: std.ArrayList(Free) = .empty;
     for (events, cancelled) |event, skip| {
         if (skip) continue;
         switch (event) {
@@ -452,6 +491,7 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
                 try built.append(arena, line);
                 for (line.nodes) |node| try insertSorted(NodeIndex, arena, &occupied, node);
             },
+            .free => |given| try freed.append(arena, given),
             .undo => {},
         }
     }
@@ -459,6 +499,7 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
     state.unlocked = unlocked.items;
     state.built = built.items;
     state.occupied = occupied.items;
+    state.freed = freed.items;
     return state;
 }
 
@@ -574,6 +615,7 @@ pub fn randomEvent(random: std.Random) Event {
         .claim => .{ .claim = random.uintLessThan(NodeIndex, test_world.nodes.len) },
         .unlock => .{ .unlock = 0 }, // the world's one alternate recipe
         .built => .{ .built = test_built[random.uintLessThan(usize, test_built.len)] },
+        .free => .{ .free = test_free[random.uintLessThan(usize, test_free.len)] },
         .undo => .undo,
     };
 }
@@ -591,6 +633,15 @@ pub const test_built = [_]Built{
     .{ .goals = &.{.{ .item = 0, .per_minute = .int(3) }}, .power = .zero, .nodes = &.{2}, .steps = &.{} },
     // A part whose power is no short decimal.
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .{ .num = 80, .den = 3 }, .nodes = &.{}, .parts = &.{"x"}, .makes = &.{.{ .item = 0, .per_minute = .int(5) }}, .steps = &.{.{ .recipe = 1, .machines = 3, .clock = .{ .num = 8, .den = 9 } }} },
+    // A line built on freed output: it takes ingots from another line.
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .int(4), .nodes = &.{}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }}, .takes = &.{.{ .items = &.{.{ .item = 0, .per_minute = .{ .num = 15, .den = 2 } }}, .from = &.{.{ .item = 0, .per_minute = .int(10) }} }} },
+};
+
+/// Frees in `test_world`: all a line makes, and some of it, at rates
+/// the log writes as decimals and as fractions.
+pub const test_free = [_]Free{
+    .{ .items = &.{.{ .item = 1, .per_minute = .int(5) }}, .from = &.{.{ .item = 1, .per_minute = .int(5) }} },
+    .{ .items = &.{.{ .item = 0, .per_minute = .{ .num = 7, .den = 3 } }}, .from = &.{ .{ .item = 1, .per_minute = .{ .num = 10, .den = 3 } }, .{ .item = 0, .per_minute = .{ .num = 5, .den = 2 } } } },
 };
 
 test "property: draws within bounds sum exactly, any of them, and less from any budget" {
@@ -746,4 +797,19 @@ test "part ids are lowercase words joined by single hyphens; amounts are positiv
     try testing.expectEqual(try Rational.init(1, 9999991), parseAmount("1/9999991").?);
     try testing.expectEqual(Rational.int(3000000), parseAmount("3000000").?);
     for ([_][]const u8{ "", "0", "-1", "1/0", "x", "0/3" }) |bad| try testing.expectEqual(@as(?Rational, null), parseAmount(bad));
+}
+
+test "a free stays in effect, in log order, until it is undone" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const both = try replay(a, &.{ .{ .built = test_built[3] }, .{ .free = test_free[0] }, .{ .free = test_free[1] } });
+    try testing.expectEqual(@as(usize, 2), both.freed.len);
+    try testing.expect(both.freed[0].eql(test_free[0]));
+    const one = try replay(a, &.{ .{ .built = test_built[3] }, .{ .free = test_free[0] }, .{ .free = test_free[1] }, .undo });
+    try testing.expectEqual(@as(usize, 1), one.freed.len);
+    try testing.expect(!one.eql(both));
+    try testing.expect(!(Event{ .free = test_free[0] }).eql(.{ .free = test_free[1] }));
+    // The goals a free names match a line's in any order.
+    try testing.expect(sameGoals(test_free[1].from, &.{ test_free[1].from[1], test_free[1].from[0] }));
 }

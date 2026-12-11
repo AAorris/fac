@@ -215,6 +215,17 @@ exit: 0
       "example": "fac state built rip 5 --part screws --state example.state --json"
     },
     {
+      "name": "state free",
+      "usage": "state free <item> <rate>",
+      "summary": "Log that what a built line makes now feeds other goals: a later plan takes it from the line first",
+      "query": "<item> <rate>",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state free screws 60 --state example.state --json"
+    },
+    {
       "name": "state undo",
       "usage": "state undo",
       "summary": "Log an undo of the latest event still in effect",
@@ -294,6 +305,7 @@ exit: 0
         "state claim",
         "state unlock",
         "state built",
+        "state free",
         "state undo",
         "state show",
         "state log",
@@ -372,6 +384,7 @@ exit: 0
         "state claim",
         "state unlock",
         "state built",
+        "state free",
         "state undo",
         "state show",
         "state log"

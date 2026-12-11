@@ -59,7 +59,14 @@ fac plan computer 1                       # planned on the power and nodes left
 
 A built line keeps its power and its nodes, so the next plan says when
 the factory on the ground has no room for it yet. What a built line makes
-is spoken for: a plan of other goals makes everything it needs anew.
+is spoken for: a plan of other goals makes everything it needs anew,
+until you free it for what's next:
+
+```sh
+fac state built rip 5 rotor 4             # a Reinforced Iron Plate and Rotor line
+fac state free rip 5 rotor 4              # its output now feeds other goals
+fac plan smart plating 2                  # takes 2 of each from the line, plans the rest
+```
 
 Built only part of a plan so far? Each step in `fac plan` is a part with
 an id; log the part that runs, and plan the rest:

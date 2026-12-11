@@ -1,0 +1,300 @@
+# setup: fac state power 110
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5 rotor 4
+# setup: fac state free rip 5 rotor 4
+# setup: fac state built 'smart plating' 2
+$ fac state show --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "exists": true,
+  "events": 6,
+  "replayed": 6,
+  "tier": null,
+  "power_mw": 110,
+  "power_mw_fraction": "110",
+  "belt": null,
+  "pipe": null,
+  "origin": {
+    "x": -104000,
+    "y": -203000
+  },
+  "radius_m": 1000,
+  "radius_m_fraction": "1000",
+  "claimed": [],
+  "unlocked": [],
+  "built": [
+    {
+      "goals": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 5,
+          "per_minute_fraction": "5"
+        },
+        {
+          "item": {
+            "key": "Desc_Rotor_C",
+            "name": "Rotor"
+          },
+          "unit": "items",
+          "per_minute": 4,
+          "per_minute_fraction": "4"
+        }
+      ],
+      "power_mw": 86.375,
+      "power_mw_fraction": "691/8",
+      "nodes": [
+        "BP_ResourceNode123_5084"
+      ],
+      "share": "whole",
+      "parts": [],
+      "makes": null,
+      "steps": [
+        {
+          "part": "rotor",
+          "recipe": {
+            "key": "Recipe_Rotor_C",
+            "name": "Rotor"
+          },
+          "machine": {
+            "key": "Build_AssemblerMk1_C",
+            "name": "Assembler"
+          },
+          "machines": 1,
+          "clock_percent": 100,
+          "clock_percent_fraction": "100"
+        },
+        {
+          "part": "reinforced-iron-plate",
+          "recipe": {
+            "key": "Recipe_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "machine": {
+            "key": "Build_AssemblerMk1_C",
+            "name": "Assembler"
+          },
+          "machines": 1,
+          "clock_percent": 100,
+          "clock_percent_fraction": "100"
+        },
+        {
+          "part": "iron-plate",
+          "recipe": {
+            "key": "Recipe_IronPlate_C",
+            "name": "Iron Plate"
+          },
+          "machine": {
+            "key": "Build_ConstructorMk1_C",
+            "name": "Constructor"
+          },
+          "machines": 2,
+          "clock_percent": 75,
+          "clock_percent_fraction": "75"
+        },
+        {
+          "part": "screws",
+          "recipe": {
+            "key": "Recipe_Screw_C",
+            "name": "Screws"
+          },
+          "machine": {
+            "key": "Build_ConstructorMk1_C",
+            "name": "Constructor"
+          },
+          "machines": 4,
+          "clock_percent": 100,
+          "clock_percent_fraction": "100"
+        },
+        {
+          "part": "iron-rod",
+          "recipe": {
+            "key": "Recipe_IronRod_C",
+            "name": "Iron Rod"
+          },
+          "machine": {
+            "key": "Build_ConstructorMk1_C",
+            "name": "Constructor"
+          },
+          "machines": 4,
+          "clock_percent": 100,
+          "clock_percent_fraction": "100"
+        },
+        {
+          "part": "iron-ingot",
+          "recipe": {
+            "key": "Recipe_IngotIron_C",
+            "name": "Iron Ingot"
+          },
+          "machine": {
+            "key": "Build_SmelterMk1_C",
+            "name": "Smelter"
+          },
+          "machines": 4,
+          "clock_percent": 87.5,
+          "clock_percent_fraction": "175/2"
+        }
+      ],
+      "takes": []
+    },
+    {
+      "goals": [
+        {
+          "item": {
+            "key": "Desc_SpaceElevatorPart_1_C",
+            "name": "Smart Plating"
+          },
+          "unit": "items",
+          "per_minute": 2,
+          "per_minute_fraction": "2"
+        }
+      ],
+      "power_mw": 15,
+      "power_mw_fraction": "15",
+      "nodes": [],
+      "share": "whole",
+      "parts": [],
+      "makes": null,
+      "steps": [
+        {
+          "part": "smart-plating",
+          "recipe": {
+            "key": "Recipe_SpaceElevatorPart_1_C",
+            "name": "Smart Plating"
+          },
+          "machine": {
+            "key": "Build_AssemblerMk1_C",
+            "name": "Assembler"
+          },
+          "machines": 1,
+          "clock_percent": 100,
+          "clock_percent_fraction": "100"
+        }
+      ],
+      "takes": [
+        {
+          "items": [
+            {
+              "item": {
+                "key": "Desc_IronPlateReinforced_C",
+                "name": "Reinforced Iron Plate"
+              },
+              "unit": "items",
+              "per_minute": 2,
+              "per_minute_fraction": "2"
+            },
+            {
+              "item": {
+                "key": "Desc_Rotor_C",
+                "name": "Rotor"
+              },
+              "unit": "items",
+              "per_minute": 2,
+              "per_minute_fraction": "2"
+            }
+          ],
+          "from": [
+            {
+              "item": {
+                "key": "Desc_IronPlateReinforced_C",
+                "name": "Reinforced Iron Plate"
+              },
+              "unit": "items",
+              "per_minute": 5,
+              "per_minute_fraction": "5"
+            },
+            {
+              "item": {
+                "key": "Desc_Rotor_C",
+                "name": "Rotor"
+              },
+              "unit": "items",
+              "per_minute": 4,
+              "per_minute_fraction": "4"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "built_power_mw": 101.375,
+  "built_power_mw_fraction": "811/8",
+  "power_left_mw": 8.625,
+  "power_left_mw_fraction": "69/8",
+  "built_nodes": [
+    {
+      "id": "BP_ResourceNode123_5084",
+      "resource": {
+        "key": "Desc_OreIron_C",
+        "name": "Iron Ore"
+      },
+      "purity": "pure",
+      "site": "node",
+      "position": {
+        "x": -110588,
+        "y": -135153,
+        "z": 1911
+      },
+      "distance_m": 681.66,
+      "distance_m_fraction": "34083/50"
+    }
+  ],
+  "freed": [
+    {
+      "items": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 5,
+          "per_minute_fraction": "5"
+        },
+        {
+          "item": {
+            "key": "Desc_Rotor_C",
+            "name": "Rotor"
+          },
+          "unit": "items",
+          "per_minute": 4,
+          "per_minute_fraction": "4"
+        }
+      ],
+      "from": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 5,
+          "per_minute_fraction": "5"
+        },
+        {
+          "item": {
+            "key": "Desc_Rotor_C",
+            "name": "Rotor"
+          },
+          "unit": "items",
+          "per_minute": 4,
+          "per_minute_fraction": "4"
+        }
+      ]
+    }
+  ]
+}
+--- stderr
+--- file fac.state
+power 110
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; steps Recipe_Rotor_C 1 at 100%, Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 4 at 100%, Recipe_IngotIron_C 4 at 87.5%; power 86.375; nodes BP_ResourceNode123_5084
+free Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; from Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4
+built Desc_SpaceElevatorPart_1_C 2; steps Recipe_SpaceElevatorPart_1_C 1 at 100%; takes Desc_IronPlateReinforced_C 2 Desc_Rotor_C 2 from Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; power 15
