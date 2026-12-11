@@ -1648,8 +1648,8 @@ const PlanSnapshot = struct {
 
     fn text(s: PlanSnapshot, out: *Output) Error!void {
         const w = out.w;
-        // At the most that fits, the rate rounds down as "Fits, up to"
-        // does, so the two lines agree.
+        // At the most that fits, the goal's rate rounds down, here and
+        // in the flow's first row, as "Fits, up to" does, so they agree.
         const at_most = if (s.suggestions.max_per_minute) |most| most.eql(s.per_minute) else false;
         try w.print("Plan: {s} per minute.\n", .{try goalText(out, s.per_minute, s.unit, s.item.name, if (at_most) .down else .nearest)});
         try w.writeAll("State: ");
@@ -1687,6 +1687,8 @@ const PlanSnapshot = struct {
         for (s.flow) |row| {
             const rate = if (row.first and !row.per_minute.eql(row.total_per_minute))
                 try out.arena.print("{f} of {f}", .{ row.per_minute, row.total_per_minute })
+            else if (at_most and row.depth == 0)
+                try readableRate(out.arena, row.per_minute, .down)
             else
                 try out.number(row.per_minute);
             var item: Writer.Allocating = .init(out.arena);

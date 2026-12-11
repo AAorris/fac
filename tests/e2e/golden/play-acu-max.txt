@@ -19,7 +19,7 @@ Fits, up to 0.435985 Adaptive Control Unit per minute.
 
 Flow, per minute. An item's later rows refer to its first; "of" is its total.
 Per minute               Item                         Made by            Clock       Line
-0.435986                 Adaptive Control Unit        1 x Manufacturer   43.598578%  belt Mk 1
+0.435985                 Adaptive Control Unit        1 x Manufacturer   43.598578%  belt Mk 1
 2.179929                   Automated Wiring           1 x Assembler      87.197156%  belt Mk 1
 2.179929                     Stator                   1 x Assembler      43.598578%  belt Mk 1
 6.539787 of 15.259502          Steel Pipe             1 x Constructor    76.297512%  belt Mk 1

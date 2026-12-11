@@ -16,8 +16,9 @@
 //! fenced blocks that follow a line `<!-- golden: <case> -->`. Every line
 //! of such a block must be a line of that case's golden file, ignoring
 //! indentation and a trailing comma, so an excerpt of JSON reads as a
-//! line of the whole; a line `...` or a command line starting `$ ` is
-//! skipped. So docs that quote fac cannot drift from what it prints.
+//! line of the whole; a line `...` is skipped, and a command line, `$ fac
+//! ...`, may use double quotes where the transcript has single ones. So
+//! docs that quote fac cannot drift from what it prints.
 
 const std = @import("std");
 
@@ -46,14 +47,20 @@ pub fn main(init: std.process.Init) !u8 {
     defer out.flush() catch {}; // The exit code still reports the result.
 
     const args = try init.minimal.args.toSlice(arena);
+    const usage = "usage: e2e-runner <fac> <cases.zon> <golden dir> [--update] [quoting.md ...]\n";
     if (args.len < 4) {
-        try out.writeAll("usage: e2e-runner <fac> <cases.zon> <golden dir> [--update] [quoting.md ...]\n");
+        try out.writeAll(usage);
         return 2;
     }
     var update = false;
     var quoting: std.ArrayList([]const u8) = .empty;
     for (args[4..]) |arg| {
-        if (std.mem.eql(u8, arg, "--update")) update = true else try quoting.append(arena, arg);
+        if (std.mem.eql(u8, arg, "--update")) {
+            update = true;
+        } else if (std.mem.startsWith(u8, arg, "-")) {
+            try out.writeAll(usage);
+            return 2;
+        } else try quoting.append(arena, arg);
     }
     const cwd = std.Io.Dir.cwd();
     // Cases run in their own directories, so fac is named absolutely.
@@ -139,50 +146,66 @@ pub fn main(init: std.process.Init) !u8 {
 fn checkQuotes(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, golden_dir: std.Io.Dir, cases: []const Case, path: []const u8) !usize {
     const text = try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(max_output_bytes));
     var failures: usize = 0;
-    var lines = std.mem.splitScalar(u8, text, '\n');
-    var number: usize = 0;
-    while (lines.next()) |raw| {
-        number += 1;
-        const line = std.mem.trim(u8, raw, " \r");
-        const prefix = "<!-- golden: ";
+    var lines: std.ArrayList([]const u8) = .empty;
+    var split = std.mem.splitScalar(u8, text, '\n');
+    while (split.next()) |line| try lines.append(arena, std.mem.trim(u8, line, " \r"));
+    const prefix = "<!-- golden: ";
+    var index: usize = 0;
+    while (index < lines.items.len) : (index += 1) {
+        const line = lines.items[index];
         if (!std.mem.startsWith(u8, line, prefix) or !std.mem.endsWith(u8, line, " -->")) continue;
+        const marker = index + 1; // as editors number lines
         const name = line[prefix.len .. line.len - " -->".len];
         const known = for (cases) |case| {
             if (std.mem.eql(u8, case.name, name)) break true;
         } else false;
-        const golden = if (known) try golden_dir.readFileAlloc(io, try arena.print("{s}.txt", .{name}), arena, .limited(max_output_bytes)) else "";
-        if (!known) {
-            try out.print("FAIL {s}:{d}: no case named {s} in cases.zon\n", .{ path, number, name });
+        const golden: ?[]const u8 = if (!known) null else golden_dir.readFileAlloc(io, try arena.print("{s}.txt", .{name}), arena, .limited(max_output_bytes)) catch |err| switch (err) {
+            error.FileNotFound => null,
+            else => return err,
+        };
+        if (golden == null) {
+            try out.print("FAIL {s}:{d}: {s} has no golden file\n", .{ path, marker, name });
             failures += 1;
         }
-        const fence = lines.next() orelse "";
-        number += 1;
-        if (!std.mem.startsWith(u8, std.mem.trim(u8, fence, " \r"), "```")) {
-            try out.print("FAIL {s}:{d}: a golden quote must open a ``` block on the next line\n", .{ path, number });
+        // The fence must follow; a line that is not one is looked at again.
+        if (index + 1 >= lines.items.len or !std.mem.startsWith(u8, lines.items[index + 1], "```")) {
+            try out.print("FAIL {s}:{d}: a golden quote must open a ``` block on the next line\n", .{ path, marker });
             failures += 1;
             continue;
         }
-        while (lines.next()) |quoted_raw| {
-            number += 1;
-            const quoted = std.mem.trim(u8, quoted_raw, " \r");
-            if (std.mem.startsWith(u8, quoted, "```")) break;
-            if (quoted.len == 0 or std.mem.eql(u8, quoted, "...") or std.mem.startsWith(u8, quoted, "$ ")) continue;
-            if (known and !hasLine(golden, quoted)) {
-                try out.print("FAIL {s}:{d}: not in golden/{s}.txt: {s}\n", .{ path, number, name, quoted });
+        index += 2;
+        while (index < lines.items.len and !std.mem.startsWith(u8, lines.items[index], "```")) : (index += 1) {
+            const quoted = lines.items[index];
+            if (quoted.len == 0 or std.mem.eql(u8, quoted, "...")) continue;
+            const found = if (golden) |g| hasLine(g, quoted) else true;
+            if (!found) {
+                try out.print("FAIL {s}:{d}: not in golden/{s}.txt: {s}\n", .{ path, index + 1, name, quoted });
                 failures += 1;
             }
+        }
+        if (index >= lines.items.len) {
+            try out.print("FAIL {s}:{d}: the golden quote's ``` block is never closed\n", .{ path, marker });
+            failures += 1;
         }
     }
     return failures;
 }
 
 /// Whether `text` has a line equal to `quoted`, both without indentation
-/// or a trailing comma.
+/// or a trailing comma. A command, `$ fac ...`, may quote its words with
+/// double quotes where the transcript has single ones.
 fn hasLine(text: []const u8, quoted: []const u8) bool {
     const want = std.mem.trimEnd(u8, quoted, ",");
+    const command = std.mem.startsWith(u8, want, "$ ");
     var lines = std.mem.splitScalar(u8, text, '\n');
     while (lines.next()) |line| {
-        if (std.mem.eql(u8, std.mem.trimEnd(u8, std.mem.trim(u8, line, " "), ","), want)) return true;
+        const have = std.mem.trimEnd(u8, std.mem.trim(u8, line, " "), ",");
+        if (std.mem.eql(u8, have, want)) return true;
+        if (command and have.len == want.len) {
+            for (have, want) |h, w| {
+                if (h != w and !(h == '\'' and w == '"')) break;
+            } else return true;
+        }
     }
     return false;
 }

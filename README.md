@@ -17,6 +17,9 @@ zig build            # zig-out/bin/fac
 zig build verify     # the full test gate
 ```
 
+Put `zig-out/bin` on your PATH, or call fac by its full path, so `fac`
+runs from any folder.
+
 ## Try it in a new playthrough
 
 In the folder where you keep your playthrough's notes (fac writes its
