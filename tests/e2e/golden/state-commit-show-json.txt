@@ -104,7 +104,8 @@ exit: 0
       "origin": {
         "x": -104000,
         "y": -203000
-      }
+      },
+      "takes": []
     }
   ],
   "built_power_mw": 12.625,
@@ -230,7 +231,8 @@ exit: 0
       "origin": {
         "x": -104000,
         "y": -203000
-      }
+      },
+      "takes": []
     }
   ],
   "factories": [
@@ -257,7 +259,8 @@ exit: 0
         0
       ]
     }
-  ]
+  ],
+  "freed": []
 }
 --- stderr
 --- file fac.state

@@ -105,7 +105,8 @@ exit: 0
       "origin": {
         "x": -104000,
         "y": -203000
-      }
+      },
+      "takes": []
     },
     {
       "goals": [
@@ -202,7 +203,8 @@ exit: 0
       "origin": {
         "x": -103000,
         "y": -203000
-      }
+      },
+      "takes": []
     }
   ],
   "built_power_mw": 10.825,
@@ -287,7 +289,8 @@ exit: 0
       ],
       "committed": []
     }
-  ]
+  ],
+  "freed": []
 }
 --- stderr
 --- file fac.state
