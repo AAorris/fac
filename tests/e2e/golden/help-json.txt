@@ -1,0 +1,219 @@
+$ fac help --json
+exit: 0
+--- stdout
+{
+  "name": "fac",
+  "version": "0.1.0",
+  "usage": "fac <command> [<name or key>] [flags]",
+  "commands": [
+    {
+      "name": "items",
+      "usage": "items",
+      "summary": "List every item",
+      "query": null,
+      "flags": [
+        "--json"
+      ],
+      "example": "fac items --json"
+    },
+    {
+      "name": "item",
+      "usage": "item <name or key>",
+      "summary": "Describe an item and the recipes that make and use it",
+      "query": "<name or key>",
+      "flags": [
+        "--json"
+      ],
+      "example": "fac item heavy modular frame --json"
+    },
+    {
+      "name": "recipes",
+      "usage": "recipes",
+      "summary": "List production recipes",
+      "query": null,
+      "flags": [
+        "--json",
+        "--machine",
+        "--produces",
+        "--consumes",
+        "--alternate"
+      ],
+      "example": "fac recipes --produces computer --json"
+    },
+    {
+      "name": "recipe",
+      "usage": "recipe <name or key>",
+      "summary": "Describe a recipe and its rates",
+      "query": "<name or key>",
+      "flags": [
+        "--json"
+      ],
+      "example": "fac recipe Recipe_Computer_C --json"
+    },
+    {
+      "name": "machines",
+      "usage": "machines",
+      "summary": "List manufacturers and extractors",
+      "query": null,
+      "flags": [
+        "--json"
+      ],
+      "example": "fac machines --json"
+    },
+    {
+      "name": "machine",
+      "usage": "machine <name or key>",
+      "summary": "Describe a machine",
+      "query": "<name or key>",
+      "flags": [
+        "--json"
+      ],
+      "example": "fac machine manufacturer --json"
+    },
+    {
+      "name": "resources",
+      "usage": "resources",
+      "summary": "List raw resources, their map nodes, and map limits",
+      "query": null,
+      "flags": [
+        "--json"
+      ],
+      "example": "fac resources --json"
+    },
+    {
+      "name": "resource",
+      "usage": "resource <name or key>",
+      "summary": "Describe a raw resource: nodes by purity, extraction",
+      "query": "<name or key>",
+      "flags": [
+        "--json"
+      ],
+      "example": "fac resource iron ore --json"
+    },
+    {
+      "name": "nodes",
+      "usage": "nodes",
+      "summary": "List map nodes and wells with their positions",
+      "query": null,
+      "flags": [
+        "--json",
+        "--resource",
+        "--near",
+        "--within"
+      ],
+      "example": "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json"
+    },
+    {
+      "name": "help",
+      "usage": "help",
+      "summary": "Show this help",
+      "query": null,
+      "flags": [
+        "--json"
+      ],
+      "example": "fac help --json"
+    },
+    {
+      "name": "version",
+      "usage": "version",
+      "summary": "Show fac's version",
+      "query": null,
+      "flags": [
+        "--json"
+      ],
+      "example": "fac version --json"
+    }
+  ],
+  "flags": [
+    {
+      "name": "--json",
+      "value": null,
+      "help": "Print JSON instead of text",
+      "commands": [
+        "items",
+        "item",
+        "recipes",
+        "recipe",
+        "machines",
+        "machine",
+        "resources",
+        "resource",
+        "nodes",
+        "help",
+        "version"
+      ]
+    },
+    {
+      "name": "--machine",
+      "value": "<name or key>",
+      "help": "only those made in this machine",
+      "commands": [
+        "recipes"
+      ]
+    },
+    {
+      "name": "--produces",
+      "value": "<name or key>",
+      "help": "only those that output this item",
+      "commands": [
+        "recipes"
+      ]
+    },
+    {
+      "name": "--consumes",
+      "value": "<name or key>",
+      "help": "only those that take this item",
+      "commands": [
+        "recipes"
+      ]
+    },
+    {
+      "name": "--alternate",
+      "value": null,
+      "help": "only alternate recipes",
+      "commands": [
+        "recipes"
+      ]
+    },
+    {
+      "name": "--resource",
+      "value": "<name or key>",
+      "help": "only nodes of this resource",
+      "commands": [
+        "nodes"
+      ]
+    },
+    {
+      "name": "--near",
+      "value": "\"<x> / <y>\"",
+      "help": "only those near this map position, nearest first",
+      "commands": [
+        "nodes"
+      ]
+    },
+    {
+      "name": "--within",
+      "value": "<meters>",
+      "help": "the radius for --near (default 300)",
+      "commands": [
+        "nodes"
+      ]
+    }
+  ],
+  "exit_codes": [
+    {
+      "code": 0,
+      "meaning": "success: the result is on stdout"
+    },
+    {
+      "code": 1,
+      "meaning": "the query failed (not found, ambiguous, or the wrong kind of thing); why is on stderr"
+    },
+    {
+      "code": 2,
+      "meaning": "usage error: the arguments are wrong; why is on stderr"
+    }
+  ],
+  "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3)."
+}
+--- stderr

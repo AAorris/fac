@@ -43,14 +43,8 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
         },
     };
     switch (parsed.command) {
-        .help => {
-            try ctx.stdout.writeAll(help_text);
-            return exit_ok;
-        },
-        .version => {
-            try ctx.stdout.print("fac {s}\n", .{version});
-            return exit_ok;
-        },
+        .help => return render(ctx, parsed.json, HelpSnapshot.value),
+        .version => return render(ctx, parsed.json, VersionSnapshot{}),
         else => {},
     }
     const data = try Catalog.init(ctx.arena, ctx.data.items, ctx.data.recipes, ctx.data.machines);
@@ -95,64 +89,174 @@ const Flag = enum {
             inline else => |tag| "--" ++ @tagName(tag),
         };
     }
+
+    /// What the flag's value looks like in help, or null for a switch.
+    fn placeholder(flag: Flag) ?[]const u8 {
+        return switch (flag) {
+            .json, .alternate => null,
+            .machine, .produces, .consumes, .resource => "<name or key>",
+            .near => "\"<x> / <y>\"",
+            .within => "<meters>",
+        };
+    }
+
+    /// What the flag does. Help prefixes it with the command when only one
+    /// command takes the flag.
+    fn help(flag: Flag) []const u8 {
+        return switch (flag) {
+            .json => "Print JSON instead of text",
+            .machine => "only those made in this machine",
+            .produces => "only those that output this item",
+            .consumes => "only those that take this item",
+            .alternate => "only alternate recipes",
+            .resource => "only nodes of this resource",
+            .near => "only those near this map position, nearest first",
+            .within => "the radius for --near (default 300)",
+        };
+    }
 };
 
-/// Each command's surface, in help order. Help, parsing, and the golden
-/// tests all follow this table (Q2.3).
+/// Each command's surface, in help order. Help (text and JSON), parsing,
+/// and the golden tests all follow this table (Q2.3).
 const Spec = struct {
     command: Command,
     usage: []const u8,
     summary: []const u8,
     takes_query: bool = false,
     flags: []const Flag = &.{},
+    /// One whole command line that works, for `fac help --json`.
+    example: ?[]const u8 = null,
 };
 
 const specs = [_]Spec{
-    .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json} },
-    .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json} },
-    .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate } },
-    .{ .command = .recipe, .usage = "recipe <name or key>", .summary = "Describe a recipe and its rates", .takes_query = true, .flags = &.{.json} },
-    .{ .command = .machines, .usage = "machines", .summary = "List manufacturers and extractors", .flags = &.{.json} },
-    .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine", .takes_query = true, .flags = &.{.json} },
-    .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json} },
-    .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json} },
-    .{ .command = .nodes, .usage = "nodes", .summary = "List map nodes and wells with their positions", .flags = &.{ .json, .resource, .near, .within } },
-    .{ .command = .help, .usage = "help", .summary = "Show this help" },
-    .{ .command = .version, .usage = "version", .summary = "Show fac's version" },
+    .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json}, .example = "fac items --json" },
+    .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
+    .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
+    .{ .command = .recipe, .usage = "recipe <name or key>", .summary = "Describe a recipe and its rates", .takes_query = true, .flags = &.{.json}, .example = "fac recipe Recipe_Computer_C --json" },
+    .{ .command = .machines, .usage = "machines", .summary = "List manufacturers and extractors", .flags = &.{.json}, .example = "fac machines --json" },
+    .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine", .takes_query = true, .flags = &.{.json}, .example = "fac machine manufacturer --json" },
+    .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json}, .example = "fac resources --json" },
+    .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json}, .example = "fac resource iron ore --json" },
+    .{ .command = .nodes, .usage = "nodes", .summary = "List map nodes and wells with their positions", .flags = &.{ .json, .resource, .near, .within }, .example = "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json" },
+    .{ .command = .help, .usage = "help", .summary = "Show this help", .flags = &.{.json}, .example = "fac help --json" },
+    .{ .command = .version, .usage = "version", .summary = "Show fac's version", .flags = &.{.json}, .example = "fac version --json" },
 };
 
-const flag_help = [_]struct { []const u8, []const u8 }{
-    .{ "--json", "Print JSON instead of text" },
-    .{ "--machine <name or key>", "recipes: only those made in this machine" },
-    .{ "--produces <name or key>", "recipes: only those that output this item" },
-    .{ "--consumes <name or key>", "recipes: only those that take this item" },
-    .{ "--alternate", "recipes: only alternate recipes" },
-    .{ "--resource <name or key>", "nodes: only nodes of this resource" },
-    .{ "--near \"<x> / <y>\"", "nodes: only those near this map position, nearest first" },
-    .{ "--within <meters>", "nodes: the radius for --near (default 300)" },
-};
+/// The commands that take `flag`, in help order.
+fn commandsTaking(comptime flag: Flag) []const Command {
+    comptime {
+        var list: []const Command = &.{};
+        for (specs) |spec| {
+            if (std.mem.findScalar(Flag, spec.flags, flag) != null) list = list ++ .{spec.command};
+        }
+        return list;
+    }
+}
+
+/// A flag as help shows it: `--near "<x> / <y>"`.
+fn flagLabel(comptime flag: Flag) []const u8 {
+    return if (flag.placeholder()) |value| flag.name() ++ " " ++ value else flag.name();
+}
+
+/// A flag's help line: its help, after the names of the commands that take
+/// it unless every command does.
+fn flagLine(comptime flag: Flag) []const u8 {
+    comptime {
+        const commands = commandsTaking(flag);
+        if (commands.len == specs.len) return flag.help();
+        var line: []const u8 = "";
+        for (commands, 0..) |command, index| line = line ++ (if (index > 0) ", " else "") ++ @tagName(command);
+        return line ++ ": " ++ flag.help();
+    }
+}
+
+const usage_line = "fac <command> [<name or key>] [flags]";
+
+const help_notes =
+    \\Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
+    \\Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids
+    \\are in cubic meters (m3).
+;
 
 const help_text = blk: {
     @setEvalBranchQuota(50000);
-    var text: []const u8 =
-        \\fac: an exact planner for Satisfactory factories
-        \\
-        \\Usage: fac <command> [<name or key>] [flags]
-        \\
-        \\Commands:
-        \\
-    ;
+    var text: []const u8 = "fac: an exact planner for Satisfactory factories\n\nUsage: " ++ usage_line ++ "\n\nCommands:\n";
     for (specs) |spec| text = text ++ std.fmt.comptimePrint("  {s: <27}{s}\n", .{ spec.usage, spec.summary });
     text = text ++ "\nFlags:\n";
-    for (flag_help) |entry| text = text ++ std.fmt.comptimePrint("  {s: <27}{s}\n", .{ entry[0], entry[1] });
-    text = text ++
+    for (std.enums.values(Flag)) |flag| text = text ++ std.fmt.comptimePrint("  {s: <27}{s}\n", .{ flagLabel(flag), flagLine(flag) });
+    text = text ++ "\n" ++ help_notes ++ "\n" ++
         \\
-        \\Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
-        \\Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids
-        \\are in cubic meters (m3).
+        \\For agents: 'fac help --json' describes every command and flag as JSON.
         \\
     ;
     break :blk text;
+};
+
+/// `fac help --json`: the same table as the text help, for programs.
+const HelpSnapshot = struct {
+    name: []const u8 = "fac",
+    version: []const u8 = version,
+    usage: []const u8 = usage_line,
+    commands: []const CommandHelp,
+    flags: []const FlagHelp,
+    exit_codes: []const ExitCodeHelp = &.{
+        .{ .code = exit_ok, .meaning = "success: the result is on stdout" },
+        .{ .code = exit_failed, .meaning = "the query failed (not found, ambiguous, or the wrong kind of thing); why is on stderr" },
+        .{ .code = exit_usage, .meaning = "usage error: the arguments are wrong; why is on stderr" },
+    },
+    notes: []const u8,
+
+    fn text(_: HelpSnapshot, out: *Output) Error!void {
+        try out.w.writeAll(help_text);
+    }
+
+    const CommandHelp = struct {
+        name: []const u8,
+        usage: []const u8,
+        summary: []const u8,
+        /// The positional words a command reads as one name or key, or null.
+        query: ?[]const u8,
+        flags: []const []const u8,
+        example: ?[]const u8,
+    };
+
+    const FlagHelp = struct {
+        name: []const u8,
+        /// What the value looks like, or null for a switch.
+        value: ?[]const u8,
+        help: []const u8,
+        commands: []const []const u8,
+    };
+
+    const ExitCodeHelp = struct { code: u8, meaning: []const u8 };
+
+    const value: HelpSnapshot = blk: {
+        @setEvalBranchQuota(50000);
+        var commands: []const CommandHelp = &.{};
+        for (specs) |spec| {
+            var flags: []const []const u8 = &.{};
+            for (spec.flags) |flag| flags = flags ++ .{flag.name()};
+            commands = commands ++ .{CommandHelp{
+                .name = @tagName(spec.command),
+                .usage = spec.usage,
+                .summary = spec.summary,
+                // The usage after the command's name: `<name or key>`.
+                .query = if (spec.takes_query) spec.usage[@tagName(spec.command).len + 1 ..] else null,
+                .flags = flags,
+                .example = spec.example,
+            }};
+        }
+        var flags: []const FlagHelp = &.{};
+        for (std.enums.values(Flag)) |flag| {
+            var names: []const []const u8 = &.{};
+            for (commandsTaking(flag)) |command| names = names ++ .{@tagName(command)};
+            flags = flags ++ .{FlagHelp{ .name = flag.name(), .value = flag.placeholder(), .help = flag.help(), .commands = names }};
+        }
+        var notes: [help_notes.len]u8 = help_notes.*;
+        std.mem.replaceScalar(u8, &notes, '\n', ' ');
+        const final = notes;
+        break :blk .{ .commands = commands, .flags = flags, .notes = &final };
+    };
 };
 
 const Parsed = struct {
@@ -208,12 +312,19 @@ const UsageError = union(enum) {
 /// says why. `--help` or `-h` anywhere asks for help.
 fn parse(arena: Allocator, args: []const [:0]const u8, usage_error: *UsageError) (Allocator.Error || error{Usage})!Parsed {
     for (args) |arg| {
-        if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) return .{ .command = .help };
+        if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
+            // Help answers whatever else is wrong, in JSON if asked.
+            const json = for (args) |other| {
+                if (std.mem.eql(u8, other, "--json")) break true;
+            } else false;
+            return .{ .command = .help, .json = json };
+        }
     }
     if (args.len == 0) return .{ .command = .help };
-    if (std.mem.eql(u8, args[0], "--version")) return .{ .command = .version };
+    // `--version` is the `version` command, flags and all.
+    const command_name = if (std.mem.eql(u8, args[0], "--version")) "version" else args[0];
     const spec = for (specs) |spec| {
-        if (std.mem.eql(u8, args[0], @tagName(spec.command))) break spec;
+        if (std.mem.eql(u8, command_name, @tagName(spec.command))) break spec;
     } else {
         usage_error.* = .{ .unknown_command = args[0] };
         return error.Usage;
@@ -859,6 +970,28 @@ const NodesSnapshot = struct {
 
 // --------------------------------------------------------------- commands
 
+/// Writes a snapshot to stdout as text, or as JSON indented by two spaces
+/// with one trailing newline (Q2.2).
+fn render(ctx: Context, json: bool, snapshot: anytype) Error!u8 {
+    if (json) {
+        try std.json.Stringify.value(snapshot, .{ .whitespace = .indent_2 }, ctx.stdout);
+        try ctx.stdout.writeByte('\n');
+    } else {
+        var out: Output = .{ .arena = ctx.arena, .w = ctx.stdout };
+        try snapshot.text(&out);
+    }
+    return exit_ok;
+}
+
+const VersionSnapshot = struct {
+    name: []const u8 = "fac",
+    version: []const u8 = version,
+
+    fn text(s: VersionSnapshot, out: *Output) Error!void {
+        try out.w.print("{s} {s}\n", .{ s.name, s.version });
+    }
+};
+
 const Session = struct {
     ctx: Context,
     data: Catalog,
@@ -866,14 +999,7 @@ const Session = struct {
     json: bool,
 
     fn emit(session: Session, snapshot: anytype) Error!u8 {
-        if (session.json) {
-            try std.json.Stringify.value(snapshot, .{ .whitespace = .indent_2 }, session.ctx.stdout);
-            try session.ctx.stdout.writeByte('\n');
-        } else {
-            var out: Output = .{ .arena = session.ctx.arena, .w = session.ctx.stdout };
-            try snapshot.text(&out);
-        }
-        return exit_ok;
+        return render(session.ctx, session.json, snapshot);
     }
 
     fn listItems(session: Session) Error!u8 {
@@ -1602,6 +1728,28 @@ test "help lists every command and flag in the spec table" {
     for (std.enums.values(Flag)) |flag| try testing.expect(std.mem.find(u8, help_text, flag.name()) != null);
 }
 
+test "help as JSON lists every command and flag" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const [:0]const u8{ &.{ "help", "--json" }, &.{ "--json", "--help" }, &.{ "items", "-h", "--json" } }) |args| {
+        const result = try runForTest(a, args);
+        try testing.expectEqual(exit_ok, result.code);
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, result.stdout, .{});
+        const commands = parsed.object.get("commands").?.array.items;
+        try testing.expectEqual(specs.len, commands.len);
+        for (specs, commands) |spec, command| {
+            try testing.expectEqualStrings(@tagName(spec.command), command.object.get("name").?.string);
+            try testing.expectEqual(spec.flags.len, command.object.get("flags").?.array.items.len);
+        }
+        const flags = parsed.object.get("flags").?.array.items;
+        try testing.expectEqual(std.enums.values(Flag).len, flags.len);
+    }
+    // Help's flag lines name the commands that take a flag, unless all do.
+    try testing.expect(std.mem.find(u8, help_text, "  --json                     Print JSON") != null);
+    try testing.expect(std.mem.find(u8, help_text, "recipes: only those made in this machine") != null);
+}
+
 test "usage errors exit 2 with a reason on stderr" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -1637,6 +1785,14 @@ test "help and version answer for every way of asking" {
     for ([_][]const [:0]const u8{ &.{"version"}, &.{"--version"} }) |args| {
         try testing.expectEqualStrings("fac " ++ version ++ "\n", (try runForTest(a, args)).stdout);
     }
+    for ([_][]const [:0]const u8{ &.{ "version", "--json" }, &.{ "--version", "--json" } }) |args| {
+        const result = try runForTest(a, args);
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, result.stdout, .{});
+        try testing.expectEqualStrings(version, parsed.object.get("version").?.string);
+    }
+    // `--version` is the version command, so it refuses what version refuses.
+    const extra = try runForTest(a, &.{ "--version", "extra" });
+    try testing.expectEqual(exit_usage, extra.code);
 }
 
 test "a recipe renders the same numbers in text and JSON" {

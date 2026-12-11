@@ -31,4 +31,6 @@ Flags:
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids
 are in cubic meters (m3).
+
+For agents: 'fac help --json' describes every command and flag as JSON.
 --- stderr
