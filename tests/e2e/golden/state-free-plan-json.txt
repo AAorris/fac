@@ -1,0 +1,341 @@
+# setup: fac state power 110
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5 rotor 4
+# setup: fac state free rip 5 rotor 4
+$ fac plan 'smart plating' 2 --json
+exit: 0
+--- stdout
+{
+  "item": {
+    "key": "Desc_SpaceElevatorPart_1_C",
+    "name": "Smart Plating"
+  },
+  "unit": "items",
+  "per_minute": 2,
+  "per_minute_fraction": "2",
+  "goals": [
+    {
+      "item": {
+        "key": "Desc_SpaceElevatorPart_1_C",
+        "name": "Smart Plating"
+      },
+      "unit": "items",
+      "per_minute": 2,
+      "per_minute_fraction": "2"
+    }
+  ],
+  "state": {
+    "path": "fac.state",
+    "exists": true,
+    "events": 5,
+    "power_mw": 110,
+    "power_mw_fraction": "110",
+    "belt": null,
+    "pipe": null,
+    "origin": {
+      "x": -104000,
+      "y": -203000
+    },
+    "radius_m": 1000,
+    "radius_m_fraction": "1000",
+    "claimed": 0,
+    "unlocked": 0,
+    "built": 1,
+    "built_power_mw": 86.375,
+    "built_power_mw_fraction": "691/8",
+    "built_nodes": 1
+  },
+  "fits": true,
+  "limits": [
+    {
+      "kind": "power",
+      "resource": null,
+      "unit": "MW",
+      "scope": null,
+      "needed": 15,
+      "needed_fraction": "15",
+      "available": 23.625,
+      "available_fraction": "189/8",
+      "binding": false,
+      "message": "power: needs up to 15 MW, 23.625 MW left of the 110 MW budget after 86.375 MW built"
+    }
+  ],
+  "suggestions": {
+    "max_per_minute": null,
+    "max_per_minute_fraction": null,
+    "max_rate": null,
+    "radius_m": null,
+    "radius_m_fraction": null,
+    "power_mw": null,
+    "power_mw_fraction": null,
+    "supply": [],
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_SpaceElevatorPart_1_C",
+          "name": "Smart Plating"
+        },
+        "unit": "items",
+        "max_per_minute": null,
+        "max_per_minute_fraction": null,
+        "max_rate": null
+      }
+    ]
+  },
+  "flow": [
+    {
+      "depth": 0,
+      "item": {
+        "key": "Desc_SpaceElevatorPart_1_C",
+        "name": "Smart Plating"
+      },
+      "unit": "items",
+      "per_minute": 2,
+      "per_minute_fraction": "2",
+      "total_per_minute": 2,
+      "total_per_minute_fraction": "2",
+      "first": true,
+      "source": "recipe",
+      "step": 0,
+      "shows_step": true,
+      "extraction": null,
+      "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
+      "fed_per_minute": 0,
+      "fed_per_minute_fraction": "0",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      }
+    },
+    {
+      "depth": 1,
+      "item": {
+        "key": "Desc_IronPlateReinforced_C",
+        "name": "Reinforced Iron Plate"
+      },
+      "unit": "items",
+      "per_minute": 2,
+      "per_minute_fraction": "2",
+      "total_per_minute": 2,
+      "total_per_minute_fraction": "2",
+      "first": true,
+      "source": "fed",
+      "step": null,
+      "shows_step": false,
+      "extraction": null,
+      "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
+      "fed_per_minute": 2,
+      "fed_per_minute_fraction": "2",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      }
+    },
+    {
+      "depth": 1,
+      "item": {
+        "key": "Desc_Rotor_C",
+        "name": "Rotor"
+      },
+      "unit": "items",
+      "per_minute": 2,
+      "per_minute_fraction": "2",
+      "total_per_minute": 2,
+      "total_per_minute_fraction": "2",
+      "first": true,
+      "source": "fed",
+      "step": null,
+      "shows_step": false,
+      "extraction": null,
+      "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
+      "fed_per_minute": 2,
+      "fed_per_minute_fraction": "2",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      }
+    }
+  ],
+  "steps": [
+    {
+      "recipe": {
+        "key": "Recipe_SpaceElevatorPart_1_C",
+        "name": "Smart Plating"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "makes": [
+        {
+          "key": "Desc_SpaceElevatorPart_1_C",
+          "name": "Smart Plating"
+        }
+      ],
+      "machines": 1,
+      "clock_percent": 100,
+      "clock_percent_fraction": "100",
+      "machines_exact": 1,
+      "machines_exact_fraction": "1",
+      "power_mw": 15,
+      "power_mw_fraction": "15",
+      "inputs": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 2,
+          "per_minute_fraction": "2"
+        },
+        {
+          "item": {
+            "key": "Desc_Rotor_C",
+            "name": "Rotor"
+          },
+          "unit": "items",
+          "per_minute": 2,
+          "per_minute_fraction": "2"
+        }
+      ],
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_SpaceElevatorPart_1_C",
+            "name": "Smart Plating"
+          },
+          "unit": "items",
+          "per_minute": 2,
+          "per_minute_fraction": "2"
+        }
+      ],
+      "unlocked_alternates": [],
+      "part": "smart-plating",
+      "state": "planned"
+    }
+  ],
+  "extraction": [],
+  "parts": [
+    {
+      "id": "smart-plating",
+      "state": "planned",
+      "item": {
+        "key": "Desc_SpaceElevatorPart_1_C",
+        "name": "Smart Plating"
+      },
+      "recipe": {
+        "key": "Recipe_SpaceElevatorPart_1_C",
+        "name": "Smart Plating"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "machines": 1,
+      "clock_percent": 100,
+      "clock_percent_fraction": "100",
+      "machines_exact": 1,
+      "machines_exact_fraction": "1"
+    }
+  ],
+  "taken_in": [],
+  "surplus": [],
+  "fed": [
+    {
+      "item": {
+        "key": "Desc_IronPlateReinforced_C",
+        "name": "Reinforced Iron Plate"
+      },
+      "unit": "items",
+      "per_minute": 2,
+      "per_minute_fraction": "2",
+      "from": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 5,
+          "per_minute_fraction": "5"
+        },
+        {
+          "item": {
+            "key": "Desc_Rotor_C",
+            "name": "Rotor"
+          },
+          "unit": "items",
+          "per_minute": 4,
+          "per_minute_fraction": "4"
+        }
+      ],
+      "part": "reinforced-iron-plate"
+    },
+    {
+      "item": {
+        "key": "Desc_Rotor_C",
+        "name": "Rotor"
+      },
+      "unit": "items",
+      "per_minute": 2,
+      "per_minute_fraction": "2",
+      "from": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 5,
+          "per_minute_fraction": "5"
+        },
+        {
+          "item": {
+            "key": "Desc_Rotor_C",
+            "name": "Rotor"
+          },
+          "unit": "items",
+          "per_minute": 4,
+          "per_minute_fraction": "4"
+        }
+      ],
+      "part": "rotor"
+    }
+  ],
+  "totals": {
+    "power_mw": 15,
+    "power_mw_fraction": "15",
+    "raw": [],
+    "machines": [
+      {
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "count": 1
+      }
+    ],
+    "belt_mk": 1,
+    "pipe_mk": null
+  },
+  "notes": [
+    "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
+    "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.",
+    "Your built lines (1) keep their power, up to 86.375 MW, and their 1 node: this plan gets what is left. What you freed of their output for other goals ('fac state free') this plan takes first, never more than is freed or than the lines make, and plans only the rest; the rest of what they make is spoken for."
+  ]
+}
+--- stderr
+--- file fac.state
+power 110
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; steps Recipe_Rotor_C 1 at 100%, Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 4 at 100%, Recipe_IngotIron_C 4 at 87.5%; power 86.375; nodes BP_ResourceNode123_5084
+free Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; from Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4

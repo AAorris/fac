@@ -2,5 +2,5 @@ $ fac state
 exit: 2
 --- stdout
 --- stderr
-fac: 'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, built, undo, show, log
+fac: 'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, built, free, undo, show, log
 Run 'fac help' for usage.

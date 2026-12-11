@@ -1,0 +1,46 @@
+# setup: fac state power 110
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5 rotor 4
+# setup: fac state free rip 5 rotor 4
+$ fac plan 'smart plating' max
+exit: 0
+--- stdout
+Plan: 3.15 Smart Plating per minute.
+State: fac.state, 5 events: power 110 MW, origin -104,000 / -203,000, radius 1000 m, 1 built line (up to 86.375 MW, 1 node).
+
+Fits.
+  fits  power: needs up to 23.625 MW, 23.625 MW left of the 110 MW budget after 86.375 MW built
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item                     Made by          Clock   Line
+3.15        Smart Plating            2 x Assembler    78.75%  belt Mk 1
+3.15          Reinforced Iron Plate  from built line          belt Mk 1
+3.15          Rotor                  from built line          belt Mk 1
+
+From built lines, per minute: what this plan takes of their output, freed for other goals, before it plans the rest.
+  3.15  Reinforced Iron Plate  from built line 5 Reinforced Iron Plate and 4 Rotor/reinforced-iron-plate
+  3.15  Rotor                  from built line 5 Reinforced Iron Plate and 4 Rotor/rotor
+
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Smart Plating 3.15 --part <id>
+  planned  smart-plating  2 x Assembler at 78.75%
+
+Totals:
+  Raw input per minute  none
+  Surplus per minute    none
+  Machines              2, all whole
+                        2 x Assembler
+  Power                 up to 23.625 MW
+  Fastest line          belt Mk 1, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+- Your built lines (1) keep their power, up to 86.375 MW, and their 1 node: this plan gets what is left. What you freed of their output for other goals ('fac state free') this plan takes first, never more than is freed or than the lines make, and plans only the rest; the rest of what they make is spoken for.
+--- stderr
+--- file fac.state
+power 110
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; steps Recipe_Rotor_C 1 at 100%, Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 4 at 100%, Recipe_IngotIron_C 4 at 87.5%; power 86.375; nodes BP_ResourceNode123_5084
+free Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; from Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4

@@ -115,7 +115,8 @@ exit: 0
           "clock_percent": 100,
           "clock_percent_fraction": "100"
         }
-      ]
+      ],
+      "takes": []
     }
   ],
   "built_power_mw": 41.5,
@@ -139,7 +140,8 @@ exit: 0
       "distance_m": 681.66,
       "distance_m_fraction": "34083/50"
     }
-  ]
+  ],
+  "freed": []
 }
 --- stderr
 --- file fac.state

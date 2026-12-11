@@ -114,7 +114,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .resource => session.showResource(parsed.query),
         .nodes => session.listNodes(parsed),
         .plan => session.showPlan(parsed),
-        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_undo => session.logEvent(parsed),
+        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_free, .state_undo => session.logEvent(parsed),
         .state_show => session.showState(parsed),
         .state_log => session.listEvents(parsed),
     };
@@ -146,6 +146,7 @@ const Command = enum {
     state_claim,
     state_unlock,
     state_built,
+    state_free,
     state_undo,
     state_show,
     state_log,
@@ -153,7 +154,7 @@ const Command = enum {
     /// The kind of event a `state` command logs, if it logs one.
     fn eventKind(command: Command) ?state.Kind {
         return switch (command) {
-            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
+            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_free, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
             else => null,
         };
     }
@@ -251,6 +252,7 @@ const specs = [_]Spec{
     .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
     .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
     .{ .command = .state_built, .usage = "state built <item> <rate>", .summary = "Log a line you built, or a part of it, as planned: its power and nodes are spent", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .part }, .example = "fac state built rip 5 --part screws --state example.state --json" },
+    .{ .command = .state_free, .usage = "state free <item> <rate>", .summary = "Log that what a built line makes now feeds other goals: a later plan takes it from the line first", .takes_query = true, .operand = state.expected(.free), .flags = &.{ .json, .state }, .example = "fac state free screws 60 --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
@@ -678,7 +680,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     }
     parsed.query = words.items;
     parsed.parts = parts.items;
-    if (spec.command == .plan or spec.command == .state_built) {
+    if (spec.command == .plan or spec.command == .state_built or spec.command == .state_free) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
                 usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
@@ -689,7 +691,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         if (parsed.goals.len == 1) parsed.query = parsed.goals[0].query;
     }
     if (spec.command.eventKind()) |kind| switch (kind) {
-        .claim, .unlock, .built => {}, // looked up in the data
+        .claim, .unlock, .built, .free => {}, // looked up in the data
         .undo => parsed.event = .undo,
         else => parsed.event = state.parseValue(kind, parsed.query) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = command_name, .value = parsed.query, .expected = state.expected(kind) } };
@@ -733,7 +735,17 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
 /// read or `max` comes with other goals. For `state built`, `max` is
 /// never a rate: a built line is built at a rate.
 fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error: *UsageError) (Allocator.Error || error{ Usage, MissingRate })![]const GoalWords {
-    const label = if (command == .state_built) "state built rate" else "plan rate";
+    const label = switch (command) {
+        .state_built => "state built rate",
+        .state_free => "state free rate",
+        else => "plan rate",
+    };
+    // A line is built, and freed, at a rate.
+    const at_rate: ?[]const u8 = switch (command) {
+        .state_built => built_rate,
+        .state_free => free_rate,
+        else => null,
+    };
     const isMax = struct {
         fn f(word: []const u8) bool {
             return std.ascii.eqlIgnoreCase(word, "max");
@@ -772,8 +784,8 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
     const result = try arena.alloc(GoalWords, goals.items.len);
     for (goals.items, result) |goal, *out| {
         if (isMax(goal.rate)) {
-            if (command == .state_built) {
-                usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = built_rate } };
+            if (at_rate) |expected_rate| {
+                usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = expected_rate } };
                 return error.Usage;
             }
             if (goals.items.len > 1) {
@@ -784,7 +796,7 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
             continue;
         }
         out.* = .{ .query = goal.name, .rate = plan.parseRate(goal.rate) orelse {
-            usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = if (command == .state_built) built_rate else plan.expected_rate } };
+            usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = at_rate orelse plan.expected_rate } };
             return error.Usage;
         } };
     }
@@ -793,6 +805,17 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
 
 /// What a built line's rate must be, to finish "... is not <built_rate>".
 const built_rate = "the rate you built per minute, such as 5, 2.5, or 10/3: plan with max first, then log the rate it gave";
+
+/// Goals as a line shows them: "5 Reinforced Iron Plate and 4 Rotor".
+fn writeGoalsText(writer: *Writer, c: Catalog, goals: []const state.Goal) Writer.Error!void {
+    for (goals, 0..) |goal, index| {
+        if (index > 0) try writer.writeAll(if (index + 1 == goals.len) " and " else ", ");
+        try writer.print("{f} {s}", .{ goal.per_minute, c.items[goal.item].name });
+    }
+}
+
+/// What a freed rate must be, to finish "... is not <free_rate>".
+const free_rate = "the rate to free per minute, such as 5, 2.5, or 10/3: 'fac state show' lists what built lines make";
 
 /// What a rate must look like beside other goals, to finish "... is not
 /// <several_goals_rate>".
@@ -1469,6 +1492,16 @@ const StateSnapshot = struct {
     power_left_mw: ?Rational,
     /// The nodes the built lines stand on, in id order: no plan uses them.
     built_nodes: []const ClaimedNode,
+    /// What is freed of built lines' output for other goals and still in
+    /// effect, in log order: a plan of other goals takes it first.
+    freed: []const Freed,
+
+    const Freed = struct {
+        /// What is freed, each item at its rate.
+        items: []const ItemFlow,
+        /// The goals of the built lines it comes from.
+        from: []const ItemFlow,
+    };
 
     const BuiltLine = struct {
         /// What it makes, in the order logged.
@@ -1489,6 +1522,10 @@ const StateSnapshot = struct {
         /// Its steps, as planned when logged; null for a line logged before
         /// fac recorded steps, which no later plan builds on.
         steps: ?[]const BuiltStepRow,
+        /// What its steps take of other lines' output freed for other
+        /// goals, by the line it comes from, which no later plan takes
+        /// again; empty when none.
+        takes: []const Freed,
     };
 
     /// `whole`: the plan, logged with nothing of it built; `parts`: the
@@ -1548,14 +1585,15 @@ const StateSnapshot = struct {
             for (s.built) |line| {
                 const goals = try out.arena.alloc([]const u8, line.goals.len);
                 for (line.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+                const share = switch (line.share) {
+                    // Logged before fac recorded parts: no plan builds on it.
+                    .whole => if (line.steps == null) "whole plan, no parts recorded" else "whole plan",
+                    .rest => "rest of the plan",
+                    .parts => try out.arena.print("part {s}", .{try std.mem.join(out.arena, ", ", line.parts)}),
+                };
                 try table.row(&.{
                     try out.arena.print("{s} per minute", .{try PlanSnapshot.listText(out, goals)}),
-                    switch (line.share) {
-                        // Logged before fac recorded parts: no plan builds on it.
-                        .whole => if (line.steps == null) "whole plan, no parts recorded" else "whole plan",
-                        .rest => "rest of the plan",
-                        .parts => try out.arena.print("part {s}", .{try std.mem.join(out.arena, ", ", line.parts)}),
-                    },
+                    try takesText(out, share, line.takes),
                     try out.arena.print("up to {f} MW", .{line.power_mw}),
                     try out.arena.print("{f}", .{count(line.nodes.len, "node")}),
                 });
@@ -1579,6 +1617,21 @@ const StateSnapshot = struct {
             }
             try nodesText(out, "Nodes built on, which no plan uses", s.built_nodes, s.origin != null);
         }
+        if (s.freed.len > 0) {
+            try out.w.print("\nFreed for other goals ({d}): a plan of other goals takes it first, up to what the lines make:\n", .{s.freed.len});
+            var table = try out.table(null);
+            for (s.freed) |row| {
+                const items = try out.arena.alloc([]const u8, row.items.len);
+                for (row.items, items) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+                const goals = try out.arena.alloc([]const u8, row.from.len);
+                for (row.from, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+                try table.row(&.{
+                    try out.arena.print("{s} per minute", .{try PlanSnapshot.listText(out, items)}),
+                    try out.arena.print("from the line built for {s}", .{try PlanSnapshot.listText(out, goals)}),
+                });
+            }
+            try table.finish();
+        }
         if (s.unlocked.len == 0) {
             try out.w.writeAll("\nUnlocked alternate recipes: none.\n");
         } else {
@@ -1589,6 +1642,18 @@ const StateSnapshot = struct {
         }
     }
 };
+
+/// A built line's share, then what it takes of freed output, by line:
+/// `whole plan, takes Iron Rod 5 from the line built for 10 Iron Rod`.
+fn takesText(out: *Output, share: []const u8, takes: []const StateSnapshot.Freed) Error![]const u8 {
+    var text = share;
+    for (takes) |taken| {
+        const goals = try out.arena.alloc([]const u8, taken.from.len);
+        for (taken.from, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+        text = try out.arena.print("{s}, takes {s} from the line built for {s}", .{ text, try PlanSnapshot.flowList(out, taken.items), try PlanSnapshot.listText(out, goals) });
+    }
+    return text;
+}
 
 /// A list of nodes under `title`, with meters from the origin when there
 /// is one, or "none".
@@ -1729,6 +1794,10 @@ const PlanSnapshot = struct {
     taken_in: []const ItemFlow,
     /// Made beyond what the plan uses, such as byproducts, in key order.
     surplus: []const ItemFlow,
+    /// What it takes from other factories' built lines, freed for other
+    /// goals, before it plans the rest: never more than is freed or than
+    /// the lines make.
+    fed: []const FedRow,
     totals: Totals,
     /// What the plan assumes or leaves out, in words.
     notes: []const []const u8,
@@ -1858,8 +1927,24 @@ const PlanSnapshot = struct {
         extraction: ?u32,
         /// Made by steps other than the item's default.
         byproduct_per_minute: Rational,
+        /// Taken from other factories' built lines, freed for other goals
+        /// (`fed`); all of it when `source` is `fed`.
+        fed_per_minute: Rational,
         /// The belt or pipe this edge takes.
         line: plan.Line,
+    };
+
+    /// What the plan takes of a built line's output, freed for other
+    /// goals with `fac state free`.
+    const FedRow = struct {
+        item: Ref,
+        unit: []const u8,
+        per_minute: Rational,
+        /// The goals of the built lines it comes from.
+        from: []const ItemFlow,
+        /// The id of the built part of that line that makes it; null when
+        /// none of its built steps does.
+        part: ?[]const u8,
     };
 
     const StepRow = struct {
@@ -2008,7 +2093,7 @@ const PlanSnapshot = struct {
             try w.writeAll("\nDoes not fit.\n");
         } else if (!capped) {
             try w.print("\nFits, up to {s} per minute{s}.\n", .{ try listText(out, mosts), if (s.goals.len > 1) ", together" else "" });
-        } else if (s.partsBuilt() > 0) {
+        } else if (s.partsBuilt() > 0 or s.fed.len > 0) {
             try w.writeAll("\nFits.\n");
         } else try w.writeAll("\nFits, at any rate fac plans.\n");
         if (s.limits.len > 0) {
@@ -2054,13 +2139,35 @@ const PlanSnapshot = struct {
                 .taken_in => made = "taken in",
                 .byproduct => made = "byproduct",
                 .built => made = "built",
+                .fed => made = "from built line",
             }
             if (row.first and row.source != .byproduct and row.byproduct_per_minute.isPositive()) {
                 made = try out.arena.print("{s}, + {f} byproduct", .{ made, row.byproduct_per_minute });
             }
+            if (row.first and row.source != .fed and row.fed_per_minute.isPositive()) {
+                made = try out.arena.print("{s}, + {f} from built line", .{ made, row.fed_per_minute });
+            }
             try flow.row(&.{ rate, item.written(), made, clock, try lineText(out, row.line) });
         }
         try flow.finish();
+
+        if (s.fed.len > 0) {
+            try w.writeAll("\nFrom built lines, per minute: what this plan takes of their output, freed for other goals, before it plans the rest.\n");
+            var fed = try out.table(null);
+            for (s.fed) |row| {
+                const goals = try out.arena.alloc([]const u8, row.from.len);
+                for (row.from, goals) |goal, *words| words.* = try goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+                try fed.row(&.{
+                    try out.number(row.per_minute),
+                    row.item.name,
+                    if (row.part) |part|
+                        try out.arena.print("from built line {s}/{s}", .{ try listText(out, goals), part })
+                    else
+                        try out.arena.print("from built line {s}", .{try listText(out, goals)}),
+                });
+            }
+            try fed.finish();
+        }
 
         if (s.parts.len > 0) {
             try w.writeAll("\nParts, by id: each is a step and every step that feeds it. Log one built: fac state built");
@@ -2170,6 +2277,8 @@ const PlanSnapshot = struct {
         const several = s.goals.len > 1;
         if (s.partsBuilt() > 0) {
             try w.writeAll("  Parts of this plan are built, so no lower rate is offered: the same goals at other rates are another factory.\n");
+        } else if (s.fed.len > 0) {
+            try w.writeAll("  This plan takes from built lines, which give the same at any rate, so no lower rate is offered.\n");
         } else if (lift.max_per_minute == null) {
             if (several) {
                 const names = try out.arena.alloc([]const u8, s.goals.len);
@@ -2814,7 +2923,7 @@ const Session = struct {
     fn logEvent(session: Session, parsed: Parsed) Error!u8 {
         const ctx = session.ctx;
         const kind = parsed.command.eventKind().?;
-        const goals: ?Goals = if (kind == .built) switch (try session.lookupGoals(parsed)) {
+        const goals: ?Goals = if (kind == .built or kind == .free) switch (try session.lookupGoals(parsed)) {
             .goals => |goals| goals,
             .exit => |code| return code,
         } else null;
@@ -2830,7 +2939,7 @@ const Session = struct {
                 });
             } },
             .unlock => state.Event{ .unlock = try session.findAlternate(parsed.query) orelse return exit_failed },
-            .built => null, // planned once the log is read
+            .built, .free => null, // planned once the log is read
             else => unreachable, // parse reads every other value
         };
         const path = parsed.state_file orelse default_state_path;
@@ -2847,7 +2956,11 @@ const Session = struct {
         defer if (opened) |file| file.close(ctx.io);
         const bytes = if (opened) |file| try session.readAll(file, path) orelse return exit_failed else "";
         const log = try session.decodeLog(path, bytes) orelse return exit_failed;
-        const event = given orelse try session.builtEvent(log.events, goals.?, parsed.query, parsed.parts) orelse return exit_failed;
+        const event = given orelse switch (kind) {
+            .built => try session.builtEvent(log.events, goals.?, parsed.query, parsed.parts),
+            .free => try session.freeEvent(log.events, goals.?, parsed.query),
+            else => unreachable, // every other event is given
+        } orelse return exit_failed;
 
         const events = try std.mem.concat(ctx.arena, state.Event, &.{ log.events, &.{event} });
         const targets = try state.undoTargets(ctx.arena, events);
@@ -2954,7 +3067,10 @@ const Session = struct {
         if (p.resolution.runs.len == 0 and p.resolution.imports.len == 0) {
             _ = try session.fail(.{
                 .@"error" = .failed,
-                .message = "nothing was logged: every part of this plan is already built; 'fac state show' lists the built parts",
+                .message = if (p.fed.len > 0)
+                    "nothing was logged: this plan builds nothing, as it takes all it needs from what built lines free; 'fac state show' lists what is freed"
+                else
+                    "nothing was logged: every part of this plan is already built; 'fac state show' lists the built parts",
                 .exit_code = exit_failed,
                 .query = query,
             });
@@ -3033,6 +3149,29 @@ const Session = struct {
         };
         const built_goals = try arena.alloc(state.Goal, rated.len);
         for (rated, built_goals) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        // What it takes of other lines' freed output, by the line it
+        // comes from, each item once in it.
+        const Taken = struct { from: []const state.Goal, items: std.ArrayList(state.Goal) = .empty };
+        var by_line: std.ArrayList(Taken) = .empty;
+        for (p.fed) |feed| {
+            const line = for (by_line.items) |*line| {
+                if (state.sameGoals(line.from, feed.from)) break line;
+            } else line: {
+                try by_line.append(arena, .{ .from = feed.from });
+                break :line &by_line.items[by_line.items.len - 1];
+            };
+            for (line.items.items) |*taken| {
+                if (taken.item == feed.item) {
+                    taken.per_minute = taken.per_minute.add(feed.per_minute) catch {
+                        _ = try session.fail(too_big);
+                        return null;
+                    };
+                    break;
+                }
+            } else try line.items.append(arena, .{ .item = feed.item, .per_minute = feed.per_minute });
+        }
+        const takes = try arena.alloc(state.Free, by_line.items.len);
+        for (by_line.items, takes) |line, *taken| taken.* = .{ .items = line.items.items, .from = line.from };
         return .{ .built = .{
             .goals = built_goals,
             .power = power,
@@ -3040,7 +3179,51 @@ const Session = struct {
             .parts = planned.ids,
             .makes = planned.makes,
             .steps = steps,
+            .takes = takes,
         } };
+    }
+
+    /// What `fac state free` logs: `goals`, freed from the first factory
+    /// in the log whose built lines make all of them, less what earlier
+    /// frees took. Null after explaining why none does.
+    fn freeEvent(session: Session, events: []const state.Event, goals: Goals, query: []const u8) Error!?state.Event {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        const now = try state.replay(arena, events);
+        const defaults = try session.defaultRule() orelse return null;
+        const items = try arena.alloc(state.Goal, goals.targets.len);
+        for (goals.targets, goals.rates, items) |item, rate, *goal| goal.* = .{ .item = item, .per_minute = rate.? }; // parse refuses max here
+        const too_big: Failure = .{
+            .@"error" = .failed,
+            .message = "nothing was logged: the built lines' numbers grow past what fac computes exactly",
+            .exit_code = exit_failed,
+            .query = query,
+        };
+        const free = plan.freeFrom(arena, c, defaults, now, items) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.DivisionByZero => {
+                _ = try session.fail(too_big);
+                return null;
+            },
+        };
+        if (free.from) |from| return .{ .free = .{ .items = items, .from = from } };
+        // No factory makes them all: say what built lines have left to free.
+        var left: Writer.Allocating = .init(arena);
+        for (free.left, 0..) |feed, index| {
+            if (index > 0) try left.writer.writeAll("; ");
+            try left.writer.print("{s} {f} from the line built for ", .{ c.items[feed.item].name, feed.per_minute });
+            try writeGoalsText(&left.writer, c, feed.from);
+        }
+        _ = try session.fail(.{
+            .@"error" = .failed,
+            .message = if (free.left.len == 0)
+                "nothing was logged: no built line makes that, or all it makes is freed already; 'fac state show' lists what built lines make"
+            else
+                try arena.print("nothing was logged: no one built line makes all of that and has it left to free; per minute, built lines have left: {s}", .{left.written()}),
+            .exit_code = exit_failed,
+            .query = query,
+        });
+        return null;
     }
 
     const PlannedLine = struct { plan: plan.Plan, ids: []const []const u8, makes: ?[]const state.Goal };
@@ -3250,13 +3433,28 @@ const Session = struct {
             const share: StateSnapshot.Share = if (line.parts.len > 0) .parts else for (now.built[0..at]) |earlier| {
                 if (line.steps != null and earlier.feeds(line.goals)) break .rest;
             } else .whole;
-            row.* = .{ .goals = goals, .power_mw = line.power, .nodes = ids, .share = share, .parts = line.parts, .makes = makes, .steps = steps };
+            row.* = .{
+                .goals = goals,
+                .power_mw = line.power,
+                .nodes = ids,
+                .share = share,
+                .parts = line.parts,
+                .makes = makes,
+                .steps = steps,
+                .takes = takes: {
+                    const rows = try arena.alloc(StateSnapshot.Freed, line.takes.len);
+                    for (line.takes, rows) |taken, *taken_row| taken_row.* = .{ .items = try session.goalFlows(taken.items), .from = try session.goalFlows(taken.from) };
+                    break :takes rows;
+                },
+            };
         }
         const built_power = try now.builtPower();
         const unlocked = try arena.dupe(catalog.RecipeIndex, now.unlocked);
         std.mem.sort(catalog.RecipeIndex, unlocked, session.data.recipes, lessRecipeByName);
         const unlocked_refs = try arena.alloc(Ref, unlocked.len);
         for (unlocked, unlocked_refs) |index, *ref| ref.* = .of(session.data.recipes[index]);
+        const freed = try arena.alloc(StateSnapshot.Freed, now.freed.len);
+        for (now.freed, freed) |given, *row| row.* = .{ .items = try session.goalFlows(given.items), .from = try session.goalFlows(given.from) };
         return session.emit(StateSnapshot{
             .path = path,
             .exists = log.exists,
@@ -3274,7 +3472,18 @@ const Session = struct {
             .built_power_mw = built_power,
             .power_left_mw = if (now.power) |budget| try budget.sub(built_power) else null,
             .built_nodes = try session.stateNodes(now.occupied, origin),
+            .freed = freed,
         });
+    }
+
+    /// `goals` as rows of items and rates.
+    fn goalFlows(session: Session, goals: []const state.Goal) Allocator.Error![]const ItemFlow {
+        const rows = try session.ctx.arena.alloc(ItemFlow, goals.len);
+        for (goals, rows) |goal, *row| {
+            const item = session.data.items[goal.item];
+            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = goal.per_minute };
+        }
+        return rows;
     }
 
     /// The nodes at `indexes`, as `fac state show` lists them.
@@ -3387,7 +3596,11 @@ const Session = struct {
                 continue;
             };
             const sum = try rates.items[earlier].?.add(goal.rate.?);
-            const label = if (parsed.command == .state_built) "state built" else "plan";
+            const label = switch (parsed.command) {
+                .state_built => "state built",
+                .state_free => "state free",
+                else => "plan",
+            };
             if (sum.order(.int(plan.max_rate)) == .gt) return .{ .exit = try session.fail(.{
                 .@"error" = .usage,
                 .message = try arena.print("{s} rates of {s}, named more than once, add up to {f}, past the most fac plans, {d}", .{ label, session.data.items[target].name, sum, plan.max_rate }),
@@ -3423,8 +3636,7 @@ const Session = struct {
         for (targets, rates, goals) |target, rate, *goal| goal.* = .{
             .item = target,
             .per_minute = rate orelse most: {
-                const probe = try plan.plan(arena, c, d, session.map, now, target, .one);
-                const most = try plan.maxRate(arena, c, probe);
+                const most = try plan.mostOf(arena, c, d, session.map, now, target);
                 none_fits = most == null;
                 break :most most orelse Rational.one;
             },
@@ -3550,11 +3762,27 @@ const Session = struct {
                 .shows_step = row.shows_step,
                 .extraction = row.extraction,
                 .byproduct_per_minute = row.byproduct,
+                .fed_per_minute = row.fed,
                 .line = row.line,
             };
             const fastest = if (row.line.carrier == .belt) &belt_mk else &pipe_mk;
             fastest.* = @max(fastest.* orelse 0, row.line.mk);
             if (row.line.count > 1) several_lines = true;
+        }
+
+        const fed_rows = try arena.alloc(PlanSnapshot.FedRow, p.fed.len);
+        for (p.fed, fed_rows) |feed, *row| {
+            const it = c.items[feed.item];
+            const from = try arena.alloc(ItemFlow, feed.from.len);
+            for (feed.from, from) |goal, *out| out.* = .{ .item = .of(c.items[goal.item]), .unit = c.items[goal.item].form.unit(), .per_minute = goal.per_minute };
+            // The built step of that line that makes it, by its part id.
+            const part: ?[]const u8 = part: for (now.built) |line| {
+                if (!state.sameGoals(line.goals, feed.from)) continue;
+                for (line.steps orelse &.{}) |step| for (c.recipes[step.recipe].outputs) |output| {
+                    if (output.item == feed.item) break :part try plan.partIdOfRecipe(arena, c, d, step.recipe);
+                };
+            } else null;
+            row.* = .{ .item = .of(it), .unit = it.form.unit(), .per_minute = feed.per_minute, .from = from, .part = part };
         }
 
         const counts = try plan.machineCounts(arena, c, p);
@@ -3581,9 +3809,15 @@ const Session = struct {
         if (wells) try notes.append(arena, "Resource Well Extractors draw 0 MW in the game data; " ++
             "the Resource Well Pressurizer each well needs is not counted in power yet.");
         if (p.taken_in.len > 0) try notes.append(arena, "No recipe fac knows makes what is taken in: gather it, or bring it in.");
-        if (now.built.len > 0 and p.built.len == 0) try notes.append(arena, try arena.print(
+        if (now.built.len > 0 and p.built.len == 0 and p.fed.len == 0) try notes.append(arena, try arena.print(
             "Your built lines ({d}) keep their power, up to {f} MW, and their {f}: this plan gets what is left. " ++
                 "What they make is spoken for, so this plan makes everything it needs anew.",
+            .{ now.built.len, try now.builtPower(), count(now.occupied.len, "node") },
+        ));
+        if (p.built.len == 0 and p.fed.len > 0) try notes.append(arena, try arena.print(
+            "Your built lines ({d}) keep their power, up to {f} MW, and their {f}: this plan gets what is left. " ++
+                "What you freed of their output for other goals ('fac state free') this plan takes first, never more than is freed " ++
+                "or than the lines make, and plans only the rest; the rest of what they make is spoken for.",
             .{ now.built.len, try now.builtPower(), count(now.occupied.len, "node") },
         ));
         if (p.built.len > 0) try notes.append(arena, try arena.print(
@@ -3598,6 +3832,18 @@ const Session = struct {
                 if (now.built.len > p.built.len) "; what the others make is spoken for" else "",
             },
         ));
+        if (p.built.len > 0) {
+            // What was freed of this plan's own lines goes to other goals.
+            const freed_own = for (now.freed) |freed| {
+                if (freed.from.len != p.goals.len) continue;
+                for (freed.from, p.goals) |a, b| {
+                    if (a.item != b.item or a.per_minute.order(b.per_minute) != .eq) break;
+                } else break true;
+            } else false;
+            if (freed_own) try notes.append(arena, "What you freed of those lines' output ('fac state free') goes to other goals, so this plan makes it again.");
+            if (p.fed.len > 0) try notes.append(arena, "It also takes first what you freed of other built lines' output " ++
+                "('fac state free'), never more than is freed or than those lines make.");
+        }
         if (several_lines) try notes.append(arena, "Some flows need more than one line of your fastest belt or pipe; the Line column says how many.");
 
         const goals = try arena.alloc(PlanSnapshot.GoalRow, p.goals.len);
@@ -3658,6 +3904,7 @@ const Session = struct {
             .parts = parts.items,
             .taken_in = try session.itemFlows(p.taken_in),
             .surplus = try session.itemFlows(p.resolution.surplus),
+            .fed = fed_rows,
             .totals = .{
                 .power_mw = p.power,
                 .raw = raw,
@@ -4379,7 +4626,7 @@ test "state commands refuse bad values, lookups, and logs" {
     defer tmp.cleanup();
     const dir = tmp.dir;
     const usage = [_]struct { args: []const [:0]const u8, message: []const u8 }{
-        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, built, undo, show, log" },
+        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, built, free, undo, show, log" },
         .{ .args = &.{ "state", "teir", "3" }, .message = "unknown command 'state teir'" },
         .{ .args = &.{ "state", "tier" }, .message = "'state tier' needs a tier from 0 to 9" },
         .{ .args = &.{ "state", "tier", "10" }, .message = "state tier '10' is not a tier from 0 to 9" },
@@ -4395,6 +4642,9 @@ test "state commands refuse bad values, lookups, and logs" {
         // A sum of rates is held to a rate's bounds, so the log reads it back.
         .{ .args = &.{ "state", "built", "iron ingot", "1/999983", "iron ingot", "1/999979" }, .message = "state built rates of Iron Ingot, named more than once, add up to 1999962/999962000357, finer than a rate fac takes" },
         .{ .args = &.{ "state", "built", "iron ingot", "600000", "iron ingot", "600000" }, .message = "state built rates of Iron Ingot, named more than once, add up to 1200000, past the most fac plans" },
+        .{ .args = &.{ "state", "free" }, .message = "'state free' needs what a built line makes that now feeds other goals" },
+        .{ .args = &.{ "state", "free", "iron ingot", "max" }, .message = "state free rate 'max' is not the rate to free per minute" },
+        .{ .args = &.{ "state", "free", "iron ingot", "600000", "iron ingot", "600000" }, .message = "state free rates of Iron Ingot, named more than once, add up to 1200000, past the most fac plans" },
     };
     for (usage) |case| {
         const result = try runInDir(a, dir, case.args);
@@ -4905,6 +5155,7 @@ fn snapshotForTest(per_minute: Rational, total: Rational, fits: bool, given: Pla
         .shows_step = false,
         .extraction = null,
         .byproduct_per_minute = .zero,
+        .fed_per_minute = .zero,
         .line = .{ .carrier = .belt, .mk = 1, .count = 1 },
     };
     return .{
@@ -4923,6 +5174,7 @@ fn snapshotForTest(per_minute: Rational, total: Rational, fits: bool, given: Pla
         .extraction = &.{},
         .taken_in = &.{},
         .surplus = &.{},
+        .fed = &.{},
         .totals = .{ .power_mw = .zero, .raw = &.{}, .machines = &.{}, .belt_mk = null, .pipe_mk = null },
         .notes = &.{},
     };

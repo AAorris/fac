@@ -270,6 +270,34 @@ Power   90 MW, up to 86.375 MW built, 3.625 MW left
 
 Cases: `state-built`, `state-built-json`, `state-built-plan-power`, `state-built-plan-node`, `state-built-show`, `state-built-show-json`, `state-built-undo`, `state-built-undone-plan`, `state-built-not-fit`, `state-built-not-fit-json`, `state-built-no-reach`, `state-built-not-found`, `state-built-bad-log`, `error-state-built-max`, `state-built-part`, `state-built-part-json`, `state-built-part-nested`, `state-built-part-plan`, `state-built-part-plan-json`, `state-built-part-rest`, `state-built-part-show`, `state-built-part-show-json`, `state-built-part-all-built`, `state-built-part-already`, `state-built-part-not-found`, `state-built-part-not-found-json`, `state-built-part-near`, `state-built-part-undo`, `state-built-old-line-show`, `state-built-old-line-plan`, `state-built-parts-add-up`, `state-built-parts-add-up-log`, `state-built-rounded-power-show`, `state-built-power-rounded-when-too-fine`
 
+## A built line feeds what's next
+
+What a built line makes is spoken for, until you free it for other goals
+with `state free`: all it makes (its goals at their rates), or a rate of
+one item. A plan of other goals then takes what it needs of that first,
+never more than is freed or than the line makes, shows it in the flow as
+"from built line", and plans only the rest. A line built on it records
+what it takes (`takes`), so no later plan takes it again; an undo frees it
+back or takes the free back. `max` plans again until it finds the most
+that fits, since what is freed does not grow with the rate. 2 Smart Plating on a freed Reinforced Iron
+Plate and Rotor line is one Assembler, 15 MW, where from ore it needs
+54.0375 MW and does not fit:
+
+<!-- golden: state-free-plan -->
+```text
+$ fac state power 110
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 1000
+$ fac state built rip 5 rotor 4
+$ fac state free rip 5 rotor 4
+$ fac plan "smart plating" 2
+  fits  power: needs up to 15 MW, 23.625 MW left of the 110 MW budget after 86.375 MW built
+2             Reinforced Iron Plate  from built line         belt Mk 1
+  2  Reinforced Iron Plate  from built line 5 Reinforced Iron Plate and 4 Rotor/reinforced-iron-plate
+```
+
+Cases: `state-free`, `state-free-json`, `state-free-plan`, `state-free-plan-json`, `state-free-plan-more`, `state-free-plan-some`, `state-free-plan-own`, `state-free-more-than-made`, `state-free-nothing-built`, `state-free-undo`, `state-free-undone-plan`, `state-free-built-on`, `state-free-show`, `state-free-show-json`, `state-free-taken-plan`, `state-free-plan-max`, `state-free-plan-rip-max`, `state-free-all-fed`, `state-free-bad-log`, `error-state-free-max`
+
 ## Usage errors and the JSON contract
 
 Usage errors exit 2 and print nothing on stdout. With `--json`, every

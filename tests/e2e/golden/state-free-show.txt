@@ -1,0 +1,48 @@
+# setup: fac state power 110
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5 rotor 4
+# setup: fac state free rip 5 rotor 4
+# setup: fac state built 'smart plating' 2
+$ fac state show
+exit: 0
+--- stdout
+fac.state: 6 events.
+
+Tier    not set
+Power   110 MW, up to 101.375 MW built, 8.625 MW left
+Belt    not set
+Pipe    not set
+Origin  -104,000 / -203,000
+Radius  1000 m
+
+Claimed nodes: none.
+
+Built lines (2), up to 101.375 MW in all; what they make is spoken for, but a plan of their goals builds on their parts and plans only the rest:
+  5 Reinforced Iron Plate and 4 Rotor per minute  whole plan                                                                                                      up to 86.375 MW  1 node
+  2 Smart Plating per minute                      whole plan, takes Reinforced Iron Plate 2, Rotor 2 from the line built for 5 Reinforced Iron Plate and 4 Rotor  up to 15 MW      0 nodes
+
+Built parts, by goals and id:
+  5 Reinforced Iron Plate and 4 Rotor  rotor                  1 x Assembler at 100%
+  5 Reinforced Iron Plate and 4 Rotor  reinforced-iron-plate  1 x Assembler at 100%
+  5 Reinforced Iron Plate and 4 Rotor  iron-plate             2 x Constructor at 75%
+  5 Reinforced Iron Plate and 4 Rotor  screws                 4 x Constructor at 100%
+  5 Reinforced Iron Plate and 4 Rotor  iron-rod               4 x Constructor at 100%
+  5 Reinforced Iron Plate and 4 Rotor  iron-ingot             4 x Smelter at 87.5%
+  2 Smart Plating                      smart-plating          1 x Assembler at 100%
+
+Nodes built on, which no plan uses (1), with meters from the origin:
+  Iron Ore  pure  node  -110,588 / -135,153  681.66  BP_ResourceNode123_5084
+
+Freed for other goals (1): a plan of other goals takes it first, up to what the lines make:
+  5 Reinforced Iron Plate and 4 Rotor per minute  from the line built for 5 Reinforced Iron Plate and 4 Rotor
+
+Unlocked alternate recipes: none.
+--- stderr
+--- file fac.state
+power 110
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; steps Recipe_Rotor_C 1 at 100%, Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 4 at 100%, Recipe_IngotIron_C 4 at 87.5%; power 86.375; nodes BP_ResourceNode123_5084
+free Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; from Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4
+built Desc_SpaceElevatorPart_1_C 2; steps Recipe_SpaceElevatorPart_1_C 1 at 100%; takes Desc_IronPlateReinforced_C 2 Desc_Rotor_C 2 from Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; power 15

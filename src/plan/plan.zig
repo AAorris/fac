@@ -32,7 +32,10 @@
 //!   their power and their nodes: the power limit is the budget less what
 //!   they draw, and no extractor goes on a node one stands on. Their
 //!   outputs feed what the player built them for, so a plan never counts
-//!   them as supply: it makes everything it needs anew.
+//!   them as supply: it makes everything it needs anew, unless the player
+//!   frees some of a line's output for other goals (`state.Free`). Then a
+//!   plan of other goals takes what it needs of that first, never more
+//!   than is freed or than the line makes, and plans only the rest.
 //! - **Belts and pipes.** Every edge of the flow gets the slowest belt or
 //!   pipe that carries it in one line, up to the player's fastest; past
 //!   that, as many lines of their fastest as it takes. That is a note for
@@ -250,6 +253,12 @@ pub const Plan = struct {
     /// The built lines of this factory, as indexes into the state's
     /// `built`, in log order: those whose goals are the plan's.
     built: []const u32 = &.{},
+    /// What other factories' built lines free for this plan to take
+    /// (`Factory.feeds`), whether it takes it or not.
+    feeds: []const Feed = &.{},
+    /// What the plan takes of `feeds`: at most what each offers, and only
+    /// what it uses, each positive, in the order of `feeds`.
+    fed: []const Feed = &.{},
 
     pub fn fits(p: Plan) bool {
         for (p.limits) |limit| if (limit.binding()) return false;
@@ -270,6 +279,47 @@ pub fn plan(
 ) (Error || error{NotPositive})!Plan {
     const goals = try arena.dupe(ItemRate, &.{.{ .item = target, .per_minute = per_minute }});
     return planGoals(arena, c, d, map, s, goals);
+}
+
+/// The most of `target` per minute that fits the state `s`, as `fac plan`
+/// takes a rate: `maxRate` of the plan of 1 a minute, which scales it.
+/// A plan that takes what built lines free (`Plan.fed`) does not scale,
+/// as the freed output stays the same at any rate: then the most that
+/// fits is found by planning again, the rates in millionths halved
+/// apart, since a higher rate never needs less. Null when none fits.
+pub fn mostOf(
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    target: ItemIndex,
+) (Error || error{NotPositive})!?Rational {
+    const probe = try plan(arena, c, d, map, s, target, .one);
+    if (probe.fed.len == 0) return maxRate(arena, c, probe);
+    const scale = 1_000_000;
+    const Fit = struct {
+        fn at(a: Allocator, cc: Catalog, dd: resolve.Defaults, m: catalog.Map, st: state.State, t: ItemIndex, millionths: i64) (Allocator.Error || error{NotPositive})!bool {
+            const rate = Rational.int(millionths).div(.int(scale)) catch return false;
+            const p = plan(a, cc, dd, m, st, t, rate) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.NotPositive => return error.NotPositive,
+                // Past what fac computes exactly: it does not fit.
+                else => return false,
+            };
+            return p.fits();
+        }
+    };
+    var lo: i64 = 1; // the least rate `fac plan` takes
+    var hi: i64 = max_rate * scale;
+    if (!try Fit.at(arena, c, d, map, s, target, lo)) return null;
+    if (try Fit.at(arena, c, d, map, s, target, hi)) return .int(max_rate);
+    // lo fits, hi does not.
+    while (hi - lo > 1) {
+        const middle = lo + @divFloor(hi - lo, 2);
+        if (try Fit.at(arena, c, d, map, s, target, middle)) lo = middle else hi = middle;
+    }
+    return try Rational.int(lo).div(.int(scale));
 }
 
 /// Plans every goal in `goals` at once under the state `s`: one
@@ -301,8 +351,21 @@ pub const Factory = struct {
     /// or made by no recipe) counts what the lines make of it as their
     /// goals or parts, and what their steps make of it beyond what they
     /// use, since the lines' own extraction or intake covers what their
-    /// steps use of it.
+    /// steps use of it. What the player freed of it for other goals is not
+    /// made for it any more.
     supply: []const ItemRate = &.{},
+    /// What other factories' built lines free for these goals to take,
+    /// each positive: at most what is freed, and what the lines make.
+    feeds: []const Feed = &.{},
+};
+
+/// Output of another factory's built lines that a plan may take, or
+/// takes (`state.Free`).
+pub const Feed = struct {
+    item: ItemIndex,
+    per_minute: Rational,
+    /// The goals of the factory whose built lines make it.
+    from: []const state.Goal,
 };
 
 /// The built lines of the factory `goals` name under the state `s`, and
@@ -310,6 +373,110 @@ pub const Factory = struct {
 pub fn builtFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, goals: []const ItemRate) Error!Factory {
     const wanted = try arena.alloc(state.Goal, goals.len);
     for (goals, wanted) |goal, *w| w.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+    var factory = try madeBy(arena, c, d, s, wanted);
+    // What the player freed of this factory's output is made for other
+    // goals now, not for these.
+    if (factory.lines.len > 0) {
+        const supply = try arena.dupe(ItemRate, factory.supply);
+        for (s.freed) |freed| {
+            if (!state.sameGoals(freed.from, wanted)) continue;
+            for (freed.items) |item| for (supply) |*given| {
+                if (given.item != item.item) continue;
+                given.per_minute = if (given.per_minute.order(item.per_minute) == .gt) try given.per_minute.sub(item.per_minute) else .zero;
+            };
+        }
+        var kept: std.ArrayList(ItemRate) = .empty;
+        for (supply) |given| if (given.per_minute.isPositive()) try kept.append(arena, given);
+        factory.supply = kept.items;
+    }
+    factory.feeds = try feedsFor(arena, c, d, s, wanted);
+    return factory;
+}
+
+/// What other factories' built lines free for `goals` to take: for each
+/// factory, in the order the log first frees from it, each item it frees,
+/// at most what its built lines make, less what earlier frees took.
+fn feedsFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, goals: []const state.Goal) Error![]const Feed {
+    var feeds: std.ArrayList(Feed) = .empty;
+    for (s.freed, 0..) |freed, index| {
+        if (state.sameGoals(freed.from, goals)) continue;
+        const first = for (s.freed[0..index]) |earlier| {
+            if (state.sameGoals(earlier.from, freed.from)) break false;
+        } else true;
+        if (!first) continue;
+        // Every free from this factory, capped at what its lines make.
+        const made = (try madeBy(arena, c, d, s, freed.from)).supply;
+        const left = try arena.alloc(Rational, made.len);
+        for (made, left) |given, *rate| rate.* = given.per_minute;
+        for (s.freed[index..]) |later| {
+            if (!state.sameGoals(later.from, freed.from)) continue;
+            for (later.items) |item| for (made, left) |given, *rate| {
+                if (given.item != item.item or !rate.isPositive()) continue;
+                const freeing = if (item.per_minute.order(rate.*) == .lt) item.per_minute else rate.*;
+                rate.* = try rate.sub(freeing);
+                for (feeds.items) |*feed| {
+                    if (feed.item == item.item and feed.from.ptr == freed.from.ptr) {
+                        feed.per_minute = try feed.per_minute.add(freeing);
+                        break;
+                    }
+                } else try feeds.append(arena, .{ .item = item.item, .per_minute = freeing, .from = freed.from });
+            };
+        }
+    }
+    // What built lines already take of it, from the first feeds of each
+    // item on.
+    for (s.built) |line| for (line.takes) |taken| for (taken.items) |item| for (feeds.items) |*feed| {
+        if (feed.item != item.item or !state.sameGoals(feed.from, taken.from)) continue;
+        feed.per_minute = if (feed.per_minute.order(item.per_minute) == .gt) try feed.per_minute.sub(item.per_minute) else .zero;
+    };
+    var kept: std.ArrayList(Feed) = .empty;
+    for (feeds.items) |feed| if (feed.per_minute.isPositive()) try kept.append(arena, feed);
+    return kept.items;
+}
+
+/// Where `fac state free` frees `items` from: the goals of the first
+/// factory in the log whose built lines make every one of them at its
+/// rate, beyond what earlier frees took (`from`); else none, and what
+/// every factory has left to free (`left`).
+pub const FreeFrom = struct {
+    from: ?[]const state.Goal,
+    left: []const Feed,
+};
+
+/// Finds where `items`, each once, are freed from under the state `s`.
+pub fn freeFrom(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, items: []const state.Goal) Error!FreeFrom {
+    var left: std.ArrayList(Feed) = .empty;
+    for (s.built, 0..) |line, index| {
+        if (line.steps == null) continue;
+        const seen = for (s.built[0..index]) |earlier| {
+            if (earlier.feeds(line.goals)) break true;
+        } else false;
+        if (seen) continue;
+        const start = left.items.len;
+        for ((try madeBy(arena, c, d, s, line.goals)).supply) |given| {
+            var rest = given.per_minute;
+            for (s.freed) |freed| {
+                if (!state.sameGoals(freed.from, line.goals)) continue;
+                for (freed.items) |item| {
+                    if (item.item == given.item) rest = if (rest.order(item.per_minute) == .gt) try rest.sub(item.per_minute) else .zero;
+                }
+            }
+            if (rest.isPositive()) try left.append(arena, .{ .item = given.item, .per_minute = rest, .from = line.goals });
+        }
+        const all = for (items) |item| {
+            const enough = for (left.items[start..]) |feed| {
+                if (feed.item == item.item) break feed.per_minute.order(item.per_minute) != .lt;
+            } else false;
+            if (!enough) break false;
+        } else true;
+        if (all) return .{ .from = line.goals, .left = left.items };
+    }
+    return .{ .from = null, .left = left.items };
+}
+
+/// The built lines whose goals are `wanted`, and what they make for
+/// them, before any of it is freed.
+fn madeBy(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, wanted: []const state.Goal) Error!Factory {
     var lines: std.ArrayList(u32) = .empty;
     for (s.built, 0..) |line, index| {
         if (line.feeds(wanted)) try lines.append(arena, @intCast(index));
@@ -349,7 +516,8 @@ pub fn planWith(
     goals: []const ItemRate,
     factory: Factory,
 ) (Error || error{NotPositive})!Plan {
-    const resolution = try resolve.goalsWith(arena, c, d, goals, factory.supply);
+    const fed = try takeFeeds(arena, c, d, goals, factory);
+    const resolution = try resolve.goalsWith(arena, c, d, goals, try withFeeds(arena, factory.supply, fed));
     var power = Rational.zero;
 
     const steps = try arena.alloc(Step, resolution.runs.len);
@@ -425,7 +593,46 @@ pub fn planWith(
         .pipe = s.pipe,
         .supply = factory.supply,
         .built = factory.lines,
+        .feeds = factory.feeds,
+        .fed = fed,
     };
+}
+
+/// What a plan of `goals` takes of `factory.feeds`: only what it uses,
+/// each item's feeds taken in order. Each positive.
+fn takeFeeds(arena: Allocator, c: Catalog, d: resolve.Defaults, goals: []const ItemRate, factory: Factory) (Error || error{NotPositive})![]const Feed {
+    if (factory.feeds.len == 0) return &.{};
+    // Planned with every feed, what is left over of an item fed is
+    // surplus: that much of its feeds goes untaken.
+    const all = try resolve.goalsWith(arena, c, d, goals, try withFeeds(arena, factory.supply, factory.feeds));
+    var fed: std.ArrayList(Feed) = .empty;
+    for (factory.feeds, 0..) |feed, index| {
+        var offered: Rational = .zero;
+        for (factory.feeds) |other| {
+            if (other.item == feed.item) offered = try offered.add(other.per_minute);
+        }
+        var left: Rational = .zero;
+        for (all.surplus) |surplus| {
+            if (surplus.item == feed.item) left = surplus.per_minute;
+        }
+        // What the plan uses of the item's feeds, less what the earlier
+        // ones give.
+        var used = if (left.order(offered) == .lt) try offered.sub(left) else Rational.zero;
+        for (factory.feeds[0..index]) |earlier| {
+            if (earlier.item == feed.item) used = if (used.order(earlier.per_minute) == .gt) try used.sub(earlier.per_minute) else .zero;
+        }
+        const taking = if (used.order(feed.per_minute) == .lt) used else feed.per_minute;
+        if (taking.isPositive()) try fed.append(arena, .{ .item = feed.item, .per_minute = taking, .from = feed.from });
+    }
+    return fed.items;
+}
+
+/// `supply` and what `fed` gives, as one supply.
+fn withFeeds(arena: Allocator, supply: []const ItemRate, fed: []const Feed) Allocator.Error![]const ItemRate {
+    const all = try arena.alloc(ItemRate, supply.len + fed.len);
+    @memcpy(all[0..supply.len], supply);
+    for (fed, all[supply.len..]) |feed, *given| given.* = .{ .item = feed.item, .per_minute = feed.per_minute };
+    return all;
 }
 
 const Reach = struct { origin: catalog.Position, radius_cm: u32 };
@@ -641,6 +848,9 @@ pub const Source = enum {
     byproduct,
     /// Parts of this factory already built make it (`Plan.supply`).
     built,
+    /// Other factories' built lines make it, freed for this plan
+    /// (`Plan.fed`).
+    fed,
 };
 
 /// One line of the flow tree: an item, and the edge that carries it to
@@ -666,6 +876,9 @@ pub const FlowRow = struct {
     extraction: ?u32,
     /// Per minute made of it by steps other than its default.
     byproduct: Rational,
+    /// Per minute taken of it from other factories' built lines
+    /// (`Plan.fed`).
+    fed: Rational = .zero,
     line: Line,
 };
 
@@ -702,6 +915,9 @@ pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]
     for (p.taken_in) |t| taken[t.item] = true;
     var supplied = try std.bit_set.Dynamic.initEmpty(arena, n);
     for (p.supply) |given| supplied.set(given.item);
+    const fed = try arena.alloc(Rational, n);
+    @memset(fed, .zero);
+    for (p.fed) |feed| fed[feed.item] = try fed[feed.item].add(feed.per_minute);
 
     var walk: Walk = .{
         .arena = arena,
@@ -714,6 +930,7 @@ pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]
         .taken = taken,
         .inputs = inputs,
         .supplied = supplied,
+        .fed = fed,
         .seen = try std.bit_set.Dynamic.initEmpty(arena, n),
         .shown = try std.bit_set.Dynamic.initEmpty(arena, p.steps.len),
     };
@@ -733,6 +950,8 @@ const Walk = struct {
     inputs: []const []const ItemRate,
     /// Items parts already built make.
     supplied: std.bit_set.Dynamic,
+    /// Per item, what the plan takes from other factories' built lines.
+    fed: []const Rational,
     seen: std.bit_set.Dynamic,
     shown: std.bit_set.Dynamic,
     rows: std.ArrayList(FlowRow) = .empty,
@@ -752,6 +971,8 @@ const Walk = struct {
             .recipe
         else if (w.supplied.isSet(item))
             .built
+        else if (w.fed[item].isPositive())
+            .fed
         else
             .byproduct;
         try w.rows.append(w.arena, .{
@@ -765,6 +986,7 @@ const Walk = struct {
             .shows_step = shows_step and source == .recipe,
             .extraction = w.extraction_of[item],
             .byproduct = w.byproduct[item],
+            .fed = w.fed[item],
             .line = try .of(w.c.items[item].form, per_minute, if (w.c.items[item].form.isFluid()) w.p.pipe else w.p.belt),
         });
         if (!shows_step or source != .recipe) return;
@@ -832,7 +1054,8 @@ fn slug(text: []const u8, buffer: *[state.max_part_id]u8) []const u8 {
 /// that one's branch uses of it and the rest of its step, so a root the
 /// other branches use up adds nothing. Each root makes the items it is the
 /// default for. Planning these goals with the plan's factory (`planWith`,
-/// with `p.supply`) plans exactly the union of those branches.
+/// with `p.supply` and `p.feeds`) plans exactly the union of those
+/// branches.
 pub fn partGoals(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan, roots: []const u32) (Error || error{NotPositive})![]const ItemRate {
     const step_of = try arena.alloc(?u32, c.items.len);
     @memset(step_of, null);
@@ -871,11 +1094,12 @@ pub fn partGoals(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan, roo
     // the top down, adds what its step makes beyond what the branches over
     // it use: then it runs whole too, and the roots under it see that.
     var goals: std.ArrayList(ItemRate) = .empty;
+    const supply = try withFeeds(arena, p.supply, p.fed);
     for (unique.items) |root| {
         const step = p.steps[root];
         var share: Rational = .zero;
         if (goals.items.len > 0) {
-            const so_far = try resolve.goalsWith(arena, c, d, goals.items, p.supply);
+            const so_far = try resolve.goalsWith(arena, c, d, goals.items, supply);
             for (so_far.runs) |run| {
                 if (run.recipe == step.recipe) share = run.machines;
             }
@@ -1619,6 +1843,76 @@ test "parts built feed a later plan of the same goals, which plans only the rest
     with_ore.goals = &.{ .{ .item = F.ore, .per_minute = .int(7) }, .{ .item = F.plate, .per_minute = .int(10) } };
     const none_left = try planGoals(a, w.c, w.d, F.map, .{ .built = &.{with_ore} }, &ore);
     try testing.expectEqual(@as(usize, 0), none_left.steps.len + none_left.extraction.len + none_left.resolution.surplus.len);
+}
+
+test "freed output feeds other goals first, never past what is freed, made, or taken by lines built on it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const w = try F.world(a);
+    // A line built for 15 rods a minute, 10 of them freed.
+    const rods = [_]ItemRate{.{ .item = F.rod, .per_minute = .int(15) }};
+    const line: state.Built = .{ .goals = &.{.{ .item = F.rod, .per_minute = .int(15) }}, .power = .zero, .nodes = &.{}, .steps = try builtSteps(a, try F.plannedGoals(a, .{}, &rods)) };
+    const freed: state.Free = .{ .items = &.{.{ .item = F.rod, .per_minute = .int(10) }}, .from = line.goals };
+    const s: state.State = .{ .built = &.{line}, .freed = &.{freed} };
+    // 10 plates use 5 rods: all from the line, so no rod step.
+    const small = try F.plannedGoals(a, s, &.{.{ .item = F.plate, .per_minute = .int(10) }});
+    try testing.expectEqual(@as(usize, 1), small.fed.len);
+    try testing.expectEqual(Rational.int(5), small.fed[0].per_minute);
+    try testing.expect(state.sameGoals(line.goals, small.fed[0].from));
+    for (small.steps) |step| try testing.expect(firstOutput(w.c, step.recipe) != F.rod);
+    const rows = try flow(a, w.c, w.d, small);
+    const rod_row = for (rows) |row| {
+        if (row.item == F.rod) break row;
+    } else return error.TestUnexpectedResult;
+    try testing.expectEqual(Source.fed, rod_row.source);
+    try testing.expectEqual(Rational.int(5), rod_row.fed);
+    try testing.expectEqual(@as(usize, 0), small.resolution.surplus.len);
+    try testing.expectEqual(@as(?[]const Rational, null), (try suggest(a, w.c, w.d, F.map, s, small)).max_rates);
+    // 30 plates use 15: 10 from the line, the rest planned.
+    const big = try F.plannedGoals(a, s, &.{.{ .item = F.plate, .per_minute = .int(30) }});
+    try testing.expectEqual(Rational.int(10), big.fed[0].per_minute);
+    const rod_step = for (big.steps) |step| {
+        if (firstOutput(w.c, step.recipe) == F.rod) break step;
+    } else return error.TestUnexpectedResult;
+    try testing.expectEqual(try Rational.init(1, 3), rod_step.exact);
+    // The line's own goals plan only what is not freed: 10 rods again.
+    const own = try F.plannedGoals(a, s, &rods);
+    try testing.expectEqual(@as(usize, 0), own.fed.len);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.rod, .per_minute = .int(5) }}, own.supply);
+    // Freed past what the line makes, a plan takes only what it makes.
+    var over = s;
+    over.freed = &.{ freed, .{ .items = &.{.{ .item = F.rod, .per_minute = .int(10) }}, .from = line.goals } };
+    try testing.expectEqual(Rational.int(15), (try F.plannedGoals(a, over, &.{.{ .item = F.plate, .per_minute = .int(40) }})).fed[0].per_minute);
+    // A line built on it takes 5: 5 are left for the next plan.
+    var on_it = line;
+    on_it.goals = &.{.{ .item = F.plate, .per_minute = .int(10) }};
+    on_it.takes = &.{.{ .items = &.{.{ .item = F.rod, .per_minute = .int(5) }}, .from = line.goals }};
+    const taken: state.State = .{ .built = &.{ line, on_it }, .freed = &.{freed} };
+    try testing.expectEqual(Rational.int(5), (try F.plannedGoals(a, taken, &.{.{ .item = F.plate, .per_minute = .int(20) }})).fed[0].per_minute);
+    // What it takes of one line leaves another line's free whole.
+    const other: state.Built = .{ .goals = &.{.{ .item = F.rod, .per_minute = .int(20) }}, .power = .zero, .nodes = &.{}, .steps = try builtSteps(a, try F.plannedGoals(a, .{}, &.{.{ .item = F.rod, .per_minute = .int(20) }})) };
+    const two: state.State = .{ .built = &.{ line, other, on_it }, .freed = &.{ freed, .{ .items = &.{.{ .item = F.rod, .per_minute = .int(10) }}, .from = other.goals } } };
+    const both = try F.plannedGoals(a, two, &.{.{ .item = F.plate, .per_minute = .int(60) }});
+    try testing.expectEqual(@as(usize, 2), both.fed.len);
+    try testing.expect(state.sameGoals(line.goals, both.fed[0].from));
+    try testing.expectEqual(Rational.int(5), both.fed[0].per_minute);
+    try testing.expect(state.sameGoals(other.goals, both.fed[1].from));
+    try testing.expectEqual(Rational.int(10), both.fed[1].per_minute);
+    // Undone, the line feeds nothing.
+    try testing.expectEqual(@as(usize, 0), (try F.plannedGoals(a, .{ .built = &.{line} }, &.{.{ .item = F.plate, .per_minute = .int(10) }})).fed.len);
+    // Where a free comes from: the first line that makes it all.
+    const found = try freeFrom(a, w.c, w.d, .{ .built = &.{line} }, &.{.{ .item = F.rod, .per_minute = .int(15) }});
+    try testing.expect(state.sameGoals(line.goals, found.from.?));
+    const short = try freeFrom(a, w.c, w.d, s, &.{.{ .item = F.rod, .per_minute = .int(6) }});
+    try testing.expectEqual(@as(?[]const state.Goal, null), short.from);
+    try testing.expectEqual(Rational.int(5), short.left[0].per_minute);
+}
+
+/// The first item `recipe` makes, in the fixture.
+fn firstOutput(c: Catalog, recipe: RecipeIndex) ItemIndex {
+    return c.recipes[recipe].outputs[0].item;
 }
 
 test "property: a part and the rest planned after it are the whole plan, step by step" {

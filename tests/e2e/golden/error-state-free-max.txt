@@ -1,0 +1,6 @@
+$ fac state free rip max
+exit: 2
+--- stdout
+--- stderr
+fac: state free rate 'max' is not the rate to free per minute, such as 5, 2.5, or 10/3: 'fac state show' lists what built lines make
+Run 'fac help' for usage.

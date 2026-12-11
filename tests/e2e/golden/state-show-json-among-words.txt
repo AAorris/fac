@@ -21,6 +21,7 @@ exit: 0
   "built_power_mw_fraction": "0",
   "power_left_mw": null,
   "power_left_mw_fraction": null,
-  "built_nodes": []
+  "built_nodes": [],
+  "freed": []
 }
 --- stderr

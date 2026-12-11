@@ -1,0 +1,11 @@
+--- file fac.state
+power 60
+free Desc_IronPlateReinforced_C 5
+$ fac state show
+exit: 1
+--- stdout
+--- stderr
+fac: fac.state:2: free needs what it frees, then where from: 'free Desc_IronPlate_C 5; from Desc_IronPlate_C 5'
+--- file fac.state
+power 60
+free Desc_IronPlateReinforced_C 5

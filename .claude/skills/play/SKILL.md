@@ -250,6 +250,35 @@ builds on it; "another rate is another factory", so such a plan offers
 no lower rate to fit. A line logged before fac recorded steps ("whole
 plan, no parts recorded" in `fac state show`) feeds no plan.
 
+5. **Build on it: free its output.** When the player says a built line
+   now feeds the next thing ("the plates and rotors go to Smart Plating
+   now"), log that before you plan it: `fac state free rip 5 rotor 4
+   --json` frees all the line makes (its goals at their rates), `fac
+   state free rip 2 --json` only 2 a minute. Then plan the next goal:
+   fac takes what it needs from the line first, never more than is freed
+   or than the line makes, and plans only the rest. Read `fed[]` back:
+   "2 Reinforced Iron Plate and 2 Rotor a minute come from your line;
+   you build one Assembler, 15 MW":
+
+<!-- golden: state-free-plan -->
+```text
+$ fac state free rip 5 rotor 4
+$ fac plan "smart plating" 2
+  fits  power: needs up to 15 MW, 23.625 MW left of the 110 MW budget after 86.375 MW built
+2             Reinforced Iron Plate  from built line         belt Mk 1
+  2  Reinforced Iron Plate  from built line 5 Reinforced Iron Plate and 4 Rotor/reinforced-iron-plate
+```
+
+   From ore, the same 2 a minute needs 54.0375 MW and does not fit the
+   23.625 MW left. Ask more than the line gives and fac plans the rest
+   (`+ 5 from built line` beside the step that makes it). Log the new
+   line built as usual (`fac state built "smart plating" 2`): it records
+   what it `takes`, so no later plan takes the same output again. `fac
+   state free` fails, exit 1, when no one built line has that much left
+   to free; its `message` says what each has left. A plan of the old
+   line's own goals now plans what was freed again. `fac state undo`
+   takes a free back.
+
 `fac state show` lists the built lines, the power they draw and what is
 left, the nodes they stand on, and the built parts by goals and id;
 `fac state undo` takes the last one back. `fac state built` logs nothing, exit 1, when the line does not fit
@@ -285,8 +314,11 @@ Say these when they matter, every time, not once per session:
   Underclocked machines draw less in game.
 - **Extraction uses the slowest extractor**: Miner Mk.1 rates, so a
   player with Mk.2 or Mk.3 miners needs fewer, or can underclock.
-- Built lines' outputs are never used as supply by a later plan, and
-  belts are not counted as spent (a belt Mk is a tier, not a capacity).
+- Built lines' outputs are used by a later plan only once the player frees
+  them (`fac state free`); a plan that takes freed output offers no lower
+  rate (`max` still finds the most that fits). Freed output is not placed:
+  fac does not say where the line's belts end or how to route them.
+  Belts are not counted as spent (a belt Mk is a tier, not a capacity).
 - Alternates the player unlocked are listed (`unlocked_alternates`), never
   used. Resource Well pressurizer power is not counted (a plan note says
   so). Unlocks are never suggested.

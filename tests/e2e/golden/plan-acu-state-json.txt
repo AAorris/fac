@@ -218,6 +218,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -242,6 +244,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -266,6 +270,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -290,6 +296,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -314,6 +322,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -338,6 +348,8 @@ exit: 1
         "extraction": 3,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 2,
@@ -362,6 +374,8 @@ exit: 1
         "extraction": 0,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 2,
@@ -386,6 +400,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -410,6 +426,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 3,
@@ -434,6 +452,8 @@ exit: 1
         "extraction": 2,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 3,
@@ -458,6 +478,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 2,
@@ -482,6 +504,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 3,
@@ -506,6 +530,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -530,6 +556,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -554,6 +582,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -578,6 +608,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -602,6 +634,8 @@ exit: 1
         "extraction": 1,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "pipe",
           "mk": 1,
@@ -626,6 +660,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -650,6 +686,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -674,6 +712,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -698,6 +738,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -722,6 +764,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 2,
@@ -746,6 +790,8 @@ exit: 1
         "extraction": 3,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 3,
@@ -770,6 +816,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 2,
@@ -794,6 +842,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -818,6 +868,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 2,
@@ -842,6 +894,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -866,6 +920,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -890,6 +946,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -914,6 +972,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -938,6 +998,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -962,6 +1024,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -986,6 +1050,8 @@ exit: 1
         "extraction": 4,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 2,
@@ -1010,6 +1076,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 2,
@@ -1034,6 +1102,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -1058,6 +1128,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -1082,6 +1154,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -1106,6 +1180,8 @@ exit: 1
         "extraction": null,
         "byproduct_per_minute": 0,
         "byproduct_per_minute_fraction": "0",
+        "fed_per_minute": 0,
+        "fed_per_minute_fraction": "0",
         "line": {
           "carrier": "belt",
           "mk": 1,
@@ -3102,6 +3178,7 @@ exit: 1
         "per_minute_fraction": "42"
       }
     ],
+    "fed": [],
     "totals": {
       "power_mw": 706.0125,
       "power_mw_fraction": "56481/80",
