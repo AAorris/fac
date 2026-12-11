@@ -1548,7 +1548,8 @@ const PlanSnapshot = struct {
         max_rate: ?[]const u8,
         /// The smallest radius, in meters, that puts enough nodes in reach
         /// for every supply limit that binds. Null when none binds in
-        /// reach, or when no radius up to 20,000 m covers one that binds.
+        /// reach, when no radius up to 20,000 m covers one that binds, or
+        /// when the plan at that radius passes what fac computes exactly.
         radius_m: ?Rational,
         /// The power budget the plan needs, rounded up to 6 decimals, with
         /// `radius_m` in the state when it is set, else as the plan stands.
@@ -1875,6 +1876,18 @@ const PlanSnapshot = struct {
             try w.print("  Or keep {s}{s} per minute with {s}:\n", .{ try readableRate(out.arena, s.per_minute, .nearest), unit, try std.mem.join(out.arena, " and ", lifts.items) });
             for (commands.items) |command| try w.print("    {s}\n", .{command});
         }
+        // Every row has a radius, yet none is offered: fac cannot plan at
+        // the widest of them.
+        const widest = widest: {
+            if (lifted) break :widest null;
+            var most: ?Rational = null;
+            for (lift.supply) |row| {
+                const r = row.radius_m orelse break :widest null;
+                if (most == null or r.order(most.?) == .gt) most = r;
+            }
+            break :widest most;
+        };
+        if (widest) |r| try w.print("  No radius is offered: the plan at {f} m passes what fac computes exactly, and the claims below may too.\n", .{r});
         for (lift.supply) |row| {
             try w.print("  {s}: ", .{row.resource.name});
             const fluid = std.mem.eql(u8, row.unit, catalog.Form.liquid.unit());
@@ -3233,6 +3246,11 @@ fn runInDir(arena: Allocator, dir: std.Io.Dir, args: []const [:0]const u8) !RunR
         .machines = fixture.machines,
         .map = try mapdata.decode(arena, mapdata.minimal_mapdata, fixture.items, &map_diagnostic),
     };
+    return runOn(arena, dir, data, args);
+}
+
+/// `runInDir` on `data`.
+fn runOn(arena: Allocator, dir: std.Io.Dir, data: *const catalog.Dataset, args: []const [:0]const u8) !RunResult {
     var stdout: std.Io.Writer.Allocating = .init(arena);
     var stderr: std.Io.Writer.Allocating = .init(arena);
     const code = try run(.{ .arena = arena, .stdout = &stdout.writer, .stderr = &stderr.writer, .data = data, .io = testing.io, .dir = dir }, args);
@@ -3762,6 +3780,46 @@ test "with --json, numbers past what fac computes are one JSON failure too" {
     try testing.expectEqualStrings("iron ingot", parsed.query.?);
 }
 
+test "a plan whose numbers pass what fac computes fails, and a simpler rate plans" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var docs_diagnostic: docs.Diagnostic = .{};
+    const fixture = try docs.decode(a, docs.minimal_docs, &docs_diagnostic);
+    var map_diagnostic: mapdata.Diagnostic = .{};
+    // Cycles of 1/7^15 seconds: at 1 a minute the plan's numbers fit i64,
+    // at 999999/999983 they do not.
+    const recipes = try a.dupe(catalog.Recipe, fixture.recipes);
+    for (recipes) |*recipe| recipe.duration = try .init(1, 4_747_561_509_943);
+    const data: catalog.Dataset = .{
+        .items = fixture.items,
+        .recipes = recipes,
+        .machines = fixture.machines,
+        .map = try mapdata.decode(a, mapdata.minimal_mapdata, fixture.items, &map_diagnostic),
+    };
+    const message = "the plan's numbers grow past what fac computes exactly; try a simpler rate";
+
+    const simple = try runOn(a, tmp.dir, &data, &.{ "plan", "iron ingot", "1" });
+    try testing.expectEqual(exit_ok, simple.code);
+    try testing.expectEqualStrings("", simple.stderr);
+    try testing.expect(std.mem.startsWith(u8, simple.stdout, "Plan: 1 Iron Ingot per minute."));
+
+    const text = try runOn(a, tmp.dir, &data, &.{ "plan", "iron ingot", "999999/999983" });
+    try testing.expectEqual(exit_failed, text.code);
+    try testing.expectEqualStrings("", text.stdout);
+    try testing.expectEqualStrings("fac: " ++ message ++ "\n", text.stderr);
+
+    const json = try runOn(a, tmp.dir, &data, &.{ "plan", "iron ingot", "999999/999983", "--json" });
+    try testing.expectEqual(exit_failed, json.code);
+    try testing.expectEqualStrings("", json.stdout);
+    const failure = try std.json.parseFromSliceLeaky(Failure, a, json.stderr, .{});
+    try testing.expectEqual(Failure.Reason.failed, failure.@"error");
+    try testing.expectEqualStrings(message, failure.message);
+    try testing.expectEqualStrings("iron ingot", failure.query.?);
+}
+
 test "a plan gives the same numbers as text and as JSON" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -3920,6 +3978,17 @@ test "plan text: power alone is never offered while a supply limit still binds" 
     try s.text(&out);
     try testing.expect(std.mem.find(u8, text.written(), "Or keep") == null);
     try testing.expect(std.mem.find(u8, text.written(), "Power: the plan as it stands needs a budget of 90 MW") != null);
+    // And it says why no radius is offered, before the row's own.
+    const why = std.mem.find(u8, text.written(), "  No radius is offered: the plan at 800 m passes what fac computes exactly, and the claims below may too.\n").?;
+    try testing.expect(why < std.mem.find(u8, text.written(), "Iron Ore: a radius of 800 m covers").?);
+    // A row with no radius of its own is no such case.
+    var short = supply;
+    short[0].radius_m = null;
+    const plain = snapshotForTest(.one, .one, false, .{ .max_per_minute = null, .max_rate = null, .radius_m = null, .power_mw = .int(90), .supply = &short });
+    var again: Writer.Allocating = .init(a);
+    var out_again: Output = .{ .arena = a, .w = &again.writer };
+    try plain.text(&out_again);
+    try testing.expect(std.mem.find(u8, again.written(), "No radius is offered") == null);
 }
 
 test "a plan's suggestions: the most that fits, and 'max' plans it" {

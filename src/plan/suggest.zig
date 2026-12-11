@@ -53,8 +53,9 @@ pub const Suggestions = struct {
     /// Each supply limit that binds, in limit order.
     supply: []const Supply,
     /// The smallest radius, in cm, that puts enough nodes in reach for
-    /// every binding supply limit. Null when none binds in reach, or when
-    /// the map cannot cover one that binds: then no radius makes it fit.
+    /// every binding supply limit. Null when none binds in reach, when
+    /// the map cannot cover one that binds (then no radius makes it fit),
+    /// or when the plan at that radius passes what fac computes exactly.
     radius: ?u32,
     /// The power budget the plan needs, in MW, rounded up to 6 decimals,
     /// with `radius` in the state when it is set, else as the plan
@@ -110,22 +111,23 @@ pub fn suggest(
     }
     if (!coverable) radius = null;
 
+    // The plan at the radius, with or without a budget: other extractors
+    // can pass i64 where the plan's did not. Then the radius goes
+    // unsuggested, and the power is the plan's as it stands. Each
+    // resource's own radius and claims stay: they are the map's facts.
+    var needed = p.power;
+    if (radius) |r| {
+        var wider = s;
+        wider.radius = r;
+        if (plan_.plan(arena, c, d, map, wider, p.target, p.per_minute)) |at_radius| {
+            needed = at_radius.power;
+        } else |err| switch (err) {
+            error.Overflow => radius = null,
+            else => |e| return e,
+        }
+    }
     var power: ?Rational = null;
     if (s.power) |budget| {
-        var needed = p.power;
-        if (radius) |r| {
-            var wider = s;
-            wider.radius = r;
-            // Other extractors can pass i64 where the plan's did not;
-            // then the radius goes unsuggested, and the power is the
-            // plan's as it stands.
-            if (plan_.plan(arena, c, d, map, wider, p.target, p.per_minute)) |at_radius| {
-                needed = at_radius.power;
-            } else |err| switch (err) {
-                error.Overflow => radius = null,
-                else => |e| return e,
-            }
-        }
         if (needed.order(budget) == .gt) power = try ceilScaled(needed);
     }
     return .{
@@ -624,6 +626,54 @@ test "the radius and the claims that put enough ore in reach" {
     try testing.expectEqual(@as(usize, 0), easy.supply.len);
     try testing.expectEqual(@as(?u32, null), easy.radius);
     try testing.expectEqual(@as(?Rational, null), easy.power);
+}
+
+test "a radius whose plan passes i64 goes unsuggested, and the power is the plan's" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // A Miner with a cycle's yield and a draw of large primes. Within
+    // 150 m the impure node runs at 100%, and the plan's numbers stay in
+    // i64. At 200 m the normal node joins and both share a clock, whose
+    // power, the draw times that clock, passes i64.
+    var machines = F.machines;
+    machines[2].kind.extractor.per_cycle = try .init(999_959, 999_999_937);
+    machines[2].power = .int(999_983);
+    const c: Catalog = try .init(a, &F.items, &F.recipes, &machines);
+    var diagnostic: resolve.Defaults.Diagnostic = .{};
+    const d = try resolve.Defaults.init(a, c, &diagnostic);
+    const s: state.State = .{ .origin = .{ .x = 0, .y = 0 }, .radius = 15000, .power = .int(4) };
+    const rate = try Rational.init(37_286, 999_979);
+    const p = try plan_.plan(a, c, d, F.map, s, F.ore, rate);
+    try testing.expect(!p.fits());
+    var wider = s;
+    wider.radius = 20000;
+    try testing.expectError(error.Overflow, plan_.plan(a, c, d, F.map, wider, F.ore, rate));
+
+    const lift = try suggest(a, c, d, F.map, s, p);
+    // The ore still says 200 m, or claiming the normal node, covers it:
+    // facts of the map. But fac cannot plan at 200 m, so the plan's radius
+    // goes unsuggested, and the power is the plan's, one Miner at 100%.
+    try testing.expectEqual(@as(usize, 1), lift.supply.len);
+    try testing.expectEqual(@as(?u32, 20000), lift.supply[0].radius);
+    try testing.expectEqual(@as(usize, 1), lift.supply[0].claim.len);
+    try testing.expectEqualStrings("B", F.map.nodes[lift.supply[0].claim[0].node].id);
+    try testing.expectEqual(@as(?u32, null), lift.radius);
+    try testing.expectEqual(Rational.int(999_983), p.power);
+    try testing.expectEqual(try ceilScaled(p.power), lift.power.?);
+    // The most that fits is answered all the same: 4 MW runs the one
+    // Miner in reach for about 0.00000012 ore a minute, below the least
+    // rate fac plans, so none.
+    try testing.expectEqual(@as(?Rational, null), lift.max_per_minute);
+    try testing.expect(!(try plan_.plan(a, c, d, F.map, s, F.ore, tick)).fits());
+
+    // With no budget, the radius is checked all the same.
+    var unbudgeted = s;
+    unbudgeted.power = null;
+    const free = try suggest(a, c, d, F.map, unbudgeted, try plan_.plan(a, c, d, F.map, unbudgeted, F.ore, rate));
+    try testing.expectEqual(@as(?u32, 20000), free.supply[0].radius);
+    try testing.expectEqual(@as(?u32, null), free.radius);
+    try testing.expectEqual(@as(?Rational, null), free.power);
 }
 
 test "ceil and floor to 6 decimals" {

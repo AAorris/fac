@@ -304,7 +304,7 @@ pub fn plan(
     var taken_in: std.ArrayList(ItemRate) = .empty;
     var limits: std.ArrayList(Limit) = .empty;
     for (resolution.imports) |import| {
-        const choice = if (c.items[import.item].raw) extractorFor(c, map, import.item) else null;
+        const choice = if (c.items[import.item].raw) try extractorFor(c, map, import.item) else null;
         const how = choice orelse {
             try taken_in.append(arena, import);
             continue;
@@ -343,29 +343,45 @@ const Choice = struct { machine: MachineIndex, site: catalog.Site };
 /// works it, since nothing limits water; else its nodes, else its well
 /// satellites, wherever the map has some; else wherever an extractor
 /// stands, though the map has none. Null when nothing extracts it.
-pub fn extractorFor(c: Catalog, map: catalog.Map, resource: ItemIndex) ?Choice {
-    if (slowestExtractor(c, resource, .water)) |machine| return .{ .machine = machine, .site = .water };
+/// A site whose extractors' rates all pass i64 is skipped. Overflow when
+/// extractors work the resource but every one's rate does: fac cannot
+/// plan it, and taking it in would hide its limits.
+pub fn extractorFor(c: Catalog, map: catalog.Map, resource: ItemIndex) Rational.Error!?Choice {
+    // A site whose extractors all pass i64 gives way to the next.
+    var failed: ?Rational.Error = null;
+    if (slowestExtractor(c, resource, .water)) |found| {
+        if (found) |machine| return .{ .machine = machine, .site = .water };
+    } else |err| failed = err;
     for ([_]catalog.Site{ .node, .well }) |site| {
         if (map.count(resource, site).total() == 0) continue;
-        if (slowestExtractor(c, resource, site)) |machine| return .{ .machine = machine, .site = site };
+        if (slowestExtractor(c, resource, site)) |found| {
+            if (found) |machine| return .{ .machine = machine, .site = site };
+        } else |err| failed = err;
     }
     for ([_]catalog.Site{ .node, .well }) |site| {
-        if (slowestExtractor(c, resource, site)) |machine| return .{ .machine = machine, .site = site };
+        if (slowestExtractor(c, resource, site)) |found| {
+            if (found) |machine| return .{ .machine = machine, .site = site };
+        } else |err| failed = err;
     }
-    return null;
+    return failed orelse null;
 }
 
 /// The extractor with the lowest rate that stands on `site` and works
-/// `resource`; ties go to the name, then the key, that sorts first.
-fn slowestExtractor(c: Catalog, resource: ItemIndex, site: catalog.Site) ?MachineIndex {
+/// `resource`; ties go to the name, then the key, that sorts first. A rate
+/// that passes i64 is never the slowest; when every one's does, its error.
+fn slowestExtractor(c: Catalog, resource: ItemIndex, site: catalog.Site) Rational.Error!?MachineIndex {
     var best: ?MachineIndex = null;
     var best_rate: Rational = .zero;
+    var failed: ?Rational.Error = null;
     for (c.machines, 0..) |machine, index| {
         if (machine.kind != .extractor) continue;
         const extractor = machine.kind.extractor;
         if (extractor.site != site) continue;
         if (std.mem.findScalar(ItemIndex, extractor.resources, resource) == null) continue;
-        const rate = extractor.perMinute() catch continue; // a rate that overflows is never the slowest
+        const rate = extractor.perMinute() catch |err| {
+            failed = err;
+            continue;
+        };
         if (best) |b| {
             switch (rate.order(best_rate)) {
                 .gt => continue,
@@ -380,6 +396,7 @@ fn slowestExtractor(c: Catalog, resource: ItemIndex, site: catalog.Site) ?Machin
         best = @intCast(index);
         best_rate = rate;
     }
+    if (best == null) if (failed) |err| return err;
     return best;
 }
 
@@ -970,6 +987,48 @@ test "a gas from well satellites, and an item no recipe makes" {
     const gift = try F.planned(a, .{}, F.ornament, .int(2));
     try testing.expectEqual(@as(usize, 0), gift.extraction.len);
     try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.gift, .per_minute = .int(2) }}, gift.taken_in);
+}
+
+test "an extractor whose rate passes i64 is never the slowest" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // The Miner mines so much a cycle that its rate per minute passes
+    // i64. The Miner Mk2, the faster one in the game's terms, is then the
+    // slowest whose rate fac can compute, and plans the ore.
+    var machines = F.machines;
+    machines[2].kind.extractor.per_cycle = .int(std.math.maxInt(i64) / 2);
+    try testing.expectError(error.Overflow, machines[2].kind.extractor.perMinute());
+    const c: Catalog = try .init(a, &F.items, &F.recipes, &machines);
+    var diagnostic: resolve.Defaults.Diagnostic = .{};
+    const d = try resolve.Defaults.init(a, c, &diagnostic);
+    try testing.expectEqual(Choice{ .machine = 3, .site = .node }, (try extractorFor(c, F.map, F.ore)).?);
+    const p = try plan(a, c, d, F.map, .{}, F.ore, .int(100));
+    try testing.expectEqual(@as(usize, 1), p.extraction.len);
+    try testing.expectEqualStrings("Miner Mk2", c.machines[p.extraction[0].machine].name);
+    // 240 ore a minute on the pure node: 100 at 5/12, 15 MW at 100%.
+    try testing.expectEqual(Whole{ .count = 1, .clock = try .init(5, 12) }, p.extraction[0].whole);
+    try testing.expectEqual(try Rational.init(25, 4), p.power);
+
+    // When every extractor of a resource passes i64, fac cannot plan it.
+    // Taking the ore in instead would drop its limit: 30 ore in reach
+    // would read as fitting 100.
+    machines[3].kind.extractor.per_cycle = .int(std.math.maxInt(i64) / 2);
+    const none: Catalog = try .init(a, &F.items, &F.recipes, &machines);
+    try testing.expectError(error.Overflow, extractorFor(none, F.map, F.ore));
+    const near: state.State = .{ .origin = .{ .x = 0, .y = 0 }, .radius = 15000 };
+    try testing.expectError(error.Overflow, plan(a, none, try resolve.Defaults.init(a, none, &diagnostic), F.map, near, F.ore, .int(100)));
+    // A resource no extractor works is still taken in.
+    try testing.expectEqual(@as(?Choice, null), try extractorFor(none, F.map, F.gift));
+
+    // A site whose extractors all pass i64 gives way to the next: with the
+    // Pump's rate past i64, a Well that worked water would work it.
+    var wells = F.machines;
+    wells[4].kind.extractor.per_cycle = .int(std.math.maxInt(i64) / 2);
+    wells[5].kind.extractor.resources = &.{ F.water, F.gas };
+    const pumpless: Catalog = try .init(a, &F.items, &F.recipes, &wells);
+    try testing.expectEqual(Choice{ .machine = 5, .site = .well }, (try extractorFor(pumpless, F.map, F.water)).?);
 }
 
 test "the flow tree shows each item's inputs once and refers back after" {

@@ -310,7 +310,8 @@ Fields, from real runs:
     reach, or when no radius up to 20000 m covers one (a resource the map
     falls short of, or nodes farther than that: `supply` then still names
     the nodes to claim), or when the plan at that radius passes what fac
-    computes exactly. `power_mw` is the budget the plan needs with that
+    computes exactly (then every `supply` row has its own `radius_m`, and
+    setting the widest of them makes `fac plan` fail; claims may too). `power_mw` is the budget the plan needs with that
     radius set, rounded up to 6 places: more nodes in reach changes the
     extractors, so it can differ from the power limit's `needed`. Without
     `radius_m` it is the budget as the plan stands, and claims change it.
