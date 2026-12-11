@@ -1,0 +1,60 @@
+# setup: fac state tier 4
+# setup: fac state power 300
+# setup: fac state belt 2
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+$ fac plan computer 1
+exit: 0
+--- stdout
+Plan: 1 Computer per minute.
+State: fac.state, 5 events: power 300 MW, belt Mk 2, origin -104,000 / -203,000, radius 1000 m.
+
+Fits, up to 2.728926 Computer per minute.
+  fits  power: needs up to 104.6 MW, budget 300 MW
+  fits  Crude Oil: needs 48 m3 per minute, 240 in reach with Oil Extractor
+  fits  Copper Ore: needs 24 items per minute, 300 in reach with Miner Mk.1
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item                Made by            Clock       Line
+1           Computer            1 x Manufacturer   40%         belt Mk 1
+4             Circuit Board     1 x Assembler      53.333333%  belt Mk 1
+8               Copper Sheet    1 x Constructor    80%         belt Mk 1
+16 of 24          Copper Ingot  1 x Smelter        80%         belt Mk 1
+24                  Copper Ore  1 x Miner Mk.1     20%         belt Mk 1
+16 of 32        Plastic         2 x Refinery       80%         belt Mk 1
+48                Crude Oil     1 x Oil Extractor  40%         pipe Mk 1
+8             Cable             1 x Constructor    26.666667%  belt Mk 1
+16              Wire            1 x Constructor    53.333333%  belt Mk 1
+8                 Copper Ingot  (above)                        belt Mk 1
+16            Plastic           (above)                        belt Mk 1
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Crude Oil: 48 m3 per minute, 1 x Oil Extractor at 40%, on nodes in reach (240 per minute there).
+  normal  120  -35,726 / -209,521  685.84 m    BP_ResourceNode28_101
+Copper Ore: 24 items per minute, 1 x Miner Mk.1 at 20%, on nodes in reach (300 per minute there).
+  pure  120  -26,898 / -145,469  962 m    BP_ResourceNode_C_UAID_A036BCACDEB0A6A601_2086848673
+
+Totals:
+  Raw input per minute  Crude Oil 48 m3, Copper Ore 24
+  Surplus per minute    Heavy Oil Residue 16 m3
+  Machines              10, all whole
+                        1 x Assembler
+                        3 x Constructor
+                        1 x Manufacturer
+                        1 x Miner Mk.1
+                        1 x Oil Extractor
+                        2 x Refinery
+                        1 x Smelter
+  Power                 up to 104.6 MW
+  Fastest line          belt Mk 1, pipe Mk 1
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+--- stderr
+--- file fac.state
+tier 4
+power 300
+belt 2
+origin -104,000 / -203,000
+radius 1000

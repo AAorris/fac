@@ -1,4 +1,5 @@
-//! End-to-end runner: `e2e-runner <fac> <cases.zon> <golden dir> [--update]`.
+//! End-to-end runner:
+//! `e2e-runner <fac> <cases.zon> <golden dir> [--update] [quoting.md ...]`
 //!
 //! Runs the built fac once per case in cases.zon and compares a transcript
 //! of the run (arguments, exit code, stdout, stderr) with
@@ -10,6 +11,13 @@
 //! other's files. A case may first write `files` there and run `setup`
 //! commands; its transcript then starts with them, and ends with every file
 //! the directory holds after the run, such as a state log fac appended to.
+//!
+//! Each markdown file named after the golden dir quotes fac's output in
+//! fenced blocks that follow a line `<!-- golden: <case> -->`. Every line
+//! of such a block must be a line of that case's golden file, ignoring
+//! indentation and a trailing comma, so an excerpt of JSON reads as a
+//! line of the whole; a line `...` or a command line starting `$ ` is
+//! skipped. So docs that quote fac cannot drift from what it prints.
 
 const std = @import("std");
 
@@ -38,11 +46,15 @@ pub fn main(init: std.process.Init) !u8 {
     defer out.flush() catch {}; // The exit code still reports the result.
 
     const args = try init.minimal.args.toSlice(arena);
-    if (args.len < 4 or args.len > 5 or (args.len == 5 and !std.mem.eql(u8, args[4], "--update"))) {
-        try out.writeAll("usage: e2e-runner <fac> <cases.zon> <golden dir> [--update]\n");
+    if (args.len < 4) {
+        try out.writeAll("usage: e2e-runner <fac> <cases.zon> <golden dir> [--update] [quoting.md ...]\n");
         return 2;
     }
-    const update = args.len == 5;
+    var update = false;
+    var quoting: std.ArrayList([]const u8) = .empty;
+    for (args[4..]) |arg| {
+        if (std.mem.eql(u8, arg, "--update")) update = true else try quoting.append(arena, arg);
+    }
     const cwd = std.Io.Dir.cwd();
     // Cases run in their own directories, so fac is named absolutely.
     const fac_path = try cwd.realPathFileAlloc(io, args[1], arena);
@@ -114,11 +126,65 @@ pub fn main(init: std.process.Init) !u8 {
         try out.print("e2e: wrote {d} golden files\n", .{cases.len});
         return 0;
     }
-    if (failures > 0) {
-        try out.print("e2e: {d} of {d} cases failed\n", .{ failures, cases.len });
-        return 1;
-    }
+    var quote_failures: usize = 0;
+    for (quoting.items) |path| quote_failures += try checkQuotes(arena, io, out, golden_dir, cases, path);
+    if (failures > 0) try out.print("e2e: {d} of {d} cases failed\n", .{ failures, cases.len });
+    if (quote_failures > 0) try out.print("e2e: {d} quoted lines are not in their golden files\n", .{quote_failures});
+    if (failures + quote_failures > 0) return 1;
     return 0;
+}
+
+/// Checks every block of `path` quoted under `<!-- golden: <case> -->`
+/// against that case's golden file, and returns how many lines fail.
+fn checkQuotes(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, golden_dir: std.Io.Dir, cases: []const Case, path: []const u8) !usize {
+    const text = try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(max_output_bytes));
+    var failures: usize = 0;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var number: usize = 0;
+    while (lines.next()) |raw| {
+        number += 1;
+        const line = std.mem.trim(u8, raw, " \r");
+        const prefix = "<!-- golden: ";
+        if (!std.mem.startsWith(u8, line, prefix) or !std.mem.endsWith(u8, line, " -->")) continue;
+        const name = line[prefix.len .. line.len - " -->".len];
+        const known = for (cases) |case| {
+            if (std.mem.eql(u8, case.name, name)) break true;
+        } else false;
+        const golden = if (known) try golden_dir.readFileAlloc(io, try arena.print("{s}.txt", .{name}), arena, .limited(max_output_bytes)) else "";
+        if (!known) {
+            try out.print("FAIL {s}:{d}: no case named {s} in cases.zon\n", .{ path, number, name });
+            failures += 1;
+        }
+        const fence = lines.next() orelse "";
+        number += 1;
+        if (!std.mem.startsWith(u8, std.mem.trim(u8, fence, " \r"), "```")) {
+            try out.print("FAIL {s}:{d}: a golden quote must open a ``` block on the next line\n", .{ path, number });
+            failures += 1;
+            continue;
+        }
+        while (lines.next()) |quoted_raw| {
+            number += 1;
+            const quoted = std.mem.trim(u8, quoted_raw, " \r");
+            if (std.mem.startsWith(u8, quoted, "```")) break;
+            if (quoted.len == 0 or std.mem.eql(u8, quoted, "...") or std.mem.startsWith(u8, quoted, "$ ")) continue;
+            if (known and !hasLine(golden, quoted)) {
+                try out.print("FAIL {s}:{d}: not in golden/{s}.txt: {s}\n", .{ path, number, name, quoted });
+                failures += 1;
+            }
+        }
+    }
+    return failures;
+}
+
+/// Whether `text` has a line equal to `quoted`, both without indentation
+/// or a trailing comma.
+fn hasLine(text: []const u8, quoted: []const u8) bool {
+    const want = std.mem.trimEnd(u8, quoted, ",");
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        if (std.mem.eql(u8, std.mem.trimEnd(u8, std.mem.trim(u8, line, " "), ","), want)) return true;
+    }
+    return false;
 }
 
 /// Runs the case in a fresh directory under `work` and returns the

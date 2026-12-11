@@ -67,7 +67,12 @@ zig build ir-check              # fail if src/data/fac.zon is stale (needs boots
 | `bench/` | Benchmark and budgets | `fac`, `dataset` |
 
 `docs/agents.md` is the guide for an AI agent that drives fac: the JSON
-contract, failures, and a worked example.
+contract, failures, and a worked example. `.claude/skills/play/SKILL.md` is
+the skill an agent uses to play along with the player: their words to state
+events, plans, the next step, and a build list. `README.md` and that skill
+quote fac's output in blocks marked `<!-- golden: <case> -->`; `zig build
+e2e` fails when a quoted line is not in that case's golden file, so update
+the quote with the golden.
 
 Dependencies point one way (Q4.1). A new module gets its own folder and is
 reached only through its front door.

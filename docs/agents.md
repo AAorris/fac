@@ -5,6 +5,11 @@ a player (ROADMAP.md, Vision). This page is for that agent: how to call fac,
 what comes back, and how to explore a supply chain with the commands that
 exist today. Every command below runs on the current build.
 
+To play along with a player through a playthrough (their words to state
+events, plans, what to change next, and a build list for the game), use
+the `play` skill, `.claude/skills/play/SKILL.md`. This page is its
+reference.
+
 ## The contract
 
 - Add `--json` to every call. JSON is the API: a field is only ever added,

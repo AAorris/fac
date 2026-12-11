@@ -1,0 +1,22 @@
+# setup: fac state tier 4
+# setup: fac state power 300
+# setup: fac state belt 2
+# setup: fac state origin '-104,000 / -203,000'
+$ fac state radius 1000 --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "logged": true,
+  "number": 5,
+  "event": "radius 1000",
+  "undoes": null,
+  "undone_event": null
+}
+--- stderr
+--- file fac.state
+tier 4
+power 300
+belt 2
+origin -104,000 / -203,000
+radius 1000

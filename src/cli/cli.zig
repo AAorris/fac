@@ -1648,7 +1648,10 @@ const PlanSnapshot = struct {
 
     fn text(s: PlanSnapshot, out: *Output) Error!void {
         const w = out.w;
-        try w.print("Plan: {s} per minute.\n", .{try goalText(out, s.per_minute, s.unit, s.item.name, .nearest)});
+        // At the most that fits, the rate rounds down as "Fits, up to"
+        // does, so the two lines agree.
+        const at_most = if (s.suggestions.max_per_minute) |most| most.eql(s.per_minute) else false;
+        try w.print("Plan: {s} per minute.\n", .{try goalText(out, s.per_minute, s.unit, s.item.name, if (at_most) .down else .nearest)});
         try w.writeAll("State: ");
         try writeSafe(w, s.state.path);
         if (!s.state.exists) {

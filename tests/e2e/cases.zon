@@ -141,6 +141,15 @@
     .{ .name = "plan-max-none", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "computer", "max" } },
     .{ .name = "plan-max-none-json", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "computer", "max", "--json" } },
     .{ .name = "error-plan-max-only", .args = .{ "plan", "max" } },
+
+    // A playthrough, as README.md's quick start and the play skill
+    // (.claude/skills/play/SKILL.md) quote it. The e2e runner checks every
+    // line those files quote under `<!-- golden: name -->` against these.
+    .{ .name = "play-quick-start", .setup = .{ .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "heavy", "modular", "frame", "1" } },
+    .{ .name = "play-state", .setup = .{ .{ "state", "tier", "4" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" } }, .args = .{ "state", "radius", "1000", "--json" } },
+    .{ .name = "play-acu-json", .setup = .{ .{ "state", "tier", "4" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "acu", "1", "--json" } },
+    .{ .name = "play-acu-max", .setup = .{ .{ "state", "tier", "4" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "acu", "max" } },
+    .{ .name = "play-computer", .setup = .{ .{ "state", "tier", "4" }, .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "computer", "1" } },
     // Past the widest radius, claims still cover it.
     .{ .name = "plan-suggest-claim-far", .setup = .{ .{ "state", "origin", "-2,900,000 / 0" }, .{ "state", "radius", "100" }, .{ "state", "power", "1" } }, .args = .{ "plan", "iron plate", "100" } },
     // A budget past the most the state takes is not offered as a command.

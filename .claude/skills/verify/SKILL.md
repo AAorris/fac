@@ -87,7 +87,10 @@ git diff -- tests/e2e/golden
 Read every changed line of that diff. Each must be a change you intended and
 can explain; anything else is a bug the golden test just caught. A new case
 needs a new entry in `cases.zon`; the runner fails on a case with no golden
-file and on a golden file with no case. Remember Q2.2: a JSON field may be
+file and on a golden file with no case. It also fails when a line that
+`README.md` or `.claude/skills/play/SKILL.md` quotes under `<!-- golden:
+<case> -->` is no longer in that case's golden file: update the quote, and
+any prose that restates its numbers, with the golden. Remember Q2.2: a JSON field may be
 added, but never renamed or removed.
 
 ## 6. Report
