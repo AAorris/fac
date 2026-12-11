@@ -486,16 +486,27 @@ const UsageError = union(enum) {
 /// `error.Usage`, `usage_error` says why. `--help` or `-h` anywhere asks for
 /// help, and `--json` may also come before the command.
 fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError) (Allocator.Error || error{Usage})!Parsed {
-    // `fac --json items` reads as `fac items --json`; `fac --json` alone
-    // asks for help.
-    var leading: usize = 0;
-    while (leading < given.len and std.mem.eql(u8, given[leading], "--json")) leading += 1;
-    if (leading > 0 and leading == given.len) return .{ .command = .help, .json = true };
-    const args = if (leading == 0) given else blk: {
+    // `fac --json items` reads as `fac items --json`, and `fac state --json
+    // tier 3` as `fac state tier 3 --json`: a --json before or among the
+    // command's words moves after them. `fac --json` alone asks for help.
+    var command_words: std.ArrayList([:0]const u8) = .empty;
+    var jsons: usize = 0;
+    var rest = given;
+    while (rest.len > 0) : (rest = rest[1..]) {
+        if (std.mem.eql(u8, rest[0], "--json")) {
+            jsons += 1;
+        } else if (command_words.items.len == 0 or (command_words.items.len == 1 and
+            std.mem.eql(u8, command_words.items[0], "state") and !std.mem.startsWith(u8, rest[0], "--")))
+        {
+            try command_words.append(arena, rest[0]);
+        } else break;
+    }
+    if (jsons > 0 and command_words.items.len == 0) return .{ .command = .help, .json = true };
+    const args = if (jsons == 0) given else blk: {
         const moved = try arena.alloc([:0]const u8, given.len);
-        moved[0] = given[leading];
-        @memcpy(moved[1 .. leading + 1], given[0..leading]);
-        @memcpy(moved[leading + 1 ..], given[leading + 1 ..]);
+        @memcpy(moved[0..command_words.items.len], command_words.items);
+        @memset(moved[command_words.items.len..][0..jsons], "--json");
+        @memcpy(moved[command_words.items.len + jsons ..], rest);
         break :blk moved;
     };
     for (args) |arg| {
@@ -2438,6 +2449,17 @@ test "state commands append events that show replays" {
         const result = try runInDir(a, dir, args);
         try testing.expectEqual(exit_ok, result.code);
         try testing.expect(std.mem.find(u8, result.stdout, "twolines") != null);
+    }
+
+    // --json may come before or among the command's words.
+    for ([_][]const [:0]const u8{
+        &.{ "--json", "state", "show" },
+        &.{ "state", "--json", "show" },
+        &.{ "state", "show", "--json" },
+    }) |args| {
+        const result = try runInDir(a, dir, args);
+        try testing.expectEqual(exit_ok, result.code);
+        try testing.expect(std.mem.startsWith(u8, result.stdout, "{"));
     }
 }
 

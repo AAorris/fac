@@ -82,6 +82,9 @@ an item, recipe, or machine.
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, errors` |
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
+| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state undo` | `path, logged, number, event, undoes, undone_event` |
+| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked` |
+| `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
 
 Numbers:
 
@@ -126,6 +129,41 @@ returns the two iron nodes in reach, nearest first: an impure one at
 390.79 m and a normal one at 499.08 m, each with the `fastest` extractor
 that stands on it (Miner Mk.3) and its `per_minute` (120 and 240), and
 `totals` summing them (360 items per minute).
+
+## The player's state
+
+fac keeps what the player has told it as an event log: a text file,
+`fac.state` in the current directory unless `--state <path>` names another.
+Each `state` command that changes something appends one line; `state show`
+replays the lines in order. Run fac in the player's save folder, or pass
+the same `--state` on every call.
+
+```
+$ fac state origin "-104,000 / -203,000" --json   # where they build
+$ fac state radius 500 --json                     # how far nodes may be, m
+$ fac state claim BP_ResourceNode632 --json       # a node id from fac nodes
+$ fac state unlock pure iron ingot --json         # alternates only
+$ fac state tier 3 --json                         # also power <MW>, belt <Mk>, pipe <Mk>
+$ fac state undo --json                           # cancels the latest event
+$ fac state show --json
+```
+
+- A value already in effect is not logged: `logged` is false, exit 0.
+- `undo` is an event too. It cancels the latest event still in effect, so
+  undos step back one at a time; there is no redo (log the value again).
+  With nothing left to undo it fails, exit 1. `undoes` is the number of the
+  event an undo cancels, as `state log` numbers them.
+- `claim` takes a node's exact `id` from `fac nodes`; `unlock` takes an
+  alternate recipe's name or key (`pure iron ingot` finds Alternate: Pure
+  Iron Ingot) and refuses a standard recipe.
+- `state show --at n` replays only the first n events: what the state was
+  then.
+- A log line fac cannot read (hand edited, or naming a node or recipe the
+  data no longer has) fails every state command with its line number, so
+  nothing is appended to a log fac misreads. The log is plain text; the
+  player may fix it by hand.
+- fac does not yet check the state against tier unlocks, or claims against
+  the radius (ROADMAP.md, step 4).
 
 ## Worked example: Heavy Modular Frame, Computer, Adaptive Control Unit
 
@@ -190,8 +228,6 @@ yourself, with exact fractions (see Numbers).
 These are on the roadmap (ROADMAP.md, The ladder) and are not commands
 yet. Do not call them; `fac help --json` lists what exists.
 
-- `fac state ...` (step 5): the player's tier, power, belts, origin, and
-  claimed nodes, kept as an event log.
 - `fac plan <item> <rate>` (step 6): the supply chain for a goal under that
   state, with machine counts, belts, power, and the binding limit when it
   does not fit.

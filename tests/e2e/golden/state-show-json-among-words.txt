@@ -1,0 +1,18 @@
+$ fac state --json show
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "exists": false,
+  "events": 0,
+  "replayed": 0,
+  "tier": null,
+  "power_mw": null,
+  "belt": null,
+  "pipe": null,
+  "origin": null,
+  "radius_m": null,
+  "claimed": [],
+  "unlocked": []
+}
+--- stderr

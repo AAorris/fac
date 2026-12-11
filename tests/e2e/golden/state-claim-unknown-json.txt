@@ -1,0 +1,11 @@
+$ fac state claim BP_ResourceNode0 --json
+exit: 1
+--- stdout
+--- stderr
+{
+  "error": "not_found",
+  "message": "no map node has the id 'BP_ResourceNode0'; 'fac nodes' lists them",
+  "exit_code": 1,
+  "query": "BP_ResourceNode0",
+  "candidates": []
+}

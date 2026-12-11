@@ -71,6 +71,7 @@
     // log as the run left it. The scenario: tier 3, power, belt, origin,
     // radius, two claims, an unlock, tier 4, and an undo of tier 4.
     .{ .name = "state-show-empty", .args = .{ "state", "show" } },
+    .{ .name = "state-show-json-among-words", .args = .{ "state", "--json", "show" } },
     .{ .name = "state-tier", .args = .{ "state", "tier", "3" } },
     .{ .name = "state-power", .args = .{ "state", "power", "300.5" } },
     .{ .name = "state-belt", .args = .{ "state", "belt", "3" } },
@@ -94,6 +95,7 @@
     .{ .name = "state-hand-edited", .files = .{.{ .name = "fac.state", .data = "# my first base\r\ntier 2\r\n\r\n  belt   2  \r\nundo\nundo\nundo\npower 30" }}, .args = .{ "state", "log" } },
     .{ .name = "state-append-no-newline", .files = .{.{ .name = "fac.state", .data = "tier 2" }}, .args = .{ "state", "belt", "2" } },
     .{ .name = "state-claim-unknown", .args = .{ "state", "claim", "BP_ResourceNode0" } },
+    .{ .name = "state-claim-unknown-json", .args = .{ "state", "claim", "BP_ResourceNode0", "--json" } },
     .{ .name = "state-unlock-standard", .args = .{ "state", "unlock", "iron", "plate" } },
     .{ .name = "state-unlock-not-found", .args = .{ "state", "unlock", "zzz" } },
     .{ .name = "state-undo-nothing", .args = .{ "state", "undo" } },
