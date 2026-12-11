@@ -58,7 +58,8 @@ zig build ir-check              # fail if src/data/fac.zon is stale (needs boots
 | `src/plan/` | The plan: whole machines, power, extraction on nodes in reach, belts and pipes, and the state's limits, on top of the resolver (ROADMAP.md step 6) | `std`, `core`, `catalog`, `resolve`, `state` |
 | `src/cli/` | Arguments, commands, snapshots, text and JSON output (`json.zig`: every number with its exact `_fraction`); reading and appending the state log | all of the above |
 | `src/fac.zig` | Library front door | |
-| `src/main.zig` | Wiring only: process, streams, exit code | `fac`, `dataset` |
+| `src/main.zig` | Wiring only: process, streams, exit code | `fac`, `dataset`, `console` |
+| `src/console/` | The Windows console's code page, set to UTF-8 for a run and put back after | `std` |
 | `src/ir/` | `fac-ir`, which compiles bootstrap/ into the IR | `fac` |
 | `src/data/fac.zon` | The IR: a `catalog.Dataset` as ZON. Generated; read its diffs, never edit it | |
 | `src/data/dataset.zig` | The `dataset` module: the IR imported at compile time | `fac` |

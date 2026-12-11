@@ -127,7 +127,9 @@ format; the CLI reads and appends the file.
   decoded with bounds (1 MiB) and refused with its line number on any error,
   on purpose also when a game or map update drops a node id or recipe key it
   names: fac says which line, and the player edits it, rather than replay a
-  different state without saying so.
+  different state without saying so. A log saved on Windows as UTF-8 with a
+  byte order mark, or as UTF-16 with one (PowerShell 5's `>`), reads too,
+  and fac appends to it in its own encoding.
 - **Undo is an event**, so the log only grows. It cancels the latest event
   still in effect that is not an undo; repeated undos walk back one event at
   a time. Undos are never undone (no redo yet), and an undo with nothing left

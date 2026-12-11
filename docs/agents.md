@@ -196,6 +196,9 @@ $ fac state show --json
   data no longer has) fails every state command with its line number, so
   nothing is appended to a log fac misreads. The log is plain text; the
   player may fix it by hand.
+- fac writes the log as UTF-8. It also reads one saved as UTF-8 with a byte
+  order mark or as UTF-16 with one, LE or BE (PowerShell 5's `>` writes
+  UTF-16 LE), and appends to such a log in its own encoding.
 - fac does not yet check the state against tier unlocks, or claims against
   the radius (ROADMAP.md, step 4).
 

@@ -5,8 +5,12 @@
 const std = @import("std");
 const fac = @import("fac");
 const dataset = @import("dataset").dataset;
+const console = @import("console/console.zig");
 
 pub fn main(init: std.process.Init) !u8 {
+    // A Windows console shows fac's UTF-8 garbled unless set to UTF-8.
+    console.useUtf8();
+    defer console.restore();
     const arena = init.arena.allocator();
     var stdout_buffer: [64 * 1024]u8 = undefined;
     var stdout = std.Io.File.stdout().writer(init.io, &stdout_buffer);

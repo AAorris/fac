@@ -2484,8 +2484,11 @@ const Session = struct {
         } else if ((try state.replay(ctx.arena, log.events)).eql(try state.replay(ctx.arena, events))) {
             return session.emit(LoggedSnapshot{ .path = path, .logged = false, .number = null, .event = line.written(), .undoes = null, .undone_event = null });
         }
-        const separator = if (bytes.len > 0 and bytes[bytes.len - 1] != '\n') "\n" else "";
-        const appended = try std.mem.concat(ctx.arena, u8, &.{ separator, line.written(), "\n" });
+        // Append in the log's own encoding, so a log saved as UTF-16 by
+        // PowerShell stays one file in one encoding.
+        const encoding: state.log.Encoding = .of(bytes);
+        const separator = if (encoding.needsNewline(bytes)) "\n" else "";
+        const appended = try encoding.encode(ctx.arena, try std.mem.concat(ctx.arena, u8, &.{ separator, line.written(), "\n" }));
         if (bytes.len + appended.len > state.log.max_bytes) {
             try ctx.stderr.writeAll("fac: ");
             try writeSafe(ctx.stderr, path);
@@ -3549,6 +3552,26 @@ test "state commands refuse bad values, lookups, and logs" {
     try dir.writeFile(testing.io, .{ .sub_path = "short.state", .data = "tier 3" });
     try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "belt", "2", "--state", "short.state" })).code);
     try testing.expectEqualStrings("tier 3\nbelt 2\n", try dir.readFileAlloc(testing.io, "short.state", a, .limited(64)));
+
+    // A log PowerShell 5 saved with `>` is UTF-16 LE with a mark and CRLF.
+    // fac reads it and appends in UTF-16 LE, so the file stays one encoding.
+    try dir.writeFile(testing.io, .{ .sub_path = "windows.state", .data = "\xFF\xFEt\x00i\x00e\x00r\x00 \x003\x00\r\x00\n\x00" });
+    try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "belt", "2", "--state", "windows.state" })).code);
+    try testing.expectEqualStrings(
+        "\xFF\xFEt\x00i\x00e\x00r\x00 \x003\x00\r\x00\n\x00b\x00e\x00l\x00t\x00 \x002\x00\n\x00",
+        try dir.readFileAlloc(testing.io, "windows.state", a, .limited(64)),
+    );
+    const shown_log = try runInDir(a, dir, &.{ "state", "log", "--state", "windows.state" });
+    try testing.expectEqual(exit_ok, shown_log.code);
+    try testing.expect(std.mem.find(u8, shown_log.stdout, "tier 3") != null);
+    try testing.expect(std.mem.find(u8, shown_log.stdout, "belt 2") != null);
+    // One with no final newline gets one, in UTF-16 too.
+    try dir.writeFile(testing.io, .{ .sub_path = "short16.state", .data = "\xFE\xFF\x00t\x00i\x00e\x00r\x00 \x003" });
+    try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "pipe", "1", "--state", "short16.state" })).code);
+    try testing.expectEqualStrings(
+        "\xFE\xFF\x00t\x00i\x00e\x00r\x00 \x003\x00\n\x00p\x00i\x00p\x00e\x00 \x001\x00\n",
+        try dir.readFileAlloc(testing.io, "short16.state", a, .limited(64)),
+    );
 }
 
 test "help lists every command and flag in the spec table" {
