@@ -59,7 +59,15 @@ fac plan computer 1                       # planned on the power and nodes left
 
 A built line keeps its power and its nodes, so the next plan says when
 the factory on the ground has no room for it yet. What a built line makes
-is spoken for: a later plan makes everything it needs anew.
+is spoken for: a plan of other goals makes everything it needs anew.
+
+Built only part of a plan so far? Each step in `fac plan` is a part with
+an id; log the part that runs, and plan the rest:
+
+```sh
+fac state built heavy modular frame 1 --part steel-beam   # that step and all that feeds it
+fac plan heavy modular frame 1                            # the same goal: only the rest is planned
+```
 
 fac does not check tiers and unlocks yet, so a plan may use machines you
 have not unlocked; its power figure is an upper bound; and it extracts

@@ -24,7 +24,7 @@ Commands:
   state radius <meters>      Log how far from the origin nodes are in reach
   state claim <node id>      Log a map node you use, by its id in 'fac nodes'
   state unlock <name or key> Log an alternate recipe you have unlocked
-  state built <item> <rate>  Log a line you built, as planned: its power and nodes are spent
+  state built <item> <rate>  Log a line you built, or a part of it, as planned: its power and nodes are spent
   state undo                 Log an undo of the latest event still in effect
   state show                 Replay the log and show your state
   state log                  List the log's events, numbered, with their undos
@@ -42,6 +42,7 @@ Flags:
   --within <meters>          nodes: the radius for --near (default 300)
   --state <path>             plan, state: the log to use (default fac.state)
   --at <n>                   state show: replay only the first n events
+  --part <id>                state built: log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate, and when no name matches, initials do: "hmf" finds Heavy

@@ -37,6 +37,20 @@ Per minute     Item                       Made by            Clock       Line
 4500                 Limestone            46 x Miner Mk.1    100%        4 x belt Mk 6
 6000             Screws                   (above)                        5 x belt Mk 6
 
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Heavy Modular Frame 50 --part <id>
+  planned  heavy-modular-frame      25 x Manufacturer at 100%
+  planned  encased-industrial-beam  42 x Assembler at 99.206349%
+  planned  modular-frame            125 x Assembler at 100%
+  planned  steel-beam               50 x Constructor at 100%
+  planned  steel-pipe               50 x Constructor at 100%
+  planned  steel-ingot              100 x Foundry at 100%
+  planned  reinforced-iron-plate    75 x Assembler at 100%
+  planned  iron-plate               113 x Constructor at 99.557522%
+  planned  screws                   263 x Constructor at 99.809886%
+  planned  iron-rod                 275 x Constructor at 100%
+  planned  concrete                 100 x Constructor at 100%
+  planned  iron-ingot               250 x Smelter at 100%
+
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
 Coal: 4500 items per minute, 62 x Miner Mk.1 at 100%, on 16 pure nodes, 31 normal nodes, 15 impure nodes of your choice (the whole map gives 4230).
 Iron Ore: 12000 items per minute, 127 x Miner Mk.1 at 100%, on 46 pure nodes, 42 normal nodes, 39 impure nodes of your choice (the whole map gives 9210).

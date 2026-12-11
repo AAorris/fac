@@ -33,6 +33,15 @@ Per minute  Item                Made by            Clock       Line
 8                 Copper Ingot  (above)                        belt Mk 1
 16            Plastic           (above)                        belt Mk 1
 
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Computer 1 --part <id>
+  planned  computer       1 x Manufacturer at 40%
+  planned  cable          1 x Constructor at 26.666667%
+  planned  circuit-board  1 x Assembler at 53.333333%
+  planned  copper-sheet   1 x Constructor at 80%
+  planned  plastic        2 x Refinery at 80%
+  planned  wire           1 x Constructor at 53.333333%
+  planned  copper-ingot   1 x Smelter at 80%
+
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
 Crude Oil: 48 m3 per minute, 0 x Oil Extractor, on nodes in reach (0 per minute there).
 Copper Ore: 24 items per minute, 0 x Miner Mk.1, on nodes in reach (0 per minute there).

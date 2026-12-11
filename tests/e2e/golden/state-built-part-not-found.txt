@@ -1,0 +1,18 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+$ fac state built rip 5 --part zzz
+exit: 1
+--- stdout
+--- stderr
+fac: this plan has no part 'zzz'; 'fac plan rip' lists its parts by id
+Did you mean:
+  Reinforced Iron Plate (reinforced-iron-plate)
+  Iron Plate (iron-plate)
+  Screws (screws)
+  Iron Rod (iron-rod)
+  Iron Ingot (iron-ingot)
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 1000

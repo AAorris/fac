@@ -55,7 +55,9 @@ pub const Suggestions = struct {
     /// The most of each goal per minute that fits the state together, in
     /// goal order, each as `fac plan` takes a rate: exactly when its
     /// denominator is at most 1,000,000 (`2/3`), else rounded down to 6
-    /// decimals; at most `plan.max_rate`. Null when no such rates fit.
+    /// decimals; at most `plan.max_rate`. Null when no such rates fit,
+    /// and when parts of the plan's factory are built (`Plan.built`): the
+    /// goals at other rates are another factory.
     max_rates: ?[]const Rational,
     /// Each supply limit that binds, in limit order.
     supply: []const Supply,
@@ -127,7 +129,7 @@ pub fn suggest(
     if (radius) |r| {
         var wider = s;
         wider.radius = r;
-        if (plan_.planGoals(arena, c, d, map, wider, p.goals)) |at_radius| {
+        if (plan_.planWith(arena, c, d, map, wider, p.goals, .{ .lines = p.built, .supply = p.supply })) |at_radius| {
             needed = at_radius.power;
         } else |err| switch (err) {
             error.Overflow => radius = null,
@@ -144,7 +146,9 @@ pub fn suggest(
         if (needed.order(left) == .gt) power = try ceilScaled(try needed.add(built));
     }
     return .{
-        .max_rates = try maxRates(arena, c, p),
+        // A plan of other rates is another factory, which the built parts
+        // of this one do not feed: no lower rate is offered for the rest.
+        .max_rates = if (p.built.len > 0) null else try maxRates(arena, c, p),
         .supply = supply.items,
         .radius = radius,
         .power = power,

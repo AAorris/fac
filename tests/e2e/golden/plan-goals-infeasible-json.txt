@@ -459,7 +459,9 @@ exit: 1
             "per_minute_fraction": "4"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "rotor",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -514,7 +516,9 @@ exit: 1
             "per_minute_fraction": "5"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "reinforced-iron-plate",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -560,7 +564,9 @@ exit: 1
             "per_minute_fraction": "30"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "iron-plate",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -606,7 +612,9 @@ exit: 1
             "per_minute_fraction": "160"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "screws",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -652,7 +660,9 @@ exit: 1
             "per_minute_fraction": "60"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "iron-rod",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -698,7 +708,9 @@ exit: 1
             "per_minute_fraction": "105"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "iron-ingot",
+        "state": "planned"
       }
     ],
     "extraction": [
@@ -731,6 +743,134 @@ exit: 1
           "normal": 0,
           "pure": 1
         }
+      }
+    ],
+    "parts": [
+      {
+        "id": "rotor",
+        "state": "planned",
+        "item": {
+          "key": "Desc_Rotor_C",
+          "name": "Rotor"
+        },
+        "recipe": {
+          "key": "Recipe_Rotor_C",
+          "name": "Rotor"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "machines": 1,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 1,
+        "machines_exact_fraction": "1"
+      },
+      {
+        "id": "reinforced-iron-plate",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronPlateReinforced_C",
+          "name": "Reinforced Iron Plate"
+        },
+        "recipe": {
+          "key": "Recipe_IronPlateReinforced_C",
+          "name": "Reinforced Iron Plate"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "machines": 1,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 1,
+        "machines_exact_fraction": "1"
+      },
+      {
+        "id": "iron-plate",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronPlate_C",
+          "name": "Iron Plate"
+        },
+        "recipe": {
+          "key": "Recipe_IronPlate_C",
+          "name": "Iron Plate"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 2,
+        "clock_percent": 75,
+        "clock_percent_fraction": "75",
+        "machines_exact": 1.5,
+        "machines_exact_fraction": "3/2"
+      },
+      {
+        "id": "screws",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronScrew_C",
+          "name": "Screws"
+        },
+        "recipe": {
+          "key": "Recipe_Screw_C",
+          "name": "Screws"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 4,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 4,
+        "machines_exact_fraction": "4"
+      },
+      {
+        "id": "iron-rod",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronRod_C",
+          "name": "Iron Rod"
+        },
+        "recipe": {
+          "key": "Recipe_IronRod_C",
+          "name": "Iron Rod"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 4,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 4,
+        "machines_exact_fraction": "4"
+      },
+      {
+        "id": "iron-ingot",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronIngot_C",
+          "name": "Iron Ingot"
+        },
+        "recipe": {
+          "key": "Recipe_IngotIron_C",
+          "name": "Iron Ingot"
+        },
+        "machine": {
+          "key": "Build_SmelterMk1_C",
+          "name": "Smelter"
+        },
+        "machines": 4,
+        "clock_percent": 87.5,
+        "clock_percent_fraction": "175/2",
+        "machines_exact": 3.5,
+        "machines_exact_fraction": "7/2"
       }
     ],
     "taken_in": [],

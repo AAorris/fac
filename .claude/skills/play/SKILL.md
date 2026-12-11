@@ -185,14 +185,39 @@ power and nodes twice.
 3. **Log it as built**, with the goals and rates they planned:
    `fac state built rip 5 --json` (or several: `rip 5 rotor 4`). fac
    plans it again under the state as it stands and logs what that plan
-   spends: its power, rounded up, and the nodes it picked. Read the line
-   back: "logged: 5 Reinforced Iron Plate a minute, up to 41.5 MW, on the
-   pure iron node at 681.66 m".
+   spends: its steps (recipe, machines, clock), its power, rounded up,
+   and the nodes it picked. Read the line back: "logged: 5 Reinforced
+   Iron Plate a minute, up to 41.5 MW, on the pure iron node at 681.66 m".
 
 <!-- golden: state-built -->
 ```text
 $ fac state built rip 5
-Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; power 41.5; nodes BP_ResourceNode123_5084
+Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
+```
+
+   **Built only part of it?** A big plan goes up a piece at a time. Every
+   step of `fac plan` is a part with a short id, listed under "Parts, by
+   id" (`parts` in JSON). Log the piece that runs by its id:
+   `fac state built rip 5 --part screws --json`. A part is its step and
+   every step that feeds it, at exactly the share they need; repeat
+   `--part` for more. An id the plan does not have fails, exit 1, with the
+   plan's parts as candidates: read them to the player and pick again.
+
+<!-- golden: state-built-part -->
+```text
+$ fac state built rip 5 --part screws
+Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; part screws; makes Desc_IronScrew_C 60; steps Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 12.625; nodes BP_ResourceNode123_5084
+```
+
+   Plan the same goals at the same rates again and the built parts show
+   "built": fac plans only the rest, on the power and nodes left. Then
+   `fac state built rip 5` without `--part` logs that rest; once all of it
+   is built it logs nothing ("every part of this plan is already built").
+
+<!-- golden: state-built-part-plan -->
+```text
+60            Screws               built                   belt Mk 1
+  built    screws                 2 x Constructor at 75%
 ```
 
 4. **What's next.** Plan the next goal. Every plan now gets what is left:
@@ -219,11 +244,15 @@ line's 41.5), or plan less. A plan that needs ore picks other nodes:
 ```
 
 What a built line makes is spoken for: it feeds what the player built it
-for, so a later plan never uses it and makes everything it needs anew.
+for, so a plan of other goals never uses it and makes everything it
+needs anew. Only a plan of the line's own goals, at the same rates,
+builds on it; "another rate is another factory", so such a plan offers
+no lower rate to fit. A line logged before fac recorded steps ("whole
+plan, no parts recorded" in `fac state show`) feeds no plan.
 
 `fac state show` lists the built lines, the power they draw and what is
-left, and the nodes they stand on; `fac state undo` takes the last one
-back. `fac state built` logs nothing, exit 1, when the line does not fit
+left, the nodes they stand on, and the built parts by goals and id;
+`fac state undo` takes the last one back. `fac state built` logs nothing, exit 1, when the line does not fit
 (`infeasible`: log the power or reach they added first) or when the state
 sets no origin and radius, so the plan picks no nodes (set them, or claim
 the nodes the line stands on). It takes rates, not `max`: plan `max`

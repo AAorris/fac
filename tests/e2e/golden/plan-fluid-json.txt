@@ -182,7 +182,9 @@ exit: 0
           "per_minute_fraction": "10"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "plastic",
+      "state": "planned"
     }
   ],
   "extraction": [
@@ -215,6 +217,29 @@ exit: 0
         "normal": 0,
         "pure": 1
       }
+    }
+  ],
+  "parts": [
+    {
+      "id": "plastic",
+      "state": "planned",
+      "item": {
+        "key": "Desc_Plastic_C",
+        "name": "Plastic"
+      },
+      "recipe": {
+        "key": "Recipe_Plastic_C",
+        "name": "Plastic"
+      },
+      "machine": {
+        "key": "Build_OilRefinery_C",
+        "name": "Refinery"
+      },
+      "machines": 1,
+      "clock_percent": 100,
+      "clock_percent_fraction": "100",
+      "machines_exact": 1,
+      "machines_exact_fraction": "1"
     }
   ],
   "taken_in": [],

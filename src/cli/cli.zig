@@ -170,10 +170,11 @@ const Flag = enum {
     within,
     state,
     at,
+    part,
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .state, .at => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part => true,
             .json, .alternate => false,
         };
     }
@@ -193,6 +194,7 @@ const Flag = enum {
             .within => "<meters>",
             .state => "<path>",
             .at => "<n>",
+            .part => "<id>",
         };
     }
 
@@ -210,6 +212,7 @@ const Flag = enum {
             .within => "the radius for --near (default 300)",
             .state => "the log to use (default " ++ default_state_path ++ ")",
             .at => "replay only the first n events",
+            .part => "log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more",
         };
     }
 };
@@ -247,7 +250,7 @@ const specs = [_]Spec{
     .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --state example.state --json" },
     .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
     .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
-    .{ .command = .state_built, .usage = "state built <item> <rate>", .summary = "Log a line you built, as planned: its power and nodes are spent", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state }, .example = "fac state built rip 5 --state example.state --json" },
+    .{ .command = .state_built, .usage = "state built <item> <rate>", .summary = "Log a line you built, or a part of it, as planned: its power and nodes are spent", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .part }, .example = "fac state built rip 5 --part screws --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
@@ -464,6 +467,8 @@ const Parsed = struct {
     /// For `plan`: each goal, an item's words and its rate, in the order
     /// typed. With one goal `query` is its item; with several, every word.
     goals: []const GoalWords = &.{},
+    /// `--part`, each time it is given, in order.
+    parts: []const []const u8 = &.{},
 };
 
 /// One goal of `fac plan`, as typed: the item's words, borrowed from the
@@ -606,6 +611,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
 
     var parsed: Parsed = .{ .command = spec.command };
     var words: std.ArrayList(u8) = .empty;
+    var parts: std.ArrayList([]const u8) = .empty;
     var index: usize = name_words;
     while (index < args.len) : (index += 1) {
         const arg: []const u8 = args[index];
@@ -656,6 +662,10 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             .within => setValue(&parsed.within, value.?),
             .state => setValue(&parsed.state_file, value.?),
             .at => setValue(&parsed.at, value.?),
+            .part => repeatable: {
+                try parts.append(arena, value.?);
+                break :repeatable false;
+            },
         };
         if (repeated) {
             usage_error.* = .{ .repeated_flag = flag.name() };
@@ -667,6 +677,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         return error.Usage;
     }
     parsed.query = words.items;
+    parsed.parts = parts.items;
     if (spec.command == .plan or spec.command == .state_built) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
@@ -1441,6 +1452,32 @@ const StateSnapshot = struct {
         /// The ids of the nodes its extractors stand on, in the order the
         /// plan picked them.
         nodes: []const []const u8,
+        /// What share of the plan of `goals` the line is.
+        share: Share,
+        /// The ids of the parts of the plan of `goals` logged built, as
+        /// typed with `--part`; empty unless `share` is `parts`.
+        parts: []const []const u8,
+        /// What the parts make, when `parts` is not empty; null otherwise,
+        /// as the line makes its goals.
+        makes: ?[]const ItemFlow,
+        /// Its steps, as planned when logged; null for a line logged before
+        /// fac recorded steps, which no later plan builds on.
+        steps: ?[]const BuiltStepRow,
+    };
+
+    /// `whole`: the plan, logged with nothing of it built; `parts`: the
+    /// parts typed with `--part`; `rest`: what was left of the plan once
+    /// some of its parts were built.
+    const Share = enum { whole, parts, rest };
+
+    const BuiltStepRow = struct {
+        /// The part this step is, as `fac plan` names it.
+        part: []const u8,
+        recipe: Ref,
+        machine: Ref,
+        /// Whole machines, all at `clock_percent`.
+        machines: u32,
+        clock_percent: Rational,
     };
 
     const ClaimedNode = struct {
@@ -1480,18 +1517,40 @@ const StateSnapshot = struct {
         if (s.built.len == 0) {
             try out.w.writeAll("\nBuilt lines: none.\n");
         } else {
-            try out.w.print("\nBuilt lines ({d}), up to {f} MW in all; what they make is spoken for:\n", .{ s.built.len, s.built_power_mw });
+            try out.w.print("\nBuilt lines ({d}), up to {f} MW in all; what they make is spoken for, but a plan of their goals builds on their parts and plans only the rest:\n", .{ s.built.len, s.built_power_mw });
             var table = try out.table(null);
             for (s.built) |line| {
                 const goals = try out.arena.alloc([]const u8, line.goals.len);
                 for (line.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
                 try table.row(&.{
                     try out.arena.print("{s} per minute", .{try PlanSnapshot.listText(out, goals)}),
+                    switch (line.share) {
+                        // Logged before fac recorded parts: no plan builds on it.
+                        .whole => if (line.steps == null) "whole plan, no parts recorded" else "whole plan",
+                        .rest => "rest of the plan",
+                        .parts => try out.arena.print("part {s}", .{try std.mem.join(out.arena, ", ", line.parts)}),
+                    },
                     try out.arena.print("up to {f} MW", .{line.power_mw}),
                     try out.arena.print("{f}", .{count(line.nodes.len, "node")}),
                 });
             }
             try table.finish();
+            var parts: usize = 0;
+            for (s.built) |line| parts += if (line.steps) |steps| steps.len else 0;
+            if (parts > 0) {
+                try out.w.writeAll("\nBuilt parts, by goals and id:\n");
+                var rows = try out.table(null);
+                for (s.built) |line| for (line.steps orelse &.{}) |step| {
+                    const goals = try out.arena.alloc([]const u8, line.goals.len);
+                    for (line.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+                    try rows.row(&.{
+                        try PlanSnapshot.listText(out, goals),
+                        step.part,
+                        try out.arena.print("{d} x {s} at {f}%", .{ step.machines, step.machine.name, step.clock_percent }),
+                    });
+                };
+                try rows.finish();
+            }
             try nodesText(out, "Nodes built on, which no plan uses", s.built_nodes, s.origin != null);
         }
         if (s.unlocked.len == 0) {
@@ -1636,6 +1695,10 @@ const PlanSnapshot = struct {
     steps: []const StepRow,
     /// Each raw resource, in key order. `flow` rows point here by index.
     extraction: []const ExtractionRow,
+    /// Every part of the plan by id, each a step and the branch of the
+    /// supply chain it roots: the planned ones, in step order, then the
+    /// ones already built of the factory these goals name, in log order.
+    parts: []const PartRow,
     /// Items no recipe fac knows makes, in key order.
     taken_in: []const ItemFlow,
     /// Made beyond what the plan uses, such as byproducts, in key order.
@@ -1790,7 +1853,34 @@ const PlanSnapshot = struct {
         /// Alternates in the state that also make what this step makes.
         /// Not used: plans use default recipes.
         unlocked_alternates: []const Ref,
+        /// The part this step is, by id: `fac state built <goals> --part
+        /// <id>` logs it and every step that feeds it.
+        part: []const u8,
+        /// Always `planned`: a built step is in `parts`, not here.
+        state: PartState,
     };
+
+    /// Where a part stands. Later: placed, as the layout is planned.
+    const PartState = enum { planned, built };
+
+    const PartRow = struct {
+        id: []const u8,
+        state: PartState,
+        /// The item the part makes, its step's first.
+        item: Ref,
+        recipe: Ref,
+        machine: Ref,
+        /// Whole machines, all at `clock_percent`.
+        machines: u64,
+        clock_percent: Rational,
+        machines_exact: Rational,
+    };
+
+    fn partsBuilt(s: PlanSnapshot) usize {
+        var n: usize = 0;
+        for (s.parts) |part| n += @intFromBool(part.state == .built);
+        return n;
+    }
 
     const ExtractionRow = struct {
         resource: Ref,
@@ -1892,6 +1982,8 @@ const PlanSnapshot = struct {
             try w.writeAll("\nDoes not fit.\n");
         } else if (!capped) {
             try w.print("\nFits, up to {s} per minute{s}.\n", .{ try listText(out, mosts), if (s.goals.len > 1) ", together" else "" });
+        } else if (s.partsBuilt() > 0) {
+            try w.writeAll("\nFits.\n");
         } else try w.writeAll("\nFits, at any rate fac plans.\n");
         if (s.limits.len > 0) {
             var limits = try out.table(null);
@@ -1935,6 +2027,7 @@ const PlanSnapshot = struct {
                 },
                 .taken_in => made = "taken in",
                 .byproduct => made = "byproduct",
+                .built => made = "built",
             }
             if (row.first and row.source != .byproduct and row.byproduct_per_minute.isPositive()) {
                 made = try out.arena.print("{s}, + {f} byproduct", .{ made, row.byproduct_per_minute });
@@ -1942,6 +2035,23 @@ const PlanSnapshot = struct {
             try flow.row(&.{ rate, item.written(), made, clock, try lineText(out, row.line) });
         }
         try flow.finish();
+
+        if (s.parts.len > 0) {
+            try w.writeAll("\nParts, by id: each is a step and every step that feeds it. Log one built: fac state built");
+            for (s.goals) |goal| {
+                try w.writeByte(' ');
+                try writeSafe(w, goal.query);
+                try w.print(" {s}", .{try exactRate(out.arena, goal.per_minute)});
+            }
+            try w.writeAll(" --part <id>\n");
+            var parts = try out.table(null);
+            for (s.parts) |part| try parts.row(&.{
+                @tagName(part.state),
+                part.id,
+                try out.arena.print("{d} x {s} at {f}%", .{ part.machines, part.machine.name, part.clock_percent }),
+            });
+            try parts.finish();
+        }
 
         if (s.extraction.len > 0) {
             try w.writeAll("\nExtraction. Node rates are at 100% clock; every extractor runs at the clock shown.\n");
@@ -2032,7 +2142,9 @@ const PlanSnapshot = struct {
         const lift = s.suggestions;
         try w.writeAll("\nTo fit:\n");
         const several = s.goals.len > 1;
-        if (lift.max_per_minute == null) {
+        if (s.partsBuilt() > 0) {
+            try w.writeAll("  Parts of this plan are built, so no lower rate is offered: the same goals at other rates are another factory.\n");
+        } else if (lift.max_per_minute == null) {
             if (several) {
                 const names = try out.arena.alloc([]const u8, s.goals.len);
                 for (s.goals, names) |goal, *name| name.* = goal.item.name;
@@ -2707,7 +2819,7 @@ const Session = struct {
         defer if (opened) |file| file.close(ctx.io);
         const bytes = if (opened) |file| try session.readAll(file, path) orelse return exit_failed else "";
         const log = try session.decodeLog(path, bytes) orelse return exit_failed;
-        const event = given orelse try session.builtEvent(log.events, goals.?, parsed.query) orelse return exit_failed;
+        const event = given orelse try session.builtEvent(log.events, goals.?, parsed.query, parsed.parts) orelse return exit_failed;
 
         const events = try std.mem.concat(ctx.arena, state.Event, &.{ log.events, &.{event} });
         const targets = try state.undoTargets(ctx.arena, events);
@@ -2780,10 +2892,14 @@ const Session = struct {
     }
 
     /// The line `goals` make, as fac plans it under `events`: what
-    /// `fac state built` logs. Null after explaining why it is not logged:
-    /// the plan does not fit, or its extractors stand on nodes it did not
+    /// `fac state built` logs. What is already built of the factory the
+    /// goals name is not planned again (`plan.builtFor`), so the line is
+    /// the rest of the plan, or with `part_queries` (`--part`) only those
+    /// parts and what they need. Null after explaining why it is not
+    /// logged: a part id the plan does not have, nothing left to build,
+    /// the line does not fit, or its extractors stand on nodes it did not
     /// pick, since the state sets no origin and radius.
-    fn builtEvent(session: Session, events: []const state.Event, goals: Goals, query: []const u8) Error!?state.Event {
+    fn builtEvent(session: Session, events: []const state.Event, goals: Goals, query: []const u8, part_queries: []const []const u8) Error!?state.Event {
         const arena = session.ctx.arena;
         const c = session.data;
         const now = try state.replay(arena, events);
@@ -2796,14 +2912,26 @@ const Session = struct {
             .exit_code = exit_failed,
             .query = query,
         };
-        const p = plan.planGoals(arena, c, defaults, session.map, now, rated) catch |err| switch (err) {
+        const planned = session.plannedLine(defaults, now, rated, query, part_queries) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.NotPositive => unreachable, // every rate parsed is positive
+            error.WriteFailed => return error.WriteFailed,
+            error.NotPositive => unreachable, // every rate parsed is positive, and so is what a step makes
             error.Overflow, error.DivisionByZero => {
                 _ = try session.fail(too_big);
                 return null;
             },
+            error.Explained => return null,
         };
+        const p = planned.plan;
+        if (p.resolution.runs.len == 0 and p.resolution.imports.len == 0) {
+            _ = try session.fail(.{
+                .@"error" = .failed,
+                .message = "nothing was logged: every part of this plan is already built; 'fac state show' lists the built parts",
+                .exit_code = exit_failed,
+                .query = query,
+            });
+            return null;
+        }
         const limits = session.limitRows(p, now) catch |err| switch (err) {
             error.Overflow, error.DivisionByZero => {
                 _ = try session.fail(too_big);
@@ -2856,9 +2984,123 @@ const Session = struct {
             });
             return null;
         }
-        const built_goals = try arena.alloc(state.Goal, p.goals.len);
-        for (p.goals, built_goals) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
-        return .{ .built = .{ .goals = built_goals, .power = power, .nodes = nodes.items } };
+        const steps = plan.builtSteps(arena, p) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                _ = try session.fail(too_big);
+                return null;
+            },
+        };
+        const built_goals = try arena.alloc(state.Goal, rated.len);
+        for (rated, built_goals) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        return .{ .built = .{
+            .goals = built_goals,
+            .power = power,
+            .nodes = nodes.items,
+            .parts = planned.ids,
+            .makes = planned.makes,
+            .steps = steps,
+        } };
+    }
+
+    const PlannedLine = struct { plan: plan.Plan, ids: []const []const u8, makes: ?[]const state.Goal };
+
+    /// The plan of the line `fac state built` logs: the rest of the plan
+    /// of `goals`, or with `part_queries` the parts they name, each with
+    /// what it needs, and their ids and what they make. Explained after
+    /// saying why a part query names no part.
+    fn plannedLine(
+        session: Session,
+        d: resolve.Defaults,
+        now: state.State,
+        goals: []const resolve.ItemRate,
+        query: []const u8,
+        part_queries: []const []const u8,
+    ) (plan.Error || error{ NotPositive, Explained } || Writer.Error)!PlannedLine {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        const factory = try plan.builtFor(arena, c, d, now, goals);
+        const whole = try plan.planWith(arena, c, d, session.map, now, goals, factory);
+        if (part_queries.len == 0) return .{ .plan = whole, .ids = &.{}, .makes = null };
+
+        // The plan's parts, by id and by the name of the item each makes,
+        // and the parts of this factory already built.
+        const Named = struct { key: []const u8, name: []const u8 };
+        const planned = try arena.alloc(Named, whole.steps.len);
+        for (whole.steps, planned) |step, *named| named.* = .{ .key = try plan.partId(arena, c, step.makes[0]), .name = c.items[step.makes[0]].name };
+        var built: std.ArrayList(Named) = .empty;
+        for (factory.lines) |index| for (now.built[index].steps.?) |step| {
+            const id = try plan.partIdOfRecipe(arena, c, d, step.recipe);
+            const made = d.defaultFor(arena, step.recipe) catch |err| return err;
+            try built.append(arena, .{ .key = id, .name = if (made.len > 0) c.items[made[0]].name else c.recipes[step.recipe].name });
+        };
+        var roots: std.ArrayList(u32) = .empty;
+        for (part_queries) |wanted| {
+            // A built part's exact id means that part, before any planned
+            // part its words also match loosely.
+            const planned_exactly = for (planned) |named| {
+                if (std.mem.eql(u8, named.key, wanted)) break true;
+            } else false;
+            const built_exactly = for (built.items) |named| {
+                if (std.mem.eql(u8, named.key, wanted)) break true;
+            } else false;
+            const found: catalog.Match = if (built_exactly and !planned_exactly) .{ .none = &.{} } else try catalog.find(Named, planned, arena, wanted);
+            switch (found) {
+                .one => |index| try roots.append(arena, index),
+                .many => |indexes| {
+                    _ = try session.fail(.{
+                        .@"error" = .ambiguous,
+                        .message = try arena.print("part '{s}' matches {d} parts of this plan; give one by its id", .{ wanted, indexes.len }),
+                        .exit_code = exit_failed,
+                        .query = wanted,
+                        .candidates = try refs(Named, arena, planned, indexes),
+                    });
+                    return error.Explained;
+                },
+                .none => |near| {
+                    if (try catalog.find(Named, built.items, arena, wanted) != .none) {
+                        _ = try session.fail(.{
+                            .@"error" = .failed,
+                            .message = try arena.print("nothing was logged: part '{s}' of this plan is already built; 'fac state show' lists the built parts", .{wanted}),
+                            .exit_code = exit_failed,
+                            .query = wanted,
+                        });
+                        return error.Explained;
+                    }
+                    // The near misses, or every part when none is near.
+                    var all: std.ArrayList(u16) = .empty;
+                    for (0..planned.len) |index| try all.append(arena, @intCast(index));
+                    _ = try session.fail(.{
+                        .@"error" = .not_found,
+                        .message = if (planned.len == 0)
+                            try arena.print("this plan has no part '{s}': nothing of it is left to build", .{wanted})
+                        else
+                            try arena.print("this plan has no part '{s}'; 'fac plan {s}' lists its parts by id", .{ wanted, query }),
+                        .exit_code = exit_failed,
+                        .query = wanted,
+                        .candidates = try refs(Named, arena, planned, if (near.len > 0) near else all.items),
+                    });
+                    return error.Explained;
+                },
+            }
+        }
+        const made = try plan.partGoals(arena, c, d, whole, roots.items);
+        // The ids of the parts that count: a part the others use up makes
+        // nothing beyond their branches.
+        var ids: std.ArrayList([]const u8) = .empty;
+        for (roots.items) |root| {
+            const kept = for (made) |goal| {
+                if (std.mem.findScalar(catalog.ItemIndex, whole.steps[root].makes, goal.item) != null) break true;
+            } else false;
+            if (!kept) continue;
+            const seen = for (ids.items) |id| {
+                if (std.mem.eql(u8, id, planned[root].key)) break true;
+            } else false;
+            if (!seen) try ids.append(arena, planned[root].key);
+        }
+        const makes = try arena.alloc(state.Goal, made.len);
+        for (made, makes) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        return .{ .plan = try plan.planWith(arena, c, d, session.map, now, made, factory), .ids = ids.items, .makes = makes };
     }
 
     /// The alternate recipe `query` names. "pure iron ingot" finds
@@ -2931,7 +3173,10 @@ const Session = struct {
         const origin: ?catalog.Position = if (now.origin) |p| .{ .x = p.x, .y = p.y, .z = 0 } else null;
         const claimed = try session.stateNodes(now.claimed, origin);
         const built = try arena.alloc(StateSnapshot.BuiltLine, now.built.len);
-        for (now.built, built) |line, *row| {
+        // The default recipes name a step's part; only lines with steps
+        // need them.
+        var defaults: ?resolve.Defaults = null;
+        for (now.built, built, 0..) |line, *row, at| {
             const goals = try arena.alloc(ItemFlow, line.goals.len);
             for (line.goals, goals) |goal, *flow| {
                 const item = session.data.items[goal.item];
@@ -2939,7 +3184,33 @@ const Session = struct {
             }
             const ids = try arena.alloc([]const u8, line.nodes.len);
             for (line.nodes, ids) |index, *id| id.* = session.map.nodes[index].id;
-            row.* = .{ .goals = goals, .power_mw = line.power, .nodes = ids };
+            const makes: ?[]const ItemFlow = if (line.makes) |made| made: {
+                const flows_ = try arena.alloc(ItemFlow, made.len);
+                for (made, flows_) |amount, *flow| {
+                    const item = session.data.items[amount.item];
+                    flow.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = amount.per_minute };
+                }
+                break :made flows_;
+            } else null;
+            const steps: ?[]const StateSnapshot.BuiltStepRow = if (line.steps) |logged| steps: {
+                if (defaults == null) defaults = try session.defaultRule() orelse return exit_failed;
+                const rows = try arena.alloc(StateSnapshot.BuiltStepRow, logged.len);
+                for (logged, rows) |step, *step_row| {
+                    const recipe = session.data.recipes[step.recipe];
+                    step_row.* = .{
+                        .part = try plan.partIdOfRecipe(arena, session.data, defaults.?, step.recipe),
+                        .recipe = .of(recipe),
+                        .machine = .of(session.data.machines[recipe.machine]),
+                        .machines = step.machines,
+                        .clock_percent = try step.clock.mul(.int(100)),
+                    };
+                }
+                break :steps rows;
+            } else null;
+            const share: StateSnapshot.Share = if (line.parts.len > 0) .parts else for (now.built[0..at]) |earlier| {
+                if (line.steps != null and earlier.feeds(line.goals)) break .rest;
+            } else .whole;
+            row.* = .{ .goals = goals, .power_mw = line.power, .nodes = ids, .share = share, .parts = line.parts, .makes = makes, .steps = steps };
         }
         const built_power = try now.builtPower();
         const unlocked = try arena.dupe(catalog.RecipeIndex, now.unlocked);
@@ -3145,8 +3416,35 @@ const Session = struct {
                 .inputs = try session.itemFlows(try plan.flows(arena, c, step, .inputs)),
                 .outputs = try session.itemFlows(try plan.flows(arena, c, step, .outputs)),
                 .unlocked_alternates = alternates,
+                .part = try plan.partId(arena, c, step.makes[0]),
+                .state = .planned,
             };
         }
+        var parts: std.ArrayList(PlanSnapshot.PartRow) = .empty;
+        for (steps) |row| try parts.append(arena, .{
+            .id = row.part,
+            .state = .planned,
+            .item = row.makes[0],
+            .recipe = row.recipe,
+            .machine = row.machine,
+            .machines = row.machines,
+            .clock_percent = row.clock_percent,
+            .machines_exact = row.machines_exact,
+        });
+        for (p.built) |index| for (now.built[index].steps.?) |step| {
+            const recipe = c.recipes[step.recipe];
+            const made = try d.defaultFor(arena, step.recipe);
+            try parts.append(arena, .{
+                .id = try plan.partIdOfRecipe(arena, c, d, step.recipe),
+                .state = .built,
+                .item = if (made.len > 0) .of(c.items[made[0]]) else .of(c.items[recipe.outputs[0].item]),
+                .recipe = .of(recipe),
+                .machine = .of(c.machines[recipe.machine]),
+                .machines = step.machines,
+                .clock_percent = try step.clock.mul(hundred),
+                .machines_exact = try step.exact(),
+            });
+        };
 
         const origin: ?catalog.Position = if (now.origin) |o| .{ .x = o.x, .y = o.y, .z = 0 } else null;
         const extraction = try arena.alloc(PlanSnapshot.ExtractionRow, p.extraction.len);
@@ -3243,10 +3541,22 @@ const Session = struct {
         if (wells) try notes.append(arena, "Resource Well Extractors draw 0 MW in the game data; " ++
             "the Resource Well Pressurizer each well needs is not counted in power yet.");
         if (p.taken_in.len > 0) try notes.append(arena, "No recipe fac knows makes what is taken in: gather it, or bring it in.");
-        if (now.built.len > 0) try notes.append(arena, try arena.print(
+        if (now.built.len > 0 and p.built.len == 0) try notes.append(arena, try arena.print(
             "Your built lines ({d}) keep their power, up to {f} MW, and their {f}: this plan gets what is left. " ++
                 "What they make is spoken for, so this plan makes everything it needs anew.",
             .{ now.built.len, try now.builtPower(), count(now.occupied.len, "node") },
+        ));
+        if (p.built.len > 0) try notes.append(arena, try arena.print(
+            "Your built lines ({d}) keep their power, up to {f} MW, and their {f}: this plan gets what is left. " ++
+                "{s} of this plan, the same goals at the same rates: what {s} counts as made, so this plan makes only the rest{s}.",
+            .{
+                now.built.len,
+                try now.builtPower(),
+                count(now.occupied.len, "node"),
+                if (p.built.len == 1) "One of them is part" else try arena.print("{d} of them are parts", .{p.built.len}),
+                if (p.built.len == 1) "it makes" else "they make",
+                if (now.built.len > p.built.len) "; what the others make is spoken for" else "",
+            },
         ));
         if (several_lines) try notes.append(arena, "Some flows need more than one line of your fastest belt or pipe; the Line column says how many.");
 
@@ -3305,6 +3615,7 @@ const Session = struct {
             .flow = flow,
             .steps = steps,
             .extraction = extraction,
+            .parts = parts.items,
             .taken_in = try session.itemFlows(p.taken_in),
             .surplus = try session.itemFlows(p.resolution.surplus),
             .totals = .{
@@ -3868,11 +4179,20 @@ test "state built logs a line as planned, and later plans count its power and no
     const logged = try runInDir(a, dir, &.{ "state", "built", "iron ingot", "45", "--json" });
     try testing.expectEqual(exit_ok, logged.code);
     const event = (try std.json.parseFromSliceLeaky(std.json.Value, a, logged.stdout, .{})).object.get("event").?.string;
-    try testing.expect(std.mem.startsWith(u8, event, "built Desc_IronIngot_C 45; power "));
+    try testing.expect(std.mem.startsWith(u8, event, "built Desc_IronIngot_C 45; steps Recipe_IngotIron_C "));
     try testing.expect(std.mem.endsWith(u8, event, "; nodes Level.BP_ResourceNode2"));
 
-    // The next plan takes the other node, under what power is left.
-    const after = try runInDir(a, dir, &.{ "plan", "iron ingot", "45", "--json" });
+    // A plan of the same goals builds on the line: nothing is left to plan,
+    // and every part shows built; logging it again logs nothing.
+    const same = try std.json.parseFromSliceLeaky(std.json.Value, a, (try runInDir(a, dir, &.{ "plan", "iron ingot", "45", "--json" })).stdout, .{});
+    try testing.expectEqual(@as(usize, 0), same.object.get("steps").?.array.items.len);
+    try testing.expectEqualStrings("built", same.object.get("parts").?.array.items[0].object.get("state").?.string);
+    const again = try runInDir(a, dir, &.{ "state", "built", "iron ingot", "45" });
+    try testing.expectEqual(exit_failed, again.code);
+    try testing.expect(std.mem.find(u8, again.stderr, "every part of this plan is already built") != null);
+
+    // A plan of other goals takes the other node, under what power is left.
+    const after = try runInDir(a, dir, &.{ "plan", "iron ingot", "30", "--json" });
     const plan_before = try std.json.parseFromSliceLeaky(std.json.Value, a, before.stdout, .{});
     const plan_after = try std.json.parseFromSliceLeaky(std.json.Value, a, if (after.code == exit_ok) after.stdout else after.stderr, .{});
     const whole = if (after.code == exit_ok) plan_after.object else plan_after.object.get("plan").?.object;
@@ -3910,7 +4230,7 @@ test "state built logs a line as planned, and later plans count its power and no
     // A supply limit names built-on nodes only where its scope would hold
     // them: with the reach moved away from the line's node, it does not.
     try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "built", "iron ingot", "45" })).code);
-    const near = try runInDir(a, dir, &.{ "plan", "iron ingot", "45" });
+    const near = try runInDir(a, dir, &.{ "plan", "iron ingot", "30" });
     try testing.expect(std.mem.find(u8, near.stdout, "not counting 1 built-on node") != null);
     try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "origin", "51,000 / 2,000" })).code);
     try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "radius", "100" })).code);
@@ -4557,6 +4877,7 @@ fn snapshotForTest(per_minute: Rational, total: Rational, fits: bool, given: Pla
         .suggestions = suggestions,
         .flow = &flow.rows,
         .steps = &.{},
+        .parts = &.{},
         .extraction = &.{},
         .taken_in = &.{},
         .surplus = &.{},

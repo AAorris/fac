@@ -103,12 +103,12 @@ an item, recipe, or machine.
 | `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor` |
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
-| `plan <item> <rate\|max> [<item> <rate> ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, taken_in, surplus, totals, notes` |
+| `plan <item> <rate\|max> [<item> <rate> ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, totals, notes` |
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
-| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state built <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event` |
-| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes}], built_power_mw, power_left_mw, built_nodes` |
+| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state built <item> <rate> ... [--part id ...]`, `state undo` | `path, logged, number, event, undoes, undone_event` |
+| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps}], built_power_mw, power_left_mw, built_nodes` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
 
 Numbers:
@@ -175,6 +175,7 @@ $ fac state claim BP_ResourceNode632 --json       # a node id from fac nodes
 $ fac state unlock pure iron ingot --json         # alternates only
 $ fac state tier 3 --json                         # also power <MW>, belt <Mk>, pipe <Mk>
 $ fac state built rip 5 --json                    # a line they built, as planned
+$ fac state built rip 5 --part screws --json      # only a part of it, by its id
 $ fac state undo --json                           # cancels the latest event
 $ fac state show --json
 ```
@@ -221,8 +222,9 @@ spent:
   or on the map, and no suggestion counts or names one. A supply limit's
   `message` ends "not counting 1 built-on node".
 - **Outputs are spoken for.** What a built line makes feeds what the player
-  built it for, so a plan never uses it as supply: it makes everything it
-  needs anew. A plan note says so.
+  built it for, so a plan of other goals never uses it as supply: it makes
+  everything it needs anew. A plan note says so. The one exception is a
+  plan of the line's own goals (see Parts).
 
 The plan's `state` adds `built` (how many lines), `built_power_mw`, and
 `built_nodes` (how many nodes they stand on). Goals work as in `fac plan`:
@@ -230,23 +232,74 @@ several in one event (`fac state built rip 5 rotor 4`), or one line per
 event; an item named twice is one goal. `max` is not a rate here (exit 2):
 plan with `max` first, then log the rate it gave.
 
-The event records facts, not a recipe to plan again: the goals, the power
+The event records facts, not a recipe to plan again: the goals, each step
+the plan runs (its recipe key, whole machines, and clock), the power
 rounded up to 6 decimals, and the node ids the plan picked, so the state
 keeps its meaning when the map or game data changes:
 
 ```
-built Desc_IronPlateReinforced_C 5; power 41.5; nodes BP_ResourceNode123_5084
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
 ```
+
+A line logged before fac recorded steps (`built <goals>; power <MW>;
+nodes <ids>`) still replays as it did: its power and nodes are spent and
+what it makes is spoken for, but no plan builds on it.
+
+#### Parts
+
+Every step of a plan is a part, with a short id that stays the same from
+run to run: the name of the first item the step makes, in lowercase with
+hyphens (`iron-plate`, `screws`), or the item's key when another item's
+name gives the same id. `fac plan` lists them as `parts: [{id, state,
+item, recipe, machine, machines, clock_percent, machines_exact}]`, the
+planned steps first, then the steps of lines already built of this plan;
+each `steps` row adds `part` (its id) and `state` (`planned`). `state` is
+`planned` or `built`; a later step will add `placed`.
+
+`fac state built <goals> --part <id>` logs one part built: the step, and
+every step that feeds it, at exactly the share of the plan they make. It
+records the ids and what the part makes:
+
+```
+built Desc_IronPlateReinforced_C 5; part screws; makes Desc_IronScrew_C 60; steps Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 12.625; nodes BP_ResourceNode123_5084
+```
+
+Repeat `--part` for more: each named step runs whole, so `--part
+iron-ingot --part screws` logs all the ingots, those the screws use and the
+rest (`makes Desc_IronScrew_C 60 Desc_IronIngot_C 45`); a part the others
+use up in full adds no id. `--part` matches an id exactly, then loosely as names do (`iron
+plate`, `ir`). An id the plan does not have fails, exit 1, `not_found`,
+with the plan's parts as `candidates` (`key` is the id); one already built
+fails with `failed`.
+
+A later plan of the same goals at the same rates (any order) builds on
+the lines logged with steps: what they make counts as made, so it plans
+only the rest. Its `flow` shows a built item with `source` `built`, its
+`parts` list the built steps with `state` `built`, and a plan note says
+how many lines it builds on. Such a plan offers no lower rate
+(`suggestions.max_per_minute` and `max_rate` are `null`): the same goals
+at another rate are another factory. `fac state built <goals>` without
+`--part` then logs the rest; when nothing is left it logs nothing, exit
+1. Lines of other goals stay spoken for. A node a built part stands on is
+taken whole, so the rest may mine another node even when that one has
+room.
 
 Nothing is logged, exit 1, when:
 
 - the line does not fit the state (`infeasible`, with the binding
   `limits`): log what changed first, such as more power, then the line;
 - the plan picks no nodes for a resource because the state sets no origin
-  and radius (`failed`): set them, or claim the nodes the line stands on.
+  and radius (`failed`): set them, or claim the nodes the line stands on;
+- `--part` names no part of the plan (`not_found`), or every part named,
+  or the whole plan, is already built (`failed`).
 
 `state show` lists `built: [{goals: [{item, unit, per_minute}], power_mw,
-nodes: [id]}]` in log order, `built_power_mw` (0 with none),
+nodes: [id], share, parts: [id], makes, steps}]` in log order: `share` is
+`whole`, `parts` (logged with `--part`; `parts` holds the ids and `makes`
+what they make, else `[]` and `null`), or `rest` (logged without `--part`
+after parts of the plan were built); `steps: [{part, recipe, machine,
+machines, clock_percent}]` is `null` for a line logged before fac recorded
+steps. The text lists the built parts by goals and id. It also lists `built_power_mw` (0 with none),
 `power_left_mw` (the budget less it, below 0 when the lines draw more;
 `null` without a budget), and `built_nodes`, the nodes they stand on, as
 `claimed` rows. `undo` gives a line's power and nodes back, as for any
@@ -388,8 +441,8 @@ Fields, from real runs:
   - Unlocks are not suggested: what a tier unlocks (a faster extractor,
     an alternate) is step 4 data that fac does not have yet.
 - `steps: [{recipe, machine, makes, machines, clock_percent, machines_exact,
-  power_mw, inputs, outputs, unlocked_alternates}]`: each default recipe the
-  plan runs. `machines` whole machines all run at `clock_percent`;
+  power_mw, inputs, outputs, unlocked_alternates, part, state}]`: each
+  default recipe the plan runs; `part` is its id (see Parts). `machines` whole machines all run at `clock_percent`;
   `machines_exact` is the work in machines at 100%, so `machines *
   clock_percent / 100 == machines_exact`. `inputs` and `outputs` are
   `{item, unit, per_minute}` for the whole step. `unlocked_alternates` are
@@ -410,7 +463,7 @@ Fields, from real runs:
 - `flow: [{depth, item, unit, per_minute, total_per_minute, first, source,
   step, shows_step, extraction, byproduct_per_minute, line}]`: the tree,
   depth first from the goal. `source` is `recipe`, `extracted`, `taken_in`,
-  or `byproduct`; `step` and `extraction` index the arrays above. An item
+  `byproduct`, or `built` (made by parts of this plan already built); `step` and `extraction` index the arrays above. An item
   that appears twice has `first: true` once; `total_per_minute` is its sum.
   `line` is `{carrier, mk, count}`: the slowest belt or pipe that carries the
   edge in one line, up to the player's `belt` or `pipe`, else `count` lines

@@ -242,6 +242,12 @@ pub const Plan = struct {
     /// The player's fastest belt and pipe, when the state says.
     belt: ?u8,
     pipe: ?u8,
+    /// What parts of this factory already built make for it, net of what
+    /// their steps use, by item index: the plan makes only the rest.
+    supply: []const ItemRate = &.{},
+    /// The built lines of this factory, as indexes into the state's
+    /// `built`, in log order: those whose goals are the plan's.
+    built: []const u32 = &.{},
 
     pub fn fits(p: Plan) bool {
         for (p.limits) |limit| if (limit.binding()) return false;
@@ -277,7 +283,71 @@ pub fn planGoals(
     s: state.State,
     goals: []const ItemRate,
 ) (Error || error{NotPositive})!Plan {
-    const resolution = try resolve.goals(arena, c, d, goals);
+    const factory = try builtFor(arena, c, d, s, goals);
+    return planWith(arena, c, d, map, s, goals, factory);
+}
+
+/// The built lines of the factory `goals` name, and what they make for
+/// it: the lines with steps whose goals are the same items at the same
+/// rates (`state.Built.feeds`).
+pub const Factory = struct {
+    /// Indexes into the state's `built`, in log order.
+    lines: []const u32 = &.{},
+    /// What the lines make for the factory, net of what their steps use,
+    /// by item index, each positive. An item with a default recipe counts
+    /// what the steps make of it less what they use; any other item (raw,
+    /// or made by no recipe) counts what the lines make of it as their
+    /// goals or parts, and what their steps make of it beyond what they
+    /// use, since the lines' own extraction or intake covers what their
+    /// steps use of it.
+    supply: []const ItemRate = &.{},
+};
+
+/// The built lines of the factory `goals` name under the state `s`, and
+/// what they make for it.
+pub fn builtFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, goals: []const ItemRate) Error!Factory {
+    const wanted = try arena.alloc(state.Goal, goals.len);
+    for (goals, wanted) |goal, *w| w.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+    var lines: std.ArrayList(u32) = .empty;
+    for (s.built, 0..) |line, index| {
+        if (line.feeds(wanted)) try lines.append(arena, @intCast(index));
+    }
+    if (lines.items.len == 0) return .{};
+    const net = try arena.alloc(Rational, c.items.len);
+    const outside = try arena.alloc(Rational, c.items.len);
+    @memset(net, .zero);
+    @memset(outside, .zero);
+    for (lines.items) |index| {
+        const line = s.built[index];
+        for (line.steps.?) |step| {
+            const recipe = c.recipes[step.recipe];
+            const exact = try step.exact();
+            for (recipe.inputs) |input| net[input.item] = try net[input.item].sub(try exact.mul(try recipe.perMinute(input.amount)));
+            for (recipe.outputs) |output| net[output.item] = try net[output.item].add(try exact.mul(try recipe.perMinute(output.amount)));
+        }
+        for (line.outputs()) |made| outside[made.item] = try outside[made.item].add(made.per_minute);
+    }
+    var supply: std.ArrayList(ItemRate) = .empty;
+    for (net, outside, 0..) |made, given, item| {
+        const rate = if (d.sources[item] == .recipe) made else try given.add(if (made.isPositive()) made else .zero);
+        if (rate.isPositive()) try supply.append(arena, .{ .item = @intCast(item), .per_minute = rate });
+    }
+    return .{ .lines = lines.items, .supply = supply.items };
+}
+
+/// `planGoals` with the built lines of its factory given: what they make
+/// counts as made, so the plan makes only the rest. A part of the plan
+/// (`partGoals`) is planned with the factory of the whole plan's goals.
+pub fn planWith(
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    goals: []const ItemRate,
+    factory: Factory,
+) (Error || error{NotPositive})!Plan {
+    const resolution = try resolve.goalsWith(arena, c, d, goals, factory.supply);
     var power = Rational.zero;
 
     const steps = try arena.alloc(Step, resolution.runs.len);
@@ -351,6 +421,8 @@ pub fn planGoals(
         .limits = limits.items,
         .belt = s.belt,
         .pipe = s.pipe,
+        .supply = factory.supply,
+        .built = factory.lines,
     };
 }
 
@@ -565,6 +637,8 @@ pub const Source = enum {
     taken_in,
     /// Only other recipes make it, as a byproduct.
     byproduct,
+    /// Parts of this factory already built make it (`Plan.supply`).
+    built,
 };
 
 /// One line of the flow tree: an item, and the edge that carries it to
@@ -624,6 +698,8 @@ pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]
     }
     for (p.extraction, 0..) |e, index| extraction_of[e.resource] = @intCast(index);
     for (p.taken_in) |t| taken[t.item] = true;
+    var supplied = try std.bit_set.Dynamic.initEmpty(arena, n);
+    for (p.supply) |given| supplied.set(given.item);
 
     var walk: Walk = .{
         .arena = arena,
@@ -635,6 +711,7 @@ pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]
         .byproduct = byproduct,
         .taken = taken,
         .inputs = inputs,
+        .supplied = supplied,
         .seen = try std.bit_set.Dynamic.initEmpty(arena, n),
         .shown = try std.bit_set.Dynamic.initEmpty(arena, p.steps.len),
     };
@@ -652,6 +729,8 @@ const Walk = struct {
     byproduct: []const Rational,
     taken: []const bool,
     inputs: []const []const ItemRate,
+    /// Items parts already built make.
+    supplied: std.bit_set.Dynamic,
     seen: std.bit_set.Dynamic,
     shown: std.bit_set.Dynamic,
     rows: std.ArrayList(FlowRow) = .empty,
@@ -669,6 +748,8 @@ const Walk = struct {
             .taken_in
         else if (step != null)
             .recipe
+        else if (w.supplied.isSet(item))
+            .built
         else
             .byproduct;
         try w.rows.append(w.arena, .{
@@ -689,6 +770,140 @@ const Walk = struct {
         for (w.inputs[step.?]) |input| try w.visit(input.item, input.per_minute, depth + 1);
     }
 };
+
+/// A part's id: the item its step makes, as a CLI word, such as
+/// `iron-plate` for Iron Plate: its name in lowercase, each run of other
+/// characters a hyphen. When another item's name reads the same, or the
+/// name has no letters or digits, its key instead (`desc-ironplate-c`).
+/// The same items and data give the same id, whatever the plan.
+pub fn partId(arena: Allocator, c: Catalog, item: ItemIndex) Allocator.Error![]const u8 {
+    var buffer: [state.max_part_id]u8 = undefined;
+    const name = slug(c.items[item].name, &buffer);
+    const shared = name.len == 0 or for (c.items, 0..) |other, index| {
+        var other_buffer: [state.max_part_id]u8 = undefined;
+        if (index != item and std.mem.eql(u8, slug(other.name, &other_buffer), name)) break true;
+    } else false;
+    if (!shared) return arena.dupe(u8, name);
+    return arena.dupe(u8, slug(c.items[item].key, &buffer));
+}
+
+/// The id of the part a step on `recipe` is: `partId` of the first item
+/// it is the default for.
+pub fn partIdOfRecipe(arena: Allocator, c: Catalog, d: resolve.Defaults, recipe: RecipeIndex) Allocator.Error![]const u8 {
+    for (d.sources, 0..) |source, item| {
+        if (source == .recipe and source.recipe == recipe) return partId(arena, c, @intCast(item));
+    }
+    // A step built on a recipe that no longer is a default (the data
+    // changed since): its key names it.
+    var buffer: [state.max_part_id]u8 = undefined;
+    return arena.dupe(u8, slug(c.recipes[recipe].key, &buffer));
+}
+
+/// `text` as a part id: ASCII letters and digits in lowercase, each run of
+/// anything else one hyphen, none at either end; cut at `buffer.len`.
+fn slug(text: []const u8, buffer: *[state.max_part_id]u8) []const u8 {
+    var len: usize = 0;
+    var gap = false;
+    for (text) |char| {
+        const lower = std.ascii.toLower(char);
+        const word = (lower >= 'a' and lower <= 'z') or (lower >= '0' and lower <= '9');
+        if (!word) {
+            gap = len > 0;
+            continue;
+        }
+        if (gap) {
+            if (len + 2 > buffer.len) break;
+            buffer[len] = '-';
+            len += 1;
+            gap = false;
+        }
+        if (len == buffer.len) break;
+        buffer[len] = lower;
+        len += 1;
+    }
+    return buffer[0..len];
+}
+
+/// What the parts rooted at `roots` (indexes into `p.steps`) make for the
+/// plan: a branch is its step and every step that feeds it, and each root
+/// step runs whole, as in `p`. A root that feeds another root makes what
+/// that one's branch uses of it and the rest of its step, so a root the
+/// other branches use up adds nothing. Each root makes the items it is the
+/// default for. Planning these goals with the plan's factory (`planWith`,
+/// with `p.supply`) plans exactly the union of those branches.
+pub fn partGoals(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan, roots: []const u32) (Error || error{NotPositive})![]const ItemRate {
+    const step_of = try arena.alloc(?u32, c.items.len);
+    @memset(step_of, null);
+    for (p.steps, 0..) |step, index| for (step.makes) |item| {
+        step_of[item] = @intCast(index);
+    };
+    // How many roots' branches hold each step: a step feeds the steps that
+    // use what it makes, and default recipes never loop, so a root under
+    // another is under every root over that one, and counts more.
+    const over = try arena.alloc(u32, p.steps.len);
+    @memset(over, 0);
+    var unique: std.ArrayList(u32) = .empty;
+    var stack: std.ArrayList(u32) = .empty;
+    for (roots) |root| {
+        if (std.mem.findScalar(u32, unique.items, root) != null) continue;
+        try unique.append(arena, root);
+        var seen = try std.bit_set.Dynamic.initEmpty(arena, p.steps.len);
+        try stack.append(arena, root);
+        while (stack.pop()) |at| {
+            for (try flows(arena, c, p.steps[at], .inputs)) |input| {
+                const feeder = step_of[input.item] orelse continue;
+                if (seen.isSet(feeder)) continue;
+                seen.set(feeder);
+                over[feeder] += 1;
+                try stack.append(arena, feeder);
+            }
+        }
+    }
+    const Order = struct {
+        fn less(counts: []const u32, x: u32, y: u32) bool {
+            return counts[x] < counts[y];
+        }
+    };
+    std.mem.sort(u32, unique.items, @as([]const u32, over), Order.less);
+    // Top roots run whole for their own items. Each root under them, from
+    // the top down, adds what its step makes beyond what the branches over
+    // it use: then it runs whole too, and the roots under it see that.
+    var goals: std.ArrayList(ItemRate) = .empty;
+    for (unique.items) |root| {
+        const step = p.steps[root];
+        var share: Rational = .zero;
+        if (goals.items.len > 0) {
+            const so_far = try resolve.goalsWith(arena, c, d, goals.items, p.supply);
+            for (so_far.runs) |run| {
+                if (run.recipe == step.recipe) share = run.machines;
+            }
+        }
+        const rest = try step.exact.sub(share);
+        if (!rest.isPositive()) continue;
+        const recipe = c.recipes[step.recipe];
+        for (step.makes) |item| {
+            var rate: Rational = .zero;
+            for (recipe.outputs) |output| {
+                if (output.item == item) rate = try rate.add(try rest.mul(try recipe.perMinute(output.amount)));
+            }
+            if (rate.isPositive()) try goals.append(arena, .{ .item = item, .per_minute = rate });
+        }
+    }
+    return goals.items;
+}
+
+/// The steps of `p` as a built line records them: each recipe, its whole
+/// machines, and their clock. Overflow when a step has more machines than
+/// a line takes, or a clock whose percent passes what fac computes.
+pub fn builtSteps(arena: Allocator, p: Plan) Error![]const state.BuiltStep {
+    const steps = try arena.alloc(state.BuiltStep, p.steps.len);
+    for (p.steps, steps) |step, *out| {
+        _ = try step.whole.clock.mul(.int(100));
+        if (step.whole.count > state.max_step_machines) return error.Overflow;
+        out.* = .{ .recipe = step.recipe, .machines = std.math.cast(u32, step.whole.count) orelse return error.Overflow, .clock = step.whole.clock };
+    }
+    return steps;
+}
 
 /// Whole machines in the plan, by machine index, every step and
 /// extractor counted; machines the plan does not use are left out.
@@ -1293,5 +1508,177 @@ test "property: random targets and rates plan without error, and machines cover 
             }
         }
         _ = try flow(a, w.c, w.d, p);
+    }
+}
+
+test "part ids read as the item's name, the same in any plan" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const w = try F.world(a);
+    try testing.expectEqualStrings("plate", try partId(a, w.c, F.plate));
+    try testing.expectEqualStrings("ingot", try partIdOfRecipe(a, w.c, w.d, 1));
+    var buffer: [state.max_part_id]u8 = undefined;
+    try testing.expectEqualStrings("heavy-modular-frame", slug("Heavy Modular Frame", &buffer));
+    try testing.expectEqualStrings("ai-limiter", slug("  AI Limiter!", &buffer));
+    try testing.expectEqualStrings("alternate-pure-iron-ingot", slug("Alternate: Pure Iron Ingot", &buffer));
+    try testing.expectEqualStrings("", slug("\u{2603}", &buffer));
+    try testing.expect(state.isPartId(slug("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx y", &buffer)));
+    // Two items whose names read the same take their keys.
+    var items = F.items;
+    items[F.rod].name = "Plate!";
+    const twins: Catalog = try .init(a, &items, &F.recipes, &F.machines);
+    try testing.expectEqualStrings("desc-cplate-c", try partId(a, twins, F.plate));
+    try testing.expectEqualStrings("desc-drod-c", try partId(a, twins, F.rod));
+}
+
+test "a part is its step and the steps that feed it; one another uses up adds nothing" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const w = try F.world(a);
+    const p = try F.planned(a, .{}, F.plate, .int(10));
+    // Steps: plate 0, rod 1, ingot 2.
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.rod, .per_minute = .int(5) }}, try partGoals(a, w.c, w.d, p, &.{1}));
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.plate, .per_minute = .int(10) }}, try partGoals(a, w.c, w.d, p, &.{ 1, 0 }));
+    // The ingot step alone makes all 20 ingots, for the plates and the rods.
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(20) }}, try partGoals(a, w.c, w.d, p, &.{2}));
+    // With the rods, still all 20: 5 for the rods, 15 that leave the part.
+    const both = try partGoals(a, w.c, w.d, p, &.{ 2, 1, 1 });
+    try testing.expectEqualSlices(ItemRate, &.{
+        .{ .item = F.rod, .per_minute = .int(5) },
+        .{ .item = F.ingot, .per_minute = .int(15) },
+    }, both);
+    const planned = try planWith(a, w.c, w.d, F.map, .{}, both, .{});
+    try testing.expectEqual(@as(usize, 2), planned.steps.len);
+    for (planned.steps) |step| {
+        for (p.steps) |whole| if (whole.recipe == step.recipe) try testing.expect(whole.exact.eql(step.exact));
+    }
+}
+
+test "a built line records each step, but never more machines than a log reads back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const steps = try builtSteps(a, try F.planned(a, .{}, F.plate, .int(10)));
+    try testing.expectEqual(@as(usize, 3), steps.len);
+    // A step past `state.max_step_machines` machines is not logged.
+    try testing.expectError(error.Overflow, builtSteps(a, try F.planned(a, .{}, F.plate, .int(1_000_000_000))));
+}
+
+test "parts built feed a later plan of the same goals, which plans only the rest" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const w = try F.world(a);
+    const goals = [_]ItemRate{.{ .item = F.plate, .per_minute = .int(10) }};
+    const whole = try F.plannedGoals(a, .{}, &goals);
+    // The rods' branch: 1/3 Constructor of rods, 1/6 Smelter of ingots.
+    const part = try planWith(a, w.c, w.d, F.map, .{}, try partGoals(a, w.c, w.d, whole, &.{1}), .{});
+    try testing.expectEqual(@as(usize, 2), part.steps.len);
+    try testing.expectEqual(try Rational.init(1, 6), part.steps[1].exact);
+    const line: state.Built = .{
+        .goals = &.{.{ .item = F.plate, .per_minute = .int(10) }},
+        .power = .zero,
+        .nodes = &.{},
+        .parts = &.{"rod"},
+        .makes = &.{.{ .item = F.rod, .per_minute = .int(5) }},
+        .steps = try builtSteps(a, part),
+    };
+    const s: state.State = .{ .built = &.{line} };
+    const rest = try planGoals(a, w.c, w.d, F.map, s, &goals);
+    try testing.expectEqualSlices(u32, &.{0}, rest.built);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.rod, .per_minute = .int(5) }}, rest.supply);
+    // The plates and their 15 ingots are left.
+    try testing.expectEqual(@as(usize, 2), rest.steps.len);
+    try testing.expectEqual(try Rational.init(1, 2), rest.steps[1].exact);
+    const rows = try flow(a, w.c, w.d, rest);
+    try testing.expectEqual(Source.built, rows[3].source);
+    try testing.expectEqual(F.rod, rows[3].item);
+    // Another factory gets nothing from it: other goals, or the same at
+    // another rate.
+    try testing.expectEqual(@as(usize, 0), (try planGoals(a, w.c, w.d, F.map, s, &.{.{ .item = F.plate, .per_minute = .int(11) }})).built.len);
+    // Suggestions offer no lower rate for the rest: that is another factory.
+    try testing.expectEqual(@as(?[]const Rational, null), (try suggest(a, w.c, w.d, F.map, s, rest)).max_rates);
+    // Built in full, nothing is left.
+    var all = line;
+    all.parts = &.{};
+    all.makes = null;
+    all.steps = try builtSteps(a, whole);
+    const done = try planGoals(a, w.c, w.d, F.map, .{ .built = &.{all} }, &goals);
+    try testing.expectEqual(@as(usize, 0), done.steps.len + done.extraction.len + done.resolution.surplus.len);
+    // A raw goal built in full is made too, by the line's extraction.
+    const ore = [_]ItemRate{ .{ .item = F.ore, .per_minute = .int(7) }, .{ .item = F.plate, .per_minute = .int(10) } };
+    var with_ore = all;
+    with_ore.goals = &.{ .{ .item = F.ore, .per_minute = .int(7) }, .{ .item = F.plate, .per_minute = .int(10) } };
+    const none_left = try planGoals(a, w.c, w.d, F.map, .{ .built = &.{with_ore} }, &ore);
+    try testing.expectEqual(@as(usize, 0), none_left.steps.len + none_left.extraction.len + none_left.resolution.surplus.len);
+}
+
+test "property: a part and the rest planned after it are the whole plan, step by step" {
+    var world_arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer world_arena.deinit();
+    const F = Fixture;
+    const w = try F.world(world_arena.allocator());
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0x9A27_0001);
+    const random = prng.random();
+    for (0..2000) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        var goals: std.ArrayList(ItemRate) = .empty;
+        for ([_]ItemIndex{ F.plate, F.rod, F.ingot, F.ore }) |item| {
+            if (random.boolean()) try goals.append(a, .{ .item = item, .per_minute = try Rational.init(random.intRangeAtMost(i64, 1, 300), random.intRangeAtMost(i64, 1, 12)) });
+        }
+        if (goals.items.len == 0) continue;
+        const whole = try planGoals(a, w.c, w.d, F.map, .{}, goals.items);
+        if (whole.steps.len == 0) continue;
+        var roots: std.ArrayList(u32) = .empty;
+        for (0..whole.steps.len) |index| if (random.boolean()) try roots.append(a, @intCast(index));
+        if (roots.items.len == 0) try roots.append(a, 0);
+        const part_goals = try partGoals(a, w.c, w.d, whole, roots.items);
+        const part = try planWith(a, w.c, w.d, F.map, .{}, part_goals, .{});
+        // Every root runs in the part as in the whole, one under another
+        // too.
+        for (roots.items) |root| {
+            const found = for (part.steps) |step| {
+                if (step.recipe == whole.steps[root].recipe) break step.exact.eql(whole.steps[root].exact);
+            } else false;
+            try testing.expect(found);
+        }
+        const goal_rows = try a.alloc(state.Goal, goals.items.len);
+        for (goals.items, goal_rows) |goal, *row| row.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        const makes = try a.alloc(state.Goal, part_goals.len);
+        for (part_goals, makes) |goal, *row| row.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        const line: state.Built = .{ .goals = goal_rows, .power = .zero, .nodes = &.{}, .parts = &.{"x"}, .makes = makes, .steps = try builtSteps(a, part) };
+        const rest = try planGoals(a, w.c, w.d, F.map, .{ .built = &.{line} }, goals.items);
+        // Each recipe's work: the part's and the rest's add up to the whole's.
+        for (whole.steps) |step| {
+            var sum = Rational.zero;
+            for ([_]Plan{ part, rest }) |piece| for (piece.steps) |other| {
+                if (other.recipe == step.recipe) sum = try sum.add(other.exact);
+            };
+            try testing.expect(sum.eql(step.exact));
+        }
+        for (rest.steps) |step| {
+            const known = for (whole.steps) |other| {
+                if (other.recipe == step.recipe) break true;
+            } else false;
+            try testing.expect(known);
+        }
+        // So does what is extracted, and nothing is left over.
+        for (whole.extraction) |e| {
+            var sum = Rational.zero;
+            for ([_]Plan{ part, rest }) |piece| for (piece.extraction) |other| {
+                if (other.resource == e.resource) sum = try sum.add(other.per_minute);
+            };
+            try testing.expect(sum.eql(e.per_minute));
+        }
+        try testing.expectEqual(@as(usize, 0), rest.resolution.surplus.len);
     }
 }

@@ -12,6 +12,9 @@ Per minute  Item         Made by            Clock  Line
 20          Plastic      1 x Refinery       100%   belt Mk 1
 30            Crude Oil  1 x Oil Extractor  12.5%  pipe Mk 1
 
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Plastic 20 --part <id>
+  planned  plastic  1 x Refinery at 100%
+
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
 Crude Oil: 30 m3 per minute, 1 x Oil Extractor at 12.5%, on 1 pure node of your choice (the whole map gives 3960).
 

@@ -19,6 +19,9 @@ Per minute  Item         Made by            Clock       Line
 1000        Fuel         25 x Refinery      100%        2 x pipe Mk 2
 1500          Crude Oil  7 x Oil Extractor  89.285714%  3 x pipe Mk 2
 
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Desc_LiquidFuel_C 1000 --part <id>
+  planned  fuel  25 x Refinery at 100%
+
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
 Crude Oil: 1500 m3 per minute, 7 x Oil Extractor at 89.285714%, on 7 pure nodes of your choice (the whole map gives 3960).
 

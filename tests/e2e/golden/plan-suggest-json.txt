@@ -924,7 +924,9 @@ exit: 1
             "per_minute_fraction": "2"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "heavy-modular-frame",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -979,7 +981,9 @@ exit: 1
             "per_minute_fraction": "10"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "encased-industrial-beam",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1034,7 +1038,9 @@ exit: 1
             "per_minute_fraction": "10"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "modular-frame",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1080,7 +1086,9 @@ exit: 1
             "per_minute_fraction": "30"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "steel-beam",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1126,7 +1134,9 @@ exit: 1
             "per_minute_fraction": "40"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "steel-pipe",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1181,7 +1191,9 @@ exit: 1
             "per_minute_fraction": "180"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "steel-ingot",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1236,7 +1248,9 @@ exit: 1
             "per_minute_fraction": "15"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "reinforced-iron-plate",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1282,7 +1296,9 @@ exit: 1
             "per_minute_fraction": "90"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "iron-plate",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1328,7 +1344,9 @@ exit: 1
             "per_minute_fraction": "420"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "screws",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1374,7 +1392,9 @@ exit: 1
             "per_minute_fraction": "165"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "iron-rod",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1420,7 +1440,9 @@ exit: 1
             "per_minute_fraction": "60"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "concrete",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -1466,7 +1488,9 @@ exit: 1
             "per_minute_fraction": "300"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "iron-ingot",
+        "state": "planned"
       }
     ],
     "extraction": [
@@ -1674,6 +1698,260 @@ exit: 1
           "normal": 0,
           "pure": 0
         }
+      }
+    ],
+    "parts": [
+      {
+        "id": "heavy-modular-frame",
+        "state": "planned",
+        "item": {
+          "key": "Desc_ModularFrameHeavy_C",
+          "name": "Heavy Modular Frame"
+        },
+        "recipe": {
+          "key": "Recipe_ModularFrameHeavy_C",
+          "name": "Heavy Modular Frame"
+        },
+        "machine": {
+          "key": "Build_ManufacturerMk1_C",
+          "name": "Manufacturer"
+        },
+        "machines": 1,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 1,
+        "machines_exact_fraction": "1"
+      },
+      {
+        "id": "encased-industrial-beam",
+        "state": "planned",
+        "item": {
+          "key": "Desc_SteelPlateReinforced_C",
+          "name": "Encased Industrial Beam"
+        },
+        "recipe": {
+          "key": "Recipe_EncasedIndustrialBeam_C",
+          "name": "Encased Industrial Beam"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "machines": 2,
+        "clock_percent": 83.333333,
+        "clock_percent_fraction": "250/3",
+        "machines_exact": 1.666667,
+        "machines_exact_fraction": "5/3"
+      },
+      {
+        "id": "modular-frame",
+        "state": "planned",
+        "item": {
+          "key": "Desc_ModularFrame_C",
+          "name": "Modular Frame"
+        },
+        "recipe": {
+          "key": "Recipe_ModularFrame_C",
+          "name": "Modular Frame"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "machines": 5,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 5,
+        "machines_exact_fraction": "5"
+      },
+      {
+        "id": "steel-beam",
+        "state": "planned",
+        "item": {
+          "key": "Desc_SteelPlate_C",
+          "name": "Steel Beam"
+        },
+        "recipe": {
+          "key": "Recipe_SteelBeam_C",
+          "name": "Steel Beam"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 2,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 2,
+        "machines_exact_fraction": "2"
+      },
+      {
+        "id": "steel-pipe",
+        "state": "planned",
+        "item": {
+          "key": "Desc_SteelPipe_C",
+          "name": "Steel Pipe"
+        },
+        "recipe": {
+          "key": "Recipe_SteelPipe_C",
+          "name": "Steel Pipe"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 2,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 2,
+        "machines_exact_fraction": "2"
+      },
+      {
+        "id": "steel-ingot",
+        "state": "planned",
+        "item": {
+          "key": "Desc_SteelIngot_C",
+          "name": "Steel Ingot"
+        },
+        "recipe": {
+          "key": "Recipe_IngotSteel_C",
+          "name": "Steel Ingot"
+        },
+        "machine": {
+          "key": "Build_FoundryMk1_C",
+          "name": "Foundry"
+        },
+        "machines": 4,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 4,
+        "machines_exact_fraction": "4"
+      },
+      {
+        "id": "reinforced-iron-plate",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronPlateReinforced_C",
+          "name": "Reinforced Iron Plate"
+        },
+        "recipe": {
+          "key": "Recipe_IronPlateReinforced_C",
+          "name": "Reinforced Iron Plate"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "machines": 3,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 3,
+        "machines_exact_fraction": "3"
+      },
+      {
+        "id": "iron-plate",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronPlate_C",
+          "name": "Iron Plate"
+        },
+        "recipe": {
+          "key": "Recipe_IronPlate_C",
+          "name": "Iron Plate"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 5,
+        "clock_percent": 90,
+        "clock_percent_fraction": "90",
+        "machines_exact": 4.5,
+        "machines_exact_fraction": "9/2"
+      },
+      {
+        "id": "screws",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronScrew_C",
+          "name": "Screws"
+        },
+        "recipe": {
+          "key": "Recipe_Screw_C",
+          "name": "Screws"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 11,
+        "clock_percent": 95.454545,
+        "clock_percent_fraction": "1050/11",
+        "machines_exact": 10.5,
+        "machines_exact_fraction": "21/2"
+      },
+      {
+        "id": "iron-rod",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronRod_C",
+          "name": "Iron Rod"
+        },
+        "recipe": {
+          "key": "Recipe_IronRod_C",
+          "name": "Iron Rod"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 11,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 11,
+        "machines_exact_fraction": "11"
+      },
+      {
+        "id": "concrete",
+        "state": "planned",
+        "item": {
+          "key": "Desc_Cement_C",
+          "name": "Concrete"
+        },
+        "recipe": {
+          "key": "Recipe_Concrete_C",
+          "name": "Concrete"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 4,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 4,
+        "machines_exact_fraction": "4"
+      },
+      {
+        "id": "iron-ingot",
+        "state": "planned",
+        "item": {
+          "key": "Desc_IronIngot_C",
+          "name": "Iron Ingot"
+        },
+        "recipe": {
+          "key": "Recipe_IngotIron_C",
+          "name": "Iron Ingot"
+        },
+        "machine": {
+          "key": "Build_SmelterMk1_C",
+          "name": "Smelter"
+        },
+        "machines": 10,
+        "clock_percent": 100,
+        "clock_percent_fraction": "100",
+        "machines_exact": 10,
+        "machines_exact_fraction": "10"
       }
     ],
     "taken_in": [],

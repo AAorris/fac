@@ -630,7 +630,9 @@ exit: 1
             "per_minute_fraction": "1"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "computer",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -676,7 +678,9 @@ exit: 1
             "per_minute_fraction": "8"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "cable",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -731,7 +735,9 @@ exit: 1
             "per_minute_fraction": "4"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "circuit-board",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -777,7 +783,9 @@ exit: 1
             "per_minute_fraction": "8"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "copper-sheet",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -832,7 +840,9 @@ exit: 1
             "per_minute_fraction": "16"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "plastic",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -878,7 +888,9 @@ exit: 1
             "per_minute_fraction": "16"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "wire",
+        "state": "planned"
       },
       {
         "recipe": {
@@ -924,7 +936,9 @@ exit: 1
             "per_minute_fraction": "24"
           }
         ],
-        "unlocked_alternates": []
+        "unlocked_alternates": [],
+        "part": "copper-ingot",
+        "state": "planned"
       }
     ],
     "extraction": [
@@ -987,6 +1001,155 @@ exit: 1
           "normal": 0,
           "pure": 0
         }
+      }
+    ],
+    "parts": [
+      {
+        "id": "computer",
+        "state": "planned",
+        "item": {
+          "key": "Desc_Computer_C",
+          "name": "Computer"
+        },
+        "recipe": {
+          "key": "Recipe_Computer_C",
+          "name": "Computer"
+        },
+        "machine": {
+          "key": "Build_ManufacturerMk1_C",
+          "name": "Manufacturer"
+        },
+        "machines": 1,
+        "clock_percent": 40,
+        "clock_percent_fraction": "40",
+        "machines_exact": 0.4,
+        "machines_exact_fraction": "2/5"
+      },
+      {
+        "id": "cable",
+        "state": "planned",
+        "item": {
+          "key": "Desc_Cable_C",
+          "name": "Cable"
+        },
+        "recipe": {
+          "key": "Recipe_Cable_C",
+          "name": "Cable"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 1,
+        "clock_percent": 26.666667,
+        "clock_percent_fraction": "80/3",
+        "machines_exact": 0.266667,
+        "machines_exact_fraction": "4/15"
+      },
+      {
+        "id": "circuit-board",
+        "state": "planned",
+        "item": {
+          "key": "Desc_CircuitBoard_C",
+          "name": "Circuit Board"
+        },
+        "recipe": {
+          "key": "Recipe_CircuitBoard_C",
+          "name": "Circuit Board"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "machines": 1,
+        "clock_percent": 53.333333,
+        "clock_percent_fraction": "160/3",
+        "machines_exact": 0.533333,
+        "machines_exact_fraction": "8/15"
+      },
+      {
+        "id": "copper-sheet",
+        "state": "planned",
+        "item": {
+          "key": "Desc_CopperSheet_C",
+          "name": "Copper Sheet"
+        },
+        "recipe": {
+          "key": "Recipe_CopperSheet_C",
+          "name": "Copper Sheet"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 1,
+        "clock_percent": 80,
+        "clock_percent_fraction": "80",
+        "machines_exact": 0.8,
+        "machines_exact_fraction": "4/5"
+      },
+      {
+        "id": "plastic",
+        "state": "planned",
+        "item": {
+          "key": "Desc_Plastic_C",
+          "name": "Plastic"
+        },
+        "recipe": {
+          "key": "Recipe_Plastic_C",
+          "name": "Plastic"
+        },
+        "machine": {
+          "key": "Build_OilRefinery_C",
+          "name": "Refinery"
+        },
+        "machines": 2,
+        "clock_percent": 80,
+        "clock_percent_fraction": "80",
+        "machines_exact": 1.6,
+        "machines_exact_fraction": "8/5"
+      },
+      {
+        "id": "wire",
+        "state": "planned",
+        "item": {
+          "key": "Desc_Wire_C",
+          "name": "Wire"
+        },
+        "recipe": {
+          "key": "Recipe_Wire_C",
+          "name": "Wire"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "machines": 1,
+        "clock_percent": 53.333333,
+        "clock_percent_fraction": "160/3",
+        "machines_exact": 0.533333,
+        "machines_exact_fraction": "8/15"
+      },
+      {
+        "id": "copper-ingot",
+        "state": "planned",
+        "item": {
+          "key": "Desc_CopperIngot_C",
+          "name": "Copper Ingot"
+        },
+        "recipe": {
+          "key": "Recipe_IngotCopper_C",
+          "name": "Copper Ingot"
+        },
+        "machine": {
+          "key": "Build_SmelterMk1_C",
+          "name": "Smelter"
+        },
+        "machines": 1,
+        "clock_percent": 80,
+        "clock_percent_fraction": "80",
+        "machines_exact": 0.8,
+        "machines_exact_fraction": "4/5"
       }
     ],
     "taken_in": [],

@@ -1,0 +1,55 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5 --part screws
+$ fac plan rip 5
+exit: 0
+--- stdout
+Plan: 5 Reinforced Iron Plate per minute.
+State: fac.state, 4 events: power 60 MW, origin -104,000 / -203,000, radius 1000 m, 1 built line (up to 12.625 MW, 1 node).
+
+Fits.
+  fits  power: needs up to 28.875 MW, 47.375 MW left of the 60 MW budget after 12.625 MW built
+  fits  Iron Ore: needs 45 items per minute, 600 in reach with Miner Mk.1, not counting 1 built-on node
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item                   Made by          Clock  Line
+5           Reinforced Iron Plate  1 x Assembler    100%   belt Mk 1
+30            Iron Plate           2 x Constructor  75%    belt Mk 1
+45              Iron Ingot         2 x Smelter      75%    belt Mk 1
+45                Iron Ore         1 x Miner Mk.1   37.5%  belt Mk 1
+60            Screws               built                   belt Mk 1
+
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Reinforced Iron Plate 5 --part <id>
+  planned  reinforced-iron-plate  1 x Assembler at 100%
+  planned  iron-plate             2 x Constructor at 75%
+  planned  iron-ingot             2 x Smelter at 75%
+  built    screws                 2 x Constructor at 75%
+  built    iron-rod               1 x Constructor at 100%
+  built    iron-ingot             1 x Smelter at 50%
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Iron Ore: 45 items per minute, 1 x Miner Mk.1 at 37.5%, on nodes in reach (600 per minute there).
+  pure  120  -47,085 / -141,055  841.21 m    BP_ResourceNode55_1215
+
+Totals:
+  Raw input per minute  Iron Ore 45
+  Surplus per minute    none
+  Machines              6, all whole
+                        1 x Assembler
+                        2 x Constructor
+                        1 x Miner Mk.1
+                        2 x Smelter
+  Power                 up to 28.875 MW
+  Fastest line          belt Mk 1, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+- Your built lines (1) keep their power, up to 12.625 MW, and their 1 node: this plan gets what is left. One of them is part of this plan, the same goals at the same rates: what it makes counts as made, so this plan makes only the rest.
+--- stderr
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5; part screws; makes Desc_IronScrew_C 60; steps Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 12.625; nodes BP_ResourceNode123_5084

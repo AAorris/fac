@@ -16,6 +16,9 @@
 //! power and those nodes as spent. The event holds the facts rather than
 //! the goals alone, so the state keeps its meaning when the map or the
 //! game data changes, and replay stays a pure function of the events.
+//! Since parts, it also holds the steps built (recipe, machines, clock),
+//! and when only some parts of the plan were built, their ids and what
+//! they make: a later plan of the same goals plans only the rest.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -74,10 +77,16 @@ pub const Goal = struct {
 };
 
 /// A line the player built and keeps, as fac planned it when it was
-/// logged.
+/// logged: the whole plan of its goals, or some of its parts.
+///
+/// A line logged before parts existed holds only goals, power, and nodes
+/// (`steps` null): it keeps its old meaning, power and nodes spent and
+/// nothing more. A line with `steps` is also part of the factory its
+/// goals name: a later plan of the same goals counts what its steps make
+/// as made, and plans only the rest.
 pub const Built = struct {
-    /// What the line makes, each item once, in the order asked; at least
-    /// one.
+    /// The goals of the plan it is built from, each item once, in the
+    /// order asked; at least one. They name the factory.
     goals: []const Goal,
     /// What it draws at most, in MW: the plan's upper bound, rounded up to
     /// 6 decimals, so the log writes it exactly.
@@ -85,13 +94,105 @@ pub const Built = struct {
     /// The nodes and well satellites its extractors stand on, in the
     /// order the plan picked them.
     nodes: []const NodeIndex,
+    /// The ids of the parts marked built, as the plan named them; empty
+    /// when the line is the whole plan (what was left of it).
+    parts: []const []const u8 = &.{},
+    /// What the parts make for the goals, each item once; null when the
+    /// line is the whole plan, which makes the goals.
+    makes: ?[]const Goal = null,
+    /// The steps built, in plan order; null on a line logged before steps
+    /// were recorded.
+    steps: ?[]const BuiltStep = null,
+
+    /// What the line makes: `makes`, or the goals.
+    pub fn outputs(line: Built) []const Goal {
+        return line.makes orelse line.goals;
+    }
+
+    /// Whether the line is part of the factory `goals` name: it records
+    /// its steps, and its goals are the same items at the same rates, in
+    /// any order. `goals` holds each item once.
+    pub fn feeds(line: Built, goals: []const Goal) bool {
+        if (line.steps == null or line.goals.len != goals.len) return false;
+        for (line.goals) |mine| {
+            const same = for (goals) |goal| {
+                if (goal.item == mine.item) break goal.per_minute.eql(mine.per_minute);
+            } else false;
+            if (!same) return false;
+        }
+        return true;
+    }
 
     pub fn eql(a: Built, b: Built) bool {
-        if (a.goals.len != b.goals.len or !a.power.eql(b.power)) return false;
-        for (a.goals, b.goals) |x, y| if (x.item != y.item or !x.per_minute.eql(y.per_minute)) return false;
-        return std.mem.eql(NodeIndex, a.nodes, b.nodes);
+        if (!goalsEql(a.goals, b.goals) or !a.power.eql(b.power)) return false;
+        if (!std.mem.eql(NodeIndex, a.nodes, b.nodes) or a.parts.len != b.parts.len) return false;
+        for (a.parts, b.parts) |x, y| if (!std.mem.eql(u8, x, y)) return false;
+        if ((a.makes == null) != (b.makes == null) or (a.steps == null) != (b.steps == null)) return false;
+        if (a.makes) |makes| if (!goalsEql(makes, b.makes.?)) return false;
+        if (a.steps) |steps| {
+            if (steps.len != b.steps.?.len) return false;
+            for (steps, b.steps.?) |x, y| if (x.recipe != y.recipe or x.machines != y.machines or !x.clock.eql(y.clock)) return false;
+        }
+        return true;
+    }
+
+    fn goalsEql(a: []const Goal, b: []const Goal) bool {
+        if (a.len != b.len) return false;
+        for (a, b) |x, y| if (x.item != y.item or !x.per_minute.eql(y.per_minute)) return false;
+        return true;
     }
 };
+
+/// One step of a built line: whole machines on one recipe, sharing one
+/// clock, as the plan built them.
+pub const BuiltStep = struct {
+    recipe: catalog.RecipeIndex,
+    /// From 1 to `max_step_machines`.
+    machines: u32,
+    /// The clock they share, as a fraction: in (0, 1]. As a percent,
+    /// `clock * 100`, it fits a `Rational` too: the log writes it so, and
+    /// both the decoder and `fac state built` check it.
+    clock: Rational,
+
+    /// Machines at 100% clock, exactly: `machines * clock`.
+    pub fn exact(step: BuiltStep) Rational.Error!Rational {
+        return step.clock.mul(.int(step.machines));
+    }
+};
+
+/// The most machines one built step takes: far beyond any factory.
+pub const max_step_machines = 1_000_000;
+
+/// The longest part id a log takes.
+pub const max_part_id = 64;
+
+/// Whether `id` reads as a part id: lowercase letters and digits, with
+/// single hyphens between them, as `plan.partId` writes them.
+pub fn isPartId(id: []const u8) bool {
+    if (id.len == 0 or id.len > max_part_id or id[0] == '-' or id[id.len - 1] == '-') return false;
+    var hyphen = false;
+    for (id) |char| switch (char) {
+        'a'...'z', '0'...'9' => hyphen = false,
+        '-' => {
+            if (hyphen) return false;
+            hyphen = true;
+        },
+        else => return false,
+    };
+    return true;
+}
+
+/// Reads a positive amount as the log writes one: a decimal (`2.5`) or a
+/// fraction of two decimals (`10/3`), bounded only by its size. Null
+/// otherwise.
+pub fn parseAmount(text: []const u8) ?Rational {
+    if (text.len == 0 or text.len > 48) return null;
+    const slash = std.mem.findScalar(u8, text, '/');
+    const top = parseUnsigned(text[0 .. slash orelse text.len]) orelse return null;
+    const bottom = if (slash) |at| parseUnsigned(text[at + 1 ..]) orelse return null else Rational.one;
+    const amount = top.div(bottom) catch return null;
+    return if (amount.isPositive()) amount else null;
+}
 
 pub const Event = union(Kind) {
     /// The highest milestone tier unlocked, 0 to `max_tier`.
@@ -184,7 +285,7 @@ pub fn expected(kind: Kind) []const u8 {
         .radius => std.fmt.comptimePrint("a distance in meters from 0 to {d}", .{max_radius_m}),
         .claim => "a map node id, as 'fac nodes' lists them",
         .unlock => "an alternate recipe",
-        .built => "what you built, as you planned it: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'",
+        .built => "what you built, as you planned it: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'; with --part, only that part of the plan",
         .undo => "empty",
     };
 }
@@ -437,6 +538,11 @@ pub const test_built = [_]Built{
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .int(44), .nodes = &.{1} },
     .{ .goals = &.{ .{ .item = 1, .per_minute = .{ .num = 10, .den = 3 } }, .{ .item = 0, .per_minute = .{ .num = 5, .den = 2 } } }, .power = .{ .num = 1000001, .den = 1000000 }, .nodes = &.{ 2, 0 } },
     .{ .goals = &.{.{ .item = 0, .per_minute = .{ .num = 1, .den = 7 } }}, .power = .zero, .nodes = &.{} },
+    // With its steps: the whole plan, then one part of it, then none left
+    // but a raw goal's extraction.
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .int(44), .nodes = &.{1}, .steps = &.{ .{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }, .{ .recipe = 1, .machines = 1, .clock = .one } } },
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .{ .num = 7, .den = 2 }, .nodes = &.{}, .parts = &.{ "iron-ingot", "x2" }, .makes = &.{.{ .item = 0, .per_minute = .{ .num = 10, .den = 3 } }}, .steps = &.{.{ .recipe = 1, .machines = 1, .clock = .{ .num = 1, .den = 9999991 } }} },
+    .{ .goals = &.{.{ .item = 0, .per_minute = .int(3) }}, .power = .zero, .nodes = &.{2}, .steps = &.{} },
 };
 
 test "a built line spends its nodes and power until it is undone" {
@@ -536,4 +642,28 @@ test "property: replay agrees with a log that has its undone events removed" {
         }
         try testing.expect((try replay(a, events[0..len])).eql(try replay(a, kept.items)));
     }
+}
+
+test "a built line with steps feeds a plan of the same goals, in any order, and an old line feeds none" {
+    const plate: Goal = .{ .item = 1, .per_minute = .int(5) };
+    const ingot: Goal = .{ .item = 0, .per_minute = .int(3) };
+    const line: Built = .{ .goals = &.{ plate, ingot }, .power = .zero, .nodes = &.{}, .steps = &.{} };
+    try testing.expect(line.feeds(&.{ plate, ingot }));
+    try testing.expect(line.feeds(&.{ ingot, plate }));
+    try testing.expect(!line.feeds(&.{plate}));
+    try testing.expect(!line.feeds(&.{ plate, .{ .item = 0, .per_minute = .int(4) } }));
+    var old = line;
+    old.steps = null;
+    try testing.expect(!old.feeds(&.{ plate, ingot }));
+    // What a line makes: its parts', or the goals.
+    try testing.expectEqual(@as(usize, 2), line.outputs().len);
+    try testing.expectEqual(try Rational.init(10, 3), test_built[4].outputs()[0].per_minute);
+}
+
+test "part ids are lowercase words joined by single hyphens; amounts are positive" {
+    for ([_][]const u8{ "iron-plate", "screws", "x2", "heavy-modular-frame", "a" }) |id| try testing.expect(isPartId(id));
+    for ([_][]const u8{ "", "-a", "a-", "a--b", "Iron", "a_b", "a b", &(@as([65]u8, @splat('a'))) }) |id| try testing.expect(!isPartId(id));
+    try testing.expectEqual(try Rational.init(1, 9999991), parseAmount("1/9999991").?);
+    try testing.expectEqual(Rational.int(3000000), parseAmount("3000000").?);
+    for ([_][]const u8{ "", "0", "-1", "1/0", "x", "0/3" }) |bad| try testing.expectEqual(@as(?Rational, null), parseAmount(bad));
 }

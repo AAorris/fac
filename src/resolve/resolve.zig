@@ -377,13 +377,31 @@ pub fn goals(
     d: Defaults,
     targets: []const ItemRate,
 ) (Rational.Error || Allocator.Error || error{NotPositive})!Resolution {
+    return goalsWith(arena, c, d, targets, &.{});
+}
+
+/// `goals`, with `supply` already made before any recipe runs, such as
+/// what parts of the factory already built make: each recipe runs only
+/// for the shortfall left after it, and supply nothing uses is surplus.
+/// Every rate in `supply` is positive.
+pub fn goalsWith(
+    arena: Allocator,
+    c: Catalog,
+    d: Defaults,
+    targets: []const ItemRate,
+    supply: []const ItemRate,
+) (Rational.Error || Allocator.Error || error{NotPositive})!Resolution {
     std.debug.assert(targets.len > 0);
-    // Per item, per minute: what the runs make, and what they use plus the
-    // targets.
+    // Per item, per minute: what the runs and the supply make, and what
+    // the runs use plus the targets.
     const made = try arena.alloc(Rational, c.items.len);
     const used = try arena.alloc(Rational, c.items.len);
     @memset(made, .zero);
     @memset(used, .zero);
+    for (supply) |given| {
+        if (!given.per_minute.isPositive()) return error.NotPositive;
+        made[given.item] = try made[given.item].add(given.per_minute);
+    }
     for (targets) |target| {
         if (!target.per_minute.isPositive()) return error.NotPositive;
         used[target.item] = try used[target.item].add(target.per_minute);
@@ -756,6 +774,55 @@ test "random sets of goals balance, and a goal split in two resolves as one" {
         const split = try goals(a, c, d, &.{ .{ .item = targets[0].item, .per_minute = half }, .{ .item = targets[0].item, .per_minute = half } });
         const whole = try resolve(a, c, d, targets[0].item, targets[0].per_minute);
         try testing.expectEqualDeep(whole, split);
+    }
+}
+
+test "property: supply already made covers its share, and what each run made is the rest" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try Fixture.catalogWith(a, &Fixture.recipes);
+    var diagnostic: Defaults.Diagnostic = .{};
+    const d = try Defaults.init(a, c, &diagnostic);
+    var prng: std.Random.DefaultPrng = .init(0x5eed_0005);
+    const random = prng.random();
+    for (0..2000) |_| {
+        const target: ItemRate = .{
+            .item = random.uintLessThan(ItemIndex, @intCast(c.items.len)),
+            .per_minute = try Rational.init(random.intRangeAtMost(i64, 1, 1000), random.intRangeAtMost(i64, 1, 60)),
+        };
+        // The goal itself as supply: nothing runs, nothing comes in.
+        const done = try goalsWith(a, c, d, &.{target}, &.{target});
+        try testing.expectEqual(@as(usize, 0), done.runs.len + done.imports.len + done.surplus.len);
+        // Some of one run's outputs as supply: it balances with the supply
+        // counted as made, and no run grows.
+        const r = try goals(a, c, d, &.{target});
+        if (r.runs.len == 0) continue;
+        const run = r.runs[random.uintLessThan(usize, r.runs.len)];
+        const share = try Rational.init(random.intRangeAtMost(i64, 1, 4), 4);
+        var supply: std.ArrayList(ItemRate) = .empty;
+        const recipe = c.recipes[run.recipe];
+        for (recipe.outputs) |output| {
+            if (listedBefore(recipe.outputs, 0, output.item)) continue;
+            try supply.append(a, .{ .item = output.item, .per_minute = try (try run.machines.mul(share)).mul(try recipe.perMinute(output.amount)) });
+        }
+        const rest = try goalsWith(a, c, d, &.{target}, supply.items);
+        // Balance with the supply as an import of any item.
+        const net = try a.alloc(Rational, c.items.len);
+        @memset(net, .zero);
+        net[target.item] = try net[target.item].sub(target.per_minute);
+        for (supply.items) |given| net[given.item] = try net[given.item].add(given.per_minute);
+        for (rest.runs) |other| {
+            const used = c.recipes[other.recipe];
+            for (used.inputs) |input| net[input.item] = try net[input.item].sub(try other.machines.mul(try used.perMinute(input.amount)));
+            for (used.outputs) |output| net[output.item] = try net[output.item].add(try other.machines.mul(try used.perMinute(output.amount)));
+            for (r.runs) |before| {
+                if (before.recipe == other.recipe) try testing.expect(other.machines.order(before.machines) != .gt);
+            }
+        }
+        for (rest.imports) |import| net[import.item] = try net[import.item].add(import.per_minute);
+        for (rest.surplus) |extra| net[extra.item] = try net[extra.item].sub(extra.per_minute);
+        for (net) |value| try testing.expect(value.isZero());
     }
 }
 

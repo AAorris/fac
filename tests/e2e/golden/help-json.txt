@@ -205,13 +205,14 @@ exit: 0
     {
       "name": "state built",
       "usage": "state built <item> <rate>",
-      "summary": "Log a line you built, as planned: its power and nodes are spent",
+      "summary": "Log a line you built, or a part of it, as planned: its power and nodes are spent",
       "query": "<item> <rate>",
       "flags": [
         "--json",
-        "--state"
+        "--state",
+        "--part"
       ],
-      "example": "fac state built rip 5 --state example.state --json"
+      "example": "fac state built rip 5 --part screws --state example.state --json"
     },
     {
       "name": "state undo",
@@ -382,6 +383,14 @@ exit: 0
       "help": "replay only the first n events",
       "commands": [
         "state show"
+      ]
+    },
+    {
+      "name": "--part",
+      "value": "<id>",
+      "help": "log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more",
+      "commands": [
+        "state built"
       ]
     }
   ],

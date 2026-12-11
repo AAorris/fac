@@ -63,6 +63,30 @@ Per minute            Item                         Made by                Clock 
 1600000                   Cable                    (above)                            1334 x belt Mk 6
 3200000                   Plastic                  (above)                            2667 x belt Mk 6
 
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Adaptive Control Unit 100000 --part <id>
+  planned  adaptive-control-unit    100000 x Manufacturer at 100%
+  planned  automated-wiring         200000 x Assembler at 100%
+  planned  heavy-modular-frame      50000 x Manufacturer at 100%
+  planned  encased-industrial-beam  83334 x Assembler at 99.9992%
+  planned  modular-frame            250000 x Assembler at 100%
+  planned  stator                   100000 x Assembler at 100%
+  planned  steel-beam               100000 x Constructor at 100%
+  planned  steel-pipe               175000 x Constructor at 100%
+  planned  steel-ingot              250000 x Foundry at 100%
+  planned  reinforced-iron-plate    150000 x Assembler at 100%
+  planned  iron-plate               225000 x Constructor at 100%
+  planned  screws                   525000 x Constructor at 100%
+  planned  iron-rod                 550000 x Constructor at 100%
+  planned  computer                 80000 x Manufacturer at 100%
+  planned  cable                    386667 x Constructor at 99.999914%
+  planned  circuit-board            173334 x Assembler at 99.999615%
+  planned  copper-sheet             260000 x Constructor at 100%
+  planned  plastic                  420000 x Refinery at 100%
+  planned  concrete                 200000 x Constructor at 100%
+  planned  wire                     906667 x Constructor at 99.999963%
+  planned  copper-ingot             626667 x Smelter at 99.999947%
+  planned  iron-ingot               500000 x Smelter at 100%
+
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
 Coal: 11250000 items per minute, 62 x Miner Mk.1 at 100%, on 16 pure nodes, 31 normal nodes, 15 impure nodes of your choice (the whole map gives 4230).
 Crude Oil: 12600000 m3 per minute, 30 x Oil Extractor at 100%, on 8 pure nodes, 12 normal nodes, 10 impure nodes of your choice (the whole map gives 3960).

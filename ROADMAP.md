@@ -152,6 +152,13 @@ format; the CLI reads and appends the file.
   replay stays pure (the state module cannot plan) and a map or game
   update does not change what was built. Nothing is logged when the line
   does not fit, or when the plan picks no nodes (no origin and radius).
+  Since parts landed, a line also records each step (recipe key, whole
+  machines, clock), and `--part <id>` logs one part of the plan: a step
+  and every step that feeds it, at exactly its share, with the ids and
+  what they make. Lines logged before that still replay as they did.
+  Parts are `planned` or `built`; placement (positions, a `placed`
+  state, links between parts) and a save import that matches machines
+  onto logged steps by class, recipe, and position are later steps.
 - **Not yet:** releasing one claim or lock other than by undoing back to it,
   redo, and import from a save file (the importer will emit these same
   events).
@@ -211,7 +218,10 @@ render the same snapshot.
 - **What is built is spent.** The power limit is the budget less what
   built lines draw, no extractor or suggestion uses a node one stands on,
   and the power suggested adds theirs back. Their outputs are spoken for,
-  never supply for a new plan. Belts are not spent: a belt Mk is a tier.
+  never supply for a plan of other goals. A plan of a line's own goals at
+  the same rates builds on its steps and plans only the rest; another
+  rate is another factory, so such a plan suggests no lower rate. Belts
+  are not spent: a belt Mk is a tier.
 - **Several goals are one plan.** `fac plan rip 5 rotor 4` resolves
   every goal at once, so what two goals need is made by one step, from
   one extraction, under one set of limits; planned one by one, their

@@ -19,6 +19,10 @@ Per minute  Item          Made by          Clock  Line
 45            Iron Ingot  2 x Smelter      75%    belt Mk 1
 45              Iron Ore  1 x Miner Mk.1   37.5%  belt Mk 1
 
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Iron Plate 30 --part <id>
+  planned  iron-plate  2 x Constructor at 75%
+  planned  iron-ingot  2 x Smelter at 75%
+
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
 Iron Ore: 45 items per minute, 1 x Miner Mk.1 at 37.5%, on nodes in reach (720 per minute there).
   pure  120  -110,588 / -135,153  681.66 m    BP_ResourceNode123_5084
@@ -41,5 +45,5 @@ Notes:
 power 60
 origin -104,000 / -203,000
 radius 1000
-built Desc_IronPlateReinforced_C 5; power 41.5; nodes BP_ResourceNode123_5084
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
 undo

@@ -20,6 +20,13 @@ Per minute  Item                   Made by          Clock  Line
 30              Iron Rod           2 x Constructor  100%   belt Mk 1
 30                Iron Ingot       (above)                 belt Mk 1
 
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Reinforced Iron Plate 10 --part <id>
+  planned  reinforced-iron-plate  2 x Assembler at 100%
+  planned  iron-plate             3 x Constructor at 100%
+  planned  screws                 3 x Constructor at 100%
+  planned  iron-rod               2 x Constructor at 100%
+  planned  iron-ingot             4 x Smelter at 100%
+
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
 Iron Ore: 120 items per minute, 1 x Miner Mk.1 at 100%, on 1 pure node of your choice (the whole map gives 9210).
 

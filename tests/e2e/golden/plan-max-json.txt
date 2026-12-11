@@ -1142,7 +1142,9 @@ exit: 0
           "per_minute_fraction": "432000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "adaptive-control-unit",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1197,7 +1199,9 @@ exit: 0
           "per_minute_fraction": "2160000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "automated-wiring",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1270,7 +1274,9 @@ exit: 0
           "per_minute_fraction": "432000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "heavy-modular-frame",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1325,7 +1331,9 @@ exit: 0
           "per_minute_fraction": "2160000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "encased-industrial-beam",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1380,7 +1388,9 @@ exit: 0
           "per_minute_fraction": "2160000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "modular-frame",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1435,7 +1445,9 @@ exit: 0
           "per_minute_fraction": "2160000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "stator",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1481,7 +1493,9 @@ exit: 0
           "per_minute_fraction": "6480000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "steel-beam",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1527,7 +1541,9 @@ exit: 0
           "per_minute_fraction": "15120000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "steel-pipe",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1582,7 +1598,9 @@ exit: 0
           "per_minute_fraction": "48600000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "steel-ingot",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1637,7 +1655,9 @@ exit: 0
           "per_minute_fraction": "3240000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "reinforced-iron-plate",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1683,7 +1703,9 @@ exit: 0
           "per_minute_fraction": "19440000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "iron-plate",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1729,7 +1751,9 @@ exit: 0
           "per_minute_fraction": "90720000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "screws",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1775,7 +1799,9 @@ exit: 0
           "per_minute_fraction": "35640000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "iron-rod",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1839,7 +1865,9 @@ exit: 0
           "per_minute_fraction": "864000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "computer",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1885,7 +1913,9 @@ exit: 0
           "per_minute_fraction": "50112000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "cable",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1940,7 +1970,9 @@ exit: 0
           "per_minute_fraction": "5616000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "circuit-board",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -1986,7 +2018,9 @@ exit: 0
           "per_minute_fraction": "11232000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "copper-sheet",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -2041,7 +2075,9 @@ exit: 0
           "per_minute_fraction": "18144000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "plastic",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -2087,7 +2123,9 @@ exit: 0
           "per_minute_fraction": "12960000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "concrete",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -2133,7 +2171,9 @@ exit: 0
           "per_minute_fraction": "117504000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "wire",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -2179,7 +2219,9 @@ exit: 0
           "per_minute_fraction": "81216000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "copper-ingot",
+      "state": "planned"
     },
     {
       "recipe": {
@@ -2225,7 +2267,9 @@ exit: 0
           "per_minute_fraction": "64800000/497309"
         }
       ],
-      "unlocked_alternates": []
+      "unlocked_alternates": [],
+      "part": "iron-ingot",
+      "state": "planned"
     }
   ],
   "extraction": [
@@ -2495,6 +2539,470 @@ exit: 0
         "normal": 0,
         "pure": 0
       }
+    }
+  ],
+  "parts": [
+    {
+      "id": "adaptive-control-unit",
+      "state": "planned",
+      "item": {
+        "key": "Desc_SpaceElevatorPart_5_C",
+        "name": "Adaptive Control Unit"
+      },
+      "recipe": {
+        "key": "Recipe_SpaceElevatorPart_5_C",
+        "name": "Adaptive Control Unit"
+      },
+      "machine": {
+        "key": "Build_ManufacturerMk1_C",
+        "name": "Manufacturer"
+      },
+      "machines": 1,
+      "clock_percent": 86.867521,
+      "clock_percent_fraction": "43200000/497309",
+      "machines_exact": 0.868675,
+      "machines_exact_fraction": "432000/497309"
+    },
+    {
+      "id": "automated-wiring",
+      "state": "planned",
+      "item": {
+        "key": "Desc_SpaceElevatorPart_3_C",
+        "name": "Automated Wiring"
+      },
+      "recipe": {
+        "key": "Recipe_SpaceElevatorPart_3_C",
+        "name": "Automated Wiring"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "machines": 2,
+      "clock_percent": 86.867521,
+      "clock_percent_fraction": "43200000/497309",
+      "machines_exact": 1.73735,
+      "machines_exact_fraction": "864000/497309"
+    },
+    {
+      "id": "heavy-modular-frame",
+      "state": "planned",
+      "item": {
+        "key": "Desc_ModularFrameHeavy_C",
+        "name": "Heavy Modular Frame"
+      },
+      "recipe": {
+        "key": "Recipe_ModularFrameHeavy_C",
+        "name": "Heavy Modular Frame"
+      },
+      "machine": {
+        "key": "Build_ManufacturerMk1_C",
+        "name": "Manufacturer"
+      },
+      "machines": 1,
+      "clock_percent": 43.43376,
+      "clock_percent_fraction": "21600000/497309",
+      "machines_exact": 0.434338,
+      "machines_exact_fraction": "216000/497309"
+    },
+    {
+      "id": "encased-industrial-beam",
+      "state": "planned",
+      "item": {
+        "key": "Desc_SteelPlateReinforced_C",
+        "name": "Encased Industrial Beam"
+      },
+      "recipe": {
+        "key": "Recipe_EncasedIndustrialBeam_C",
+        "name": "Encased Industrial Beam"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "machines": 1,
+      "clock_percent": 72.389601,
+      "clock_percent_fraction": "36000000/497309",
+      "machines_exact": 0.723896,
+      "machines_exact_fraction": "360000/497309"
+    },
+    {
+      "id": "modular-frame",
+      "state": "planned",
+      "item": {
+        "key": "Desc_ModularFrame_C",
+        "name": "Modular Frame"
+      },
+      "recipe": {
+        "key": "Recipe_ModularFrame_C",
+        "name": "Modular Frame"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "machines": 3,
+      "clock_percent": 72.389601,
+      "clock_percent_fraction": "36000000/497309",
+      "machines_exact": 2.171688,
+      "machines_exact_fraction": "1080000/497309"
+    },
+    {
+      "id": "stator",
+      "state": "planned",
+      "item": {
+        "key": "Desc_Stator_C",
+        "name": "Stator"
+      },
+      "recipe": {
+        "key": "Recipe_Stator_C",
+        "name": "Stator"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "machines": 1,
+      "clock_percent": 86.867521,
+      "clock_percent_fraction": "43200000/497309",
+      "machines_exact": 0.868675,
+      "machines_exact_fraction": "432000/497309"
+    },
+    {
+      "id": "steel-beam",
+      "state": "planned",
+      "item": {
+        "key": "Desc_SteelPlate_C",
+        "name": "Steel Beam"
+      },
+      "recipe": {
+        "key": "Recipe_SteelBeam_C",
+        "name": "Steel Beam"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 1,
+      "clock_percent": 86.867521,
+      "clock_percent_fraction": "43200000/497309",
+      "machines_exact": 0.868675,
+      "machines_exact_fraction": "432000/497309"
+    },
+    {
+      "id": "steel-pipe",
+      "state": "planned",
+      "item": {
+        "key": "Desc_SteelPipe_C",
+        "name": "Steel Pipe"
+      },
+      "recipe": {
+        "key": "Recipe_SteelPipe_C",
+        "name": "Steel Pipe"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 2,
+      "clock_percent": 76.009081,
+      "clock_percent_fraction": "37800000/497309",
+      "machines_exact": 1.520182,
+      "machines_exact_fraction": "756000/497309"
+    },
+    {
+      "id": "steel-ingot",
+      "state": "planned",
+      "item": {
+        "key": "Desc_SteelIngot_C",
+        "name": "Steel Ingot"
+      },
+      "recipe": {
+        "key": "Recipe_IngotSteel_C",
+        "name": "Steel Ingot"
+      },
+      "machine": {
+        "key": "Build_FoundryMk1_C",
+        "name": "Foundry"
+      },
+      "machines": 3,
+      "clock_percent": 72.389601,
+      "clock_percent_fraction": "36000000/497309",
+      "machines_exact": 2.171688,
+      "machines_exact_fraction": "1080000/497309"
+    },
+    {
+      "id": "reinforced-iron-plate",
+      "state": "planned",
+      "item": {
+        "key": "Desc_IronPlateReinforced_C",
+        "name": "Reinforced Iron Plate"
+      },
+      "recipe": {
+        "key": "Recipe_IronPlateReinforced_C",
+        "name": "Reinforced Iron Plate"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "machines": 2,
+      "clock_percent": 65.150641,
+      "clock_percent_fraction": "32400000/497309",
+      "machines_exact": 1.303013,
+      "machines_exact_fraction": "648000/497309"
+    },
+    {
+      "id": "iron-plate",
+      "state": "planned",
+      "item": {
+        "key": "Desc_IronPlate_C",
+        "name": "Iron Plate"
+      },
+      "recipe": {
+        "key": "Recipe_IronPlate_C",
+        "name": "Iron Plate"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 2,
+      "clock_percent": 97.725961,
+      "clock_percent_fraction": "48600000/497309",
+      "machines_exact": 1.954519,
+      "machines_exact_fraction": "972000/497309"
+    },
+    {
+      "id": "screws",
+      "state": "planned",
+      "item": {
+        "key": "Desc_IronScrew_C",
+        "name": "Screws"
+      },
+      "recipe": {
+        "key": "Recipe_Screw_C",
+        "name": "Screws"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 5,
+      "clock_percent": 91.210897,
+      "clock_percent_fraction": "45360000/497309",
+      "machines_exact": 4.560545,
+      "machines_exact_fraction": "2268000/497309"
+    },
+    {
+      "id": "iron-rod",
+      "state": "planned",
+      "item": {
+        "key": "Desc_IronRod_C",
+        "name": "Iron Rod"
+      },
+      "recipe": {
+        "key": "Recipe_IronRod_C",
+        "name": "Iron Rod"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 5,
+      "clock_percent": 95.554273,
+      "clock_percent_fraction": "47520000/497309",
+      "machines_exact": 4.777714,
+      "machines_exact_fraction": "2376000/497309"
+    },
+    {
+      "id": "computer",
+      "state": "planned",
+      "item": {
+        "key": "Desc_Computer_C",
+        "name": "Computer"
+      },
+      "recipe": {
+        "key": "Recipe_Computer_C",
+        "name": "Computer"
+      },
+      "machine": {
+        "key": "Build_ManufacturerMk1_C",
+        "name": "Manufacturer"
+      },
+      "machines": 1,
+      "clock_percent": 69.494017,
+      "clock_percent_fraction": "34560000/497309",
+      "machines_exact": 0.69494,
+      "machines_exact_fraction": "345600/497309"
+    },
+    {
+      "id": "cable",
+      "state": "planned",
+      "item": {
+        "key": "Desc_Cable_C",
+        "name": "Cable"
+      },
+      "recipe": {
+        "key": "Recipe_Cable_C",
+        "name": "Cable"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 4,
+      "clock_percent": 83.971937,
+      "clock_percent_fraction": "41760000/497309",
+      "machines_exact": 3.358877,
+      "machines_exact_fraction": "1670400/497309"
+    },
+    {
+      "id": "circuit-board",
+      "state": "planned",
+      "item": {
+        "key": "Desc_CircuitBoard_C",
+        "name": "Circuit Board"
+      },
+      "recipe": {
+        "key": "Recipe_CircuitBoard_C",
+        "name": "Circuit Board"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "machines": 2,
+      "clock_percent": 75.285185,
+      "clock_percent_fraction": "37440000/497309",
+      "machines_exact": 1.505704,
+      "machines_exact_fraction": "748800/497309"
+    },
+    {
+      "id": "copper-sheet",
+      "state": "planned",
+      "item": {
+        "key": "Desc_CopperSheet_C",
+        "name": "Copper Sheet"
+      },
+      "recipe": {
+        "key": "Recipe_CopperSheet_C",
+        "name": "Copper Sheet"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 3,
+      "clock_percent": 75.285185,
+      "clock_percent_fraction": "37440000/497309",
+      "machines_exact": 2.258556,
+      "machines_exact_fraction": "1123200/497309"
+    },
+    {
+      "id": "plastic",
+      "state": "planned",
+      "item": {
+        "key": "Desc_Plastic_C",
+        "name": "Plastic"
+      },
+      "recipe": {
+        "key": "Recipe_Plastic_C",
+        "name": "Plastic"
+      },
+      "machine": {
+        "key": "Build_OilRefinery_C",
+        "name": "Refinery"
+      },
+      "machines": 4,
+      "clock_percent": 91.210897,
+      "clock_percent_fraction": "45360000/497309",
+      "machines_exact": 3.648436,
+      "machines_exact_fraction": "1814400/497309"
+    },
+    {
+      "id": "concrete",
+      "state": "planned",
+      "item": {
+        "key": "Desc_Cement_C",
+        "name": "Concrete"
+      },
+      "recipe": {
+        "key": "Recipe_Concrete_C",
+        "name": "Concrete"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 2,
+      "clock_percent": 86.867521,
+      "clock_percent_fraction": "43200000/497309",
+      "machines_exact": 1.73735,
+      "machines_exact_fraction": "864000/497309"
+    },
+    {
+      "id": "wire",
+      "state": "planned",
+      "item": {
+        "key": "Desc_Wire_C",
+        "name": "Wire"
+      },
+      "recipe": {
+        "key": "Recipe_Wire_C",
+        "name": "Wire"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 8,
+      "clock_percent": 98.449857,
+      "clock_percent_fraction": "48960000/497309",
+      "machines_exact": 7.875989,
+      "machines_exact_fraction": "3916800/497309"
+    },
+    {
+      "id": "copper-ingot",
+      "state": "planned",
+      "item": {
+        "key": "Desc_CopperIngot_C",
+        "name": "Copper Ingot"
+      },
+      "recipe": {
+        "key": "Recipe_IngotCopper_C",
+        "name": "Copper Ingot"
+      },
+      "machine": {
+        "key": "Build_SmelterMk1_C",
+        "name": "Smelter"
+      },
+      "machines": 6,
+      "clock_percent": 90.7283,
+      "clock_percent_fraction": "45120000/497309",
+      "machines_exact": 5.443698,
+      "machines_exact_fraction": "2707200/497309"
+    },
+    {
+      "id": "iron-ingot",
+      "state": "planned",
+      "item": {
+        "key": "Desc_IronIngot_C",
+        "name": "Iron Ingot"
+      },
+      "recipe": {
+        "key": "Recipe_IngotIron_C",
+        "name": "Iron Ingot"
+      },
+      "machine": {
+        "key": "Build_SmelterMk1_C",
+        "name": "Smelter"
+      },
+      "machines": 5,
+      "clock_percent": 86.867521,
+      "clock_percent_fraction": "43200000/497309",
+      "machines_exact": 4.343376,
+      "machines_exact_fraction": "2160000/497309"
     }
   ],
   "taken_in": [],

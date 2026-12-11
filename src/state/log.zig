@@ -199,26 +199,20 @@ fn decodeLine(arena: Allocator, line: []const u8, text_name: []const u8, world: 
 }
 
 /// A built line's value: its goals, each an item key and its rate, then
-/// `; power <MW>`, then, when its extractors stand on any,
-/// `; nodes <id> ...`.
+/// named sections in any order: `power <MW>`, which every line has; when
+/// its extractors stand on any, `nodes <id> ...`; since parts, `steps`,
+/// each `<recipe key> <machines> at <clock>%`, comma-separated, or
+/// `none`; and for a line of some parts only, `part <id> ...` and
+/// `makes <item key> <amount> ...`.
 fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]const u8) DecodeError!state.Built {
     var parts = std.mem.splitScalar(u8, value, ';');
-    var goals: std.ArrayList(state.Goal) = .empty;
-    var words = std.mem.tokenizeAny(u8, parts.first(), " \t");
-    while (words.next()) |key| {
-        const item = world.itemByKey(key) orelse
-            return refuse(arena, detail, "built: '{f}' is not the key of an item", .{shown(key)});
-        const rate_text = words.next() orelse
-            return refuse(arena, detail, "built: {s} needs a rate per minute after it", .{key});
-        const rate = state.parseRate(rate_text) orelse
-            return refuse(arena, detail, "built: {s} at '{f}' is not a rate per minute above 0", .{ key, shown(rate_text) });
-        for (goals.items) |goal| if (goal.item == item)
-            return refuse(arena, detail, "built: {s} is named twice; name it once, at the sum of its rates", .{key});
-        try goals.append(arena, .{ .item = item, .per_minute = rate });
-    }
-    if (goals.items.len == 0) return refuse(arena, detail, "built needs what it makes, each an item key and its rate: {s}", .{built_example});
+    const goals = try decodeGoals(arena, parts.first(), world, detail, "built", .rate);
+    if (goals.len == 0) return refuse(arena, detail, "built needs what it makes, each an item key and its rate: {s}", .{built_example});
     var power: ?Rational = null;
     var nodes: ?[]const state.NodeIndex = null;
+    var ids: ?[]const []const u8 = null;
+    var makes: ?[]const state.Goal = null;
+    var steps: ?[]const state.BuiltStep = null;
     while (parts.next()) |raw| {
         const part = std.mem.trim(u8, raw, " \t");
         const space = std.mem.findAny(u8, part, " \t") orelse part.len;
@@ -231,20 +225,99 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
         } else if (std.mem.eql(u8, name, "nodes")) {
             if (nodes != null) return refuse(arena, detail, "built: nodes are given twice", .{});
             var list: std.ArrayList(state.NodeIndex) = .empty;
-            var ids = std.mem.tokenizeAny(u8, rest, " \t");
-            while (ids.next()) |id| {
+            var words = std.mem.tokenizeAny(u8, rest, " \t");
+            while (words.next()) |id| {
                 try list.append(arena, world.nodeById(id) orelse
                     return refuse(arena, detail, "built: node '{f}' is not the id of a map node", .{shown(id)}));
             }
             if (list.items.len == 0) return refuse(arena, detail, "built: nodes needs at least one node id", .{});
             nodes = list.items;
-        } else return refuse(arena, detail, "built: '{f}' is not 'power <MW>' or 'nodes <ids>': {s}", .{ shown(part), built_example });
+        } else if (std.mem.eql(u8, name, "part")) {
+            if (ids != null) return refuse(arena, detail, "built: part is given twice", .{});
+            var list: std.ArrayList([]const u8) = .empty;
+            var words = std.mem.tokenizeAny(u8, rest, " \t");
+            while (words.next()) |id| {
+                if (!state.isPartId(id)) return refuse(arena, detail, "built: part '{f}' is not a part id, such as iron-plate", .{shown(id)});
+                try list.append(arena, id);
+            }
+            if (list.items.len == 0) return refuse(arena, detail, "built: part needs at least one part id", .{});
+            ids = list.items;
+        } else if (std.mem.eql(u8, name, "makes")) {
+            if (makes != null) return refuse(arena, detail, "built: makes is given twice", .{});
+            makes = try decodeGoals(arena, rest, world, detail, "built: makes", .amount);
+            if (makes.?.len == 0) return refuse(arena, detail, "built: makes needs an item key and its amount per minute", .{});
+        } else if (std.mem.eql(u8, name, "steps")) {
+            if (steps != null) return refuse(arena, detail, "built: steps are given twice", .{});
+            steps = try decodeSteps(arena, rest, world, detail);
+        } else return refuse(arena, detail, "built: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', or 'makes <items>': {s}", .{ shown(part), built_example });
     }
+    if ((ids == null) != (makes == null)) return refuse(arena, detail, "built: part and makes go together: the parts, and what they make", .{});
+    if (ids != null and steps == null) return refuse(arena, detail, "built: part needs the steps built", .{});
     return .{
-        .goals = goals.items,
+        .goals = goals,
         .power = power orelse return refuse(arena, detail, "built needs the power it draws: {s}", .{built_example}),
         .nodes = nodes orelse &.{},
+        .parts = ids orelse &.{},
+        .makes = makes,
+        .steps = steps,
     };
+}
+
+/// Item keys, each with its rate: a goal's, as `fac plan` takes it, or an
+/// amount, bounded only by its size. Each item once.
+fn decodeGoals(arena: Allocator, text: []const u8, world: World, detail: *[]const u8, label: []const u8, kind: enum { rate, amount }) DecodeError![]const state.Goal {
+    var goals: std.ArrayList(state.Goal) = .empty;
+    var words = std.mem.tokenizeAny(u8, text, " \t");
+    while (words.next()) |key| {
+        const item = world.itemByKey(key) orelse
+            return refuse(arena, detail, "{s}: '{f}' is not the key of an item", .{ label, shown(key) });
+        const rate_text = words.next() orelse
+            return refuse(arena, detail, "{s}: {s} needs a rate per minute after it", .{ label, key });
+        const rate = (if (kind == .rate) state.parseRate(rate_text) else state.parseAmount(rate_text)) orelse
+            return refuse(arena, detail, "{s}: {s} at '{f}' is not a rate per minute above 0", .{ label, key, shown(rate_text) });
+        for (goals.items) |goal| if (goal.item == item)
+            return refuse(arena, detail, "{s}: {s} is named twice; name it once, at the sum of its rates", .{ label, key });
+        try goals.append(arena, .{ .item = item, .per_minute = rate });
+    }
+    return goals.items;
+}
+
+/// A built line's steps: `none`, or each `<recipe key> <machines> at
+/// <clock>%`, comma-separated.
+fn decodeSteps(arena: Allocator, text: []const u8, world: World, detail: *[]const u8) DecodeError![]const state.BuiltStep {
+    if (std.mem.eql(u8, text, "none")) return &.{};
+    var steps: std.ArrayList(state.BuiltStep) = .empty;
+    var list = std.mem.splitScalar(u8, text, ',');
+    while (list.next()) |raw| {
+        const step = std.mem.trim(u8, raw, " \t");
+        var words = std.mem.tokenizeAny(u8, step, " \t");
+        const key = words.next() orelse
+            return refuse(arena, detail, "built: steps needs each step as '<recipe key> <machines> at <clock>%', or none", .{});
+        const recipe = world.recipeByKey(key) orelse
+            return refuse(arena, detail, "built: step '{f}' is not the key of a recipe", .{shown(key)});
+        const count_text = words.next() orelse "";
+        const at = words.next() orelse "";
+        const clock_text = words.next() orelse "";
+        if (words.next() != null or !std.mem.eql(u8, at, "at") or !std.mem.endsWith(u8, clock_text, "%"))
+            return refuse(arena, detail, "built: step '{f}' is not '<recipe key> <machines> at <clock>%'", .{shown(step)});
+        const machines = parseMachines(count_text) orelse
+            return refuse(arena, detail, "built: step {s} has '{f}' machines, not a whole number from 1 to {d}", .{ key, shown(count_text), state.max_step_machines });
+        const percent = state.parseAmount(clock_text[0 .. clock_text.len - 1]) orelse
+            return refuse(arena, detail, "built: step {s} at '{f}' is not a clock above 0% and at most 100%", .{ key, shown(clock_text) });
+        if (percent.order(.int(100)) == .gt)
+            return refuse(arena, detail, "built: step {s} at '{f}' is not a clock above 0% and at most 100%", .{ key, shown(clock_text) });
+        const clock = percent.div(.int(100)) catch
+            return refuse(arena, detail, "built: step {s} at '{f}' is a clock finer than fac computes exactly", .{ key, shown(clock_text) });
+        try steps.append(arena, .{ .recipe = recipe, .machines = machines, .clock = clock });
+    }
+    return steps.items;
+}
+
+fn parseMachines(text: []const u8) ?u32 {
+    if (text.len == 0 or text.len > 7) return null;
+    for (text) |char| if (char < '0' or char > '9') return null;
+    const n = std.fmt.parseInt(u32, text, 10) catch return null;
+    return if (n >= 1 and n <= state.max_step_machines) n else null;
 }
 
 const built_example = "'built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2'";
@@ -304,6 +377,24 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
             for (line.goals) |goal| {
                 try writer.print(" {s} ", .{world.items[goal.item].key});
                 try writeRate(writer, goal.per_minute);
+            }
+            if (line.parts.len > 0) try writer.writeAll("; part");
+            for (line.parts) |id| try writer.print(" {s}", .{id});
+            if (line.makes) |makes| {
+                try writer.writeAll("; makes");
+                for (makes) |goal| {
+                    try writer.print(" {s} ", .{world.items[goal.item].key});
+                    try writeRate(writer, goal.per_minute);
+                }
+            }
+            if (line.steps) |steps| {
+                try writer.writeAll("; steps");
+                if (steps.len == 0) try writer.writeAll(" none");
+                for (steps, 0..) |step, index| {
+                    try writer.print("{s} {s} {d} at ", .{ if (index > 0) "," else "", world.recipes[step.recipe].key, step.machines });
+                    try writeRate(writer, step.clock.mul(.int(100)) catch unreachable); // a step's percent fits (`state.BuiltStep`)
+                    try writer.writeByte('%');
+                }
             }
             try writer.print("; power {f}", .{line.power});
             if (line.nodes.len > 0) try writer.writeAll("; nodes");
@@ -472,7 +563,49 @@ test "a built line that does not read is refused with why" {
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode9", 1, "built: node 'BP_ResourceNode9' is not the id of a map node");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes", 1, "built: nodes needs at least one node id");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2; nodes BP_ResourceNode3", 1, "built: nodes are given twice");
-    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>' or 'nodes <ids>': " ++ example);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', or 'makes <items>': " ++ example);
+    // Steps, parts, and what they make.
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps", 1, "built: steps needs each step as '<recipe key> <machines> at <clock>%', or none");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps Recipe_Plate_C 1 at 50%", 1, "built: step 'Recipe_Plate_C' is not the key of a recipe");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps Recipe_IronPlate_C 1 50%", 1, "built: step 'Recipe_IronPlate_C 1 50%' is not '<recipe key> <machines> at <clock>%'");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps Recipe_IronPlate_C 0 at 50%", 1, "built: step Recipe_IronPlate_C has '0' machines, not a whole number from 1 to 1000000");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps Recipe_IronPlate_C 1 at 101%", 1, "built: step Recipe_IronPlate_C at '101%' is not a clock above 0% and at most 100%");
+    // A percent fits, but the clock it divides down to would not.
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps Recipe_IronPlate_C 1 at 1/99999999999999999%", 1, "built: step Recipe_IronPlate_C at '1/99999999999999999%' is a clock finer than fac computes exactly");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps Recipe_IronPlate_C 1 at 0%", 1, "built: step Recipe_IronPlate_C at '0%' is not a clock above 0% and at most 100%");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; steps none", 1, "built: steps are given twice");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; part iron-ingot", 1, "built: part and makes go together: the parts, and what they make");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; part iron-ingot; makes Desc_IronIngot_C 3", 1, "built: part needs the steps built");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; part Iron_Ingot; makes Desc_IronIngot_C 3", 1, "built: part 'Iron_Ingot' is not a part id, such as iron-plate");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; part; makes Desc_IronIngot_C 3", 1, "built: part needs at least one part id");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; part a; makes", 1, "built: makes needs an item key and its amount per minute");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; part a; makes Desc_IronIngot_C -3", 1, "built: makes: Desc_IronIngot_C at '-3' is not a rate per minute above 0");
+}
+
+test "a line logged before parts reads as it did: no steps, no parts" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // abc40e4's format, as the player's logs hold it.
+    const old = try decodeForTest(a, "built Desc_IronPlate_C 5; power 44; nodes BP_ResourceNode2");
+    try testing.expectEqual(@as(?[]const state.BuiltStep, null), old[0].built.steps);
+    try testing.expectEqual(@as(usize, 0), old[0].built.parts.len);
+    try testing.expect(!old[0].built.feeds(old[0].built.goals));
+    var text: std.Io.Writer.Allocating = .init(a);
+    try writeEvent(&text.writer, old[0], test_world);
+    try testing.expectEqualStrings("built Desc_IronPlate_C 5; power 44; nodes BP_ResourceNode2", text.written());
+    // A part: its ids, what it makes, its steps with their clocks exactly.
+    const part = try decodeForTest(a, "built Desc_IronPlate_C 5; part iron-ingot x2; makes Desc_IronIngot_C 10/3; steps Recipe_IngotIron_C 1 at 100/9999991%; power 3.5");
+    try expectEvents(&.{.{ .built = state.test_built[4] }}, part);
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, part[0], test_world);
+    try testing.expectEqualStrings("built Desc_IronPlate_C 5; part iron-ingot x2; makes Desc_IronIngot_C 10/3; steps Recipe_IngotIron_C 1 at 100/9999991%; power 3.5", text.written());
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, .{ .built = state.test_built[3] }, test_world);
+    try testing.expectEqualStrings("built Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%, Recipe_IngotIron_C 1 at 100%; power 44; nodes BP_ResourceNode2", text.written());
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, .{ .built = state.test_built[5] }, test_world);
+    try testing.expectEqualStrings("built Desc_IronIngot_C 3; steps none; power 0; nodes BP_ResourceNode3", text.written());
 }
 
 test "a bad line is refused with its number and why" {
@@ -530,6 +663,7 @@ test "property: random bytes and mutated logs never crash the decoder" {
         \\claim BP_ResourceNode2
         \\unlock Recipe_Alternate_PureIronIngot_C
         \\built Desc_IronPlate_C 10/3 Desc_IronIngot_C 2.5; power 44.25; nodes BP_ResourceNode2 BP_ResourceNode3
+        \\built Desc_IronPlate_C 5; part iron-ingot; makes Desc_IronIngot_C 7/3; steps Recipe_IngotIron_C 1 at 250/3%, Recipe_IronPlate_C 2 at 50%; power 4
         \\undo
         \\
     ;
@@ -563,6 +697,13 @@ test "property: random bytes and mutated logs never crash the decoder" {
             for (replayed.built) |line| {
                 try testing.expect(line.goals.len > 0);
                 for (line.goals) |goal| try testing.expect(goal.item < test_world.items.len and goal.per_minute.isPositive());
+                for (line.outputs()) |goal| try testing.expect(goal.item < test_world.items.len and goal.per_minute.isPositive());
+                for (line.parts) |id| try testing.expect(state.isPartId(id));
+                for (line.steps orelse &.{}) |step| {
+                    try testing.expect(step.recipe < test_world.recipes.len and step.machines > 0);
+                    try testing.expect(step.clock.isPositive() and step.clock.order(.one) != .gt);
+                    _ = try step.clock.mul(.int(100));
+                }
             }
         } else |err| switch (err) {
             error.OutOfMemory => return err,

@@ -61,6 +61,30 @@ Per minute      Item                         Made by            Clock       Line
 16                  Cable                    (above)                        belt Mk 1
 32                  Plastic                  (above)                        belt Mk 1
 
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Adaptive Control Unit 1 --part <id>
+  planned  adaptive-control-unit    1 x Manufacturer at 100%
+  planned  automated-wiring         2 x Assembler at 100%
+  planned  heavy-modular-frame      1 x Manufacturer at 50%
+  planned  encased-industrial-beam  1 x Assembler at 83.333333%
+  planned  modular-frame            3 x Assembler at 83.333333%
+  planned  stator                   1 x Assembler at 100%
+  planned  steel-beam               1 x Constructor at 100%
+  planned  steel-pipe               2 x Constructor at 87.5%
+  planned  steel-ingot              3 x Foundry at 83.333333%
+  planned  reinforced-iron-plate    2 x Assembler at 75%
+  planned  iron-plate               3 x Constructor at 75%
+  planned  screws                   6 x Constructor at 87.5%
+  planned  iron-rod                 6 x Constructor at 91.666667%
+  planned  computer                 1 x Manufacturer at 80%
+  planned  cable                    4 x Constructor at 96.666667%
+  planned  circuit-board            2 x Assembler at 86.666667%
+  planned  copper-sheet             3 x Constructor at 86.666667%
+  planned  plastic                  5 x Refinery at 84%
+  planned  concrete                 2 x Constructor at 100%
+  planned  wire                     10 x Constructor at 90.666667%
+  planned  copper-ingot             7 x Smelter at 89.52381%
+  planned  iron-ingot               5 x Smelter at 100%
+
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
 Coal: 112.5 items per minute, 2 x Miner Mk.1 at 93.75%, on nodes in reach (240 per minute there).
   normal  60  -99,604 / -146,823   563.48 m    BP_ResourceNode122
