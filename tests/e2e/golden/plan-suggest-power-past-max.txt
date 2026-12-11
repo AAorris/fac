@@ -1,0 +1,96 @@
+# setup: fac state power 1
+$ fac plan 'adaptive control unit' 100000
+exit: 1
+--- stdout
+Plan: 100000 Adaptive Control Unit per minute.
+State: fac.state, 1 event: power 1 MW.
+
+Does not fit.
+  binds  power: needs up to 61422890 MW, budget 1 MW
+  binds  Coal: needs 11250000 items per minute, 4230 on the whole map with Miner Mk.1
+  binds  Crude Oil: needs 12600000 m3 per minute, 3960 on the whole map with Oil Extractor
+  binds  Copper Ore: needs 18800000 items per minute, 3690 on the whole map with Miner Mk.1
+  binds  Iron Ore: needs 26250000 items per minute, 9210 on the whole map with Miner Mk.1
+  binds  Limestone: needs 9000000 items per minute, 6930 on the whole map with Miner Mk.1
+
+To fit:
+  Plan at most 0.001509 Adaptive Control Unit per minute: fac plan Adaptive Control Unit max
+  At 100000 per minute the plan needs up to 61422890 MW, past the 10000000 MW a budget can be.
+  Coal: the whole map gives 4230 per minute with Miner Mk.1, short of 11250000.
+  Crude Oil: the whole map gives 3960 m3 per minute with Oil Extractor, short of 12600000 m3.
+  Copper Ore: the whole map gives 3690 per minute with Miner Mk.1, short of 18800000.
+  Iron Ore: the whole map gives 9210 per minute with Miner Mk.1, short of 26250000.
+  Limestone: the whole map gives 6930 per minute with Miner Mk.1, short of 9000000.
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute            Item                         Made by                Clock       Line
+100000                Adaptive Control Unit        100000 x Manufacturer  100%        84 x belt Mk 6
+500000                  Automated Wiring           200000 x Assembler     100%        417 x belt Mk 6
+500000                    Stator                   100000 x Assembler     100%        417 x belt Mk 6
+1500000 of 3500000          Steel Pipe             175000 x Constructor   100%        1250 x belt Mk 6
+5250000 of 11250000           Steel Ingot          250000 x Foundry       100%        4375 x belt Mk 6
+11250000 of 26250000            Iron Ore           127 x Miner Mk.1       100%        9375 x belt Mk 6
+11250000                        Coal               62 x Miner Mk.1        100%        9375 x belt Mk 6
+4000000 of 27200000         Wire                   906667 x Constructor   99.999963%  3334 x belt Mk 6
+13600000 of 18800000          Copper Ingot         626667 x Smelter       99.999947%  11334 x belt Mk 6
+18800000                        Copper Ore         55 x Miner Mk.1        100%        15667 x belt Mk 6
+10000000 of 11600000      Cable                    386667 x Constructor   99.999914%  8334 x belt Mk 6
+23200000                    Wire                   (above)                            19334 x belt Mk 6
+500000 of 1300000       Circuit Board              173334 x Assembler     99.999615%  417 x belt Mk 6
+2600000                   Copper Sheet             260000 x Constructor   100%        2167 x belt Mk 6
+5200000                     Copper Ingot           (above)                            4334 x belt Mk 6
+5200000 of 8400000        Plastic                  420000 x Refinery      100%        4334 x belt Mk 6
+12600000                    Crude Oil              30 x Oil Extractor     100%        21000 x pipe Mk 2
+100000                  Heavy Modular Frame        50000 x Manufacturer   100%        84 x belt Mk 6
+500000                    Modular Frame            250000 x Assembler     100%        417 x belt Mk 6
+750000                      Reinforced Iron Plate  150000 x Assembler     100%        625 x belt Mk 6
+4500000                       Iron Plate           225000 x Constructor   100%        3750 x belt Mk 6
+6750000 of 15000000             Iron Ingot         500000 x Smelter       100%        5625 x belt Mk 6
+15000000                          Iron Ore         (above)                            12500 x belt Mk 6
+9000000 of 21000000           Screws               525000 x Constructor   100%        7500 x belt Mk 6
+5250000 of 8250000              Iron Rod           550000 x Constructor   100%        4375 x belt Mk 6
+8250000                           Iron Ingot       (above)                            6875 x belt Mk 6
+3000000                     Iron Rod               (above)                            2500 x belt Mk 6
+2000000                   Steel Pipe               (above)                            1667 x belt Mk 6
+500000                    Encased Industrial Beam  83334 x Assembler      99.9992%    417 x belt Mk 6
+1500000                     Steel Beam             100000 x Constructor   100%        1250 x belt Mk 6
+6000000                       Steel Ingot          (above)                            5000 x belt Mk 6
+3000000                     Concrete               200000 x Constructor   100%        2500 x belt Mk 6
+9000000                       Limestone            94 x Miner Mk.1        100%        7500 x belt Mk 6
+12000000                  Screws                   (above)                            10000 x belt Mk 6
+200000                  Computer                   80000 x Manufacturer   100%        167 x belt Mk 6
+800000                    Circuit Board            (above)                            667 x belt Mk 6
+1600000                   Cable                    (above)                            1334 x belt Mk 6
+3200000                   Plastic                  (above)                            2667 x belt Mk 6
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Coal: 11250000 items per minute, 62 x Miner Mk.1 at 100%, on 16 pure nodes, 31 normal nodes, 15 impure nodes of your choice (the whole map gives 4230).
+Crude Oil: 12600000 m3 per minute, 30 x Oil Extractor at 100%, on 8 pure nodes, 12 normal nodes, 10 impure nodes of your choice (the whole map gives 3960).
+Copper Ore: 18800000 items per minute, 55 x Miner Mk.1 at 100%, on 13 pure nodes, 29 normal nodes, 13 impure nodes of your choice (the whole map gives 3690).
+Iron Ore: 26250000 items per minute, 127 x Miner Mk.1 at 100%, on 46 pure nodes, 42 normal nodes, 39 impure nodes of your choice (the whole map gives 9210).
+Limestone: 9000000 items per minute, 94 x Miner Mk.1 at 100%, on 29 pure nodes, 50 normal nodes, 15 impure nodes of your choice (the whole map gives 6930).
+
+Totals:
+  Raw input per minute  Coal 11250000, Crude Oil 12600000 m3, Copper Ore 18800000, Iron Ore 26250000, Limestone 9000000
+  Surplus per minute    Heavy Oil Residue 4200000 m3
+  Machines              6312037, all whole
+                        956668 x Assembler
+                        3328334 x Constructor
+                        250000 x Foundry
+                        230000 x Manufacturer
+                        338 x Miner Mk.1
+                        30 x Oil Extractor
+                        420000 x Refinery
+                        1126667 x Smelter
+  Power                 up to 61422890 MW
+  Fastest line          belt Mk 6, pipe Mk 2
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+- Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; 'fac state origin' and 'fac state radius' plan on the real nodes near you.
+- Some flows need more than one line of your fastest belt or pipe; the Line column says how many.
+--- stderr
+fac: the plan does not fit: power: needs up to 61422890 MW, budget 1 MW; Coal: needs 11250000 items per minute, 4230 on the whole map with Miner Mk.1; Crude Oil: needs 12600000 m3 per minute, 3960 on the whole map with Oil Extractor; Copper Ore: needs 18800000 items per minute, 3690 on the whole map with Miner Mk.1; Iron Ore: needs 26250000 items per minute, 9210 on the whole map with Miner Mk.1; Limestone: needs 9000000 items per minute, 6930 on the whole map with Miner Mk.1
+--- file fac.state
+power 1

@@ -57,8 +57,9 @@ pub const Suggestions = struct {
     /// the map cannot cover one that binds: then no radius makes it fit.
     radius: ?u32,
     /// The power budget the plan needs, in MW, rounded up to 6 decimals,
-    /// with `radius` in the state when it is set. Null when the state sets
-    /// no budget or it fits.
+    /// with `radius` in the state when it is set, else as the plan
+    /// stands. Null when the state sets no budget or it fits. It can pass
+    /// `state.max_power_mw`: then no budget fits the plan's rate.
     power: ?Rational,
 };
 
@@ -115,7 +116,15 @@ pub fn suggest(
         if (radius) |r| {
             var wider = s;
             wider.radius = r;
-            needed = (try plan_.plan(arena, c, d, map, wider, p.target, p.per_minute)).power;
+            // Other extractors can pass i64 where the plan's did not;
+            // then the radius goes unsuggested, and the power is the
+            // plan's as it stands.
+            if (plan_.plan(arena, c, d, map, wider, p.target, p.per_minute)) |at_radius| {
+                needed = at_radius.power;
+            } else |err| switch (err) {
+                error.Overflow => radius = null,
+                else => |e| return e,
+            }
         }
         if (needed.order(budget) == .gt) power = try ceilScaled(needed);
     }

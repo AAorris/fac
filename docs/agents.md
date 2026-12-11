@@ -272,18 +272,23 @@ Fields, from real runs:
     takes exactly: `"2/3"`, or `"432000/497309"`. Pass `max_rate`, or the
     word `max`, never the printed number: a number printed to 6 places can
     round up past the most that fits. When the exact most has a
-    denominator over 1000000, both are rounded down to 6 places. Every
+    denominator over 1000000, both are rounded down to 6 places: the most
+    of 6 decimals, though a fraction `fac plan` takes, such as `7/9`, can
+    lie above it and still fit. Every
     limit grows with the rate, so a plan at this rate fits and one tick
     more binds; without a reach the rates that fit need not be one range
     (a rich node joining a poor claimed one lowers power), and this is
     still the largest.
   - `radius_m` is the smallest radius, in meters, that puts enough nodes
     in reach for every supply limit that binds: `null` when none binds in
-    reach, or when the whole map cannot cover one. `power_mw` is the
-    budget the plan needs with that radius set, rounded up to 6 places:
-    more nodes in reach changes the extractors, so it can differ from the
-    power limit's `needed`. `null` when there is no budget or it fits.
-    Setting both (`fac state radius`, `fac state power`) makes the plan fit
+    reach, or when no radius up to 20000 m covers one (a resource the map
+    falls short of, or nodes farther than that: `supply` then still names
+    the nodes to claim). `power_mw` is the budget the plan needs with that
+    radius set, rounded up to 6 places: more nodes in reach changes the
+    extractors, so it can differ from the power limit's `needed`. Without
+    `radius_m` it is the budget as the plan stands, and claims change it.
+    `null` when there is no budget or it fits. Above 10000000, the most
+    `fac state power` takes, no budget fits this rate. Setting both (`fac state radius`, `fac state power`) makes the plan fit
     at the same rate.
   - `supply: [{resource, unit, machine, needed, available,
     map_per_minute, radius_m, claim}]`: each supply limit that binds.

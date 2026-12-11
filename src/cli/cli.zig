@@ -1511,11 +1511,12 @@ const PlanSnapshot = struct {
         max_rate: ?[]const u8,
         /// The smallest radius, in meters, that puts enough nodes in reach
         /// for every supply limit that binds. Null when none binds in
-        /// reach, or when the map cannot cover one that binds.
+        /// reach, or when no radius up to 20,000 m covers one that binds.
         radius_m: ?Rational,
         /// The power budget the plan needs, rounded up to 6 decimals, with
-        /// `radius_m` in the state when it is set. Null when the state sets
-        /// no budget or it fits.
+        /// `radius_m` in the state when it is set, else as the plan stands.
+        /// Null when the state sets no budget or it fits. Above 10,000,000,
+        /// the most `fac state power` takes, no budget fits this rate.
         power_mw: ?Rational,
         /// Each supply limit that binds, in limit order.
         supply: []const SupplyRow,
@@ -1532,11 +1533,12 @@ const PlanSnapshot = struct {
         /// with the plan's extractor.
         map_per_minute: Rational,
         /// With a reach, the smallest radius around the origin that covers
-        /// `needed`, in meters. Null without a reach, or when the whole
-        /// map does not cover it.
+        /// `needed`, in meters. Null without a reach, when the whole map
+        /// does not cover it, or past 20,000 m, the widest radius.
         radius_m: ?Rational,
         /// With a reach, the fewest nodes outside it to claim instead,
-        /// richest first, then nearest. Empty when `radius_m` is null.
+        /// richest first, then nearest. Empty without a reach, or when the
+        /// whole map does not cover it.
         claim: []const NodeRow,
     };
 
@@ -1806,14 +1808,22 @@ const PlanSnapshot = struct {
             try lifts.append(out.arena, try out.arena.print("a radius of {f} m", .{r}));
             try commands.append(out.arena, try out.arena.print("fac state radius {f}", .{r}));
         }
-        if (lift.power_mw) |mw| {
+        // A budget past the most the state takes cannot be set.
+        const settable = if (lift.power_mw) |mw| mw.order(.int(state.max_power_mw)) != .gt else true;
+        if (lift.power_mw) |mw| if (settable) {
             try lifts.append(out.arena, try out.arena.print("a power budget of {f} MW", .{mw}));
             try commands.append(out.arena, try out.arena.print("fac state power {f}", .{mw}));
-        }
+        };
         const lifted = for (lift.supply) |row| {
             if (row.radius_m == null) break false;
         } else true;
-        if (lifted and lifts.items.len > 0) {
+        if (!settable) {
+            try w.print("  At {s} per minute the plan needs up to {f} MW, past the {d} MW a budget can be.\n", .{ try readableRate(out.arena, s.per_minute, .nearest), lift.power_mw.?, state.max_power_mw });
+        } else if (!lifted and lift.power_mw != null) {
+            // Claims change the extractors too; this is the plan as it is.
+            try w.print("  Power: the plan as it stands needs a budget of {f} MW:\n    fac state power {f}\n", .{ lift.power_mw.?, lift.power_mw.? });
+        }
+        if (settable and lifted and lifts.items.len > 0) {
             const unit = if (std.mem.eql(u8, s.unit, catalog.Form.liquid.unit())) " m3" else "";
             try w.print("  Or keep {s}{s} per minute with {s}:\n", .{ try readableRate(out.arena, s.per_minute, .nearest), unit, try std.mem.join(out.arena, " and ", lifts.items) });
             for (commands.items) |command| try w.print("    {s}\n", .{command});
