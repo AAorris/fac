@@ -1,0 +1,37 @@
+# setup: fac state tier 2
+$ fac plan water 30
+exit: 1
+--- stdout
+Plan: 30 m3 of Water per minute.
+State: fac.state, 1 event: tier 2.
+
+Does not fit.
+  binds  Water Extractor: needs tier 3 (Coal Power), you have tier 2
+
+To fit:
+  No rate of Water fits below tier 3; at tier 3, any rate fac plans fits.
+  Unlock tier 3, then log it:
+    fac state tier 3
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item   Made by              Clock  Line
+30          Water  1 x Water Extractor  25%    pipe Mk 1
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Water: 30 m3 per minute, 1 x Water Extractor at 25%, on any water.
+
+Totals:
+  Raw input per minute  Water 30 m3
+  Surplus per minute    none
+  Machines              1, all whole
+                        1 x Water Extractor
+  Power                 up to 5 MW
+  Fastest line          no belt, pipe Mk 1
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Machines are checked against your tier, as if you had every milestone in it; the milestone that unlocks each is from the Satisfactory wiki (1.0). Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
+--- stderr
+fac: the plan does not fit: Water Extractor: needs tier 3 (Coal Power), you have tier 2
+--- file fac.state
+tier 2

@@ -66,6 +66,10 @@ exit: 0
     "width": 600,
     "length": 1400,
     "height": 1800
+  },
+  "unlock": {
+    "tier": 0,
+    "milestone": "HUB Upgrade 5"
   }
 }
 --- stderr

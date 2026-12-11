@@ -255,8 +255,8 @@ const specs = [_]Spec{
     .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
     .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
     .{ .command = .recipe, .usage = "recipe <name or key>", .summary = "Describe a recipe and its rates", .takes_query = true, .flags = &.{.json}, .example = "fac recipe Recipe_Computer_C --json" },
-    .{ .command = .machines, .usage = "machines", .summary = "List manufacturers and extractors, with power and size", .flags = &.{.json}, .example = "fac machines --json" },
-    .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine: power, size, and what it makes or extracts", .takes_query = true, .flags = &.{.json}, .example = "fac machine manufacturer --json" },
+    .{ .command = .machines, .usage = "machines", .summary = "List manufacturers and extractors, with power, size, and the tier that unlocks each", .flags = &.{.json}, .example = "fac machines --json" },
+    .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine: power, size, the milestone that unlocks it, and what it makes or extracts", .takes_query = true, .flags = &.{.json}, .example = "fac machine manufacturer --json" },
     .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json}, .example = "fac resources --json" },
     .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json}, .example = "fac resource iron ore --json" },
     .{ .command = .nodes, .usage = "nodes", .summary = "List map nodes and wells with their positions", .flags = &.{ .json, .resource, .near, .within }, .example = "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json" },
@@ -1353,14 +1353,17 @@ const MachinesSnapshot = struct {
         power_mw: Rational,
         variable_power: bool,
         size_cm: ?SizeCm,
+        /// The milestone that unlocks it; null when fac does not know.
+        unlock: ?catalog.Unlock,
     };
 
     fn text(s: MachinesSnapshot, out: *Output) Error!void {
-        var table = try out.table(&.{ "Name", "Kind", "Power (MW)", "W x L x H (m)", "Key" });
+        var table = try out.table(&.{ "Name", "Kind", "Power (MW)", "Tier", "W x L x H (m)", "Key" });
         for (s.machines) |row| {
             const power = if (row.variable_power) "by recipe" else try out.number(row.power_mw);
+            const tier = if (row.unlock) |u| try out.int(u.tier) else "unknown";
             const size = if (row.size_cm) |size| try out.arena.print("{f} x {f} x {f}", .{ meters(size.width), meters(size.length), meters(size.height) }) else "";
-            try table.row(&.{ row.name, @tagName(row.kind), power, size, row.key });
+            try table.row(&.{ row.name, @tagName(row.kind), power, tier, size, row.key });
         }
         try table.finish();
     }
@@ -1399,6 +1402,9 @@ const MachineSnapshot = struct {
     extractor: ?Extraction,
     /// The box the machine takes; null when fac has no size for it.
     size_cm: ?SizeCm,
+    /// The milestone that unlocks it, from the Satisfactory wiki for 1.0
+    /// until step 4 reads docs.json; null when fac does not know.
+    unlock: ?catalog.Unlock,
 
     const Extraction = struct {
         cycle_seconds: Rational,
@@ -1428,6 +1434,9 @@ const MachineSnapshot = struct {
             };
             try out.w.print("Extracts {f} {s} per minute from {s} ({f} per {f} s cycle).\n", .{ e.per_minute, e.unit, from, e.per_cycle, e.cycle_seconds });
         }
+        if (s.unlock) |u| {
+            try out.w.print("Unlocked by: tier {d}, {s}.\n", .{ u.tier, u.milestone });
+        } else try out.w.writeAll("Unlocked by: not known to fac.\n");
         try out.paragraph(s.description);
         if (s.extractor) |e| {
             try out.w.print("\nExtracts {f}:\n", .{count(e.resources.len, "resource")});
@@ -2107,6 +2116,7 @@ const PlanSnapshot = struct {
         path: []const u8,
         exists: bool,
         events: usize,
+        tier: ?u8,
         power_mw: ?Rational,
         belt: ?u8,
         pipe: ?u8,
@@ -2134,11 +2144,17 @@ const PlanSnapshot = struct {
         kind: @FieldType(plan.Limit, "kind"),
         /// For supply: the raw resource.
         resource: ?Ref,
-        /// `MW` for power; the resource's unit, per minute, for supply.
+        /// `MW` for power; the resource's unit, per minute, for supply;
+        /// `tier` for tier.
         unit: []const u8,
         /// For supply: `reach` (nodes within the radius, and claimed ones)
         /// or `map` (no reach is set: every node on the map).
         scope: ?plan.Scope,
+        /// For tier: a machine the plan builds, and the milestone that
+        /// unlocks it. `needed` is that milestone's tier, `available` the
+        /// state's.
+        machine: ?Ref,
+        milestone: ?[]const u8,
         needed: Rational,
         available: Rational,
         binding: bool,
@@ -2172,6 +2188,17 @@ const PlanSnapshot = struct {
         /// their ratio holds, in goal order: each as `max_per_minute` and
         /// `max_rate` are for the first.
         goals: []const GoalMost = &.{},
+        /// The lowest tier that unlocks every machine the plan builds,
+        /// when a tier limit binds; else null. No rate fits until then.
+        tier: ?u8 = null,
+        /// With `tier`: the most of the first goal per minute that fits
+        /// once the state has it, read as `max_per_minute` is. Null when
+        /// no rate fits even then (another limit binds at any rate), or
+        /// without `tier`. With several goals, the first goal's of
+        /// `goals`.
+        max_per_minute_at_tier: ?Rational = null,
+        /// The same rate as `fac plan` takes it, exactly.
+        max_rate_at_tier: ?[]const u8 = null,
     };
 
     const GoalMost = struct {
@@ -2179,6 +2206,10 @@ const PlanSnapshot = struct {
         unit: []const u8,
         max_per_minute: ?Rational,
         max_rate: ?[]const u8,
+        /// With `tier` in the suggestions: the most of this goal that
+        /// fits together once the state has it; else null.
+        max_per_minute_at_tier: ?Rational = null,
+        max_rate_at_tier: ?[]const u8 = null,
     };
 
     const SupplyRow = struct {
@@ -2371,6 +2402,7 @@ const PlanSnapshot = struct {
         } else {
             var parts: std.ArrayList([]const u8) = .empty;
             const st = s.state;
+            if (st.tier) |t| try parts.append(out.arena, try out.arena.print("tier {d}", .{t}));
             if (st.power_mw) |p| try parts.append(out.arena, try out.arena.print("power {f} MW", .{p}));
             if (st.belt) |mk| try parts.append(out.arena, try out.arena.print("belt Mk {d}", .{mk}));
             if (st.pipe) |mk| try parts.append(out.arena, try out.arena.print("pipe Mk {d}", .{mk}));
@@ -2589,11 +2621,26 @@ const PlanSnapshot = struct {
         } else if (s.fed.len > 0) {
             try w.writeAll("  This plan takes from other factories, which give the same at any rate, so no lower rate is offered.\n");
         } else if (lift.max_per_minute == null) {
-            if (several) {
-                const names = try out.arena.alloc([]const u8, s.goals.len);
-                for (s.goals, names) |goal, *name| name.* = goal.item.name;
-                try w.print("  No rates of {s} fit this state together.\n", .{try listText(out, names)});
-            } else try w.print("  No rate of {s} fits this state.\n", .{s.item.name});
+            const names = try out.arena.alloc([]const u8, s.goals.len);
+            for (s.goals, names) |goal, *name| name.* = goal.item.name;
+            const listed = try listText(out, names);
+            if (lift.tier) |t| {
+                // No rate fits below the tier; the most at it, if any.
+                if (lift.max_per_minute_at_tier != null) {
+                    const mosts = try out.arena.alloc([]const u8, s.goals.len);
+                    for (lift.goals, mosts) |best, *words| words.* = try goalText(out, best.max_per_minute_at_tier.?, best.unit, best.item.name, .down);
+                    if (several) {
+                        try w.print("  No rates of {s} fit together below tier {d}; at tier {d}, at most {s} per minute, together.\n", .{ listed, t, t, try listText(out, mosts) });
+                    } else if (lift.max_per_minute_at_tier.?.order(.int(plan.max_rate)) != .lt) {
+                        // The most fac plans is no limit of the game's.
+                        try w.print("  No rate of {s} fits below tier {d}; at tier {d}, any rate fac plans fits.\n", .{ listed, t, t });
+                    } else try w.print("  No rate of {s} fits below tier {d}; at tier {d}, at most {s} per minute.\n", .{ listed, t, t, mosts[0] });
+                } else if (several) {
+                    try w.print("  No rates of {s} fit this state together, nor at tier {d} alone.\n", .{ listed, t });
+                } else try w.print("  No rate of {s} fits this state, nor at tier {d} alone.\n", .{ listed, t });
+            } else if (several) {
+                try w.print("  No rates of {s} fit this state together.\n", .{listed});
+            } else try w.print("  No rate of {s} fits this state.\n", .{listed});
         } else if (several) {
             // Every goal scaled as one; the command names each rate.
             const mosts = try out.arena.alloc([]const u8, s.goals.len);
@@ -2617,6 +2664,8 @@ const PlanSnapshot = struct {
             for (s.goals, parts) |goal, *words| words.* = try goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
             break :kept try listText(out, parts);
         } else try readableRate(out.arena, s.per_minute, .nearest);
+        // The tier is needed whatever else is.
+        if (lift.tier) |t| try w.print("  Unlock tier {d}, then log it:\n    fac state tier {d}\n", .{ t, t });
         var lifts: std.ArrayList([]const u8) = .empty;
         var commands: std.ArrayList([]const u8) = .empty;
         if (lift.radius_m) |r| {
@@ -2641,7 +2690,8 @@ const PlanSnapshot = struct {
         }
         if (settable and lifted and lifts.items.len > 0) {
             const unit = if (!several and std.mem.eql(u8, s.unit, catalog.Form.liquid.unit())) " m3" else "";
-            try w.print("  Or keep {s}{s} per minute with {s}:\n", .{ kept, unit, try std.mem.join(out.arena, " and ", lifts.items) });
+            const lead = if (lift.tier) |t| try out.arena.print("At tier {d}, keep", .{t}) else "Or keep";
+            try w.print("  {s} {s}{s} per minute with {s}:\n", .{ lead, kept, unit, try std.mem.join(out.arena, " and ", lifts.items) });
             for (commands.items) |command| try w.print("    {s}\n", .{command});
         }
         // Every row has a radius, yet none is offered: fac cannot plan at
@@ -3045,6 +3095,7 @@ const Session = struct {
                 .power_mw = machine.power,
                 .variable_power = variablePower(machine),
                 .size_cm = .of(machine.key),
+                .unlock = session.data.unlocks[index],
             };
         }
         return session.emit(MachinesSnapshot{ .machines = rows });
@@ -3089,6 +3140,7 @@ const Session = struct {
             .recipes = made.items,
             .extractor = extraction,
             .size_cm = .of(found.key),
+            .unlock = session.data.unlocks[index],
         });
     }
 
@@ -3626,14 +3678,18 @@ const Session = struct {
         if (!p.fits()) {
             var binding: std.ArrayList(PlanSnapshot.LimitRow) = .empty;
             var messages: std.ArrayList([]const u8) = .empty;
+            var tier_binds = false;
             for (limits) |limit| {
                 if (!limit.binding) continue;
                 try binding.append(arena, limit);
                 try messages.append(arena, limit.message);
+                if (limit.kind == .tier) tier_binds = true;
             }
+            // Name the change the player can log: a tier when one binds.
+            const such_as = if (tier_binds) "a higher tier" else "more power or reach";
             _ = try session.fail(.{
                 .@"error" = .infeasible,
-                .message = try arena.print("nothing was logged: the {s} does not fit your state: {s}; log what changed first, such as more power or reach, then the {s}", .{ what, try std.mem.join(arena, "; ", messages.items), what }),
+                .message = try arena.print("nothing was logged: the {s} does not fit your state: {s}; log what changed first, such as {s}, then the {s}", .{ what, try std.mem.join(arena, "; ", messages.items), such_as, what }),
                 .exit_code = exit_failed,
                 .query = query,
                 .limits = binding.items,
@@ -4536,8 +4592,12 @@ const Session = struct {
         var notes: std.ArrayList([]const u8) = .empty;
         try notes.append(arena, "Power is an upper bound: each machine's draw at 100% clock, times the work it does. " ++
             "Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).");
-        try notes.append(arena, "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, " ++
-            "and extracts with the slowest extractor of each kind.");
+        try notes.append(arena, if (now.tier != null)
+            "Machines are checked against your tier, as if you had every milestone in it; the milestone that unlocks each is from the Satisfactory wiki (1.0). " ++
+                "Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind."
+        else
+            "Your state sets no tier ('fac state tier'), so machines are not checked against one. " ++
+                "Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.");
         if (now.origin != null and now.radius == null) {
             try notes.append(arena, "Your state sets an origin but no radius, so nodes are not limited to a reach.");
         } else if (now.origin == null and now.radius != null) {
@@ -4610,11 +4670,14 @@ const Session = struct {
                 .per_minute = goal.per_minute,
             };
             const rate: ?Rational = if (lift.max_rates) |rates| rates[index] else null;
+            const at_tier: ?Rational = if (lift.max_rates_at_tier) |rates| rates[index] else null;
             best.* = .{
                 .item = .of(item),
                 .unit = item.form.unit(),
                 .max_per_minute = rate,
                 .max_rate = if (rate) |r| try exactRate(arena, r) else null,
+                .max_per_minute_at_tier = at_tier,
+                .max_rate_at_tier = if (at_tier) |r| try exactRate(arena, r) else null,
             };
         }
         return .{
@@ -4627,6 +4690,7 @@ const Session = struct {
                 .path = path,
                 .exists = log.exists,
                 .events = log.events.len,
+                .tier = now.tier,
                 .power_mw = now.power,
                 .belt = now.belt,
                 .pipe = now.pipe,
@@ -4650,6 +4714,9 @@ const Session = struct {
                 .power_mw = lift.power,
                 .supply = supply,
                 .goals = most,
+                .tier = lift.tier,
+                .max_per_minute_at_tier = most[0].max_per_minute_at_tier,
+                .max_rate_at_tier = most[0].max_rate_at_tier,
             },
             .flow = flow,
             .steps = steps,
@@ -4687,8 +4754,14 @@ const Session = struct {
             row.* = .{
                 .kind = limit.kind,
                 .resource = if (limit.resource) |r| Ref.of(c.items[r]) else null,
-                .unit = if (limit.resource) |r| c.items[r].form.unit() else "MW",
+                .unit = switch (limit.kind) {
+                    .power => "MW",
+                    .supply => c.items[limit.resource.?].form.unit(),
+                    .tier => "tier",
+                },
                 .scope = limit.scope,
+                .machine = if (limit.machine) |m| Ref.of(c.machines[m]) else null,
+                .milestone = if (limit.machine) |m| c.unlocks[m].?.milestone else null, // a tier limit's machine has an unlock
                 .needed = limit.needed,
                 .available = limit.available,
                 .binding = limit.binding(),
@@ -4716,6 +4789,12 @@ const Session = struct {
                         const besides = if (built_on == 0) "" else try arena.print(", not counting {f}", .{count(built_on, try arena.print("{s} node", .{if (holding == 0) "built-on" else "built-on or committed"}))});
                         break :blk try arena.print("{s}: needs {f} {s} per minute, {f} {s} with {s}{s}", .{
                             resource.name, needed, resource.form.unit(), limit.available, where, c.machines[e.machine].name, besides,
+                        });
+                    },
+                    .tier => blk: {
+                        const machine = limit.machine.?;
+                        break :blk try arena.print("{s}: needs tier {f} ({s}), you have tier {f}", .{
+                            c.machines[machine].name, limit.needed, c.unlocks[machine].?.milestone, limit.available,
                         });
                     },
                 },
@@ -5967,7 +6046,14 @@ fn snapshotForTest(per_minute: Rational, total: Rational, fits: bool, given: Pla
         var most: [1]PlanSnapshot.GoalMost = undefined;
     };
     flow.goals[0] = .{ .item = item, .query = item.name, .unit = "items", .per_minute = per_minute };
-    flow.most[0] = .{ .item = item, .unit = "items", .max_per_minute = given.max_per_minute, .max_rate = given.max_rate };
+    flow.most[0] = .{
+        .item = item,
+        .unit = "items",
+        .max_per_minute = given.max_per_minute,
+        .max_rate = given.max_rate,
+        .max_per_minute_at_tier = given.max_per_minute_at_tier,
+        .max_rate_at_tier = given.max_rate_at_tier,
+    };
     var suggestions = given;
     suggestions.goals = &flow.most;
     flow.rows[0] = .{
@@ -5991,7 +6077,7 @@ fn snapshotForTest(per_minute: Rational, total: Rational, fits: bool, given: Pla
         .unit = "items",
         .per_minute = per_minute,
         .goals = &flow.goals,
-        .state = .{ .path = "fac.state", .exists = false, .events = 0, .power_mw = null, .belt = null, .pipe = null, .origin = null, .radius_m = null, .claimed = 0, .unlocked = 0, .built = 0, .built_power_mw = .zero, .built_nodes = 0, .committed = 0, .held_power_mw = .zero, .held_nodes = 0 },
+        .state = .{ .path = "fac.state", .exists = false, .events = 0, .tier = null, .power_mw = null, .belt = null, .pipe = null, .origin = null, .radius_m = null, .claimed = 0, .unlocked = 0, .built = 0, .built_power_mw = .zero, .built_nodes = 0, .committed = 0, .held_power_mw = .zero, .held_nodes = 0 },
         .fits = fits,
         .limits = &.{},
         .suggestions = suggestions,
@@ -6013,7 +6099,7 @@ test "plan text: the goal's rate reads down at the most, also beside its total" 
     const a = arena.allocator();
     // 0.3333336..., which rounds to 0.333334 but fits only as 0.333333.
     const most = try Rational.init(1000001, 3000000);
-    const s = snapshotForTest(most, try most.add(.one), true, .{ .max_per_minute = most, .max_rate = "1000001/3000000", .radius_m = null, .power_mw = null, .supply = &.{} });
+    const s = snapshotForTest(most, try most.add(.one), true, .{ .max_per_minute = most, .max_rate = "1000001/3000000", .radius_m = null, .power_mw = null, .supply = &.{}, .tier = null, .max_per_minute_at_tier = null });
     var text: Writer.Allocating = .init(a);
     var out: Output = .{ .arena = a, .w = &text.writer };
     try s.text(&out);
@@ -6038,7 +6124,7 @@ test "plan text: power alone is never offered while a supply limit still binds" 
         .radius_m = .int(800),
         .claim = &.{},
     }};
-    const s = snapshotForTest(.one, .one, false, .{ .max_per_minute = null, .max_rate = null, .radius_m = null, .power_mw = .int(90), .supply = &supply });
+    const s = snapshotForTest(.one, .one, false, .{ .max_per_minute = null, .max_rate = null, .radius_m = null, .power_mw = .int(90), .supply = &supply, .tier = null, .max_per_minute_at_tier = null });
     var text: Writer.Allocating = .init(a);
     var out: Output = .{ .arena = a, .w = &text.writer };
     try s.text(&out);
@@ -6050,7 +6136,7 @@ test "plan text: power alone is never offered while a supply limit still binds" 
     // A row with no radius of its own is no such case.
     var short = supply;
     short[0].radius_m = null;
-    const plain = snapshotForTest(.one, .one, false, .{ .max_per_minute = null, .max_rate = null, .radius_m = null, .power_mw = .int(90), .supply = &short });
+    const plain = snapshotForTest(.one, .one, false, .{ .max_per_minute = null, .max_rate = null, .radius_m = null, .power_mw = .int(90), .supply = &short, .tier = null, .max_per_minute_at_tier = null });
     var again: Writer.Allocating = .init(a);
     var out_again: Output = .{ .arena = a, .w = &again.writer };
     try plain.text(&out_again);

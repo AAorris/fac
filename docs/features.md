@@ -84,7 +84,8 @@ Cases: `recipes`, `recipes-machine`, `recipes-produces`, `recipes-consumes-alter
 ## Machines
 
 List manufacturers and extractors, and read one machine's power, its size
-(the box it takes, from the official wiki), and the recipes it makes.
+(the box it takes, from the official wiki), the milestone that unlocks it,
+and the recipes it makes.
 
 <!-- golden: machine-constructor -->
 ```text
@@ -92,6 +93,7 @@ $ fac machine constructor
 Constructor (Build_ConstructorMk1_C)
 Manufacturer. Power: 4 MW.
 Size: 8 x 10 m, 8.5 m tall.
+Unlocked by: tier 0, HUB Upgrade 3.
 ...
 Makes 48 recipes:
 ```
@@ -243,6 +245,54 @@ To fit:
 ```
 
 Cases: `plan-suggest`, `plan-suggest-json`, `plan-suggest-map`, `plan-max`, `plan-max-json`, `plan-max-none`, `plan-max-none-json`, `error-plan-max-only`, `plan-binds-one-tick-over`, `plan-suggest-claim-far`, `plan-suggest-power-past-max`, `plan-suggest-ambiguous-name`
+
+## Machines above your tier
+
+Log your milestone tier and a plan checks every machine it builds against
+it: one above your tier binds at any rate, names the milestone that
+unlocks it, and the tier to unlock is the suggestion. A tier counts as
+every milestone in it. The table is fac's own, from the official wiki
+for 1.0, until step 4 reads unlocks from docs.json; recipes are not
+checked yet.
+
+The tier meets what you built: a line is logged built only if it fits,
+so a machine above your tier stops it; a line already built stands and
+is not checked again; and what a freed line feeds a plan is not made
+there, so only the machines the plan builds are checked.
+
+<!-- golden: plan-tier-binds -->
+```text
+$ fac state tier 0
+$ fac plan 'reinforced iron plate' 5
+...
+Does not fit.
+  fits   Iron Ore: needs 60 items per minute, 9210 on the whole map with Miner Mk.1
+  binds  Assembler: needs tier 2 (Part Assembly), you have tier 0
+  fits   Constructor: needs tier 0 (HUB Upgrade 3), you have tier 0
+  fits   Miner Mk.1: needs tier 0 (HUB Upgrade 5), you have tier 0
+  fits   Smelter: needs tier 0 (HUB Upgrade 2), you have tier 0
+
+To fit:
+  No rate of Reinforced Iron Plate fits below tier 2; at tier 2, at most 767.5 Reinforced Iron Plate per minute.
+  Unlock tier 2, then log it:
+    fac state tier 2
+```
+
+<!-- golden: plan-tier-fed -->
+```text
+$ fac state tier 2
+...
+$ fac state built rip 5 rotor 4
+$ fac state free rip 5 rotor 4
+$ fac state origin "-103,000 / -203,000"
+$ fac plan 'smart plating' 2
+...
+Fits.
+  fits  power: needs up to 15 MW, 23.625 MW left of the 110 MW budget after 86.375 MW built
+  fits  Assembler: needs tier 2 (Part Assembly), you have tier 2
+```
+
+Cases: `plan-tier-binds`, `plan-tier-binds-json`, `plan-tier-max-none`, `plan-tier-and-reach`, `plan-tier-water`, `plan-tier-fits`, `plan-goals-tier-binds`, `plan-goals-tier-binds-json`, `plan-goals-tier-and-power`, `state-built-below-tier`, `plan-tier-built-stands`, `plan-tier-fed`, `plan-tier-fed-json`
 
 ## Several goals at once
 

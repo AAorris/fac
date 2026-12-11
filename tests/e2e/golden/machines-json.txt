@@ -14,6 +14,10 @@ exit: 0
         "width": 900,
         "length": 1600,
         "height": 1100
+      },
+      "unlock": {
+        "tier": 2,
+        "milestone": "Part Assembly"
       }
     },
     {
@@ -27,6 +31,10 @@ exit: 0
         "width": 1800,
         "length": 1600,
         "height": 1500
+      },
+      "unlock": {
+        "tier": 7,
+        "milestone": "Control System Development"
       }
     },
     {
@@ -40,6 +48,10 @@ exit: 0
         "width": 800,
         "length": 1000,
         "height": 850
+      },
+      "unlock": {
+        "tier": 0,
+        "milestone": "HUB Upgrade 3"
       }
     },
     {
@@ -53,6 +65,10 @@ exit: 0
         "width": 1600,
         "length": 1600,
         "height": 1600
+      },
+      "unlock": {
+        "tier": 9,
+        "milestone": "Matter Conversion"
       }
     },
     {
@@ -66,6 +82,10 @@ exit: 0
         "width": 1000,
         "length": 1000,
         "height": 900
+      },
+      "unlock": {
+        "tier": 3,
+        "milestone": "Basic Steel Production"
       }
     },
     {
@@ -79,6 +99,10 @@ exit: 0
         "width": 1800,
         "length": 2000,
         "height": 1200
+      },
+      "unlock": {
+        "tier": 6,
+        "milestone": "Industrial Manufacturing"
       }
     },
     {
@@ -92,6 +116,10 @@ exit: 0
         "width": 600,
         "length": 1400,
         "height": 1800
+      },
+      "unlock": {
+        "tier": 0,
+        "milestone": "HUB Upgrade 5"
       }
     },
     {
@@ -105,6 +133,10 @@ exit: 0
         "width": 600,
         "length": 1400,
         "height": 1800
+      },
+      "unlock": {
+        "tier": 4,
+        "milestone": "Advanced Steel Production"
       }
     },
     {
@@ -118,6 +150,10 @@ exit: 0
         "width": 600,
         "length": 1400,
         "height": 1800
+      },
+      "unlock": {
+        "tier": 8,
+        "milestone": "Leading-Edge Production"
       }
     },
     {
@@ -131,6 +167,10 @@ exit: 0
         "width": 800,
         "length": 1400,
         "height": 2000
+      },
+      "unlock": {
+        "tier": 5,
+        "milestone": "Oil Processing"
       }
     },
     {
@@ -144,6 +184,10 @@ exit: 0
         "width": 800,
         "length": 800,
         "height": 1200
+      },
+      "unlock": {
+        "tier": 5,
+        "milestone": "Fluid Packaging"
       }
     },
     {
@@ -157,6 +201,10 @@ exit: 0
         "width": 2400,
         "length": 3800,
         "height": 3200
+      },
+      "unlock": {
+        "tier": 8,
+        "milestone": "Particle Enrichment"
       }
     },
     {
@@ -170,6 +218,10 @@ exit: 0
         "width": 2200,
         "length": 4800,
         "height": 800
+      },
+      "unlock": {
+        "tier": 9,
+        "milestone": "Quantum Encoding"
       }
     },
     {
@@ -183,6 +235,10 @@ exit: 0
         "width": 1000,
         "length": 2200,
         "height": 3000
+      },
+      "unlock": {
+        "tier": 5,
+        "milestone": "Oil Processing"
       }
     },
     {
@@ -196,6 +252,10 @@ exit: 0
         "width": 400,
         "length": 400,
         "height": 500
+      },
+      "unlock": {
+        "tier": 8,
+        "milestone": "Advanced Aluminum Production"
       }
     },
     {
@@ -209,6 +269,10 @@ exit: 0
         "width": 500,
         "length": 1000,
         "height": 850
+      },
+      "unlock": {
+        "tier": 0,
+        "milestone": "HUB Upgrade 2"
       }
     },
     {
@@ -222,6 +286,10 @@ exit: 0
         "width": 2000,
         "length": 1950,
         "height": 2600
+      },
+      "unlock": {
+        "tier": 3,
+        "milestone": "Coal Power"
       }
     }
   ]

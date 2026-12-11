@@ -28,6 +28,7 @@ exit: 0
     "path": "fac.state",
     "exists": true,
     "events": 4,
+    "tier": null,
     "power_mw": 60,
     "power_mw_fraction": "60",
     "belt": null,
@@ -56,6 +57,8 @@ exit: 0
       "resource": null,
       "unit": "MW",
       "scope": null,
+      "machine": null,
+      "milestone": null,
       "needed": 28.875,
       "needed_fraction": "231/8",
       "available": 47.375,
@@ -71,6 +74,8 @@ exit: 0
       },
       "unit": "items",
       "scope": "reach",
+      "machine": null,
+      "milestone": null,
       "needed": 45,
       "needed_fraction": "45",
       "available": 600,
@@ -97,9 +102,16 @@ exit: 0
         "unit": "items",
         "max_per_minute": null,
         "max_per_minute_fraction": null,
-        "max_rate": null
+        "max_rate": null,
+        "max_per_minute_at_tier": null,
+        "max_per_minute_at_tier_fraction": null,
+        "max_rate_at_tier": null
       }
-    ]
+    ],
+    "tier": null,
+    "max_per_minute_at_tier": null,
+    "max_per_minute_at_tier_fraction": null,
+    "max_rate_at_tier": null
   },
   "flow": [
     {
@@ -615,7 +627,7 @@ exit: 0
   },
   "notes": [
     "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
-    "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.",
+    "Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.",
     "Your built lines (1) keep their power, up to 12.625 MW, and their 1 node: this plan gets what is left. One of them is part of this factory, the same goals at the same rates from this origin: what it makes counts as made, so this plan makes only the rest."
   ]
 }
