@@ -66,6 +66,7 @@ pub fn decode(arena: Allocator, bytes: []const u8, world: World, diagnostic: *Di
     };
     var lines = std.mem.splitScalar(u8, text, '\n');
     var number: usize = 0;
+    var draws: state.Draws = .{};
     while (lines.next()) |raw| {
         number += 1;
         const line = std.mem.trim(u8, raw, " \t\r");
@@ -73,6 +74,10 @@ pub fn decode(arena: Allocator, bytes: []const u8, world: World, diagnostic: *Di
         const event = decodeLine(arena, line, text_name, world, &diagnostic.detail) catch |err| {
             diagnostic.line = number;
             return err;
+        };
+        if (event == .built) draws.add(event.built.power) catch {
+            diagnostic.line = number;
+            return refuse(arena, &diagnostic.detail, "built: power {f} and the built lines before it add past what fac computes exactly; write it as a decimal of at most 6 places, rounded up", .{event.built.power.exact()});
         };
         try events.append(arena, event);
     }
@@ -220,8 +225,8 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
         const rest = std.mem.trim(u8, part[space..], " \t");
         if (std.mem.eql(u8, name, "power")) {
             if (power != null) return refuse(arena, detail, "built: power is given twice", .{});
-            power = state.parsePower(rest) orelse
-                return refuse(arena, detail, "built: power '{f}' is not {s}", .{ shown(rest), state.expected(.power) });
+            power = state.parseDraw(rest) orelse
+                return refuse(arena, detail, "built: power '{f}' is not {s}", .{ shown(rest), draw_expected });
         } else if (std.mem.eql(u8, name, "nodes")) {
             if (nodes != null) return refuse(arena, detail, "built: nodes are given twice", .{});
             var list: std.ArrayList(state.NodeIndex) = .empty;
@@ -321,6 +326,7 @@ fn parseMachines(text: []const u8) ?u32 {
 }
 
 const built_example = "'built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2'";
+const draw_expected = std.fmt.comptimePrint("a power in MW from 0 to {d}, as a decimal or a fraction such as 80/3", .{state.max_power_mw});
 
 /// The keywords, for messages: "tier, power, ..., and undo".
 const keywords = blk: {
@@ -396,7 +402,8 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
                     try writer.writeByte('%');
                 }
             }
-            try writer.print("; power {f}", .{line.power});
+            try writer.writeAll("; power ");
+            try writeRate(writer, line.power);
             if (line.nodes.len > 0) try writer.writeAll("; nodes");
             for (line.nodes) |node| try writer.print(" {s}", .{world.nodes[node].id});
         },
@@ -404,8 +411,9 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
     }
 }
 
-/// A rate as a decimal when it has at most 6 decimals (`2.5`), else as a
-/// fraction (`10/3`): exact either way, as `state.parseRate` reads it.
+/// A rate, amount, percent, or power as a decimal when it has at most 6
+/// decimals (`2.5`), else as a fraction (`10/3`): exact either way, as
+/// `state.parseRate`, `parseAmount`, and `parseDraw` read it.
 fn writeRate(writer: *Writer, rate: Rational) Writer.Error!void {
     const decimal = if (rate.mul(.int(1_000_000))) |scaled| scaled.den == 1 else |_| false;
     if (decimal) try writer.print("{f}", .{rate}) else try writer.print("{f}", .{rate.exact()});
@@ -549,6 +557,24 @@ test "a built line reads its goals, power, and nodes, and writes back the same" 
     try testing.expectEqualStrings("built Desc_IronIngot_C 1/7; power 0", text.written());
 }
 
+test "a built line's power is exact: a fraction where it is no short decimal, and an old rounded decimal reads as written" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const line = state.test_built[6];
+    var text: std.Io.Writer.Allocating = .init(a);
+    try writeEvent(&text.writer, .{ .built = line }, test_world);
+    try testing.expectEqualStrings("built Desc_IronPlate_C 5; part x; makes Desc_IronIngot_C 5; steps Recipe_IngotIron_C 3 at 800/9%; power 80/3", text.written());
+    try expectEvents(&.{.{ .built = line }}, try decodeForTest(a, text.written()));
+    // A line logged when power was rounded to 6 decimals.
+    var old = line;
+    old.power = try .init(26666667, 1000000);
+    try expectEvents(&.{.{ .built = old }}, try decodeForTest(a, "built Desc_IronPlate_C 5; part x; makes Desc_IronIngot_C 5; steps Recipe_IngotIron_C 3 at 800/9%; power 26.666667"));
+    // Powers whose sum, or the budget less it, would pass what fac
+    // computes are refused with their line, not replayed into an overflow.
+    try expectRefused("built Desc_IronPlate_C 5; power 1/7919\nbuilt Desc_IronPlate_C 5; power 1/7907\n", 2, "built: power 1/7907 and the built lines before it add past what fac computes exactly; write it as a decimal of at most 6 places, rounded up");
+}
+
 test "a built line that does not read is refused with why" {
     const example = "'built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2'";
     try expectRefused("built", 1, "built needs what it makes, each an item key and its rate: " ++ example);
@@ -558,7 +584,9 @@ test "a built line that does not read is refused with why" {
     try expectRefused("built Desc_IronPlate_C; power 4", 1, "built: Desc_IronPlate_C needs a rate per minute after it");
     try expectRefused("built Desc_IronPlate_C 5 Desc_IronPlate_C 3; power 4", 1, "built: Desc_IronPlate_C is named twice; name it once, at the sum of its rates");
     try expectRefused("built Desc_IronPlate_C 0; power 4", 1, "built: Desc_IronPlate_C at '0' is not a rate per minute above 0");
-    try expectRefused("built Desc_IronPlate_C 5; power -4", 1, "built: power '-4' is not a power budget in MW from 0 to 10000000, with at most 6 decimals");
+    try expectRefused("built Desc_IronPlate_C 5; power -4", 1, "built: power '-4' is not a power in MW from 0 to 10000000, as a decimal or a fraction such as 80/3");
+    try expectRefused("built Desc_IronPlate_C 5; power 80/0", 1, "built: power '80/0' is not a power in MW from 0 to 10000000, as a decimal or a fraction such as 80/3");
+    try expectRefused("built Desc_IronPlate_C 5; power 30000001/3", 1, "built: power '30000001/3' is not a power in MW from 0 to 10000000, as a decimal or a fraction such as 80/3");
     try expectRefused("built Desc_IronPlate_C 5; power 4; power 5", 1, "built: power is given twice");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode9", 1, "built: node 'BP_ResourceNode9' is not the id of a map node");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes", 1, "built: nodes needs at least one node id");

@@ -88,8 +88,10 @@ pub const Built = struct {
     /// The goals of the plan it is built from, each item once, in the
     /// order asked; at least one. They name the factory.
     goals: []const Goal,
-    /// What it draws at most, in MW: the plan's upper bound, rounded up to
-    /// 6 decimals, so the log writes it exactly.
+    /// What it draws at most, in MW: the plan's upper bound, exactly, so
+    /// the parts of a plan built one by one draw what the plan does. A
+    /// line logged before draws were exact holds the decimal it wrote,
+    /// rounded up to 6 places.
     power: Rational,
     /// The nodes and well satellites its extractors stand on, in the
     /// order the plan picked them.
@@ -186,12 +188,56 @@ pub fn isPartId(id: []const u8) bool {
 /// fraction of two decimals (`10/3`), bounded only by its size. Null
 /// otherwise.
 pub fn parseAmount(text: []const u8) ?Rational {
+    const amount = parseQuotient(text) orelse return null;
+    return if (amount.isPositive()) amount else null;
+}
+
+/// The power of a log's built lines, every one, in effect or undone, kept
+/// small enough that what any of them draw, alone or with a power budget,
+/// computes exactly: the lcm of their denominators and a budget's
+/// 1,000,000, times their sum and the largest budget, fits an i64. A
+/// line's exact power can have any denominator, and a few coprime ones
+/// would pass that.
+pub const Draws = struct {
+    den: i64 = 1_000_000,
+    sum: Rational = .zero,
+
+    /// Counts a line drawing `mw`, at least 0; Overflow, and nothing
+    /// counted, when the lines would pass the bound.
+    pub fn add(draws: *Draws, mw: Rational) error{Overflow}!void {
+        const common: i64 = @intCast(std.math.gcd(@as(u64, @intCast(draws.den)), @as(u64, @intCast(mw.den))));
+        const den = std.math.mul(i64, @divExact(draws.den, common), mw.den) catch return error.Overflow;
+        const sum = draws.sum.add(mw) catch return error.Overflow;
+        const most = sum.add(.int(max_power_mw)) catch return error.Overflow;
+        _ = most.mul(.int(den)) catch return error.Overflow;
+        draws.* = .{ .den = den, .sum = sum };
+    }
+
+    /// The draws of the built lines among `events`.
+    pub fn of(events: []const Event) error{Overflow}!Draws {
+        var draws: Draws = .{};
+        for (events) |event| if (event == .built) try draws.add(event.built.power);
+        return draws;
+    }
+};
+
+/// Reads what a built line draws, in MW, as the log writes it: a decimal
+/// (`18.375`) or a fraction of two decimals (`80/3`), from 0 to
+/// `max_power_mw`. Null otherwise.
+pub fn parseDraw(text: []const u8) ?Rational {
+    const mw = parseQuotient(text) orelse return null;
+    if (mw.order(Rational.int(max_power_mw)) == .gt) return null;
+    return mw;
+}
+
+/// A decimal or a fraction of two decimals, at least 0, bounded only by
+/// its size.
+fn parseQuotient(text: []const u8) ?Rational {
     if (text.len == 0 or text.len > 48) return null;
     const slash = std.mem.findScalar(u8, text, '/');
     const top = parseUnsigned(text[0 .. slash orelse text.len]) orelse return null;
     const bottom = if (slash) |at| parseUnsigned(text[at + 1 ..]) orelse return null else Rational.one;
-    const amount = top.div(bottom) catch return null;
-    return if (amount.isPositive()) amount else null;
+    return top.div(bottom) catch null;
 }
 
 pub const Event = union(Kind) {
@@ -532,8 +578,8 @@ pub fn randomEvent(random: std.Random) Event {
     };
 }
 
-/// Built lines in `test_world`: one goal or two, rates that the log writes
-/// as decimals and as fractions, with nodes and without.
+/// Built lines in `test_world`: one goal or two, rates and power that the
+/// log writes as decimals and as fractions, with nodes and without.
 pub const test_built = [_]Built{
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .int(44), .nodes = &.{1} },
     .{ .goals = &.{ .{ .item = 1, .per_minute = .{ .num = 10, .den = 3 } }, .{ .item = 0, .per_minute = .{ .num = 5, .den = 2 } } }, .power = .{ .num = 1000001, .den = 1000000 }, .nodes = &.{ 2, 0 } },
@@ -543,7 +589,41 @@ pub const test_built = [_]Built{
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .int(44), .nodes = &.{1}, .steps = &.{ .{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }, .{ .recipe = 1, .machines = 1, .clock = .one } } },
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .{ .num = 7, .den = 2 }, .nodes = &.{}, .parts = &.{ "iron-ingot", "x2" }, .makes = &.{.{ .item = 0, .per_minute = .{ .num = 10, .den = 3 } }}, .steps = &.{.{ .recipe = 1, .machines = 1, .clock = .{ .num = 1, .den = 9999991 } }} },
     .{ .goals = &.{.{ .item = 0, .per_minute = .int(3) }}, .power = .zero, .nodes = &.{2}, .steps = &.{} },
+    // A part whose power is no short decimal.
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .{ .num = 80, .den = 3 }, .nodes = &.{}, .parts = &.{"x"}, .makes = &.{.{ .item = 0, .per_minute = .int(5) }}, .steps = &.{.{ .recipe = 1, .machines = 3, .clock = .{ .num = 8, .den = 9 } }} },
 };
+
+test "property: draws within bounds sum exactly, any of them, and less from any budget" {
+    var prng: std.Random.DefaultPrng = .init(0xD4A3_0001);
+    const random = prng.random();
+    for (0..2000) |_| {
+        var draws: Draws = .{};
+        var kept: [8]Rational = undefined;
+        var len: usize = 0;
+        for (0..8) |_| {
+            const mw = Rational.init(random.intRangeAtMost(i64, 0, 1_000_000_000), random.intRangeAtMost(i64, 1, 5_000)) catch unreachable; // den is positive
+            if (mw.order(.int(max_power_mw)) == .gt) continue;
+            draws.add(mw) catch continue;
+            kept[len] = mw;
+            len += 1;
+        }
+        // Any lines of them in effect, as undo leaves some, sum, and a
+        // budget less that sum computes.
+        for (0..16) |_| {
+            var sum = Rational.zero;
+            for (kept[0..len]) |mw| {
+                if (random.boolean()) sum = try sum.add(mw);
+            }
+            const budget = Rational.init(random.intRangeAtMost(i64, 0, max_power_mw * 1_000_000), 1_000_000) catch unreachable; // den is positive
+            _ = try budget.sub(sum);
+        }
+    }
+    // Two coprime denominators near 8,000 pass the bound together.
+    var draws: Draws = .{};
+    try draws.add(try .init(1, 7919));
+    try testing.expectError(error.Overflow, draws.add(try .init(1, 7907)));
+    try testing.expectEqual(try Rational.init(1, 7919), draws.sum);
+}
 
 test "a built line spends its nodes and power until it is undone" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);

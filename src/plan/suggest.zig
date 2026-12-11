@@ -138,9 +138,8 @@ pub fn suggest(
     }
     var power: ?Rational = null;
     if (s.power) |budget| {
-        // What built lines leave, as the plan's power limit has it. Their
-        // power has at most 6 decimals, so rounding the sum up rounds only
-        // the plan's own.
+        // What built lines leave, as the plan's power limit has it; the
+        // budget suggested is what they and the plan draw, rounded up.
         const built = try s.builtPower();
         const left = if (built.order(budget) == .lt) try budget.sub(built) else Rational.zero;
         if (needed.order(left) == .gt) power = try ceilScaled(try needed.add(built));
@@ -542,7 +541,7 @@ fn typeableRate(value: Rational, floor: Rational) Rational.Error!?Rational {
 }
 
 /// `value` rounded down to 6 decimals.
-fn floorScaled(value: Rational) Rational.Error!Rational {
+pub fn floorScaled(value: Rational) Rational.Error!Rational {
     const scaled = @divFloor(@as(i128, value.num) * scale, value.den);
     return Rational.init(std.math.cast(i64, scaled) orelse return error.Overflow, scale);
 }

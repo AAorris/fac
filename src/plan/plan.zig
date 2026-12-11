@@ -61,6 +61,8 @@ pub const maxRate = suggestions.maxRate;
 pub const maxRates = suggestions.maxRates;
 /// A value rounded up to 6 decimals, as a figure that must not read low.
 pub const ceilScaled = suggestions.ceilScaled;
+/// A value rounded down to 6 decimals, as a figure that must not read high.
+pub const floorScaled = suggestions.floorScaled;
 
 /// The largest rate a plan takes, per minute: far beyond any factory.
 pub const max_rate = state.max_rate;
@@ -1680,5 +1682,68 @@ test "property: a part and the rest planned after it are the whole plan, step by
             try testing.expect(sum.eql(e.per_minute));
         }
         try testing.expectEqual(@as(usize, 0), rest.resolution.surplus.len);
+    }
+}
+
+test "property: the parts of a plan, logged one by one, draw exactly the plan's power in all" {
+    var world_arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer world_arena.deinit();
+    const wa = world_arena.allocator();
+    const F = Fixture;
+    const w = try F.world(wa);
+    // Forty normal ore nodes in reach: every extractor yields alike, so
+    // extraction power is linear in the ore, as each step's is in its work.
+    const nodes = try wa.alloc(catalog.Node, 40);
+    for (nodes, 0..) |*n, index| n.* = .{ .id = try std.fmt.allocPrint(wa, "N{d:0>2}", .{index}), .resource = F.ore, .purity = .normal, .well = null, .position = .{ .x = @intCast(1000 + index * 100), .y = 0, .z = 0 } };
+    const map: catalog.Map = .{ .nodes = nodes, .wells = &.{}, .version = "test" };
+    const world: state.World = .{ .items = &F.items, .recipes = &F.recipes, .nodes = nodes };
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0x9A27_0002);
+    const random = prng.random();
+    for (0..500) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        var goals: std.ArrayList(ItemRate) = .empty;
+        for ([_]ItemIndex{ F.plate, F.rod, F.ingot, F.ore }) |item| {
+            if (random.boolean()) try goals.append(a, .{ .item = item, .per_minute = try Rational.init(random.intRangeAtMost(i64, 1, 120), random.intRangeAtMost(i64, 1, 12)) });
+        }
+        if (goals.items.len == 0) continue;
+        const goal_rows = try a.alloc(state.Goal, goals.items.len);
+        for (goals.items, goal_rows) |goal, *row| row.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        var events: std.ArrayList(state.Event) = .empty;
+        try events.appendSlice(a, &.{ .{ .origin = .{ .x = 0, .y = 0 } }, .{ .radius = 1_000_000 } });
+        var now = try state.replay(a, events.items);
+        const whole = try planGoals(a, w.c, w.d, map, now, goals.items);
+        var drawn = Rational.zero;
+        // Parts one by one, each a step of what is left with what feeds it,
+        // then the rest as one line, as `fac state built` logs them.
+        for (0..20) |_| {
+            const factory = try builtFor(a, w.c, w.d, now, goals.items);
+            const left = try planWith(a, w.c, w.d, map, now, goals.items, factory);
+            if (left.steps.len == 0 and left.extraction.len == 0) break;
+            const whole_rest = left.steps.len == 0 or random.uintLessThan(u8, 4) == 0;
+            const made = if (whole_rest) null else try partGoals(a, w.c, w.d, left, &.{random.uintLessThan(u32, @intCast(left.steps.len))});
+            const p = if (made) |goals_made| try planWith(a, w.c, w.d, map, now, goals_made, factory) else left;
+            var used: std.ArrayList(state.NodeIndex) = .empty;
+            for (p.extraction) |e| for (e.nodes) |n| try used.append(a, n.node);
+            var makes: ?[]state.Goal = null;
+            if (made) |goals_made| {
+                makes = try a.alloc(state.Goal, goals_made.len);
+                for (goals_made, makes.?) |goal, *row| row.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+            }
+            const line: state.Built = .{ .goals = goal_rows, .power = p.power, .nodes = used.items, .parts = if (made != null) &.{"x"} else &.{}, .makes = makes, .steps = try builtSteps(a, p) };
+            // The line goes through the log, as the player's state does.
+            var text: std.Io.Writer.Allocating = .init(a);
+            try state.log.writeEvent(&text.writer, .{ .built = line }, world);
+            var diagnostic: state.log.Diagnostic = .{};
+            const read = try state.log.decode(a, text.written(), world, &diagnostic);
+            try testing.expect(read[0].eql(.{ .built = line }));
+            try events.append(a, read[0]);
+            drawn = try drawn.add(p.power);
+            now = try state.replay(a, events.items);
+        } else return error.TestUnexpectedResult; // the plan is all built within 20 rounds
+        try testing.expect(drawn.eql(whole.power));
+        try testing.expect((try now.builtPower()).eql(whole.power));
     }
 }

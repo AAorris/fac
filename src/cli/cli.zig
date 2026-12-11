@@ -2998,8 +2998,20 @@ const Session = struct {
             }
             for (e.nodes) |used| try nodes.append(arena, used.node);
         }
-        // Recorded as an upper bound with 6 decimals, as a budget is.
-        const power = plan.ceilScaled(p.power) catch {
+        // Recorded exactly, so the parts of a plan built one by one draw
+        // what the plan does (Q1.1), unless the log's lines would then add
+        // past what fac computes: then rounded up to 6 decimals, as a
+        // budget is, which adds nothing to their denominators.
+        var draws = state.Draws.of(events) catch unreachable; // the log decoded, so its lines are in bounds
+        const recorded: ?Rational = exact: {
+            draws.add(p.power) catch {
+                const rounded = plan.ceilScaled(p.power) catch break :exact null;
+                draws.add(rounded) catch break :exact null;
+                break :exact rounded;
+            };
+            break :exact p.power;
+        };
+        const power = recorded orelse {
             _ = try session.fail(too_big);
             return null;
         };
@@ -3665,8 +3677,10 @@ const Session = struct {
         const limits = try arena.alloc(PlanSnapshot.LimitRow, p.limits.len);
         for (p.limits, limits) |limit, *row| {
             // A limit that binds never reads as needing what is available:
-            // its need is rounded up, not to the nearest.
+            // its need is rounded up and what is left down, not to the
+            // nearest.
             const needed = if (limit.binding()) try plan.ceilScaled(limit.needed) else limit.needed;
+            const available = if (limit.binding()) try plan.floorScaled(limit.available) else limit.available;
             row.* = .{
                 .kind = limit.kind,
                 .resource = if (limit.resource) |r| Ref.of(c.items[r]) else null,
@@ -3677,9 +3691,9 @@ const Session = struct {
                 .binding = limit.binding(),
                 .message = switch (limit.kind) {
                     .power => if (now.built.len == 0)
-                        try arena.print("power: needs up to {f} MW, budget {f} MW", .{ needed, limit.available })
+                        try arena.print("power: needs up to {f} MW, budget {f} MW", .{ needed, available })
                     else
-                        try arena.print("power: needs up to {f} MW, {f} MW left of the {f} MW budget after {f} MW built", .{ needed, limit.available, now.power.?, built_power }),
+                        try arena.print("power: needs up to {f} MW, {f} MW left of the {f} MW budget after {f} MW built", .{ needed, available, now.power.?, built_power }),
                     .supply => blk: {
                         const resource = c.items[limit.resource.?];
                         const e = for (p.extraction) |e| {

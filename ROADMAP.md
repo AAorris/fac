@@ -147,8 +147,12 @@ format; the CLI reads and appends the file.
   facts, and the planner decides what is in reach.
 - **Built lines** (`fac state built rip 5`, one goal or several) record
   what the player built and keeps, as fac planned it when logged: the
-  goals, the power rounded up to 6 decimals, and the node ids the plan
-  picked. The event holds these facts rather than the goals alone, so
+  goals, the power exactly (a fraction such as `80/3` where it is no
+  short decimal, so parts built one by one add up to the plan's power;
+  rounded up to 6 decimals only when the log's lines would otherwise add
+  past what fac computes exactly, `state.Draws`; a line logged when it
+  was always rounded reads as written),
+  and the node ids the plan picked. The event holds these facts rather than the goals alone, so
   replay stays pure (the state module cannot plan) and a map or game
   update does not change what was built. Nothing is logged when the line
   does not fit, or when the plan picks no nodes (no origin and radius).

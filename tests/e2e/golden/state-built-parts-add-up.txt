@@ -1,0 +1,49 @@
+# setup: fac state power 90
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5 rotor 4 --part iron-ingot
+# setup: fac state built rip 5 rotor 4 --part screws
+# setup: fac state built rip 5 rotor 4 --part iron-plate
+# setup: fac state built rip 5 rotor 4 --part rotor --part reinforced-iron-plate
+$ fac state show
+exit: 0
+--- stdout
+fac.state: 7 events.
+
+Tier    not set
+Power   90 MW, up to 86.375 MW built, 3.625 MW left
+Belt    not set
+Pipe    not set
+Origin  -104,000 / -203,000
+Radius  1000 m
+
+Claimed nodes: none.
+
+Built lines (4), up to 86.375 MW in all; what they make is spoken for, but a plan of their goals builds on their parts and plans only the rest:
+  5 Reinforced Iron Plate and 4 Rotor per minute  part iron-ingot                    up to 18.375 MW     1 node
+  5 Reinforced Iron Plate and 4 Rotor per minute  part screws                        up to 26.666667 MW  0 nodes
+  5 Reinforced Iron Plate and 4 Rotor per minute  part iron-plate                    up to 6 MW          0 nodes
+  5 Reinforced Iron Plate and 4 Rotor per minute  part rotor, reinforced-iron-plate  up to 35.333333 MW  0 nodes
+
+Built parts, by goals and id:
+  5 Reinforced Iron Plate and 4 Rotor  iron-ingot             4 x Smelter at 87.5%
+  5 Reinforced Iron Plate and 4 Rotor  screws                 4 x Constructor at 100%
+  5 Reinforced Iron Plate and 4 Rotor  iron-rod               3 x Constructor at 88.888889%
+  5 Reinforced Iron Plate and 4 Rotor  iron-plate             2 x Constructor at 75%
+  5 Reinforced Iron Plate and 4 Rotor  rotor                  1 x Assembler at 100%
+  5 Reinforced Iron Plate and 4 Rotor  reinforced-iron-plate  1 x Assembler at 100%
+  5 Reinforced Iron Plate and 4 Rotor  iron-rod               2 x Constructor at 66.666667%
+
+Nodes built on, which no plan uses (1), with meters from the origin:
+  Iron Ore  pure  node  -110,588 / -135,153  681.66  BP_ResourceNode123_5084
+
+Unlocked alternate recipes: none.
+--- stderr
+--- file fac.state
+power 90
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part iron-ingot; makes Desc_IronIngot_C 105; steps Recipe_IngotIron_C 4 at 87.5%; power 18.375; nodes BP_ResourceNode123_5084
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part screws; makes Desc_IronScrew_C 160; steps Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 3 at 800/9%; power 80/3
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part iron-plate; makes Desc_IronPlate_C 30; steps Recipe_IronPlate_C 2 at 75%; power 6
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part rotor reinforced-iron-plate; makes Desc_Rotor_C 4 Desc_IronPlateReinforced_C 5; steps Recipe_Rotor_C 1 at 100%, Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronRod_C 2 at 200/3%; power 106/3

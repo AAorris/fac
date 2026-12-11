@@ -246,9 +246,16 @@ event; an item named twice is one goal. `max` is not a rate here (exit 2):
 plan with `max` first, then log the rate it gave.
 
 The event records facts, not a recipe to plan again: the goals, each step
-the plan runs (its recipe key, whole machines, and clock), the power
-rounded up to 6 decimals, and the node ids the plan picked, so the state
-keeps its meaning when the map or game data changes:
+the plan runs (its recipe key, whole machines, and clock), the power it
+draws at most, and the node ids the plan picked, so the state keeps its
+meaning when the map or game data changes. Every number is exact: a
+decimal where it has at most 6 places, else a fraction (`power 80/3`,
+`at 800/9%`), so the parts of a plan built one by one add up to the
+plan's power. Only when a line's exact power and the log's other built
+lines would add past what fac computes exactly is its power rounded up
+to 6 decimals instead; a hand-edited line that does so is refused with
+its line number. A line logged when power was rounded to 6 decimals
+reads as the decimal it says.
 
 ```
 built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084

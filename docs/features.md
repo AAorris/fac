@@ -252,7 +252,23 @@ $ fac plan "smart plating" 2
   binds  power: needs up to 54.0375 MW, 18.5 MW left of the 60 MW budget after 41.5 MW built
 ```
 
-Cases: `state-built`, `state-built-json`, `state-built-plan-power`, `state-built-plan-node`, `state-built-show`, `state-built-show-json`, `state-built-undo`, `state-built-undone-plan`, `state-built-not-fit`, `state-built-not-fit-json`, `state-built-no-reach`, `state-built-not-found`, `state-built-bad-log`, `error-state-built-max`, `state-built-part`, `state-built-part-json`, `state-built-part-nested`, `state-built-part-plan`, `state-built-part-plan-json`, `state-built-part-rest`, `state-built-part-show`, `state-built-part-show-json`, `state-built-part-all-built`, `state-built-part-already`, `state-built-part-not-found`, `state-built-part-not-found-json`, `state-built-part-near`, `state-built-part-undo`, `state-built-old-line-show`, `state-built-old-line-plan`
+A line records its power exactly (`power 80/3` where it is no short
+decimal), so a plan built part by part adds up to the plan's power:
+
+<!-- golden: state-built-parts-add-up -->
+```text
+$ fac state power 90
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 1000
+$ fac state built rip 5 rotor 4 --part iron-ingot
+$ fac state built rip 5 rotor 4 --part screws
+$ fac state built rip 5 rotor 4 --part iron-plate
+$ fac state built rip 5 rotor 4 --part rotor --part reinforced-iron-plate
+$ fac state show
+Power   90 MW, up to 86.375 MW built, 3.625 MW left
+```
+
+Cases: `state-built`, `state-built-json`, `state-built-plan-power`, `state-built-plan-node`, `state-built-show`, `state-built-show-json`, `state-built-undo`, `state-built-undone-plan`, `state-built-not-fit`, `state-built-not-fit-json`, `state-built-no-reach`, `state-built-not-found`, `state-built-bad-log`, `error-state-built-max`, `state-built-part`, `state-built-part-json`, `state-built-part-nested`, `state-built-part-plan`, `state-built-part-plan-json`, `state-built-part-rest`, `state-built-part-show`, `state-built-part-show-json`, `state-built-part-all-built`, `state-built-part-already`, `state-built-part-not-found`, `state-built-part-not-found-json`, `state-built-part-near`, `state-built-part-undo`, `state-built-old-line-show`, `state-built-old-line-plan`, `state-built-parts-add-up`, `state-built-parts-add-up-log`, `state-built-rounded-power-show`, `state-built-power-rounded-when-too-fine`
 
 ## Usage errors and the JSON contract
 

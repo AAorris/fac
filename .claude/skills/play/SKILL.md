@@ -185,7 +185,7 @@ power and nodes twice.
 3. **Log it as built**, with the goals and rates they planned:
    `fac state built rip 5 --json` (or several: `rip 5 rotor 4`). fac
    plans it again under the state as it stands and logs what that plan
-   spends: its steps (recipe, machines, clock), its power, rounded up,
+   spends: its steps (recipe, machines, clock), its power, exactly,
    and the nodes it picked. Read the line back: "logged: 5 Reinforced
    Iron Plate a minute, up to 41.5 MW, on the pure iron node at 681.66 m".
 
