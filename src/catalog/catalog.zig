@@ -143,6 +143,17 @@ pub const Machine = struct {
     };
 };
 
+/// Everything fac knows from outside data: what the game defines and what
+/// the map holds. `fac-ir` writes it as ZON (`src/data/fac.zon`), and fac
+/// imports that file at compile time, so no outside bytes are read at run
+/// time. Lists are sorted by key, and indexes point into them.
+pub const Dataset = struct {
+    items: []const Item,
+    recipes: []const Recipe,
+    machines: []const Machine,
+    map: Map,
+};
+
 pub const Catalog = struct {
     /// Each list is sorted by key, and every index in the catalog points into
     /// these lists.

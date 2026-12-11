@@ -6,13 +6,13 @@ Positions are as the map shows them; distances are in meters. Rates are per
 minute at 100% clock with the fastest extractor.
 
 Distance  Resource      Purity  Site  Fastest extractor        Per minute  Position             Height  Id
-0         Nitrogen Gas  normal  well  Resource Well Extractor  60          -249,899 / -190,381  -1,740  Persistent_Level:PersistentLevel.BP_FrackingSatellite25
-22.11     Nitrogen Gas  pure    well  Resource Well Extractor  120         -249,449 / -188,216  -1,740  Persistent_Level:PersistentLevel.BP_FrackingSatellite26
-23.75     Nitrogen Gas  pure    well  Resource Well Extractor  120         -251,958 / -191,566  -1,741  Persistent_Level:PersistentLevel.BP_FrackingSatellite24
-42.34     Nitrogen Gas  pure    well  Resource Well Extractor  120         -253,969 / -189,214  -1,460  Persistent_Level:PersistentLevel.BP_FrackingSatellite51_1
-48.42     Nitrogen Gas  pure    well  Resource Well Extractor  120         -254,692 / -191,073  -1,582  Persistent_Level:PersistentLevel.BP_FrackingSatellite22
-49.71     Nitrogen Gas  pure    well  Resource Well Extractor  120         -253,679 / -187,152  -1,241  Persistent_Level:PersistentLevel.BP_FrackingSatellite21
-57.95     Nitrogen Gas  pure    well  Resource Well Extractor  120         -250,937 / -184,679  -1,457  Persistent_Level:PersistentLevel.BP_FrackingSatellite27
+0         Nitrogen Gas  normal  well  Resource Well Extractor  60          -249,899 / -190,381  -1,740  BP_FrackingSatellite25
+22.11     Nitrogen Gas  pure    well  Resource Well Extractor  120         -249,449 / -188,216  -1,740  BP_FrackingSatellite26
+23.75     Nitrogen Gas  pure    well  Resource Well Extractor  120         -251,958 / -191,566  -1,741  BP_FrackingSatellite24
+42.34     Nitrogen Gas  pure    well  Resource Well Extractor  120         -253,969 / -189,214  -1,460  BP_FrackingSatellite51_1
+48.42     Nitrogen Gas  pure    well  Resource Well Extractor  120         -254,692 / -191,073  -1,582  BP_FrackingSatellite22
+49.71     Nitrogen Gas  pure    well  Resource Well Extractor  120         -253,679 / -187,152  -1,241  BP_FrackingSatellite21
+57.95     Nitrogen Gas  pure    well  Resource Well Extractor  120         -250,937 / -184,679  -1,457  BP_FrackingSatellite27
 
 Totals (impure/normal/pure):
   Nitrogen Gas  0 nodes  -  7 well satellites  0/1/6  780 m3 per minute

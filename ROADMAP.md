@@ -10,7 +10,8 @@ supply chain that reaches the goal, or names exactly what stops it.
 
 fac reads the game's own data (`docs.json`, the game's
 `CommunityResources/Docs/en-US.json`) and the map's resource nodes
-(`mapdata.json`), both copied into the gitignored `bootstrap/` folder. It
+(`mapdata.json`), compiled into fac's own IR (`src/data/fac.zon`), which holds
+only the facts fac uses; the originals stay local in `bootstrap/`. It
 makes every choice in a factory (recipes, machines, clock speeds, nodes,
 belts) an explicit, typed, tested primitive, and builds each answer only from
 answers already trusted.
@@ -48,7 +49,7 @@ cases, and its properties are tested.
 
 | Step | Primitive | Status |
 |---|---|---|
-| 0 | **Data ingest.** The docs processor turns `bootstrap/docs.json` into the dataset fac embeds; the map is embedded beside it. | Pass-through done; compaction later |
+| 0 | **Data ingest.** `fac-ir` compiles the local originals into the IR, a ZON `Dataset` of facts only, committed; fac imports it at compile time, so it decodes nothing at run time. | Done |
 | 1 | **Primitives.** Items, raw resources, recipes, machines, per-minute rates; map nodes and wells by purity and what each extractor yields. | Done |
 | 2 | **Node positions.** Each node's position as the map shows it (the game's units, `-249,899 / -190,381`); `fac nodes --near "<x> / <y>" --within <meters>` finds the nodes in reach and what they yield. | Done |
 | 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. | Next |
@@ -164,8 +165,9 @@ These rules hold for every change. Cite their IDs in plans and reviews.
   format.
 - **Q4.2** `src/main.zig` only wires. Feature logic lives in the module that
   owns it.
-- **Q4.3** The docs processor (`src/docs_processor/`) imports only `std`. It
-  runs at build time, so fac never depends on it at run time.
+- **Q4.3** fac reads no outside bytes at run time: decoders run only in
+  `fac-ir`, and fac's data is the IR compiled in. The originals never enter
+  git; the IR, which holds facts only, does.
 
 ### Q5 Tests
 

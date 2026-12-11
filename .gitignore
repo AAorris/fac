@@ -1,4 +1,4 @@
 .zig-cache/
 zig-out/
-# Game and map data: copied locally, never committed (see CLAUDE.md, Data).
+# The originals the IR is generated from: local only, never committed.
 bootstrap/

@@ -1,27 +1,32 @@
-//! Invariants of the real dataset fac embeds (ROADMAP.md Q1.3). A game update
-//! that breaks one fails here first, and the fix is a deliberate change to
-//! fac or to this file, never a silent one.
+//! Invariants of the real data fac ships: the IR in `src/data/fac.zon`,
+//! compiled in (ROADMAP.md Q1.3). A game or map update that breaks one fails
+//! here first, and the fix is a deliberate change to fac or to this file,
+//! never a silent one.
 
 const std = @import("std");
-const fac = @import("fac.zig");
+const fac = @import("fac");
+const dataset = @import("dataset").dataset;
 const Rational = fac.Rational;
 
 const testing = std.testing;
 
 fn decodeDataset(arena: std.mem.Allocator) !fac.catalog.Catalog {
-    var diagnostic: fac.docs.Diagnostic = .{};
-    return fac.docs.decode(arena, fac.dataset, &diagnostic) catch |err| {
-        std.debug.print("dataset failed to decode: {t}{f}\n", .{ err, diagnostic });
-        return err;
-    };
+    return fac.catalog.Catalog.init(arena, dataset.items, dataset.recipes, dataset.machines);
 }
 
-fn decodeMap(arena: std.mem.Allocator, c: fac.catalog.Catalog) !fac.catalog.Map {
-    var diagnostic: fac.mapdata.Diagnostic = .{};
-    return fac.mapdata.decode(arena, fac.map_dataset, c.items, &diagnostic) catch |err| {
-        std.debug.print("map failed to decode: {t}{f}\n", .{ err, diagnostic });
-        return err;
-    };
+fn decodeMap(_: std.mem.Allocator, _: fac.catalog.Catalog) !fac.catalog.Map {
+    return dataset.map;
+}
+
+test "the IR is sorted by key, as every catalog index assumes" {
+    inline for (.{ dataset.items, dataset.recipes, dataset.machines }) |list| {
+        for (list[1..], list[0 .. list.len - 1]) |current, previous| {
+            try testing.expect(std.mem.lessThan(u8, previous.key, current.key));
+        }
+    }
+    for (dataset.map.nodes[1..], dataset.map.nodes[0 .. dataset.map.nodes.len - 1]) |current, previous| {
+        try testing.expect(std.mem.lessThan(u8, previous.id, current.id));
+    }
 }
 
 fn itemIndex(c: fac.catalog.Catalog, key: []const u8) !fac.catalog.ItemIndex {

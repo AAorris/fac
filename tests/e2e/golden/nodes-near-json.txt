@@ -10,7 +10,7 @@ exit: 0
   "within_m": 300,
   "nodes": [
     {
-      "id": "Persistent_Level:PersistentLevel.BP_ResourceNode576",
+      "id": "BP_ResourceNode576",
       "resource": {
         "key": "Desc_OreUranium_C",
         "name": "Uranium"
@@ -32,7 +32,7 @@ exit: 0
       "per_minute": 240
     },
     {
-      "id": "Persistent_Level:PersistentLevel.BP_ResourceNode547_UAID_40B076DF2F79AEE101_1979010387",
+      "id": "BP_ResourceNode547_UAID_40B076DF2F79AEE101_1979010387",
       "resource": {
         "key": "Desc_OreCopper_C",
         "name": "Copper Ore"
@@ -54,7 +54,7 @@ exit: 0
       "per_minute": 240
     },
     {
-      "id": "Persistent_Level:PersistentLevel.BP_ResourceNode137_2248",
+      "id": "BP_ResourceNode137_2248",
       "resource": {
         "key": "Desc_RawQuartz_C",
         "name": "Raw Quartz"
@@ -76,7 +76,7 @@ exit: 0
       "per_minute": 240
     },
     {
-      "id": "Persistent_Level:PersistentLevel.BP_ResourceNode136",
+      "id": "BP_ResourceNode136",
       "resource": {
         "key": "Desc_RawQuartz_C",
         "name": "Raw Quartz"

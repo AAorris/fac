@@ -24,10 +24,8 @@ pub const Context = struct {
     arena: Allocator,
     stdout: *Writer,
     stderr: *Writer,
-    /// The docs.json bytes to decode when a command needs data.
-    dataset: []const u8,
-    /// The mapdata.json bytes to decode when a command needs the map.
-    map_dataset: []const u8,
+    /// What fac knows: in the binary, the IR compiled in.
+    data: *const catalog.Dataset,
 };
 
 pub const Error = Writer.Error || Allocator.Error || Rational.Error;
@@ -54,17 +52,10 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
         },
         else => {},
     }
-    var diagnostic: docs.Diagnostic = .{};
-    const data = docs.decode(ctx.arena, ctx.dataset, &diagnostic) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => {
-            try ctx.stderr.print("fac: the embedded dataset is invalid: {t}{f}\n", .{ err, diagnostic });
-            return exit_failed;
-        },
-    };
-    const session: Session = .{ .ctx = ctx, .data = data, .json = parsed.json };
+    const data = try Catalog.init(ctx.arena, ctx.data.items, ctx.data.recipes, ctx.data.machines);
+    const session: Session = .{ .ctx = ctx, .data = data, .map = ctx.data.map, .json = parsed.json };
     return switch (parsed.command) {
-        .help, .version => unreachable, // answered above, without the dataset
+        .help, .version => unreachable, // answered above
         .items => session.listItems(),
         .item => session.showItem(parsed.query),
         .recipes => session.listRecipes(parsed),
@@ -830,6 +821,7 @@ const NodesSnapshot = struct {
 const Session = struct {
     ctx: Context,
     data: Catalog,
+    map: catalog.Map,
     json: bool,
 
     fn emit(session: Session, snapshot: anytype) Error!u8 {
@@ -1017,7 +1009,7 @@ const Session = struct {
 
     fn listResources(session: Session) Error!u8 {
         const arena = session.ctx.arena;
-        const map = try session.loadMap() orelse return exit_failed;
+        const map = session.map;
         var rows: std.ArrayList(ResourcesSnapshot.Row) = .empty;
         for (try byName(catalog.Item, arena, session.data.items)) |index| {
             const it = session.data.items[index];
@@ -1047,7 +1039,7 @@ const Session = struct {
             try session.ctx.stderr.print("fac: {s} ({s}) is not a raw resource; see 'fac item {s}'\n", .{ found.name, found.key, found.key });
             return exit_failed;
         }
-        const map = try session.loadMap() orelse return exit_failed;
+        const map = session.map;
         const extraction = try session.extractionOf(map, index);
         return session.emit(ResourceSnapshot{
             .key = found.key,
@@ -1075,7 +1067,7 @@ const Session = struct {
             }
             only = index;
         }
-        const map = try session.loadMap() orelse return exit_failed;
+        const map = session.map;
 
         var picked: std.ArrayList(Picked) = .empty;
         for (map.nodes) |node| {
@@ -1165,18 +1157,6 @@ const Session = struct {
             best = .{ .machine = @intCast(index), .per_minute = rate };
         }
         return best;
-    }
-
-    /// Decodes the embedded map, or explains on stderr why not (exit 1).
-    fn loadMap(session: Session) Error!?catalog.Map {
-        var diagnostic: mapdata.Diagnostic = .{};
-        return mapdata.decode(session.ctx.arena, session.ctx.map_dataset, session.data.items, &diagnostic) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {
-                try session.ctx.stderr.print("fac: the embedded map data is invalid: {t}{f}\n", .{ err, diagnostic });
-                return null;
-            },
-        };
     }
 
     /// Every extractor of `resource`, in name order, with its rates on the map.
@@ -1425,20 +1405,22 @@ const testing = std.testing;
 
 const RunResult = struct { code: u8, stdout: []const u8, stderr: []const u8 };
 
+/// Runs the CLI on the small test fixtures of `docs` and `mapdata`, decoded
+/// as `fac-ir` would.
 fn runForTest(arena: Allocator, args: []const [:0]const u8) !RunResult {
-    return runWithMap(arena, mapdata.minimal_mapdata, args);
-}
-
-fn runWithMap(arena: Allocator, map_dataset: []const u8, args: []const [:0]const u8) !RunResult {
+    var docs_diagnostic: docs.Diagnostic = .{};
+    const fixture = try docs.decode(arena, docs.minimal_docs, &docs_diagnostic);
+    var map_diagnostic: mapdata.Diagnostic = .{};
+    const data = try arena.create(catalog.Dataset);
+    data.* = .{
+        .items = fixture.items,
+        .recipes = fixture.recipes,
+        .machines = fixture.machines,
+        .map = try mapdata.decode(arena, mapdata.minimal_mapdata, fixture.items, &map_diagnostic),
+    };
     var stdout: std.Io.Writer.Allocating = .init(arena);
     var stderr: std.Io.Writer.Allocating = .init(arena);
-    const code = try run(.{
-        .arena = arena,
-        .stdout = &stdout.writer,
-        .stderr = &stderr.writer,
-        .dataset = docs.minimal_docs,
-        .map_dataset = map_dataset,
-    }, args);
+    const code = try run(.{ .arena = arena, .stdout = &stdout.writer, .stderr = &stderr.writer, .data = data }, args);
     return .{ .code = code, .stdout = stdout.written(), .stderr = stderr.written() };
 }
 
@@ -1544,16 +1526,6 @@ test "property: a map number prints as the map does and parses back" {
     }
 }
 
-test "a broken map fails only the commands that read it" {
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const resources = try runWithMap(a, "{\"options\": []}", &.{"resources"});
-    try testing.expectEqual(exit_failed, resources.code);
-    try testing.expectEqualStrings("fac: the embedded map data is invalid: MissingField in resource_nodes: the tab is missing\n", resources.stderr);
-    try testing.expectEqual(exit_ok, (try runWithMap(a, "not json", &.{ "recipe", "iron", "ingot" })).code);
-}
-
 test "help lists every command and flag in the spec table" {
     for (specs) |spec| try testing.expect(std.mem.find(u8, help_text, spec.usage) != null);
     for (std.enums.values(Flag)) |flag| try testing.expect(std.mem.find(u8, help_text, flag.name()) != null);
@@ -1582,20 +1554,18 @@ test "usage errors exit 2 with a reason on stderr" {
     }
 }
 
-test "help and version answer without decoding the dataset" {
+test "help and version answer for every way of asking" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var stdout: std.Io.Writer.Allocating = .init(a);
-    var stderr: std.Io.Writer.Allocating = .init(a);
-    const broken: Context = .{ .arena = a, .stdout = &stdout.writer, .stderr = &stderr.writer, .dataset = "not json", .map_dataset = "not json" };
     for ([_][]const [:0]const u8{ &.{}, &.{"help"}, &.{ "items", "--help" }, &.{"-h"} }) |args| {
-        try testing.expectEqual(exit_ok, try run(broken, args));
+        const result = try runForTest(a, args);
+        try testing.expectEqual(exit_ok, result.code);
+        try testing.expectEqualStrings(help_text, result.stdout);
     }
-    try testing.expectEqual(exit_ok, try run(broken, &.{"version"}));
-    try testing.expectEqual(exit_ok, try run(broken, &.{"--version"}));
-    try testing.expectEqual(exit_failed, try run(broken, &.{"items"}));
-    try testing.expect(std.mem.find(u8, stderr.written(), "the embedded dataset is invalid: InvalidJson") != null);
+    for ([_][]const [:0]const u8{ &.{"version"}, &.{"--version"} }) |args| {
+        try testing.expectEqualStrings("fac " ++ version ++ "\n", (try runForTest(a, args)).stdout);
+    }
 }
 
 test "a recipe renders the same numbers in text and JSON" {

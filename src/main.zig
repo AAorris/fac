@@ -1,8 +1,10 @@
 //! The composition root: wires the process's arguments, streams, and the
-//! embedded dataset into the CLI. No feature logic lives here (ROADMAP.md Q4.2).
+//! compiled-in dataset into the CLI. No feature logic lives here (ROADMAP.md
+//! Q4.2).
 
 const std = @import("std");
 const fac = @import("fac");
+const dataset = @import("dataset").dataset;
 
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
@@ -16,8 +18,7 @@ pub fn main(init: std.process.Init) !u8 {
         .arena = arena,
         .stdout = &stdout.interface,
         .stderr = &stderr.interface,
-        .dataset = fac.dataset,
-        .map_dataset = fac.map_dataset,
+        .data = &dataset,
     }, args[1..]) catch |err| switch (err) {
         // stdout closed early, such as by `fac items | head`: stop quietly.
         error.WriteFailed => return fac.cli.exit_failed,

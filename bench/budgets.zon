@@ -3,17 +3,14 @@
 // measurement that set it, so noise passes and a real regression fails.
 // Tighten freely; loosen only with the measurement that justifies it (Q3.2).
 //
-// Set 2026-12-10 on the stakeholder's Windows 11 machine: decode 27.9,
-// help 13.2, recipe 45.4. Process start alone is most of `help`. Map data
-// added the same day: resources (docs and map) 55.6, and map decode either
-// 6.1 or 7.8 depending on the bench process (each run is tight around one of
-// the two, five runs seen), so its budget sits 30% over the slower mode.
-// Compacting the dataset (ROADMAP step 0) should bring the cold commands within a few
-// milliseconds of `help_cold_ms`, and these budgets will tighten with it.
+// Reset 2026-12-10 when fac moved to the compiled-in IR (ROADMAP.md step 0),
+// on the stakeholder's Windows 11 machine. Before: recipe 45.4, resources
+// 55.6, spent decoding 15 MB of JSON. After: every command 12.9 to 14.5,
+// which is Windows process start alone, and indexing the catalog 0.03.
+// `catalog_init_ms` allows for timer resolution at that size.
 .{
-    .decode_ms = 36,
-    .map_decode_ms = 10,
+    .catalog_init_ms = 0.1,
     .help_cold_ms = 18,
-    .recipe_cold_ms = 60,
-    .resources_cold_ms = 72,
+    .recipe_cold_ms = 19,
+    .resources_cold_ms = 19,
 }

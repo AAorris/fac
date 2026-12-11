@@ -6,583 +6,583 @@ Positions are as the map shows them; distances are in meters. Rates are per
 minute at 100% clock with the fastest extractor.
 
 Resource      Purity  Site  Fastest extractor        Per minute  Position             Height   Id
-Bauxite       pure    node  Miner Mk.3               480         260,299 / 56,228     -867     Persistent_Level:PersistentLevel.BP_ResourceNode479
-Bauxite       pure    node  Miner Mk.3               480         -59,322 / 14,595     23,995   Persistent_Level:PersistentLevel.BP_ResourceNode485
-Bauxite       pure    node  Miner Mk.3               480         -5,293 / 92,075      22,756   Persistent_Level:PersistentLevel.BP_ResourceNode568
-Bauxite       pure    node  Miner Mk.3               480         -217,052 / 11,242    17,705   Persistent_Level:PersistentLevel.BP_ResourceNode595
-Bauxite       pure    node  Miner Mk.3               480         -177,367 / 44,999    23,766   Persistent_Level:PersistentLevel.BP_ResourceNode596
-Bauxite       pure    node  Miner Mk.3               480         116,878 / 51,511     17,360   Persistent_Level:PersistentLevel.BP_ResourceNode634
-Bauxite       normal  node  Miner Mk.3               240         263,148 / 53,611     -1,325   Persistent_Level:PersistentLevel.BP_ResourceNode476
-Bauxite       normal  node  Miner Mk.3               240         199,007 / 89,173     1,097    Persistent_Level:PersistentLevel.BP_ResourceNode480
-Bauxite       normal  node  Miner Mk.3               240         2,571 / 9,834        24,002   Persistent_Level:PersistentLevel.BP_ResourceNode486
-Bauxite       normal  node  Miner Mk.3               240         39,478 / 52,120      23,602   Persistent_Level:PersistentLevel.BP_ResourceNode529
-Bauxite       normal  node  Miner Mk.3               240         -150,575 / -23       19,506   Persistent_Level:PersistentLevel.BP_ResourceNode597
-Bauxite       normal  node  Miner Mk.3               240         106,048 / 50,479     9,765    Persistent_Level:PersistentLevel.BP_ResourceNode633
-Bauxite       impure  node  Miner Mk.3               120         261,128 / 48,275     -817     Persistent_Level:PersistentLevel.BP_ResourceNode477
-Bauxite       impure  node  Miner Mk.3               120         198,936 / 93,354     1,239    Persistent_Level:PersistentLevel.BP_ResourceNode481
-Bauxite       impure  node  Miner Mk.3               120         -5,634 / 44,274      21,066   Persistent_Level:PersistentLevel.BP_ResourceNode566
-Bauxite       impure  node  Miner Mk.3               120         103,318 / 67,499     9,540    Persistent_Level:PersistentLevel.BP_ResourceNode635
-Bauxite       impure  node  Miner Mk.3               120         89,593 / 62,639      10,375   Persistent_Level:PersistentLevel.BP_ResourceNode636
-Caterium Ore  pure    node  Miner Mk.3               480         -178,491 / -79,788   3,331    Persistent_Level:PersistentLevel.BP_ResourceNode121_4877
-Caterium Ore  pure    node  Miner Mk.3               480         236,609 / -260,096   11,784   Persistent_Level:PersistentLevel.BP_ResourceNode140
-Caterium Ore  pure    node  Miner Mk.3               480         208,140 / -23,983    594      Persistent_Level:PersistentLevel.BP_ResourceNode142_UAID_40B076DF2F79E9DD01_1434900545
-Caterium Ore  pure    node  Miner Mk.3               480         -153,387 / 82,252    20,330   Persistent_Level:PersistentLevel.BP_ResourceNode176_UAID_40B076DF2F793BDF01_1694110039
-Caterium Ore  pure    node  Miner Mk.3               480         406,564 / -206,810   -1,539   Persistent_Level:PersistentLevel.BP_ResourceNode240
-Caterium Ore  pure    node  Miner Mk.3               480         270,786 / 120,111    -55      Persistent_Level:PersistentLevel.BP_ResourceNode570
-Caterium Ore  pure    node  Miner Mk.3               480         -131,574 / 227,253   -787     Persistent_Level:PersistentLevel.BP_ResourceNode70_3132
-Caterium Ore  pure    node  Miner Mk.3               480         -92,343 / 281,606    -4,620   Persistent_Level:PersistentLevel.BP_ResourceNode72_998
-Caterium Ore  normal  node  Miner Mk.3               240         -135,468 / -174,682  7,753    Persistent_Level:PersistentLevel.BP_ResourceNode121_UAID_40B076DF2F7938DF01_2097772508
-Caterium Ore  normal  node  Miner Mk.3               240         109,619 / 155,798    4,176    Persistent_Level:PersistentLevel.BP_ResourceNode134_8590
-Caterium Ore  normal  node  Miner Mk.3               240         224,308 / -128,742   7,241    Persistent_Level:PersistentLevel.BP_ResourceNode142
-Caterium Ore  normal  node  Miner Mk.3               240         211,843 / -18,820    -29      Persistent_Level:PersistentLevel.BP_ResourceNode142_UAID_40B076DF2F79E8DD01_2087440367
-Caterium Ore  normal  node  Miner Mk.3               240         208,007 / -16,383    -55      Persistent_Level:PersistentLevel.BP_ResourceNode142_UAID_40B076DF2F79E9DD01_1872254547
-Caterium Ore  normal  node  Miner Mk.3               240         114,180 / -17,000    14,021   Persistent_Level:PersistentLevel.BP_ResourceNode169_UAID_40B076DF2F7939DE01_2083925623
-Caterium Ore  normal  node  Miner Mk.3               240         -12,815 / -104,642   10,909   Persistent_Level:PersistentLevel.BP_ResourceNode487
-Caterium Ore  normal  node  Miner Mk.3               240         103,846 / -94,854    12,652   Persistent_Level:PersistentLevel.BP_ResourceNode487_UAID_40B076DF2F7934DF01_1597642799
-Caterium Ore  normal  node  Miner Mk.3               240         90,376 / 80,714      10,117   Persistent_Level:PersistentLevel.BP_ResourceNode574
-Coal          pure    node  Miner Mk.3               480         -113,616 / -50,450   16,266   Persistent_Level:PersistentLevel.BP_ResourceNode129
-Coal          pure    node  Miner Mk.3               480         -107,640 / -52,376   16,193   Persistent_Level:PersistentLevel.BP_ResourceNode130
-Coal          pure    node  Miner Mk.3               480         136,290 / -20,924    9,425    Persistent_Level:PersistentLevel.BP_ResourceNode449
-Coal          pure    node  Miner Mk.3               480         122,698 / -26,966    7,999    Persistent_Level:PersistentLevel.BP_ResourceNode452
-Coal          pure    node  Miner Mk.3               480         138,805 / -23,953    9,411    Persistent_Level:PersistentLevel.BP_ResourceNode469
-Coal          pure    node  Miner Mk.3               480         206,003 / 181,237    10,347   Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F796BE101_1963012602
-Coal          pure    node  Miner Mk.3               480         -148,430 / 56,310    3,128    Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7972E101_1083579843
-Coal          pure    node  Miner Mk.3               480         239,775 / 148,305    6,662    Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7983E001_1840982787
-Coal          pure    node  Miner Mk.3               480         -66,077 / 296,871    -6,102   Persistent_Level:PersistentLevel.BP_ResourceNode587
-Coal          pure    node  Miner Mk.3               480         17,164 / 280,788     2,768    Persistent_Level:PersistentLevel.BP_ResourceNode590
-Coal          pure    node  Miner Mk.3               480         -60,961 / 96,196     21,234   Persistent_Level:PersistentLevel.BP_ResourceNode599
-Coal          pure    node  Miner Mk.3               480         -107,794 / 31,855    22,428   Persistent_Level:PersistentLevel.BP_ResourceNode605
-Coal          pure    node  Miner Mk.3               480         404,471 / -116,795   1,122    Persistent_Level:PersistentLevel.BP_ResourceNode610
-Coal          pure    node  Miner Mk.3               480         330,471 / -264,658   2,144    Persistent_Level:PersistentLevel.BP_ResourceNode614
-Coal          pure    node  Miner Mk.3               480         325,549 / -264,500   1,674    Persistent_Level:PersistentLevel.BP_ResourceNode623
-Coal          pure    node  Miner Mk.3               480         -113,216 / -44,145   16,296   Persistent_Level:PersistentLevel.BP_ResourceNode_700
-Coal          normal  node  Miner Mk.3               240         -99,604 / -146,823   -1,631   Persistent_Level:PersistentLevel.BP_ResourceNode122
-Coal          normal  node  Miner Mk.3               240         128,059 / -24,825    8,264    Persistent_Level:PersistentLevel.BP_ResourceNode451
-Coal          normal  node  Miner Mk.3               240         400,379 / -262,928   3,427    Persistent_Level:PersistentLevel.BP_ResourceNode498
-Coal          normal  node  Miner Mk.3               240         155,868 / 248,394    -6,063   Persistent_Level:PersistentLevel.BP_ResourceNode499
-Coal          normal  node  Miner Mk.3               240         157,195 / 241,872    -6,201   Persistent_Level:PersistentLevel.BP_ResourceNode500
-Coal          normal  node  Miner Mk.3               240         153,876 / 252,817    -4,610   Persistent_Level:PersistentLevel.BP_ResourceNode501
-Coal          normal  node  Miner Mk.3               240         150,583 / 249,924    -5,136   Persistent_Level:PersistentLevel.BP_ResourceNode502
-Coal          normal  node  Miner Mk.3               240         -75,977 / 130,576    -3,632   Persistent_Level:PersistentLevel.BP_ResourceNode503
-Coal          normal  node  Miner Mk.3               240         -78,419 / 129,174    -3,649   Persistent_Level:PersistentLevel.BP_ResourceNode504
-Coal          normal  node  Miner Mk.3               240         -89,379 / 136,763    -3,949   Persistent_Level:PersistentLevel.BP_ResourceNode559
-Coal          normal  node  Miner Mk.3               240         -86,788 / 138,201    -3,614   Persistent_Level:PersistentLevel.BP_ResourceNode560
-Coal          normal  node  Miner Mk.3               240         209,927 / 162,975    5,348    Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F796FE101_1569477308
-Coal          normal  node  Miner Mk.3               240         -275,457 / -165,870  -1,622   Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7974E101_1674467201
-Coal          normal  node  Miner Mk.3               240         214,894 / 116,756    10,801   Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7983E001_1088885785
-Coal          normal  node  Miner Mk.3               240         -265,695 / -162,571  1,526    Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F79ACE101_1257410031
-Coal          normal  node  Miner Mk.3               240         276,453 / -250,331   1,261    Persistent_Level:PersistentLevel.BP_ResourceNode581
-Coal          normal  node  Miner Mk.3               240         404,788 / -113,961   635      Persistent_Level:PersistentLevel.BP_ResourceNode594
-Coal          normal  node  Miner Mk.3               240         -107,739 / -130,640  -1,525   Persistent_Level:PersistentLevel.BP_ResourceNode5_381
-Coal          normal  node  Miner Mk.3               240         -29,926 / 39,693     21,308   Persistent_Level:PersistentLevel.BP_ResourceNode600
-Coal          normal  node  Miner Mk.3               240         -64,843 / -7,738     22,627   Persistent_Level:PersistentLevel.BP_ResourceNode601
-Coal          normal  node  Miner Mk.3               240         33,025 / 69          23,076   Persistent_Level:PersistentLevel.BP_ResourceNode602
-Coal          normal  node  Miner Mk.3               240         57,623 / 45,463      24,895   Persistent_Level:PersistentLevel.BP_ResourceNode603
-Coal          normal  node  Miner Mk.3               240         -141,072 / 39,662    19,145   Persistent_Level:PersistentLevel.BP_ResourceNode606
-Coal          normal  node  Miner Mk.3               240         -53,782 / 33,003     20,012   Persistent_Level:PersistentLevel.BP_ResourceNode609
-Coal          normal  node  Miner Mk.3               240         271,514 / -246,511   1,631    Persistent_Level:PersistentLevel.BP_ResourceNode615
-Coal          normal  node  Miner Mk.3               240         399,534 / -255,365   3,823    Persistent_Level:PersistentLevel.BP_ResourceNode616
-Coal          normal  node  Miner Mk.3               240         362,594 / -135,770   5,895    Persistent_Level:PersistentLevel.BP_ResourceNode617
-Coal          normal  node  Miner Mk.3               240         368,128 / -139,151   5,476    Persistent_Level:PersistentLevel.BP_ResourceNode618
-Coal          normal  node  Miner Mk.3               240         365,854 / -133,384   5,256    Persistent_Level:PersistentLevel.BP_ResourceNode619
-Coal          normal  node  Miner Mk.3               240         -110,109 / -129,160  -1,405   Persistent_Level:PersistentLevel.BP_ResourceNode6_379
-Coal          normal  node  Miner Mk.3               240         -102,630 / -140,320  -1,582   Persistent_Level:PersistentLevel.BP_ResourceNode7_380
-Coal          impure  node  Miner Mk.3               120         153,854 / 84,163     9,506    Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F795EE801_1339162695
-Coal          impure  node  Miner Mk.3               120         -144,746 / 64,419    3,137    Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7971E101_2069219665
-Coal          impure  node  Miner Mk.3               120         -281,034 / -142,695  -1,636   Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7973E101_1125437021
-Coal          impure  node  Miner Mk.3               120         -271,794 / -146,229  -1,629   Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7974E101_1439035199
-Coal          impure  node  Miner Mk.3               120         151,131 / 75,311     9,714    Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F797DE001_1807610722
-Coal          impure  node  Miner Mk.3               120         155,600 / 113,112    6,026    Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7980E001_1705275252
-Coal          impure  node  Miner Mk.3               120         177,478 / 129,905    10,377   Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7981E001_1464253430
-Coal          impure  node  Miner Mk.3               120         193,869 / 116,585    10,248   Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7984E001_1384492965
-Coal          impure  node  Miner Mk.3               120         180,820 / 141,195    9,394    Persistent_Level:PersistentLevel.BP_ResourceNode573_UAID_40B076DF2F7984E001_1664435967
-Coal          impure  node  Miner Mk.3               120         8,348 / 70,432       23,245   Persistent_Level:PersistentLevel.BP_ResourceNode604
-Coal          impure  node  Miner Mk.3               120         368,851 / -76,219    -539     Persistent_Level:PersistentLevel.BP_ResourceNode611
-Coal          impure  node  Miner Mk.3               120         365,436 / -80,082    -63      Persistent_Level:PersistentLevel.BP_ResourceNode612
-Coal          impure  node  Miner Mk.3               120         406,197 / -252,990   3,920    Persistent_Level:PersistentLevel.BP_ResourceNode620
-Coal          impure  node  Miner Mk.3               120         218,926 / -255,339   1,070    Persistent_Level:PersistentLevel.BP_ResourceNode621
-Coal          impure  node  Miner Mk.3               120         220,713 / -250,482   1,257    Persistent_Level:PersistentLevel.BP_ResourceNode622
-Copper Ore    pure    node  Miner Mk.3               480         -148,008 / -30,185   -556     Persistent_Level:PersistentLevel.BP_ResourceNode117
-Copper Ore    pure    node  Miner Mk.3               480         225,504 / 55,773     -1,304   Persistent_Level:PersistentLevel.BP_ResourceNode179
-Copper Ore    pure    node  Miner Mk.3               480         355,462 / -149,808   4,215    Persistent_Level:PersistentLevel.BP_ResourceNode213
-Copper Ore    pure    node  Miner Mk.3               480         342,806 / -114,728   6,020    Persistent_Level:PersistentLevel.BP_ResourceNode216
-Copper Ore    pure    node  Miner Mk.3               480         380,814 / -169,868   4,187    Persistent_Level:PersistentLevel.BP_ResourceNode235
-Copper Ore    pure    node  Miner Mk.3               480         56,109 / -85,970     9,944    Persistent_Level:PersistentLevel.BP_ResourceNode445
-Copper Ore    pure    node  Miner Mk.3               480         152,648 / 5,227      15,168   Persistent_Level:PersistentLevel.BP_ResourceNode513
-Copper Ore    pure    node  Miner Mk.3               480         157,738 / 14,878     15,370   Persistent_Level:PersistentLevel.BP_ResourceNode514
-Copper Ore    pure    node  Miner Mk.3               480         149,937 / 4,686      15,468   Persistent_Level:PersistentLevel.BP_ResourceNode515
-Copper Ore    pure    node  Miner Mk.3               480         -21,758 / -145,312   10,022   Persistent_Level:PersistentLevel.BP_ResourceNode53_510
-Copper Ore    pure    node  Miner Mk.3               480         80,832 / 242,478     -4,444   Persistent_Level:PersistentLevel.BP_ResourceNode547_UAID_40B076DF2F79ADE101_1836911209
-Copper Ore    pure    node  Miner Mk.3               480         -171,879 / 185,789   1,077    Persistent_Level:PersistentLevel.BP_ResourceNode83
-Copper Ore    pure    node  Miner Mk.3               480         -26,898 / -145,469   8,397    Persistent_Level:PersistentLevel.BP_ResourceNode_C_UAID_A036BCACDEB0A6A601_2086848673
-Copper Ore    normal  node  Miner Mk.3               240         -268,264 / -54,991   -344     Persistent_Level:PersistentLevel.BP_ResourceNode111_3367
-Copper Ore    normal  node  Miner Mk.3               240         -266,712 / -51,318   -331     Persistent_Level:PersistentLevel.BP_ResourceNode112
-Copper Ore    normal  node  Miner Mk.3               240         -96,801 / -135,276   166      Persistent_Level:PersistentLevel.BP_ResourceNode125_5930
-Copper Ore    normal  node  Miner Mk.3               240         -94,265 / 165,842    -3,735   Persistent_Level:PersistentLevel.BP_ResourceNode127
-Copper Ore    normal  node  Miner Mk.3               240         297,710 / -107,996   5,475    Persistent_Level:PersistentLevel.BP_ResourceNode141
-Copper Ore    normal  node  Miner Mk.3               240         108,117 / 152,284    3,388    Persistent_Level:PersistentLevel.BP_ResourceNode150
-Copper Ore    normal  node  Miner Mk.3               240         -281,346 / -72,000   -1,201   Persistent_Level:PersistentLevel.BP_ResourceNode156
-Copper Ore    normal  node  Miner Mk.3               240         -166,357 / -129,628  1,600    Persistent_Level:PersistentLevel.BP_ResourceNode159
-Copper Ore    normal  node  Miner Mk.3               240         -163,354 / -192,097  10,761   Persistent_Level:PersistentLevel.BP_ResourceNode162_5199
-Copper Ore    normal  node  Miner Mk.3               240         252,875 / -161,693   3,453    Persistent_Level:PersistentLevel.BP_ResourceNode185
-Copper Ore    normal  node  Miner Mk.3               240         270,317 / -211,597   3,051    Persistent_Level:PersistentLevel.BP_ResourceNode192_0
-Copper Ore    normal  node  Miner Mk.3               240         297,398 / -96,437    6,021    Persistent_Level:PersistentLevel.BP_ResourceNode194
-Copper Ore    normal  node  Miner Mk.3               240         277,591 / -94,119    5,536    Persistent_Level:PersistentLevel.BP_ResourceNode195
-Copper Ore    normal  node  Miner Mk.3               240         355,998 / -66,387    -396     Persistent_Level:PersistentLevel.BP_ResourceNode197
-Copper Ore    normal  node  Miner Mk.3               240         233,447 / -247,935   1,057    Persistent_Level:PersistentLevel.BP_ResourceNode202
-Copper Ore    normal  node  Miner Mk.3               240         348,939 / -185,584   4,236    Persistent_Level:PersistentLevel.BP_ResourceNode211
-Copper Ore    normal  node  Miner Mk.3               240         287,768 / -274,886   1,242    Persistent_Level:PersistentLevel.BP_ResourceNode215
-Copper Ore    normal  node  Miner Mk.3               240         167,904 / -116,373   2,427    Persistent_Level:PersistentLevel.BP_ResourceNode38_902
-Copper Ore    normal  node  Miner Mk.3               240         7,172 / 155,232      -12,083  Persistent_Level:PersistentLevel.BP_ResourceNode505
-Copper Ore    normal  node  Miner Mk.3               240         5,251 / 157,169      -12,083  Persistent_Level:PersistentLevel.BP_ResourceNode506
-Copper Ore    normal  node  Miner Mk.3               240         5,024 / 159,951      -12,083  Persistent_Level:PersistentLevel.BP_ResourceNode507
-Copper Ore    normal  node  Miner Mk.3               240         -33,328 / 231,626    -1,394   Persistent_Level:PersistentLevel.BP_ResourceNode540
-Copper Ore    normal  node  Miner Mk.3               240         -21,265 / 283,148    -2,531   Persistent_Level:PersistentLevel.BP_ResourceNode547
-Copper Ore    normal  node  Miner Mk.3               240         58,031 / 82,305      11,801   Persistent_Level:PersistentLevel.BP_ResourceNode547_UAID_40B076DF2F79AEE101_1979010387
-Copper Ore    normal  node  Miner Mk.3               240         -28,703 / 198,210    -1,997   Persistent_Level:PersistentLevel.BP_ResourceNode593
-Copper Ore    normal  node  Miner Mk.3               240         -36,771 / 296,779    -2,366   Persistent_Level:PersistentLevel.BP_ResourceNode68_2514
-Copper Ore    normal  node  Miner Mk.3               240         282,284 / 63,327     -1,601   Persistent_Level:PersistentLevel.BP_ResourceNode91_785
-Copper Ore    normal  node  Miner Mk.3               240         297,499 / -7,312     -298     Persistent_Level:PersistentLevel.BP_ResourceNode92
-Copper Ore    normal  node  Miner Mk.3               240         160,086 / 259,421    -1,095   Persistent_Level:PersistentLevel.BP_ResourceNode94_406
-Copper Ore    impure  node  Miner Mk.3               120         -266,904 / -133,355  5,974    Persistent_Level:PersistentLevel.BP_ResourceNode131
-Copper Ore    impure  node  Miner Mk.3               120         256,402 / -184,355   3,519    Persistent_Level:PersistentLevel.BP_ResourceNode188
-Copper Ore    impure  node  Miner Mk.3               120         329,410 / -186,014   3,741    Persistent_Level:PersistentLevel.BP_ResourceNode212
-Copper Ore    impure  node  Miner Mk.3               120         326,947 / -209,586   3,688    Persistent_Level:PersistentLevel.BP_ResourceNode214
-Copper Ore    impure  node  Miner Mk.3               120         381,666 / -268,290   3,486    Persistent_Level:PersistentLevel.BP_ResourceNode237
-Copper Ore    impure  node  Miner Mk.3               120         -83,962 / 273,577    -6,240   Persistent_Level:PersistentLevel.BP_ResourceNode492
-Copper Ore    impure  node  Miner Mk.3               120         -83,134 / 275,762    -6,264   Persistent_Level:PersistentLevel.BP_ResourceNode493
-Copper Ore    impure  node  Miner Mk.3               120         -71,673 / 106,511    8,466    Persistent_Level:PersistentLevel.BP_ResourceNode562
-Copper Ore    impure  node  Miner Mk.3               120         130,551 / 179,529    -5,545   Persistent_Level:PersistentLevel.BP_ResourceNode75_6425
-Copper Ore    impure  node  Miner Mk.3               120         -159,616 / 112,858   16,254   Persistent_Level:PersistentLevel.BP_ResourceNode83_UAID_40B076DF2F79FBE101_1618730935
-Copper Ore    impure  node  Miner Mk.3               120         -156,723 / 109,165   16,113   Persistent_Level:PersistentLevel.BP_ResourceNode83_UAID_40B076DF2F79FFE101_1122581639
-Copper Ore    impure  node  Miner Mk.3               120         20,144 / -169,847    15,478   Persistent_Level:PersistentLevel.BP_ResourceNode_C_UAID_40B076DF2F794DE201_1841969367
-Copper Ore    impure  node  Miner Mk.3               120         95,346 / -168,442    13,262   Persistent_Level:PersistentLevel.BP_ResourceNode_C_UAID_40B076DF2F794FE201_2126930721
-Crude Oil     pure    well  Resource Well Extractor  120         -38,957 / -10,363    25,325   Persistent_Level:PersistentLevel.BP_FrackingSatellite61
-Crude Oil     pure    well  Resource Well Extractor  120         -266,195 / 75,227    -1,280   Persistent_Level:PersistentLevel.BP_FrackingSatellite61_UAID_40B076DF2F79D8DF01_1704280690
-Crude Oil     pure    well  Resource Well Extractor  120         -36,959 / -7,834     25,170   Persistent_Level:PersistentLevel.BP_FrackingSatellite62
-Crude Oil     pure    well  Resource Well Extractor  120         -43,239 / -6,519     25,054   Persistent_Level:PersistentLevel.BP_FrackingSatellite63
-Crude Oil     pure    node  Oil Extractor            240         184,227 / 217,102    -8,911   Persistent_Level:PersistentLevel.BP_ResourceNode152_995
-Crude Oil     pure    node  Oil Extractor            240         182,116 / 188,397    -5,640   Persistent_Level:PersistentLevel.BP_ResourceNode154
-Crude Oil     pure    node  Oil Extractor            240         184,783 / 191,090    -5,732   Persistent_Level:PersistentLevel.BP_ResourceNode155
-Crude Oil     pure    node  Oil Extractor            240         44,496 / -228,950    -1,744   Persistent_Level:PersistentLevel.BP_ResourceNode26_99
-Crude Oil     pure    node  Oil Extractor            240         12,163 / -225,348    -1,744   Persistent_Level:PersistentLevel.BP_ResourceNode27_100
-Crude Oil     pure    node  Oil Extractor            240         49,639 / 656         13,150   Persistent_Level:PersistentLevel.BP_ResourceNode460
-Crude Oil     pure    node  Oil Extractor            240         -245,049 / 90,588    -1,652   Persistent_Level:PersistentLevel.BP_ResourceNode87
-Crude Oil     pure    node  Oil Extractor            240         -252,534 / 69,813    -1,562   Persistent_Level:PersistentLevel.BP_ResourceNode89
-Crude Oil     normal  well  Resource Well Extractor  60          -40,200 / -4,304     25,054   Persistent_Level:PersistentLevel.BP_FrackingSatellite57
-Crude Oil     normal  well  Resource Well Extractor  60          -43,759 / -8,409     25,139   Persistent_Level:PersistentLevel.BP_FrackingSatellite59
-Crude Oil     normal  well  Resource Well Extractor  60          -41,776 / -9,868     25,142   Persistent_Level:PersistentLevel.BP_FrackingSatellite60
-Crude Oil     normal  well  Resource Well Extractor  60          -260,626 / 72,573    -1,188   Persistent_Level:PersistentLevel.BP_FrackingSatellite61_UAID_40B076DF2F79D7DF01_1933830510
-Crude Oil     normal  well  Resource Well Extractor  60          -264,373 / 76,059    -1,297   Persistent_Level:PersistentLevel.BP_FrackingSatellite61_UAID_40B076DF2F79D8DF01_1587984689
-Crude Oil     normal  well  Resource Well Extractor  60          -265,378 / 72,493    -1,342   Persistent_Level:PersistentLevel.BP_FrackingSatellite61_UAID_40B076DF2F79D9DF01_1230935868
-Crude Oil     normal  node  Oil Extractor            120         178,265 / 206,096    -9,239   Persistent_Level:PersistentLevel.BP_ResourceNode100
-Crude Oil     normal  node  Oil Extractor            120         26,598 / -193,984    -1,684   Persistent_Level:PersistentLevel.BP_ResourceNode14_609
-Crude Oil     normal  node  Oil Extractor            120         185,124 / 214,442    -8,911   Persistent_Level:PersistentLevel.BP_ResourceNode151
-Crude Oil     normal  node  Oil Extractor            120         -35,726 / -209,521   -1,709   Persistent_Level:PersistentLevel.BP_ResourceNode28_101
-Crude Oil     normal  node  Oil Extractor            120         52,471 / -201,465    -1,659   Persistent_Level:PersistentLevel.BP_ResourceNode29_102
-Crude Oil     normal  node  Oil Extractor            120         148,478 / -193,869   -1,603   Persistent_Level:PersistentLevel.BP_ResourceNode30_103
-Crude Oil     normal  node  Oil Extractor            120         173,702 / -91,776    1,051    Persistent_Level:PersistentLevel.BP_ResourceNode444_0
-Crude Oil     normal  node  Oil Extractor            120         172,814 / -94,608    1,042    Persistent_Level:PersistentLevel.BP_ResourceNode448
-Crude Oil     normal  node  Oil Extractor            120         49,404 / -4,744      13,192   Persistent_Level:PersistentLevel.BP_ResourceNode458
-Crude Oil     normal  node  Oil Extractor            120         52,589 / -8,859      13,593   Persistent_Level:PersistentLevel.BP_ResourceNode459
-Crude Oil     normal  node  Oil Extractor            120         -229,054 / 78,058    -1,685   Persistent_Level:PersistentLevel.BP_ResourceNode86
-Crude Oil     normal  node  Oil Extractor            120         -232,469 / 62,838    -1,676   Persistent_Level:PersistentLevel.BP_ResourceNode88
-Crude Oil     impure  well  Resource Well Extractor  30          267,123 / 115,156    -101     Persistent_Level:PersistentLevel.BP_FrackingSatellite45
-Crude Oil     impure  well  Resource Well Extractor  30          264,052 / 112,281    -66      Persistent_Level:PersistentLevel.BP_FrackingSatellite46
-Crude Oil     impure  well  Resource Well Extractor  30          264,231 / 114,518    -78      Persistent_Level:PersistentLevel.BP_FrackingSatellite47
-Crude Oil     impure  well  Resource Well Extractor  30          271,425 / 111,504    -103     Persistent_Level:PersistentLevel.BP_FrackingSatellite48
-Crude Oil     impure  well  Resource Well Extractor  30          269,500 / 115,588    -83      Persistent_Level:PersistentLevel.BP_FrackingSatellite49
-Crude Oil     impure  well  Resource Well Extractor  30          267,439 / 110,349    -91      Persistent_Level:PersistentLevel.BP_FrackingSatellite50
-Crude Oil     impure  well  Resource Well Extractor  30          -261,941 / 70,475    -1,159   Persistent_Level:PersistentLevel.BP_FrackingSatellite61_UAID_40B076DF2F79D7DF01_2053713511
-Crude Oil     impure  well  Resource Well Extractor  30          -263,342 / 72,360    -1,354   Persistent_Level:PersistentLevel.BP_FrackingSatellite61_UAID_40B076DF2F79D8DF01_1999134691
-Crude Oil     impure  node  Oil Extractor            60          -32,600 / -192,538   2,280    Persistent_Level:PersistentLevel.BP_ResourceNode15
-Crude Oil     impure  node  Oil Extractor            60          -43,612 / -190,316   2,291    Persistent_Level:PersistentLevel.BP_ResourceNode16
-Crude Oil     impure  node  Oil Extractor            60          57,144 / -191,300    -1,745   Persistent_Level:PersistentLevel.BP_ResourceNode23_96
-Crude Oil     impure  node  Oil Extractor            60          15,357 / -197,672    -1,606   Persistent_Level:PersistentLevel.BP_ResourceNode24_97
-Crude Oil     impure  node  Oil Extractor            60          29,991 / -186,850    -1,689   Persistent_Level:PersistentLevel.BP_ResourceNode25_98
-Crude Oil     impure  node  Oil Extractor            60          147,769 / -212,912   -1,429   Persistent_Level:PersistentLevel.BP_ResourceNode31_104
-Crude Oil     impure  node  Oil Extractor            60          146,452 / -222,638   -1,581   Persistent_Level:PersistentLevel.BP_ResourceNode32_105
-Crude Oil     impure  node  Oil Extractor            60          167,392 / -88,954    1,050    Persistent_Level:PersistentLevel.BP_ResourceNode446_1
-Crude Oil     impure  node  Oil Extractor            60          176,297 / -94,197    1,419    Persistent_Level:PersistentLevel.BP_ResourceNode447
-Crude Oil     impure  node  Oil Extractor            60          169,717 / 203,386    -9,243   Persistent_Level:PersistentLevel.BP_ResourceNode98
-Iron Ore      pure    node  Miner Mk.3               480         -152,490 / -45,787   693      Persistent_Level:PersistentLevel.BP_ResourceNode114
-Iron Ore      pure    node  Miner Mk.3               480         -166,731 / -26,566   -510     Persistent_Level:PersistentLevel.BP_ResourceNode115
-Iron Ore      pure    node  Miner Mk.3               480         -170,448 / -28,321   -596     Persistent_Level:PersistentLevel.BP_ResourceNode116
-Iron Ore      pure    node  Miner Mk.3               480         -110,588 / -135,153  1,911    Persistent_Level:PersistentLevel.BP_ResourceNode123_5084
-Iron Ore      pure    node  Miner Mk.3               480         -96,101 / 163,753    -3,734   Persistent_Level:PersistentLevel.BP_ResourceNode126_6409
-Iron Ore      pure    node  Miner Mk.3               480         -250,080 / -126,363  3,838    Persistent_Level:PersistentLevel.BP_ResourceNode160
-Iron Ore      pure    node  Miner Mk.3               480         -252,033 / -125,001  3,848    Persistent_Level:PersistentLevel.BP_ResourceNode161
-Iron Ore      pure    node  Miner Mk.3               480         -227,411 / -118,862  3,932    Persistent_Level:PersistentLevel.BP_ResourceNode174
-Iron Ore      pure    node  Miner Mk.3               480         -230,853 / -115,124  3,918    Persistent_Level:PersistentLevel.BP_ResourceNode175
-Iron Ore      pure    node  Miner Mk.3               480         285,861 / -127,665   3,876    Persistent_Level:PersistentLevel.BP_ResourceNode180
-Iron Ore      pure    node  Miner Mk.3               480         255,250 / -91,660    5,524    Persistent_Level:PersistentLevel.BP_ResourceNode196
-Iron Ore      pure    node  Miner Mk.3               480         347,228 / -58,491    -749     Persistent_Level:PersistentLevel.BP_ResourceNode201
-Iron Ore      pure    node  Miner Mk.3               480         319,464 / -158,098   3,865    Persistent_Level:PersistentLevel.BP_ResourceNode203
-Iron Ore      pure    node  Miner Mk.3               480         273,730 / -148,173   4,083    Persistent_Level:PersistentLevel.BP_ResourceNode207
-Iron Ore      pure    node  Miner Mk.3               480         372,374 / -153,421   4,006    Persistent_Level:PersistentLevel.BP_ResourceNode209
-Iron Ore      pure    node  Miner Mk.3               480         348,526 / -123,751   4,284    Persistent_Level:PersistentLevel.BP_ResourceNode210
-Iron Ore      pure    node  Miner Mk.3               480         278,266 / -210,772   3,222    Persistent_Level:PersistentLevel.BP_ResourceNode217
-Iron Ore      pure    node  Miner Mk.3               480         282,689 / -179,305   4,212    Persistent_Level:PersistentLevel.BP_ResourceNode219
-Iron Ore      pure    node  Miner Mk.3               480         385,303 / -189,928   4,281    Persistent_Level:PersistentLevel.BP_ResourceNode220
-Iron Ore      pure    node  Miner Mk.3               480         304,840 / -172,908   3,801    Persistent_Level:PersistentLevel.BP_ResourceNode238
-Iron Ore      pure    node  Miner Mk.3               480         297,576 / -150,186   3,973    Persistent_Level:PersistentLevel.BP_ResourceNode239
-Iron Ore      pure    node  Miner Mk.3               480         181,724 / -116,280   2,150    Persistent_Level:PersistentLevel.BP_ResourceNode39
-Iron Ore      pure    node  Miner Mk.3               480         178,062 / -120,504   2,251    Persistent_Level:PersistentLevel.BP_ResourceNode40
-Iron Ore      pure    node  Miner Mk.3               480         68,075 / -81,001     9,944    Persistent_Level:PersistentLevel.BP_ResourceNode426
-Iron Ore      pure    node  Miner Mk.3               480         70,865 / -78,126     10,452   Persistent_Level:PersistentLevel.BP_ResourceNode427
-Iron Ore      pure    node  Miner Mk.3               480         59,113 / -71,502     10,568   Persistent_Level:PersistentLevel.BP_ResourceNode430
-Iron Ore      pure    node  Miner Mk.3               480         64,576 / -71,387     10,641   Persistent_Level:PersistentLevel.BP_ResourceNode431
-Iron Ore      pure    node  Miner Mk.3               480         84,199 / -86,394     9,767    Persistent_Level:PersistentLevel.BP_ResourceNode435_26
-Iron Ore      pure    node  Miner Mk.3               480         83,509 / -90,507     9,591    Persistent_Level:PersistentLevel.BP_ResourceNode437_30
-Iron Ore      pure    node  Miner Mk.3               480         -44,869 / -139,480   7,983    Persistent_Level:PersistentLevel.BP_ResourceNode453
-Iron Ore      pure    node  Miner Mk.3               480         -43,382 / -136,820   8,046    Persistent_Level:PersistentLevel.BP_ResourceNode454
-Iron Ore      pure    node  Miner Mk.3               480         116,236 / -15,552    14,027   Persistent_Level:PersistentLevel.BP_ResourceNode457
-Iron Ore      pure    node  Miner Mk.3               480         -37,614 / -142,250   7,972    Persistent_Level:PersistentLevel.BP_ResourceNode462
-Iron Ore      pure    node  Miner Mk.3               480         124,933 / 5,226      15,574   Persistent_Level:PersistentLevel.BP_ResourceNode517
-Iron Ore      pure    node  Miner Mk.3               480         128,573 / 1,795      15,543   Persistent_Level:PersistentLevel.BP_ResourceNode518
-Iron Ore      pure    node  Miner Mk.3               480         -47,085 / -141,055   8,074    Persistent_Level:PersistentLevel.BP_ResourceNode55_1215
-Iron Ore      pure    node  Miner Mk.3               480         271,771 / 100,432    -1,295   Persistent_Level:PersistentLevel.BP_ResourceNode563
-Iron Ore      pure    node  Miner Mk.3               480         242,757 / 87,933     -617     Persistent_Level:PersistentLevel.BP_ResourceNode565_8
-Iron Ore      pure    node  Miner Mk.3               480         245,862 / 4,379      574      Persistent_Level:PersistentLevel.BP_ResourceNode567
-Iron Ore      pure    node  Miner Mk.3               480         255,908 / -3,071     3,583    Persistent_Level:PersistentLevel.BP_ResourceNode583_1
-Iron Ore      pure    node  Miner Mk.3               480         219,395 / 37,189     -1,292   Persistent_Level:PersistentLevel.BP_ResourceNode65_1865
-Iron Ore      pure    node  Miner Mk.3               480         133,637 / 205,792    -7,424   Persistent_Level:PersistentLevel.BP_ResourceNode76
-Iron Ore      pure    node  Miner Mk.3               480         -167,603 / 179,557   1,590    Persistent_Level:PersistentLevel.BP_ResourceNode80
-Iron Ore      pure    node  Miner Mk.3               480         -164,443 / 171,772   1,612    Persistent_Level:PersistentLevel.BP_ResourceNode81
-Iron Ore      pure    node  Miner Mk.3               480         -162,724 / 182,453   713      Persistent_Level:PersistentLevel.BP_ResourceNode82
-Iron Ore      pure    node  Miner Mk.3               480         164,518 / 238,318    -8,589   Persistent_Level:PersistentLevel.BP_ResourceNode95_579
-Iron Ore      normal  node  Miner Mk.3               240         -263,873 / -30,848   -412     Persistent_Level:PersistentLevel.BP_ResourceNode105_2463
-Iron Ore      normal  node  Miner Mk.3               240         -260,110 / -27,674   -640     Persistent_Level:PersistentLevel.BP_ResourceNode106
-Iron Ore      normal  node  Miner Mk.3               240         -256,244 / -29,564   -668     Persistent_Level:PersistentLevel.BP_ResourceNode107
-Iron Ore      normal  node  Miner Mk.3               240         -259,120 / -44,689   -494     Persistent_Level:PersistentLevel.BP_ResourceNode108
-Iron Ore      normal  node  Miner Mk.3               240         -261,358 / -41,228   -327     Persistent_Level:PersistentLevel.BP_ResourceNode109
-Iron Ore      normal  node  Miner Mk.3               240         -190,787 / -117,690  706      Persistent_Level:PersistentLevel.BP_ResourceNode128_5242
-Iron Ore      normal  node  Miner Mk.3               240         96,959 / 157,163     2,110    Persistent_Level:PersistentLevel.BP_ResourceNode146
-Iron Ore      normal  node  Miner Mk.3               240         96,326 / 159,762     2,103    Persistent_Level:PersistentLevel.BP_ResourceNode147
-Iron Ore      normal  node  Miner Mk.3               240         93,730 / 160,264     2,111    Persistent_Level:PersistentLevel.BP_ResourceNode148
-Iron Ore      normal  node  Miner Mk.3               240         92,725 / 163,306     1,882    Persistent_Level:PersistentLevel.BP_ResourceNode149
-Iron Ore      normal  node  Miner Mk.3               240         -258,433 / -40,561   -327     Persistent_Level:PersistentLevel.BP_ResourceNode153
-Iron Ore      normal  node  Miner Mk.3               240         -186,902 / -118,340  706      Persistent_Level:PersistentLevel.BP_ResourceNode167
-Iron Ore      normal  node  Miner Mk.3               240         -187,933 / -114,624  706      Persistent_Level:PersistentLevel.BP_ResourceNode168
-Iron Ore      normal  node  Miner Mk.3               240         268,524 / -116,944   4,207    Persistent_Level:PersistentLevel.BP_ResourceNode198
-Iron Ore      normal  node  Miner Mk.3               240         266,881 / -120,715   4,084    Persistent_Level:PersistentLevel.BP_ResourceNode199
-Iron Ore      normal  node  Miner Mk.3               240         313,010 / -133,842   4,862    Persistent_Level:PersistentLevel.BP_ResourceNode205
-Iron Ore      normal  node  Miner Mk.3               240         339,300 / -183,354   4,477    Persistent_Level:PersistentLevel.BP_ResourceNode206
-Iron Ore      normal  node  Miner Mk.3               240         338,208 / -177,564   4,959    Persistent_Level:PersistentLevel.BP_ResourceNode208
-Iron Ore      normal  node  Miner Mk.3               240         298,734 / -199,293   2,709    Persistent_Level:PersistentLevel.BP_ResourceNode218
-Iron Ore      normal  node  Miner Mk.3               240         276,674 / -195,100   2,899    Persistent_Level:PersistentLevel.BP_ResourceNode223
-Iron Ore      normal  node  Miner Mk.3               240         280,138 / -261,097   1,860    Persistent_Level:PersistentLevel.BP_ResourceNode230
-Iron Ore      normal  node  Miner Mk.3               240         374,875 / -259,903   3,232    Persistent_Level:PersistentLevel.BP_ResourceNode233
-Iron Ore      normal  node  Miner Mk.3               240         377,738 / -254,226   3,347    Persistent_Level:PersistentLevel.BP_ResourceNode236
-Iron Ore      normal  node  Miner Mk.3               240         256,612 / -197,979   3,561    Persistent_Level:PersistentLevel.BP_ResourceNode35
-Iron Ore      normal  node  Miner Mk.3               240         241,091 / -239,788   1,048    Persistent_Level:PersistentLevel.BP_ResourceNode36
-Iron Ore      normal  node  Miner Mk.3               240         -58,996 / -224,575   9,574    Persistent_Level:PersistentLevel.BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169
-Iron Ore      normal  node  Miner Mk.3               240         -49,077 / 231,708    -3,846   Persistent_Level:PersistentLevel.BP_ResourceNode496
-Iron Ore      normal  node  Miner Mk.3               240         -51,645 / 229,391    -3,846   Persistent_Level:PersistentLevel.BP_ResourceNode497_1
-Iron Ore      normal  node  Miner Mk.3               240         245,043 / -22,318    8,821    Persistent_Level:PersistentLevel.BP_ResourceNode523_UAID_40B076DF2F7987DF01_1117795413
-Iron Ore      normal  node  Miner Mk.3               240         237,725 / -23,006    8,797    Persistent_Level:PersistentLevel.BP_ResourceNode524_UAID_40B076DF2F798ADF01_1172524943
-Iron Ore      normal  node  Miner Mk.3               240         233,142 / -26,440    8,976    Persistent_Level:PersistentLevel.BP_ResourceNode528
-Iron Ore      normal  node  Miner Mk.3               240         572 / 283,802        -1,140   Persistent_Level:PersistentLevel.BP_ResourceNode543
-Iron Ore      normal  node  Miner Mk.3               240         -1,126 / 285,301     -1,140   Persistent_Level:PersistentLevel.BP_ResourceNode544
-Iron Ore      normal  node  Miner Mk.3               240         -44,922 / 302,274    -2,543   Persistent_Level:PersistentLevel.BP_ResourceNode545
-Iron Ore      normal  node  Miner Mk.3               240         -50,407 / 302,871    -2,583   Persistent_Level:PersistentLevel.BP_ResourceNode546
-Iron Ore      normal  node  Miner Mk.3               240         -54,101 / 229,417    -3,846   Persistent_Level:PersistentLevel.BP_ResourceNode551
-Iron Ore      normal  node  Miner Mk.3               240         -8,997 / 293,512     -2,527   Persistent_Level:PersistentLevel.BP_ResourceNode558
-Iron Ore      normal  node  Miner Mk.3               240         -10,234 / 291,035    -2,476   Persistent_Level:PersistentLevel.BP_ResourceNode585
-Iron Ore      normal  node  Miner Mk.3               240         245,700 / 30,065     -847     Persistent_Level:PersistentLevel.BP_ResourceNode66
-Iron Ore      normal  node  Miner Mk.3               240         133,276 / 197,857    -7,379   Persistent_Level:PersistentLevel.BP_ResourceNode73_6071
-Iron Ore      normal  node  Miner Mk.3               240         131,967 / 194,729    -7,425   Persistent_Level:PersistentLevel.BP_ResourceNode74
-Iron Ore      normal  node  Miner Mk.3               240         252,751 / 29,140     -799     Persistent_Level:PersistentLevel.BP_ResourceNode90_482
-Iron Ore      impure  node  Miner Mk.3               120         248,481 / -146,160   3,562    Persistent_Level:PersistentLevel.BP_ResourceNode12_91
-Iron Ore      impure  node  Miner Mk.3               120         242,692 / -149,433   2,591    Persistent_Level:PersistentLevel.BP_ResourceNode13
-Iron Ore      impure  node  Miner Mk.3               120         264,240 / -162,899   3,332    Persistent_Level:PersistentLevel.BP_ResourceNode173
-Iron Ore      impure  node  Miner Mk.3               120         311,230 / -128,705   4,669    Persistent_Level:PersistentLevel.BP_ResourceNode184
-Iron Ore      impure  node  Miner Mk.3               120         283,969 / -121,598   4,452    Persistent_Level:PersistentLevel.BP_ResourceNode200
-Iron Ore      impure  node  Miner Mk.3               120         330,433 / -142,400   3,966    Persistent_Level:PersistentLevel.BP_ResourceNode204_0
-Iron Ore      impure  node  Miner Mk.3               120         311,799 / -215,343   2,437    Persistent_Level:PersistentLevel.BP_ResourceNode221
-Iron Ore      impure  node  Miner Mk.3               120         314,598 / -196,773   3,906    Persistent_Level:PersistentLevel.BP_ResourceNode222
-Iron Ore      impure  node  Miner Mk.3               120         -64,963 / -201,169   6,925    Persistent_Level:PersistentLevel.BP_ResourceNode462_UAID_40B076DF2F7907E201_1624182051
-Iron Ore      impure  node  Miner Mk.3               120         -52,877 / -201,762   6,793    Persistent_Level:PersistentLevel.BP_ResourceNode462_UAID_40B076DF2F790CE201_2008279933
-Iron Ore      impure  node  Miner Mk.3               120         -94,905 / 262,678    -4,620   Persistent_Level:PersistentLevel.BP_ResourceNode488
-Iron Ore      impure  node  Miner Mk.3               120         -97,178 / 264,232    -4,626   Persistent_Level:PersistentLevel.BP_ResourceNode489
-Iron Ore      impure  node  Miner Mk.3               120         265,501 / -178,206   3,457    Persistent_Level:PersistentLevel.BP_ResourceNode49
-Iron Ore      impure  node  Miner Mk.3               120         -98,579 / 265,801    -4,635   Persistent_Level:PersistentLevel.BP_ResourceNode490
-Iron Ore      impure  node  Miner Mk.3               120         -91,268 / 253,077    -4,514   Persistent_Level:PersistentLevel.BP_ResourceNode491
-Iron Ore      impure  node  Miner Mk.3               120         -36,500 / 243,894    -2,503   Persistent_Level:PersistentLevel.BP_ResourceNode494
-Iron Ore      impure  node  Miner Mk.3               120         -35,041 / 245,805    -2,504   Persistent_Level:PersistentLevel.BP_ResourceNode495
-Iron Ore      impure  node  Miner Mk.3               120         -99,587 / 267,812    -4,661   Persistent_Level:PersistentLevel.BP_ResourceNode530
-Iron Ore      impure  node  Miner Mk.3               120         -93,267 / 254,146    -4,510   Persistent_Level:PersistentLevel.BP_ResourceNode531
-Iron Ore      impure  node  Miner Mk.3               120         -94,007 / 268,116    -3,128   Persistent_Level:PersistentLevel.BP_ResourceNode532
-Iron Ore      impure  node  Miner Mk.3               120         -92,372 / 266,082    -3,125   Persistent_Level:PersistentLevel.BP_ResourceNode533
-Iron Ore      impure  node  Miner Mk.3               120         -65,049 / 137,464    8,488    Persistent_Level:PersistentLevel.BP_ResourceNode535
-Iron Ore      impure  node  Miner Mk.3               120         -42,273 / 132,151    8,669    Persistent_Level:PersistentLevel.BP_ResourceNode536
-Iron Ore      impure  node  Miner Mk.3               120         -60,453 / 141,696    8,417    Persistent_Level:PersistentLevel.BP_ResourceNode537
-Iron Ore      impure  node  Miner Mk.3               120         -41,928 / 206,908    -2,228   Persistent_Level:PersistentLevel.BP_ResourceNode538
-Iron Ore      impure  node  Miner Mk.3               120         -43,940 / 207,992    -2,228   Persistent_Level:PersistentLevel.BP_ResourceNode539
-Iron Ore      impure  node  Miner Mk.3               120         -38,249 / 127,975    8,811    Persistent_Level:PersistentLevel.BP_ResourceNode541
-Iron Ore      impure  node  Miner Mk.3               120         -41,484 / 125,794    8,645    Persistent_Level:PersistentLevel.BP_ResourceNode542
-Iron Ore      impure  node  Miner Mk.3               120         225,651 / 147,648    -193     Persistent_Level:PersistentLevel.BP_ResourceNode563_UAID_40B076DF2F79B7E101_1869159978
-Iron Ore      impure  node  Miner Mk.3               120         221,481 / 146,594    -200     Persistent_Level:PersistentLevel.BP_ResourceNode563_UAID_40B076DF2F79B8E101_1620414156
-Iron Ore      impure  node  Miner Mk.3               120         233,433 / 145,603    -267     Persistent_Level:PersistentLevel.BP_ResourceNode563_UAID_40B076DF2F79B9E101_1570060334
-Iron Ore      impure  node  Miner Mk.3               120         233,293 / 139,880    -304     Persistent_Level:PersistentLevel.BP_ResourceNode563_UAID_40B076DF2F79BBE101_1434258671
-Iron Ore      impure  node  Miner Mk.3               120         -43,327 / 130,254    8,662    Persistent_Level:PersistentLevel.BP_ResourceNode569
-Iron Ore      impure  node  Miner Mk.3               120         -55,693 / 194,370    -2,557   Persistent_Level:PersistentLevel.BP_ResourceNode577
-Iron Ore      impure  node  Miner Mk.3               120         -57,161 / 192,773    -2,513   Persistent_Level:PersistentLevel.BP_ResourceNode578
-Iron Ore      impure  node  Miner Mk.3               120         -58,919 / 195,893    -2,196   Persistent_Level:PersistentLevel.BP_ResourceNode579
-Iron Ore      impure  node  Miner Mk.3               120         -61,757 / 194,634    -2,042   Persistent_Level:PersistentLevel.BP_ResourceNode580
-Iron Ore      impure  node  Miner Mk.3               120         -47,534 / 289,607    -2,526   Persistent_Level:PersistentLevel.BP_ResourceNode591
-Iron Ore      impure  node  Miner Mk.3               120         -50,102 / 284,478    -2,615   Persistent_Level:PersistentLevel.BP_ResourceNode592
-Limestone     pure    node  Miner Mk.3               480         -178,099 / -165,242  7,617    Persistent_Level:PersistentLevel.BP_ResourceNode110
-Limestone     pure    node  Miner Mk.3               480         -165,002 / -133,278  1,611    Persistent_Level:PersistentLevel.BP_ResourceNode113
-Limestone     pure    node  Miner Mk.3               480         -221,697 / -104,736  4,106    Persistent_Level:PersistentLevel.BP_ResourceNode163
-Limestone     pure    node  Miner Mk.3               480         -261,496 / -116,493  4,303    Persistent_Level:PersistentLevel.BP_ResourceNode164
-Limestone     pure    node  Miner Mk.3               480         -281,761 / -134,704  1,998    Persistent_Level:PersistentLevel.BP_ResourceNode165
-Limestone     pure    node  Miner Mk.3               480         -206,173 / -141,689  4,860    Persistent_Level:PersistentLevel.BP_ResourceNode166
-Limestone     pure    node  Miner Mk.3               480         311,623 / -69,811    5,620    Persistent_Level:PersistentLevel.BP_ResourceNode190
-Limestone     pure    node  Miner Mk.3               480         -280,306 / -181,363  338      Persistent_Level:PersistentLevel.BP_ResourceNode20_3137
-Limestone     pure    node  Miner Mk.3               480         -278,906 / -186,363  338      Persistent_Level:PersistentLevel.BP_ResourceNode20_UAID_04D9F5D42711A7C902_1245462149
-Limestone     pure    node  Miner Mk.3               480         391,118 / -208,703   4,998    Persistent_Level:PersistentLevel.BP_ResourceNode225
-Limestone     pure    node  Miner Mk.3               480         348,908 / -163,350   4,238    Persistent_Level:PersistentLevel.BP_ResourceNode227
-Limestone     pure    node  Miner Mk.3               480         355,116 / -122,970   5,004    Persistent_Level:PersistentLevel.BP_ResourceNode234
-Limestone     pure    node  Miner Mk.3               480         69,552 / -100,369    9,392    Persistent_Level:PersistentLevel.BP_ResourceNode440
-Limestone     pure    node  Miner Mk.3               480         -55,555 / -129,406   6,952    Persistent_Level:PersistentLevel.BP_ResourceNode463
-Limestone     pure    node  Miner Mk.3               480         50,260 / -157,153    -144     Persistent_Level:PersistentLevel.BP_ResourceNode464
-Limestone     pure    node  Miner Mk.3               480         120,085 / -9,957     10,448   Persistent_Level:PersistentLevel.BP_ResourceNode508
-Limestone     pure    node  Miner Mk.3               480         166,452 / 7,804      15,934   Persistent_Level:PersistentLevel.BP_ResourceNode516
-Limestone     pure    node  Miner Mk.3               480         -107,865 / 60,191    2,653    Persistent_Level:PersistentLevel.BP_ResourceNode521
-Limestone     pure    node  Miner Mk.3               480         -41,845 / -152,412   9,227    Persistent_Level:PersistentLevel.BP_ResourceNode54_833
-Limestone     pure    node  Miner Mk.3               480         -55,288 / 129,003    8,672    Persistent_Level:PersistentLevel.BP_ResourceNode561
-Limestone     pure    node  Miner Mk.3               480         284,986 / 111,894    -1,606   Persistent_Level:PersistentLevel.BP_ResourceNode564
-Limestone     pure    node  Miner Mk.3               480         -53,615 / 160,376    3,356    Persistent_Level:PersistentLevel.BP_ResourceNode571
-Limestone     pure    node  Miner Mk.3               480         -80,089 / 204,747    1,545    Persistent_Level:PersistentLevel.BP_ResourceNode575
-Limestone     pure    node  Miner Mk.3               480         146,861 / 115,063    12,296   Persistent_Level:PersistentLevel.BP_ResourceNode589_UAID_40B076DF2F79B2E101_1298360096
-Limestone     pure    node  Miner Mk.3               480         -227,331 / -158,278  8,948    Persistent_Level:PersistentLevel.BP_ResourceNode62
-Limestone     pure    node  Miner Mk.3               480         225,431 / -6,949     -1,550   Persistent_Level:PersistentLevel.BP_ResourceNode69_UAID_A036BCACDEB0A7A601_1261875850
-Limestone     pure    node  Miner Mk.3               480         -156,729 / 202,160   961      Persistent_Level:PersistentLevel.BP_ResourceNode84
-Limestone     pure    node  Miner Mk.3               480         -151,152 / 184,381   998      Persistent_Level:PersistentLevel.BP_ResourceNode85
-Limestone     pure    node  Miner Mk.3               480         219,901 / 42,217     -1,598   Persistent_Level:PersistentLevel.BP_ResourceNode93_5
-Limestone     normal  node  Miner Mk.3               240         -280,837 / -42,089   -1,276   Persistent_Level:PersistentLevel.BP_ResourceNode102_2068
-Limestone     normal  node  Miner Mk.3               240         -267,051 / -24,387   -724     Persistent_Level:PersistentLevel.BP_ResourceNode103
-Limestone     normal  node  Miner Mk.3               240         -273,321 / -19,667   -1,537   Persistent_Level:PersistentLevel.BP_ResourceNode104
-Limestone     normal  node  Miner Mk.3               240         -133,445 / -35,240   3,832    Persistent_Level:PersistentLevel.BP_ResourceNode118_4340
-Limestone     normal  node  Miner Mk.3               240         -145,781 / -31,969   3,281    Persistent_Level:PersistentLevel.BP_ResourceNode119
-Limestone     normal  node  Miner Mk.3               240         -90,458 / -152,279   -1,700   Persistent_Level:PersistentLevel.BP_ResourceNode124_5785
-Limestone     normal  node  Miner Mk.3               240         -173,249 / -112,173  32       Persistent_Level:PersistentLevel.BP_ResourceNode132_5908
-Limestone     normal  node  Miner Mk.3               240         109,989 / 196,759    -3,247   Persistent_Level:PersistentLevel.BP_ResourceNode133_6963
-Limestone     normal  node  Miner Mk.3               240         175,981 / -40,156    6,612    Persistent_Level:PersistentLevel.BP_ResourceNode138_590
-Limestone     normal  node  Miner Mk.3               240         158,314 / -65,003    2,591    Persistent_Level:PersistentLevel.BP_ResourceNode139_909
-Limestone     normal  node  Miner Mk.3               240         -129,599 / -96,956   4,130    Persistent_Level:PersistentLevel.BP_ResourceNode143_1543
-Limestone     normal  node  Miner Mk.3               240         -231,390 / -89,530   824      Persistent_Level:PersistentLevel.BP_ResourceNode144_1644
-Limestone     normal  node  Miner Mk.3               240         -194,906 / -25,780   -628     Persistent_Level:PersistentLevel.BP_ResourceNode145_1749
-Limestone     normal  node  Miner Mk.3               240         -268,788 / -79,095   -292     Persistent_Level:PersistentLevel.BP_ResourceNode157
-Limestone     normal  node  Miner Mk.3               240         -129,015 / -39,541   2,898    Persistent_Level:PersistentLevel.BP_ResourceNode158
-Limestone     normal  node  Miner Mk.3               240         186,164 / 77,070     1,138    Persistent_Level:PersistentLevel.BP_ResourceNode178
-Limestone     normal  node  Miner Mk.3               240         295,896 / -272,877   1,237    Persistent_Level:PersistentLevel.BP_ResourceNode186
-Limestone     normal  node  Miner Mk.3               240         225,406 / -237,057   1,043    Persistent_Level:PersistentLevel.BP_ResourceNode187_0
-Limestone     normal  node  Miner Mk.3               240         308,652 / -100,658   6,378    Persistent_Level:PersistentLevel.BP_ResourceNode189
-Limestone     normal  node  Miner Mk.3               240         370,713 / -221,971   4,225    Persistent_Level:PersistentLevel.BP_ResourceNode228
-Limestone     normal  node  Miner Mk.3               240         385,953 / -254,365   3,420    Persistent_Level:PersistentLevel.BP_ResourceNode229
-Limestone     normal  node  Miner Mk.3               240         177,198 / -86,517    2,459    Persistent_Level:PersistentLevel.BP_ResourceNode37_178
-Limestone     normal  node  Miner Mk.3               240         107,368 / -43,239    14,774   Persistent_Level:PersistentLevel.BP_ResourceNode41_1099
-Limestone     normal  node  Miner Mk.3               240         63,823 / 8,377       14,013   Persistent_Level:PersistentLevel.BP_ResourceNode42_1294
-Limestone     normal  node  Miner Mk.3               240         79,671 / -75,852     12,028   Persistent_Level:PersistentLevel.BP_ResourceNode439_1
-Limestone     normal  node  Miner Mk.3               240         67,878 / -95,777     9,362    Persistent_Level:PersistentLevel.BP_ResourceNode441
-Limestone     normal  node  Miner Mk.3               240         60,593 / -77,891     9,437    Persistent_Level:PersistentLevel.BP_ResourceNode442
-Limestone     normal  node  Miner Mk.3               240         -6,449 / -120,483    10,380   Persistent_Level:PersistentLevel.BP_ResourceNode443
-Limestone     normal  node  Miner Mk.3               240         66,757 / -150,677    -1,181   Persistent_Level:PersistentLevel.BP_ResourceNode464_UAID_40B076DF2F790FE201_1577140465
-Limestone     normal  node  Miner Mk.3               240         40,251 / -144,691    369      Persistent_Level:PersistentLevel.BP_ResourceNode464_UAID_40B076DF2F7915E201_1334543513
-Limestone     normal  node  Miner Mk.3               240         121,322 / -88,295    13,669   Persistent_Level:PersistentLevel.BP_ResourceNode465
-Limestone     normal  node  Miner Mk.3               240         168,497 / -108,030   1,587    Persistent_Level:PersistentLevel.BP_ResourceNode466
-Limestone     normal  node  Miner Mk.3               240         343,519 / -83,470    5,618    Persistent_Level:PersistentLevel.BP_ResourceNode46_2284
-Limestone     normal  node  Miner Mk.3               240         -108,120 / 261,059   -4,802   Persistent_Level:PersistentLevel.BP_ResourceNode509
-Limestone     normal  node  Miner Mk.3               240         -52,587 / 264,647    -3,820   Persistent_Level:PersistentLevel.BP_ResourceNode511
-Limestone     normal  node  Miner Mk.3               240         -89,046 / 153,285    -3,020   Persistent_Level:PersistentLevel.BP_ResourceNode512
-Limestone     normal  node  Miner Mk.3               240         -164,381 / 64,841    24,380   Persistent_Level:PersistentLevel.BP_ResourceNode521_UAID_40B076DF2F79C3E101_1100698081
-Limestone     normal  node  Miner Mk.3               240         -167,201 / 61,298    24,001   Persistent_Level:PersistentLevel.BP_ResourceNode521_UAID_40B076DF2F79C3E101_1735462083
-Limestone     normal  node  Miner Mk.3               240         3,998 / 271,121      -4,108   Persistent_Level:PersistentLevel.BP_ResourceNode548
-Limestone     normal  node  Miner Mk.3               240         4,128 / 273,242      -4,108   Persistent_Level:PersistentLevel.BP_ResourceNode549
-Limestone     normal  node  Miner Mk.3               240         16,092 / 264,153     -3,824   Persistent_Level:PersistentLevel.BP_ResourceNode550
-Limestone     normal  node  Miner Mk.3               240         -37,142 / 201,538    -3,056   Persistent_Level:PersistentLevel.BP_ResourceNode554
-Limestone     normal  node  Miner Mk.3               240         -8,701 / 283,440     -1,137   Persistent_Level:PersistentLevel.BP_ResourceNode584
-Limestone     normal  node  Miner Mk.3               240         8,342 / 147,572      -9,600   Persistent_Level:PersistentLevel.BP_ResourceNode589
-Limestone     normal  node  Miner Mk.3               240         20,776 / -134,970    16,882   Persistent_Level:PersistentLevel.BP_ResourceNode59_755
-Limestone     normal  node  Miner Mk.3               240         75,115 / -123,003    13,630   Persistent_Level:PersistentLevel.BP_ResourceNode60_984
-Limestone     normal  node  Miner Mk.3               240         270,772 / 47,036     -1,614   Persistent_Level:PersistentLevel.BP_ResourceNode67_2193
-Limestone     normal  node  Miner Mk.3               240         226,320 / -200,702   1,079    Persistent_Level:PersistentLevel.BP_ResourceNode77
-Limestone     normal  node  Miner Mk.3               240         141,568 / 230,907    -5,835   Persistent_Level:PersistentLevel.BP_ResourceNode96_886
-Limestone     normal  node  Miner Mk.3               240         245,860 / -218,934   1,312    Persistent_Level:PersistentLevel.BP_ResourceNode97_1
-Limestone     impure  node  Miner Mk.3               120         237,355 / -164,936   2,636    Persistent_Level:PersistentLevel.BP_ResourceNode181
-Limestone     impure  node  Miner Mk.3               120         244,591 / -190,903   1,833    Persistent_Level:PersistentLevel.BP_ResourceNode182
-Limestone     impure  node  Miner Mk.3               120         299,122 / -85,512    5,936    Persistent_Level:PersistentLevel.BP_ResourceNode191
-Limestone     impure  node  Miner Mk.3               120         383,046 / -92,549    207      Persistent_Level:PersistentLevel.BP_ResourceNode193
-Limestone     impure  node  Miner Mk.3               120         359,885 / -200,469   4,110    Persistent_Level:PersistentLevel.BP_ResourceNode224
-Limestone     impure  node  Miner Mk.3               120         338,761 / -205,718   4,225    Persistent_Level:PersistentLevel.BP_ResourceNode226
-Limestone     impure  node  Miner Mk.3               120         15,240 / -158,579    -1,397   Persistent_Level:PersistentLevel.BP_ResourceNode464_UAID_40B076DF2F790EE201_1850696287
-Limestone     impure  node  Miner Mk.3               120         92,495 / -132,749    701      Persistent_Level:PersistentLevel.BP_ResourceNode464_UAID_40B076DF2F7914E201_2026233335
-Limestone     impure  node  Miner Mk.3               120         -55,951 / 271,565    -3,777   Persistent_Level:PersistentLevel.BP_ResourceNode534
-Limestone     impure  node  Miner Mk.3               120         -41,301 / 288,558    -2,546   Persistent_Level:PersistentLevel.BP_ResourceNode553
-Limestone     impure  node  Miner Mk.3               120         -62,537 / 228,043    -3,279   Persistent_Level:PersistentLevel.BP_ResourceNode555
-Limestone     impure  node  Miner Mk.3               120         -110,522 / 249,722   -5,350   Persistent_Level:PersistentLevel.BP_ResourceNode556
-Limestone     impure  node  Miner Mk.3               120         -94,477 / 228,243    -2,399   Persistent_Level:PersistentLevel.BP_ResourceNode557
-Limestone     impure  node  Miner Mk.3               120         -43,322 / 239,553    -3,811   Persistent_Level:PersistentLevel.BP_ResourceNode586
-Limestone     impure  node  Miner Mk.3               120         135,005 / 123,175    12,311   Persistent_Level:PersistentLevel.BP_ResourceNode589_UAID_40B076DF2F79B1E101_1767545917
-Nitrogen Gas  pure    well  Resource Well Extractor  120         212,492 / 138,087    -126     Persistent_Level:PersistentLevel.BP_FrackingSatellite10
-Nitrogen Gas  pure    well  Resource Well Extractor  120         216,407 / 139,500    -212     Persistent_Level:PersistentLevel.BP_FrackingSatellite11
-Nitrogen Gas  pure    well  Resource Well Extractor  120         218,169 / 137,549    -209     Persistent_Level:PersistentLevel.BP_FrackingSatellite12
-Nitrogen Gas  pure    well  Resource Well Extractor  120         211,686 / 133,161    -247     Persistent_Level:PersistentLevel.BP_FrackingSatellite13
-Nitrogen Gas  pure    well  Resource Well Extractor  120         225,242 / -309,813   7,876    Persistent_Level:PersistentLevel.BP_FrackingSatellite14
-Nitrogen Gas  pure    well  Resource Well Extractor  120         221,785 / -308,346   8,244    Persistent_Level:PersistentLevel.BP_FrackingSatellite15
-Nitrogen Gas  pure    well  Resource Well Extractor  120         226,488 / -313,624   8,161    Persistent_Level:PersistentLevel.BP_FrackingSatellite17
-Nitrogen Gas  pure    well  Resource Well Extractor  120         221,264 / -312,257   7,932    Persistent_Level:PersistentLevel.BP_FrackingSatellite19
-Nitrogen Gas  pure    well  Resource Well Extractor  120         125,104 / 256,475    734      Persistent_Level:PersistentLevel.BP_FrackingSatellite2
-Nitrogen Gas  pure    well  Resource Well Extractor  120         223,981 / -314,009   7,867    Persistent_Level:PersistentLevel.BP_FrackingSatellite20
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -253,679 / -187,152  -1,241   Persistent_Level:PersistentLevel.BP_FrackingSatellite21
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -254,692 / -191,073  -1,582   Persistent_Level:PersistentLevel.BP_FrackingSatellite22
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -251,958 / -191,566  -1,741   Persistent_Level:PersistentLevel.BP_FrackingSatellite24
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -249,449 / -188,216  -1,740   Persistent_Level:PersistentLevel.BP_FrackingSatellite26
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -250,937 / -184,679  -1,457   Persistent_Level:PersistentLevel.BP_FrackingSatellite27
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -147,629 / 125,723   15,316   Persistent_Level:PersistentLevel.BP_FrackingSatellite28
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -144,342 / 124,610   15,388   Persistent_Level:PersistentLevel.BP_FrackingSatellite29
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -145,715 / 119,442   15,182   Persistent_Level:PersistentLevel.BP_FrackingSatellite30
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -142,779 / 120,243   15,175   Persistent_Level:PersistentLevel.BP_FrackingSatellite31
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -141,750 / 121,998   15,259   Persistent_Level:PersistentLevel.BP_FrackingSatellite32
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -142,911 / 118,402   14,995   Persistent_Level:PersistentLevel.BP_FrackingSatellite33
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -145,565 / 126,028   15,439   Persistent_Level:PersistentLevel.BP_FrackingSatellite34
-Nitrogen Gas  pure    well  Resource Well Extractor  120         87,917 / 102,045     10,178   Persistent_Level:PersistentLevel.BP_FrackingSatellite35
-Nitrogen Gas  pure    well  Resource Well Extractor  120         81,639 / 103,495     10,184   Persistent_Level:PersistentLevel.BP_FrackingSatellite36
-Nitrogen Gas  pure    well  Resource Well Extractor  120         88,734 / 107,723     9,992    Persistent_Level:PersistentLevel.BP_FrackingSatellite37
-Nitrogen Gas  pure    well  Resource Well Extractor  120         83,094 / 101,821     10,216   Persistent_Level:PersistentLevel.BP_FrackingSatellite38
-Nitrogen Gas  pure    well  Resource Well Extractor  120         87,991 / 105,052     10,209   Persistent_Level:PersistentLevel.BP_FrackingSatellite39
-Nitrogen Gas  pure    well  Resource Well Extractor  120         130,516 / 255,126    -294     Persistent_Level:PersistentLevel.BP_FrackingSatellite4
-Nitrogen Gas  pure    well  Resource Well Extractor  120         86,697 / 99,524      10,058   Persistent_Level:PersistentLevel.BP_FrackingSatellite40
-Nitrogen Gas  pure    well  Resource Well Extractor  120         83,988 / 107,803     10,104   Persistent_Level:PersistentLevel.BP_FrackingSatellite41
-Nitrogen Gas  pure    well  Resource Well Extractor  120         84,661 / 99,203      10,050   Persistent_Level:PersistentLevel.BP_FrackingSatellite42
-Nitrogen Gas  pure    well  Resource Well Extractor  120         81,664 / 106,668     10,241   Persistent_Level:PersistentLevel.BP_FrackingSatellite43
-Nitrogen Gas  pure    well  Resource Well Extractor  120         86,028 / 109,451     9,962    Persistent_Level:PersistentLevel.BP_FrackingSatellite44
-Nitrogen Gas  pure    well  Resource Well Extractor  120         131,025 / 257,428    238      Persistent_Level:PersistentLevel.BP_FrackingSatellite5
-Nitrogen Gas  pure    well  Resource Well Extractor  120         -253,969 / -189,214  -1,460   Persistent_Level:PersistentLevel.BP_FrackingSatellite51_1
-Nitrogen Gas  pure    well  Resource Well Extractor  120         128,216 / 258,878    890      Persistent_Level:PersistentLevel.BP_FrackingSatellite_2
-Nitrogen Gas  normal  well  Resource Well Extractor  60          220,215 / -310,721   7,880    Persistent_Level:PersistentLevel.BP_FrackingSatellite16
-Nitrogen Gas  normal  well  Resource Well Extractor  60          126,644 / 253,042    -372     Persistent_Level:PersistentLevel.BP_FrackingSatellite18_3
-Nitrogen Gas  normal  well  Resource Well Extractor  60          226,852 / -311,423   7,906    Persistent_Level:PersistentLevel.BP_FrackingSatellite23_5
-Nitrogen Gas  normal  well  Resource Well Extractor  60          -249,899 / -190,381  -1,740   Persistent_Level:PersistentLevel.BP_FrackingSatellite25
-Nitrogen Gas  normal  well  Resource Well Extractor  60          125,099 / 254,321    160      Persistent_Level:PersistentLevel.BP_FrackingSatellite3
-Nitrogen Gas  normal  well  Resource Well Extractor  60          215,726 / 132,791    -285     Persistent_Level:PersistentLevel.BP_FrackingSatellite8
-Nitrogen Gas  normal  well  Resource Well Extractor  60          218,041 / 134,223    -188     Persistent_Level:PersistentLevel.BP_FrackingSatellite9
-Nitrogen Gas  impure  well  Resource Well Extractor  30          214,660 / 137,994    -225     Persistent_Level:PersistentLevel.BP_FrackingSatellite6
-Nitrogen Gas  impure  well  Resource Well Extractor  30          213,449 / 132,707    -317     Persistent_Level:PersistentLevel.BP_FrackingSatellite7
-Raw Quartz    pure    node  Miner Mk.3               480         37,926 / 120,939     13,370   Persistent_Level:PersistentLevel.BP_ResourceNode136
-Raw Quartz    pure    node  Miner Mk.3               480         61,654 / 196,432     -3,725   Persistent_Level:PersistentLevel.BP_ResourceNode136_UAID_40B076DF2F7975DF01_1587576239
-Raw Quartz    pure    node  Miner Mk.3               480         193,980 / -5,468     10,260   Persistent_Level:PersistentLevel.BP_ResourceNode474_UAID_40B076DF2F798DDF01_1645035472
-Raw Quartz    pure    node  Miner Mk.3               480         -90,474 / 67,260     2,145    Persistent_Level:PersistentLevel.BP_ResourceNode520
-Raw Quartz    pure    node  Miner Mk.3               480         -90,370 / 63,712     2,145    Persistent_Level:PersistentLevel.BP_ResourceNode522
-Raw Quartz    pure    node  Miner Mk.3               480         -167,360 / -145,683  -1,914   Persistent_Level:PersistentLevel.BP_ResourceNode588
-Raw Quartz    pure    node  Miner Mk.3               480         -171,986 / -144,146  -2,030   Persistent_Level:PersistentLevel.BP_ResourceNode588_UAID_40B076DF2F79CEDF01_1910960903
-Raw Quartz    normal  node  Miner Mk.3               240         55,253 / 205,856     -5,763   Persistent_Level:PersistentLevel.BP_ResourceNode136_UAID_40B076DF2F7975DF01_1622351243
-Raw Quartz    normal  node  Miner Mk.3               240         34,968 / 118,464     13,410   Persistent_Level:PersistentLevel.BP_ResourceNode137_2248
-Raw Quartz    normal  node  Miner Mk.3               240         305,660 / -301,306   1,233    Persistent_Level:PersistentLevel.BP_ResourceNode231
-Raw Quartz    normal  node  Miner Mk.3               240         308,598 / -296,079   1,257    Persistent_Level:PersistentLevel.BP_ResourceNode232
-Raw Quartz    normal  node  Miner Mk.3               240         196,668 / -13,956    9,398    Persistent_Level:PersistentLevel.BP_ResourceNode474_UAID_40B076DF2F7983DF01_2128950703
-Raw Quartz    normal  node  Miner Mk.3               240         190,098 / -17,281    9,457    Persistent_Level:PersistentLevel.BP_ResourceNode474_UAID_40B076DF2F798EDF01_2134364650
-Raw Quartz    normal  node  Miner Mk.3               240         -194,230 / -140,422  -1,242   Persistent_Level:PersistentLevel.BP_ResourceNode552
-Raw Quartz    impure  node  Miner Mk.3               120         62,111 / 207,627     -4,197   Persistent_Level:PersistentLevel.BP_ResourceNode136_UAID_40B076DF2F7975DF01_1617269241
-Raw Quartz    impure  node  Miner Mk.3               120         55,042 / -130,641    7,156    Persistent_Level:PersistentLevel.BP_ResourceNode57_UAID_40B076DF2F7935DF01_1413169977
-Raw Quartz    impure  node  Miner Mk.3               120         62,290 / -137,424    8,325    Persistent_Level:PersistentLevel.BP_ResourceNode57_UAID_40B076DF2F7991DF01_1459615180
-SAM           pure    node  Miner Mk.3               480         162,899 / 65,414     9,782    Persistent_Level:PersistentLevel.BP_ResourceNode101_UAID_40B076DF2F79E7D901_2125168992
-SAM           pure    node  Miner Mk.3               480         82,559 / -219,609    8,929    Persistent_Level:PersistentLevel.BP_ResourceNode43
-SAM           pure    node  Miner Mk.3               480         -48,375 / 128,937    23,614   Persistent_Level:PersistentLevel.BP_ResourceNode519
-SAM           normal  node  Miner Mk.3               240         -182,183 / -142,367  -1,744   Persistent_Level:PersistentLevel.BP_ResourceNode135
-SAM           normal  node  Miner Mk.3               240         -24,066 / 269,858    -13,354  Persistent_Level:PersistentLevel.BP_ResourceNode172
-SAM           normal  node  Miner Mk.3               240         172,559 / -285,517   21,591   Persistent_Level:PersistentLevel.BP_ResourceNode241
-SAM           normal  node  Miner Mk.3               240         15,460 / -804        14,671   Persistent_Level:PersistentLevel.BP_ResourceNode47_3066
-SAM           normal  node  Miner Mk.3               240         -181,814 / 89,077    17,039   Persistent_Level:PersistentLevel.BP_ResourceNode519_UAID_40B076DF2F79D3D901_1586151453
-SAM           normal  node  Miner Mk.3               240         228,273 / 116,287    -1,582   Persistent_Level:PersistentLevel.BP_ResourceNode78_1097
-SAM           impure  node  Miner Mk.3               120         161,929 / 103,777    5,603    Persistent_Level:PersistentLevel.BP_ResourceNode101_1893
-SAM           impure  node  Miner Mk.3               120         119,149 / 71,321     18,674   Persistent_Level:PersistentLevel.BP_ResourceNode101_UAID_40B076DF2F79E6D901_1551800812
-SAM           impure  node  Miner Mk.3               120         80,730 / 204,812     5,722    Persistent_Level:PersistentLevel.BP_ResourceNode172_UAID_40B076DF2F79DFD901_1471130569
-SAM           impure  node  Miner Mk.3               120         272,832 / -261,866   1,088    Persistent_Level:PersistentLevel.BP_ResourceNode241_UAID_40B076DF2F7947D301_1723440520
-SAM           impure  node  Miner Mk.3               120         -46,645 / -252,947   4,931    Persistent_Level:PersistentLevel.BP_ResourceNode43_UAID_40B076DF2F7932D901_1711042113
-SAM           impure  node  Miner Mk.3               120         -80,870 / -32,419    15,657   Persistent_Level:PersistentLevel.BP_ResourceNode43_UAID_40B076DF2F7936D401_1733397541
-SAM           impure  node  Miner Mk.3               120         152,962 / -24,054    4,287    Persistent_Level:PersistentLevel.BP_ResourceNode43_UAID_40B076DF2F793ED901_1532454233
-SAM           impure  node  Miner Mk.3               120         230,542 / -33,617    2,185    Persistent_Level:PersistentLevel.BP_ResourceNode43_UAID_40B076DF2F7941D901_1404601764
-SAM           impure  node  Miner Mk.3               120         -143,612 / 20,728    19,458   Persistent_Level:PersistentLevel.BP_ResourceNode607
-SAM           impure  node  Miner Mk.3               120         132,958 / 240,893    -14,193  Persistent_Level:PersistentLevel.BP_ResourceNode99
-Sulfur        pure    node  Miner Mk.3               480         246,502 / -277,000   1,499    Persistent_Level:PersistentLevel.BP_ResourceNode624
-Sulfur        pure    node  Miner Mk.3               480         188,183 / -247,468   23,307   Persistent_Level:PersistentLevel.BP_ResourceNode71_UAID_40B076DF2F7912DC01_2042985647
-Sulfur        pure    node  Miner Mk.3               480         242,310 / 152,779    8,888    Persistent_Level:PersistentLevel.BP_ResourceNode71_UAID_40B076DF2F7923DB01_2085455593
-Sulfur        pure    node  Miner Mk.3               480         94,847 / 224,537     -86      Persistent_Level:PersistentLevel.BP_ResourceNode71_UAID_40B076DF2F7924DB01_1576108771
-Sulfur        pure    node  Miner Mk.3               480         -145,044 / 165,965   12,699   Persistent_Level:PersistentLevel.BP_ResourceNode71_UAID_40B076DF2F797CDB01_1695622247
-Sulfur        normal  node  Miner Mk.3               240         92,073 / 3,164       16,079   Persistent_Level:PersistentLevel.BP_ResourceNode467
-Sulfur        normal  node  Miner Mk.3               240         380,366 / -109,496   9,237    Persistent_Level:PersistentLevel.BP_ResourceNode613
-Sulfur        normal  node  Miner Mk.3               240         -101,382 / 91,579    8,665    Persistent_Level:PersistentLevel.BP_ResourceNode71_736
-Sulfur        normal  node  Miner Mk.3               240         96,368 / 220,401     -84      Persistent_Level:PersistentLevel.BP_ResourceNode71_UAID_40B076DF2F7929DB01_1177072656
-Sulfur        normal  node  Miner Mk.3               240         -213,023 / -170,021  -1,317   Persistent_Level:PersistentLevel.BP_ResourceNode71_UAID_40B076DF2F79B9DB01_1490254983
-Sulfur        impure  node  Miner Mk.3               120         -41,122 / -72,631    23,212   Persistent_Level:PersistentLevel.BP_ResourceNode170_363
-Sulfur        impure  node  Miner Mk.3               120         34,655 / 284,303     905      Persistent_Level:PersistentLevel.BP_ResourceNode177
-Sulfur        impure  node  Miner Mk.3               120         128,296 / -75,942    3,668    Persistent_Level:PersistentLevel.BP_ResourceNode461
-Sulfur        impure  node  Miner Mk.3               120         -39,890 / -93,579    343      Persistent_Level:PersistentLevel.BP_ResourceNode510
-Sulfur        impure  node  Miner Mk.3               120         296,500 / 13,254     -882     Persistent_Level:PersistentLevel.BP_ResourceNode582
-Sulfur        impure  node  Miner Mk.3               120         91,305 / 220,217     -79      Persistent_Level:PersistentLevel.BP_ResourceNode71_UAID_40B076DF2F7925DB01_1453678949
-Uranium       normal  node  Miner Mk.3               240         38,000 / 91,736      -4,809   Persistent_Level:PersistentLevel.BP_ResourceNode576
-Uranium       normal  node  Miner Mk.3               240         -75,893 / 51,637     19,146   Persistent_Level:PersistentLevel.BP_ResourceNode598_0
-Uranium       impure  node  Miner Mk.3               120         168,713 / 50,839     -9       Persistent_Level:PersistentLevel.BP_ResourceNode484
-Uranium       impure  node  Miner Mk.3               120         180,194 / -189,199   23,503   Persistent_Level:PersistentLevel.BP_ResourceNode484_UAID_40B076DF2F79E0DF01_2091429101
-Uranium       impure  node  Miner Mk.3               120         -132,772 / -187,579  46,528   Persistent_Level:PersistentLevel.BP_ResourceNode632
-Water         pure    well  Resource Well Extractor  120         -22,451 / 171,714    -28      Persistent_Level:PersistentLevel.BP_FrackingSatellite108
-Water         pure    well  Resource Well Extractor  120         -17,701 / 174,877    -71      Persistent_Level:PersistentLevel.BP_FrackingSatellite109
-Water         pure    well  Resource Well Extractor  120         -16,087 / 170,351    351      Persistent_Level:PersistentLevel.BP_FrackingSatellite110
-Water         pure    well  Resource Well Extractor  120         -15,612 / 172,710    239      Persistent_Level:PersistentLevel.BP_FrackingSatellite111
-Water         pure    well  Resource Well Extractor  120         -23,407 / 174,254    -438     Persistent_Level:PersistentLevel.BP_FrackingSatellite112
-Water         pure    well  Resource Well Extractor  120         -20,451 / 175,654    -100     Persistent_Level:PersistentLevel.BP_FrackingSatellite113
-Water         pure    well  Resource Well Extractor  120         -111,801 / 73,189    3,120    Persistent_Level:PersistentLevel.BP_FrackingSatellite114_7
-Water         pure    well  Resource Well Extractor  120         -111,815 / 71,121    3,062    Persistent_Level:PersistentLevel.BP_FrackingSatellite115
-Water         pure    well  Resource Well Extractor  120         -107,607 / 71,069    2,912    Persistent_Level:PersistentLevel.BP_FrackingSatellite116
-Water         pure    well  Resource Well Extractor  120         -104,692 / 73,356    3,096    Persistent_Level:PersistentLevel.BP_FrackingSatellite117
-Water         pure    well  Resource Well Extractor  120         -110,139 / 75,375    3,196    Persistent_Level:PersistentLevel.BP_FrackingSatellite118
-Water         pure    well  Resource Well Extractor  120         -104,201 / 70,977    2,859    Persistent_Level:PersistentLevel.BP_FrackingSatellite119
-Water         pure    well  Resource Well Extractor  120         -108,478 / 77,600    3,709    Persistent_Level:PersistentLevel.BP_FrackingSatellite120
-Water         pure    well  Resource Well Extractor  120         314,278 / -289,756   1,268    Persistent_Level:PersistentLevel.BP_FrackingSatellite64
-Water         pure    well  Resource Well Extractor  120         319,127 / -290,063   1,228    Persistent_Level:PersistentLevel.BP_FrackingSatellite65
-Water         pure    well  Resource Well Extractor  120         316,513 / -293,372   1,243    Persistent_Level:PersistentLevel.BP_FrackingSatellite67
-Water         pure    well  Resource Well Extractor  120         316,668 / -288,090   1,174    Persistent_Level:PersistentLevel.BP_FrackingSatellite68
-Water         pure    well  Resource Well Extractor  120         188,863 / -57,590    5,566    Persistent_Level:PersistentLevel.BP_FrackingSatellite69
-Water         pure    well  Resource Well Extractor  120         183,114 / -55,533    5,512    Persistent_Level:PersistentLevel.BP_FrackingSatellite70
-Water         pure    well  Resource Well Extractor  120         186,318 / -52,986    5,426    Persistent_Level:PersistentLevel.BP_FrackingSatellite72
-Water         pure    well  Resource Well Extractor  120         188,079 / -54,424    5,519    Persistent_Level:PersistentLevel.BP_FrackingSatellite74
-Water         pure    well  Resource Well Extractor  120         240,892 / -66,619    6,183    Persistent_Level:PersistentLevel.BP_FrackingSatellite75
-Water         pure    well  Resource Well Extractor  120         238,332 / -69,283    5,403    Persistent_Level:PersistentLevel.BP_FrackingSatellite76
-Water         pure    well  Resource Well Extractor  120         242,802 / -71,310    5,419    Persistent_Level:PersistentLevel.BP_FrackingSatellite77
-Water         pure    well  Resource Well Extractor  120         239,763 / -71,695    5,257    Persistent_Level:PersistentLevel.BP_FrackingSatellite78
-Water         pure    well  Resource Well Extractor  120         95,982 / 85,228      10,170   Persistent_Level:PersistentLevel.BP_FrackingSatellite81
-Water         pure    well  Resource Well Extractor  120         101,159 / 85,561     10,250   Persistent_Level:PersistentLevel.BP_FrackingSatellite82
-Water         pure    well  Resource Well Extractor  120         98,701 / 86,232      10,246   Persistent_Level:PersistentLevel.BP_FrackingSatellite83
-Water         pure    well  Resource Well Extractor  120         97,653 / 82,024      10,255   Persistent_Level:PersistentLevel.BP_FrackingSatellite84
-Water         pure    well  Resource Well Extractor  120         100,209 / 81,508     10,271   Persistent_Level:PersistentLevel.BP_FrackingSatellite85
-Water         pure    well  Resource Well Extractor  120         102,319 / 82,976     10,270   Persistent_Level:PersistentLevel.BP_FrackingSatellite86
-Water         pure    well  Resource Well Extractor  120         4,934 / 184,744      -10,425  Persistent_Level:PersistentLevel.BP_FrackingSatellite95
-Water         pure    well  Resource Well Extractor  120         7,164 / 183,858      -10,525  Persistent_Level:PersistentLevel.BP_FrackingSatellite96
-Water         pure    well  Resource Well Extractor  120         5,973 / 189,394      -10,358  Persistent_Level:PersistentLevel.BP_FrackingSatellite97
-Water         pure    well  Resource Well Extractor  120         9,113 / 184,870      -10,506  Persistent_Level:PersistentLevel.BP_FrackingSatellite98
-Water         pure    well  Resource Well Extractor  120         10,343 / 187,521     -10,474  Persistent_Level:PersistentLevel.BP_FrackingSatellite99
-Water         normal  well  Resource Well Extractor  60          314,408 / -292,942   1,253    Persistent_Level:PersistentLevel.BP_FrackingSatellite103_8
-Water         normal  well  Resource Well Extractor  60          -20,347 / 170,787    7        Persistent_Level:PersistentLevel.BP_FrackingSatellite121
-Water         normal  well  Resource Well Extractor  60          182,806 / -58,148    5,536    Persistent_Level:PersistentLevel.BP_FrackingSatellite71
-Water         normal  well  Resource Well Extractor  60          183,610 / -59,944    5,586    Persistent_Level:PersistentLevel.BP_FrackingSatellite73
-Water         normal  well  Resource Well Extractor  60          245,034 / -71,846    4,617    Persistent_Level:PersistentLevel.BP_FrackingSatellite79
-Water         normal  well  Resource Well Extractor  60          240,788 / -74,885    4,802    Persistent_Level:PersistentLevel.BP_FrackingSatellite80
-Water         normal  well  Resource Well Extractor  60          99,744 / 147,303     6,441    Persistent_Level:PersistentLevel.BP_FrackingSatellite87
-Water         normal  well  Resource Well Extractor  60          106,355 / 139,679    6,603    Persistent_Level:PersistentLevel.BP_FrackingSatellite88
-Water         normal  well  Resource Well Extractor  60          103,180 / 141,525    6,429    Persistent_Level:PersistentLevel.BP_FrackingSatellite91
-Water         normal  well  Resource Well Extractor  60          104,641 / 149,305    6,456    Persistent_Level:PersistentLevel.BP_FrackingSatellite92
-Water         normal  well  Resource Well Extractor  60          100,830 / 143,446    6,461    Persistent_Level:PersistentLevel.BP_FrackingSatellite93
-Water         normal  well  Resource Well Extractor  60          100,717 / 149,704    6,494    Persistent_Level:PersistentLevel.BP_FrackingSatellite94
-Water         impure  well  Resource Well Extractor  30          9,269 / 190,202      -10,441  Persistent_Level:PersistentLevel.BP_FrackingSatellite100
-Water         impure  well  Resource Well Extractor  30          3,583 / 187,082      -10,305  Persistent_Level:PersistentLevel.BP_FrackingSatellite101
-Water         impure  well  Resource Well Extractor  30          185,694 / -61,072    5,432    Persistent_Level:PersistentLevel.BP_FrackingSatellite102
-Water         impure  well  Resource Well Extractor  30          313,891 / -287,979   1,212    Persistent_Level:PersistentLevel.BP_FrackingSatellite58
-Water         impure  well  Resource Well Extractor  30          320,535 / -291,280   1,230    Persistent_Level:PersistentLevel.BP_FrackingSatellite66
-Water         impure  well  Resource Well Extractor  30          108,081 / 142,057    6,632    Persistent_Level:PersistentLevel.BP_FrackingSatellite89
-Water         impure  well  Resource Well Extractor  30          108,262 / 145,418    6,486    Persistent_Level:PersistentLevel.BP_FrackingSatellite90
+Bauxite       pure    node  Miner Mk.3               480         260,299 / 56,228     -867     BP_ResourceNode479
+Bauxite       pure    node  Miner Mk.3               480         -59,322 / 14,595     23,995   BP_ResourceNode485
+Bauxite       pure    node  Miner Mk.3               480         -5,293 / 92,075      22,756   BP_ResourceNode568
+Bauxite       pure    node  Miner Mk.3               480         -217,052 / 11,242    17,705   BP_ResourceNode595
+Bauxite       pure    node  Miner Mk.3               480         -177,367 / 44,999    23,766   BP_ResourceNode596
+Bauxite       pure    node  Miner Mk.3               480         116,878 / 51,511     17,360   BP_ResourceNode634
+Bauxite       normal  node  Miner Mk.3               240         263,148 / 53,611     -1,325   BP_ResourceNode476
+Bauxite       normal  node  Miner Mk.3               240         199,007 / 89,173     1,097    BP_ResourceNode480
+Bauxite       normal  node  Miner Mk.3               240         2,571 / 9,834        24,002   BP_ResourceNode486
+Bauxite       normal  node  Miner Mk.3               240         39,478 / 52,120      23,602   BP_ResourceNode529
+Bauxite       normal  node  Miner Mk.3               240         -150,575 / -23       19,506   BP_ResourceNode597
+Bauxite       normal  node  Miner Mk.3               240         106,048 / 50,479     9,765    BP_ResourceNode633
+Bauxite       impure  node  Miner Mk.3               120         261,128 / 48,275     -817     BP_ResourceNode477
+Bauxite       impure  node  Miner Mk.3               120         198,936 / 93,354     1,239    BP_ResourceNode481
+Bauxite       impure  node  Miner Mk.3               120         -5,634 / 44,274      21,066   BP_ResourceNode566
+Bauxite       impure  node  Miner Mk.3               120         103,318 / 67,499     9,540    BP_ResourceNode635
+Bauxite       impure  node  Miner Mk.3               120         89,593 / 62,639      10,375   BP_ResourceNode636
+Caterium Ore  pure    node  Miner Mk.3               480         -178,491 / -79,788   3,331    BP_ResourceNode121_4877
+Caterium Ore  pure    node  Miner Mk.3               480         236,609 / -260,096   11,784   BP_ResourceNode140
+Caterium Ore  pure    node  Miner Mk.3               480         208,140 / -23,983    594      BP_ResourceNode142_UAID_40B076DF2F79E9DD01_1434900545
+Caterium Ore  pure    node  Miner Mk.3               480         -153,387 / 82,252    20,330   BP_ResourceNode176_UAID_40B076DF2F793BDF01_1694110039
+Caterium Ore  pure    node  Miner Mk.3               480         406,564 / -206,810   -1,539   BP_ResourceNode240
+Caterium Ore  pure    node  Miner Mk.3               480         270,786 / 120,111    -55      BP_ResourceNode570
+Caterium Ore  pure    node  Miner Mk.3               480         -131,574 / 227,253   -787     BP_ResourceNode70_3132
+Caterium Ore  pure    node  Miner Mk.3               480         -92,343 / 281,606    -4,620   BP_ResourceNode72_998
+Caterium Ore  normal  node  Miner Mk.3               240         -135,468 / -174,682  7,753    BP_ResourceNode121_UAID_40B076DF2F7938DF01_2097772508
+Caterium Ore  normal  node  Miner Mk.3               240         109,619 / 155,798    4,176    BP_ResourceNode134_8590
+Caterium Ore  normal  node  Miner Mk.3               240         224,308 / -128,742   7,241    BP_ResourceNode142
+Caterium Ore  normal  node  Miner Mk.3               240         211,843 / -18,820    -29      BP_ResourceNode142_UAID_40B076DF2F79E8DD01_2087440367
+Caterium Ore  normal  node  Miner Mk.3               240         208,007 / -16,383    -55      BP_ResourceNode142_UAID_40B076DF2F79E9DD01_1872254547
+Caterium Ore  normal  node  Miner Mk.3               240         114,180 / -17,000    14,021   BP_ResourceNode169_UAID_40B076DF2F7939DE01_2083925623
+Caterium Ore  normal  node  Miner Mk.3               240         -12,815 / -104,642   10,909   BP_ResourceNode487
+Caterium Ore  normal  node  Miner Mk.3               240         103,846 / -94,854    12,652   BP_ResourceNode487_UAID_40B076DF2F7934DF01_1597642799
+Caterium Ore  normal  node  Miner Mk.3               240         90,376 / 80,714      10,117   BP_ResourceNode574
+Coal          pure    node  Miner Mk.3               480         -113,616 / -50,450   16,266   BP_ResourceNode129
+Coal          pure    node  Miner Mk.3               480         -107,640 / -52,376   16,193   BP_ResourceNode130
+Coal          pure    node  Miner Mk.3               480         136,290 / -20,924    9,425    BP_ResourceNode449
+Coal          pure    node  Miner Mk.3               480         122,698 / -26,966    7,999    BP_ResourceNode452
+Coal          pure    node  Miner Mk.3               480         138,805 / -23,953    9,411    BP_ResourceNode469
+Coal          pure    node  Miner Mk.3               480         206,003 / 181,237    10,347   BP_ResourceNode573_UAID_40B076DF2F796BE101_1963012602
+Coal          pure    node  Miner Mk.3               480         -148,430 / 56,310    3,128    BP_ResourceNode573_UAID_40B076DF2F7972E101_1083579843
+Coal          pure    node  Miner Mk.3               480         239,775 / 148,305    6,662    BP_ResourceNode573_UAID_40B076DF2F7983E001_1840982787
+Coal          pure    node  Miner Mk.3               480         -66,077 / 296,871    -6,102   BP_ResourceNode587
+Coal          pure    node  Miner Mk.3               480         17,164 / 280,788     2,768    BP_ResourceNode590
+Coal          pure    node  Miner Mk.3               480         -60,961 / 96,196     21,234   BP_ResourceNode599
+Coal          pure    node  Miner Mk.3               480         -107,794 / 31,855    22,428   BP_ResourceNode605
+Coal          pure    node  Miner Mk.3               480         404,471 / -116,795   1,122    BP_ResourceNode610
+Coal          pure    node  Miner Mk.3               480         330,471 / -264,658   2,144    BP_ResourceNode614
+Coal          pure    node  Miner Mk.3               480         325,549 / -264,500   1,674    BP_ResourceNode623
+Coal          pure    node  Miner Mk.3               480         -113,216 / -44,145   16,296   BP_ResourceNode_700
+Coal          normal  node  Miner Mk.3               240         -99,604 / -146,823   -1,631   BP_ResourceNode122
+Coal          normal  node  Miner Mk.3               240         128,059 / -24,825    8,264    BP_ResourceNode451
+Coal          normal  node  Miner Mk.3               240         400,379 / -262,928   3,427    BP_ResourceNode498
+Coal          normal  node  Miner Mk.3               240         155,868 / 248,394    -6,063   BP_ResourceNode499
+Coal          normal  node  Miner Mk.3               240         157,195 / 241,872    -6,201   BP_ResourceNode500
+Coal          normal  node  Miner Mk.3               240         153,876 / 252,817    -4,610   BP_ResourceNode501
+Coal          normal  node  Miner Mk.3               240         150,583 / 249,924    -5,136   BP_ResourceNode502
+Coal          normal  node  Miner Mk.3               240         -75,977 / 130,576    -3,632   BP_ResourceNode503
+Coal          normal  node  Miner Mk.3               240         -78,419 / 129,174    -3,649   BP_ResourceNode504
+Coal          normal  node  Miner Mk.3               240         -89,379 / 136,763    -3,949   BP_ResourceNode559
+Coal          normal  node  Miner Mk.3               240         -86,788 / 138,201    -3,614   BP_ResourceNode560
+Coal          normal  node  Miner Mk.3               240         209,927 / 162,975    5,348    BP_ResourceNode573_UAID_40B076DF2F796FE101_1569477308
+Coal          normal  node  Miner Mk.3               240         -275,457 / -165,870  -1,622   BP_ResourceNode573_UAID_40B076DF2F7974E101_1674467201
+Coal          normal  node  Miner Mk.3               240         214,894 / 116,756    10,801   BP_ResourceNode573_UAID_40B076DF2F7983E001_1088885785
+Coal          normal  node  Miner Mk.3               240         -265,695 / -162,571  1,526    BP_ResourceNode573_UAID_40B076DF2F79ACE101_1257410031
+Coal          normal  node  Miner Mk.3               240         276,453 / -250,331   1,261    BP_ResourceNode581
+Coal          normal  node  Miner Mk.3               240         404,788 / -113,961   635      BP_ResourceNode594
+Coal          normal  node  Miner Mk.3               240         -107,739 / -130,640  -1,525   BP_ResourceNode5_381
+Coal          normal  node  Miner Mk.3               240         -29,926 / 39,693     21,308   BP_ResourceNode600
+Coal          normal  node  Miner Mk.3               240         -64,843 / -7,738     22,627   BP_ResourceNode601
+Coal          normal  node  Miner Mk.3               240         33,025 / 69          23,076   BP_ResourceNode602
+Coal          normal  node  Miner Mk.3               240         57,623 / 45,463      24,895   BP_ResourceNode603
+Coal          normal  node  Miner Mk.3               240         -141,072 / 39,662    19,145   BP_ResourceNode606
+Coal          normal  node  Miner Mk.3               240         -53,782 / 33,003     20,012   BP_ResourceNode609
+Coal          normal  node  Miner Mk.3               240         271,514 / -246,511   1,631    BP_ResourceNode615
+Coal          normal  node  Miner Mk.3               240         399,534 / -255,365   3,823    BP_ResourceNode616
+Coal          normal  node  Miner Mk.3               240         362,594 / -135,770   5,895    BP_ResourceNode617
+Coal          normal  node  Miner Mk.3               240         368,128 / -139,151   5,476    BP_ResourceNode618
+Coal          normal  node  Miner Mk.3               240         365,854 / -133,384   5,256    BP_ResourceNode619
+Coal          normal  node  Miner Mk.3               240         -110,109 / -129,160  -1,405   BP_ResourceNode6_379
+Coal          normal  node  Miner Mk.3               240         -102,630 / -140,320  -1,582   BP_ResourceNode7_380
+Coal          impure  node  Miner Mk.3               120         153,854 / 84,163     9,506    BP_ResourceNode573_UAID_40B076DF2F795EE801_1339162695
+Coal          impure  node  Miner Mk.3               120         -144,746 / 64,419    3,137    BP_ResourceNode573_UAID_40B076DF2F7971E101_2069219665
+Coal          impure  node  Miner Mk.3               120         -281,034 / -142,695  -1,636   BP_ResourceNode573_UAID_40B076DF2F7973E101_1125437021
+Coal          impure  node  Miner Mk.3               120         -271,794 / -146,229  -1,629   BP_ResourceNode573_UAID_40B076DF2F7974E101_1439035199
+Coal          impure  node  Miner Mk.3               120         151,131 / 75,311     9,714    BP_ResourceNode573_UAID_40B076DF2F797DE001_1807610722
+Coal          impure  node  Miner Mk.3               120         155,600 / 113,112    6,026    BP_ResourceNode573_UAID_40B076DF2F7980E001_1705275252
+Coal          impure  node  Miner Mk.3               120         177,478 / 129,905    10,377   BP_ResourceNode573_UAID_40B076DF2F7981E001_1464253430
+Coal          impure  node  Miner Mk.3               120         193,869 / 116,585    10,248   BP_ResourceNode573_UAID_40B076DF2F7984E001_1384492965
+Coal          impure  node  Miner Mk.3               120         180,820 / 141,195    9,394    BP_ResourceNode573_UAID_40B076DF2F7984E001_1664435967
+Coal          impure  node  Miner Mk.3               120         8,348 / 70,432       23,245   BP_ResourceNode604
+Coal          impure  node  Miner Mk.3               120         368,851 / -76,219    -539     BP_ResourceNode611
+Coal          impure  node  Miner Mk.3               120         365,436 / -80,082    -63      BP_ResourceNode612
+Coal          impure  node  Miner Mk.3               120         406,197 / -252,990   3,920    BP_ResourceNode620
+Coal          impure  node  Miner Mk.3               120         218,926 / -255,339   1,070    BP_ResourceNode621
+Coal          impure  node  Miner Mk.3               120         220,713 / -250,482   1,257    BP_ResourceNode622
+Copper Ore    pure    node  Miner Mk.3               480         -148,008 / -30,185   -556     BP_ResourceNode117
+Copper Ore    pure    node  Miner Mk.3               480         225,504 / 55,773     -1,304   BP_ResourceNode179
+Copper Ore    pure    node  Miner Mk.3               480         355,462 / -149,808   4,215    BP_ResourceNode213
+Copper Ore    pure    node  Miner Mk.3               480         342,806 / -114,728   6,020    BP_ResourceNode216
+Copper Ore    pure    node  Miner Mk.3               480         380,814 / -169,868   4,187    BP_ResourceNode235
+Copper Ore    pure    node  Miner Mk.3               480         56,109 / -85,970     9,944    BP_ResourceNode445
+Copper Ore    pure    node  Miner Mk.3               480         152,648 / 5,227      15,168   BP_ResourceNode513
+Copper Ore    pure    node  Miner Mk.3               480         157,738 / 14,878     15,370   BP_ResourceNode514
+Copper Ore    pure    node  Miner Mk.3               480         149,937 / 4,686      15,468   BP_ResourceNode515
+Copper Ore    pure    node  Miner Mk.3               480         -21,758 / -145,312   10,022   BP_ResourceNode53_510
+Copper Ore    pure    node  Miner Mk.3               480         80,832 / 242,478     -4,444   BP_ResourceNode547_UAID_40B076DF2F79ADE101_1836911209
+Copper Ore    pure    node  Miner Mk.3               480         -171,879 / 185,789   1,077    BP_ResourceNode83
+Copper Ore    pure    node  Miner Mk.3               480         -26,898 / -145,469   8,397    BP_ResourceNode_C_UAID_A036BCACDEB0A6A601_2086848673
+Copper Ore    normal  node  Miner Mk.3               240         -268,264 / -54,991   -344     BP_ResourceNode111_3367
+Copper Ore    normal  node  Miner Mk.3               240         -266,712 / -51,318   -331     BP_ResourceNode112
+Copper Ore    normal  node  Miner Mk.3               240         -96,801 / -135,276   166      BP_ResourceNode125_5930
+Copper Ore    normal  node  Miner Mk.3               240         -94,265 / 165,842    -3,735   BP_ResourceNode127
+Copper Ore    normal  node  Miner Mk.3               240         297,710 / -107,996   5,475    BP_ResourceNode141
+Copper Ore    normal  node  Miner Mk.3               240         108,117 / 152,284    3,388    BP_ResourceNode150
+Copper Ore    normal  node  Miner Mk.3               240         -281,346 / -72,000   -1,201   BP_ResourceNode156
+Copper Ore    normal  node  Miner Mk.3               240         -166,357 / -129,628  1,600    BP_ResourceNode159
+Copper Ore    normal  node  Miner Mk.3               240         -163,354 / -192,097  10,761   BP_ResourceNode162_5199
+Copper Ore    normal  node  Miner Mk.3               240         252,875 / -161,693   3,453    BP_ResourceNode185
+Copper Ore    normal  node  Miner Mk.3               240         270,317 / -211,597   3,051    BP_ResourceNode192_0
+Copper Ore    normal  node  Miner Mk.3               240         297,398 / -96,437    6,021    BP_ResourceNode194
+Copper Ore    normal  node  Miner Mk.3               240         277,591 / -94,119    5,536    BP_ResourceNode195
+Copper Ore    normal  node  Miner Mk.3               240         355,998 / -66,387    -396     BP_ResourceNode197
+Copper Ore    normal  node  Miner Mk.3               240         233,447 / -247,935   1,057    BP_ResourceNode202
+Copper Ore    normal  node  Miner Mk.3               240         348,939 / -185,584   4,236    BP_ResourceNode211
+Copper Ore    normal  node  Miner Mk.3               240         287,768 / -274,886   1,242    BP_ResourceNode215
+Copper Ore    normal  node  Miner Mk.3               240         167,904 / -116,373   2,427    BP_ResourceNode38_902
+Copper Ore    normal  node  Miner Mk.3               240         7,172 / 155,232      -12,083  BP_ResourceNode505
+Copper Ore    normal  node  Miner Mk.3               240         5,251 / 157,169      -12,083  BP_ResourceNode506
+Copper Ore    normal  node  Miner Mk.3               240         5,024 / 159,951      -12,083  BP_ResourceNode507
+Copper Ore    normal  node  Miner Mk.3               240         -33,328 / 231,626    -1,394   BP_ResourceNode540
+Copper Ore    normal  node  Miner Mk.3               240         -21,265 / 283,148    -2,531   BP_ResourceNode547
+Copper Ore    normal  node  Miner Mk.3               240         58,031 / 82,305      11,801   BP_ResourceNode547_UAID_40B076DF2F79AEE101_1979010387
+Copper Ore    normal  node  Miner Mk.3               240         -28,703 / 198,210    -1,997   BP_ResourceNode593
+Copper Ore    normal  node  Miner Mk.3               240         -36,771 / 296,779    -2,366   BP_ResourceNode68_2514
+Copper Ore    normal  node  Miner Mk.3               240         282,284 / 63,327     -1,601   BP_ResourceNode91_785
+Copper Ore    normal  node  Miner Mk.3               240         297,499 / -7,312     -298     BP_ResourceNode92
+Copper Ore    normal  node  Miner Mk.3               240         160,086 / 259,421    -1,095   BP_ResourceNode94_406
+Copper Ore    impure  node  Miner Mk.3               120         -266,904 / -133,355  5,974    BP_ResourceNode131
+Copper Ore    impure  node  Miner Mk.3               120         256,402 / -184,355   3,519    BP_ResourceNode188
+Copper Ore    impure  node  Miner Mk.3               120         329,410 / -186,014   3,741    BP_ResourceNode212
+Copper Ore    impure  node  Miner Mk.3               120         326,947 / -209,586   3,688    BP_ResourceNode214
+Copper Ore    impure  node  Miner Mk.3               120         381,666 / -268,290   3,486    BP_ResourceNode237
+Copper Ore    impure  node  Miner Mk.3               120         -83,962 / 273,577    -6,240   BP_ResourceNode492
+Copper Ore    impure  node  Miner Mk.3               120         -83,134 / 275,762    -6,264   BP_ResourceNode493
+Copper Ore    impure  node  Miner Mk.3               120         -71,673 / 106,511    8,466    BP_ResourceNode562
+Copper Ore    impure  node  Miner Mk.3               120         130,551 / 179,529    -5,545   BP_ResourceNode75_6425
+Copper Ore    impure  node  Miner Mk.3               120         -159,616 / 112,858   16,254   BP_ResourceNode83_UAID_40B076DF2F79FBE101_1618730935
+Copper Ore    impure  node  Miner Mk.3               120         -156,723 / 109,165   16,113   BP_ResourceNode83_UAID_40B076DF2F79FFE101_1122581639
+Copper Ore    impure  node  Miner Mk.3               120         20,144 / -169,847    15,478   BP_ResourceNode_C_UAID_40B076DF2F794DE201_1841969367
+Copper Ore    impure  node  Miner Mk.3               120         95,346 / -168,442    13,262   BP_ResourceNode_C_UAID_40B076DF2F794FE201_2126930721
+Crude Oil     pure    well  Resource Well Extractor  120         -38,957 / -10,363    25,325   BP_FrackingSatellite61
+Crude Oil     pure    well  Resource Well Extractor  120         -266,195 / 75,227    -1,280   BP_FrackingSatellite61_UAID_40B076DF2F79D8DF01_1704280690
+Crude Oil     pure    well  Resource Well Extractor  120         -36,959 / -7,834     25,170   BP_FrackingSatellite62
+Crude Oil     pure    well  Resource Well Extractor  120         -43,239 / -6,519     25,054   BP_FrackingSatellite63
+Crude Oil     pure    node  Oil Extractor            240         184,227 / 217,102    -8,911   BP_ResourceNode152_995
+Crude Oil     pure    node  Oil Extractor            240         182,116 / 188,397    -5,640   BP_ResourceNode154
+Crude Oil     pure    node  Oil Extractor            240         184,783 / 191,090    -5,732   BP_ResourceNode155
+Crude Oil     pure    node  Oil Extractor            240         44,496 / -228,950    -1,744   BP_ResourceNode26_99
+Crude Oil     pure    node  Oil Extractor            240         12,163 / -225,348    -1,744   BP_ResourceNode27_100
+Crude Oil     pure    node  Oil Extractor            240         49,639 / 656         13,150   BP_ResourceNode460
+Crude Oil     pure    node  Oil Extractor            240         -245,049 / 90,588    -1,652   BP_ResourceNode87
+Crude Oil     pure    node  Oil Extractor            240         -252,534 / 69,813    -1,562   BP_ResourceNode89
+Crude Oil     normal  well  Resource Well Extractor  60          -40,200 / -4,304     25,054   BP_FrackingSatellite57
+Crude Oil     normal  well  Resource Well Extractor  60          -43,759 / -8,409     25,139   BP_FrackingSatellite59
+Crude Oil     normal  well  Resource Well Extractor  60          -41,776 / -9,868     25,142   BP_FrackingSatellite60
+Crude Oil     normal  well  Resource Well Extractor  60          -260,626 / 72,573    -1,188   BP_FrackingSatellite61_UAID_40B076DF2F79D7DF01_1933830510
+Crude Oil     normal  well  Resource Well Extractor  60          -264,373 / 76,059    -1,297   BP_FrackingSatellite61_UAID_40B076DF2F79D8DF01_1587984689
+Crude Oil     normal  well  Resource Well Extractor  60          -265,378 / 72,493    -1,342   BP_FrackingSatellite61_UAID_40B076DF2F79D9DF01_1230935868
+Crude Oil     normal  node  Oil Extractor            120         178,265 / 206,096    -9,239   BP_ResourceNode100
+Crude Oil     normal  node  Oil Extractor            120         26,598 / -193,984    -1,684   BP_ResourceNode14_609
+Crude Oil     normal  node  Oil Extractor            120         185,124 / 214,442    -8,911   BP_ResourceNode151
+Crude Oil     normal  node  Oil Extractor            120         -35,726 / -209,521   -1,709   BP_ResourceNode28_101
+Crude Oil     normal  node  Oil Extractor            120         52,471 / -201,465    -1,659   BP_ResourceNode29_102
+Crude Oil     normal  node  Oil Extractor            120         148,478 / -193,869   -1,603   BP_ResourceNode30_103
+Crude Oil     normal  node  Oil Extractor            120         173,702 / -91,776    1,051    BP_ResourceNode444_0
+Crude Oil     normal  node  Oil Extractor            120         172,814 / -94,608    1,042    BP_ResourceNode448
+Crude Oil     normal  node  Oil Extractor            120         49,404 / -4,744      13,192   BP_ResourceNode458
+Crude Oil     normal  node  Oil Extractor            120         52,589 / -8,859      13,593   BP_ResourceNode459
+Crude Oil     normal  node  Oil Extractor            120         -229,054 / 78,058    -1,685   BP_ResourceNode86
+Crude Oil     normal  node  Oil Extractor            120         -232,469 / 62,838    -1,676   BP_ResourceNode88
+Crude Oil     impure  well  Resource Well Extractor  30          267,123 / 115,156    -101     BP_FrackingSatellite45
+Crude Oil     impure  well  Resource Well Extractor  30          264,052 / 112,281    -66      BP_FrackingSatellite46
+Crude Oil     impure  well  Resource Well Extractor  30          264,231 / 114,518    -78      BP_FrackingSatellite47
+Crude Oil     impure  well  Resource Well Extractor  30          271,425 / 111,504    -103     BP_FrackingSatellite48
+Crude Oil     impure  well  Resource Well Extractor  30          269,500 / 115,588    -83      BP_FrackingSatellite49
+Crude Oil     impure  well  Resource Well Extractor  30          267,439 / 110,349    -91      BP_FrackingSatellite50
+Crude Oil     impure  well  Resource Well Extractor  30          -261,941 / 70,475    -1,159   BP_FrackingSatellite61_UAID_40B076DF2F79D7DF01_2053713511
+Crude Oil     impure  well  Resource Well Extractor  30          -263,342 / 72,360    -1,354   BP_FrackingSatellite61_UAID_40B076DF2F79D8DF01_1999134691
+Crude Oil     impure  node  Oil Extractor            60          -32,600 / -192,538   2,280    BP_ResourceNode15
+Crude Oil     impure  node  Oil Extractor            60          -43,612 / -190,316   2,291    BP_ResourceNode16
+Crude Oil     impure  node  Oil Extractor            60          57,144 / -191,300    -1,745   BP_ResourceNode23_96
+Crude Oil     impure  node  Oil Extractor            60          15,357 / -197,672    -1,606   BP_ResourceNode24_97
+Crude Oil     impure  node  Oil Extractor            60          29,991 / -186,850    -1,689   BP_ResourceNode25_98
+Crude Oil     impure  node  Oil Extractor            60          147,769 / -212,912   -1,429   BP_ResourceNode31_104
+Crude Oil     impure  node  Oil Extractor            60          146,452 / -222,638   -1,581   BP_ResourceNode32_105
+Crude Oil     impure  node  Oil Extractor            60          167,392 / -88,954    1,050    BP_ResourceNode446_1
+Crude Oil     impure  node  Oil Extractor            60          176,297 / -94,197    1,419    BP_ResourceNode447
+Crude Oil     impure  node  Oil Extractor            60          169,717 / 203,386    -9,243   BP_ResourceNode98
+Iron Ore      pure    node  Miner Mk.3               480         -152,490 / -45,787   693      BP_ResourceNode114
+Iron Ore      pure    node  Miner Mk.3               480         -166,731 / -26,566   -510     BP_ResourceNode115
+Iron Ore      pure    node  Miner Mk.3               480         -170,448 / -28,321   -596     BP_ResourceNode116
+Iron Ore      pure    node  Miner Mk.3               480         -110,588 / -135,153  1,911    BP_ResourceNode123_5084
+Iron Ore      pure    node  Miner Mk.3               480         -96,101 / 163,753    -3,734   BP_ResourceNode126_6409
+Iron Ore      pure    node  Miner Mk.3               480         -250,080 / -126,363  3,838    BP_ResourceNode160
+Iron Ore      pure    node  Miner Mk.3               480         -252,033 / -125,001  3,848    BP_ResourceNode161
+Iron Ore      pure    node  Miner Mk.3               480         -227,411 / -118,862  3,932    BP_ResourceNode174
+Iron Ore      pure    node  Miner Mk.3               480         -230,853 / -115,124  3,918    BP_ResourceNode175
+Iron Ore      pure    node  Miner Mk.3               480         285,861 / -127,665   3,876    BP_ResourceNode180
+Iron Ore      pure    node  Miner Mk.3               480         255,250 / -91,660    5,524    BP_ResourceNode196
+Iron Ore      pure    node  Miner Mk.3               480         347,228 / -58,491    -749     BP_ResourceNode201
+Iron Ore      pure    node  Miner Mk.3               480         319,464 / -158,098   3,865    BP_ResourceNode203
+Iron Ore      pure    node  Miner Mk.3               480         273,730 / -148,173   4,083    BP_ResourceNode207
+Iron Ore      pure    node  Miner Mk.3               480         372,374 / -153,421   4,006    BP_ResourceNode209
+Iron Ore      pure    node  Miner Mk.3               480         348,526 / -123,751   4,284    BP_ResourceNode210
+Iron Ore      pure    node  Miner Mk.3               480         278,266 / -210,772   3,222    BP_ResourceNode217
+Iron Ore      pure    node  Miner Mk.3               480         282,689 / -179,305   4,212    BP_ResourceNode219
+Iron Ore      pure    node  Miner Mk.3               480         385,303 / -189,928   4,281    BP_ResourceNode220
+Iron Ore      pure    node  Miner Mk.3               480         304,840 / -172,908   3,801    BP_ResourceNode238
+Iron Ore      pure    node  Miner Mk.3               480         297,576 / -150,186   3,973    BP_ResourceNode239
+Iron Ore      pure    node  Miner Mk.3               480         181,724 / -116,280   2,150    BP_ResourceNode39
+Iron Ore      pure    node  Miner Mk.3               480         178,062 / -120,504   2,251    BP_ResourceNode40
+Iron Ore      pure    node  Miner Mk.3               480         68,075 / -81,001     9,944    BP_ResourceNode426
+Iron Ore      pure    node  Miner Mk.3               480         70,865 / -78,126     10,452   BP_ResourceNode427
+Iron Ore      pure    node  Miner Mk.3               480         59,113 / -71,502     10,568   BP_ResourceNode430
+Iron Ore      pure    node  Miner Mk.3               480         64,576 / -71,387     10,641   BP_ResourceNode431
+Iron Ore      pure    node  Miner Mk.3               480         84,199 / -86,394     9,767    BP_ResourceNode435_26
+Iron Ore      pure    node  Miner Mk.3               480         83,509 / -90,507     9,591    BP_ResourceNode437_30
+Iron Ore      pure    node  Miner Mk.3               480         -44,869 / -139,480   7,983    BP_ResourceNode453
+Iron Ore      pure    node  Miner Mk.3               480         -43,382 / -136,820   8,046    BP_ResourceNode454
+Iron Ore      pure    node  Miner Mk.3               480         116,236 / -15,552    14,027   BP_ResourceNode457
+Iron Ore      pure    node  Miner Mk.3               480         -37,614 / -142,250   7,972    BP_ResourceNode462
+Iron Ore      pure    node  Miner Mk.3               480         124,933 / 5,226      15,574   BP_ResourceNode517
+Iron Ore      pure    node  Miner Mk.3               480         128,573 / 1,795      15,543   BP_ResourceNode518
+Iron Ore      pure    node  Miner Mk.3               480         -47,085 / -141,055   8,074    BP_ResourceNode55_1215
+Iron Ore      pure    node  Miner Mk.3               480         271,771 / 100,432    -1,295   BP_ResourceNode563
+Iron Ore      pure    node  Miner Mk.3               480         242,757 / 87,933     -617     BP_ResourceNode565_8
+Iron Ore      pure    node  Miner Mk.3               480         245,862 / 4,379      574      BP_ResourceNode567
+Iron Ore      pure    node  Miner Mk.3               480         255,908 / -3,071     3,583    BP_ResourceNode583_1
+Iron Ore      pure    node  Miner Mk.3               480         219,395 / 37,189     -1,292   BP_ResourceNode65_1865
+Iron Ore      pure    node  Miner Mk.3               480         133,637 / 205,792    -7,424   BP_ResourceNode76
+Iron Ore      pure    node  Miner Mk.3               480         -167,603 / 179,557   1,590    BP_ResourceNode80
+Iron Ore      pure    node  Miner Mk.3               480         -164,443 / 171,772   1,612    BP_ResourceNode81
+Iron Ore      pure    node  Miner Mk.3               480         -162,724 / 182,453   713      BP_ResourceNode82
+Iron Ore      pure    node  Miner Mk.3               480         164,518 / 238,318    -8,589   BP_ResourceNode95_579
+Iron Ore      normal  node  Miner Mk.3               240         -263,873 / -30,848   -412     BP_ResourceNode105_2463
+Iron Ore      normal  node  Miner Mk.3               240         -260,110 / -27,674   -640     BP_ResourceNode106
+Iron Ore      normal  node  Miner Mk.3               240         -256,244 / -29,564   -668     BP_ResourceNode107
+Iron Ore      normal  node  Miner Mk.3               240         -259,120 / -44,689   -494     BP_ResourceNode108
+Iron Ore      normal  node  Miner Mk.3               240         -261,358 / -41,228   -327     BP_ResourceNode109
+Iron Ore      normal  node  Miner Mk.3               240         -190,787 / -117,690  706      BP_ResourceNode128_5242
+Iron Ore      normal  node  Miner Mk.3               240         96,959 / 157,163     2,110    BP_ResourceNode146
+Iron Ore      normal  node  Miner Mk.3               240         96,326 / 159,762     2,103    BP_ResourceNode147
+Iron Ore      normal  node  Miner Mk.3               240         93,730 / 160,264     2,111    BP_ResourceNode148
+Iron Ore      normal  node  Miner Mk.3               240         92,725 / 163,306     1,882    BP_ResourceNode149
+Iron Ore      normal  node  Miner Mk.3               240         -258,433 / -40,561   -327     BP_ResourceNode153
+Iron Ore      normal  node  Miner Mk.3               240         -186,902 / -118,340  706      BP_ResourceNode167
+Iron Ore      normal  node  Miner Mk.3               240         -187,933 / -114,624  706      BP_ResourceNode168
+Iron Ore      normal  node  Miner Mk.3               240         268,524 / -116,944   4,207    BP_ResourceNode198
+Iron Ore      normal  node  Miner Mk.3               240         266,881 / -120,715   4,084    BP_ResourceNode199
+Iron Ore      normal  node  Miner Mk.3               240         313,010 / -133,842   4,862    BP_ResourceNode205
+Iron Ore      normal  node  Miner Mk.3               240         339,300 / -183,354   4,477    BP_ResourceNode206
+Iron Ore      normal  node  Miner Mk.3               240         338,208 / -177,564   4,959    BP_ResourceNode208
+Iron Ore      normal  node  Miner Mk.3               240         298,734 / -199,293   2,709    BP_ResourceNode218
+Iron Ore      normal  node  Miner Mk.3               240         276,674 / -195,100   2,899    BP_ResourceNode223
+Iron Ore      normal  node  Miner Mk.3               240         280,138 / -261,097   1,860    BP_ResourceNode230
+Iron Ore      normal  node  Miner Mk.3               240         374,875 / -259,903   3,232    BP_ResourceNode233
+Iron Ore      normal  node  Miner Mk.3               240         377,738 / -254,226   3,347    BP_ResourceNode236
+Iron Ore      normal  node  Miner Mk.3               240         256,612 / -197,979   3,561    BP_ResourceNode35
+Iron Ore      normal  node  Miner Mk.3               240         241,091 / -239,788   1,048    BP_ResourceNode36
+Iron Ore      normal  node  Miner Mk.3               240         -58,996 / -224,575   9,574    BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169
+Iron Ore      normal  node  Miner Mk.3               240         -49,077 / 231,708    -3,846   BP_ResourceNode496
+Iron Ore      normal  node  Miner Mk.3               240         -51,645 / 229,391    -3,846   BP_ResourceNode497_1
+Iron Ore      normal  node  Miner Mk.3               240         245,043 / -22,318    8,821    BP_ResourceNode523_UAID_40B076DF2F7987DF01_1117795413
+Iron Ore      normal  node  Miner Mk.3               240         237,725 / -23,006    8,797    BP_ResourceNode524_UAID_40B076DF2F798ADF01_1172524943
+Iron Ore      normal  node  Miner Mk.3               240         233,142 / -26,440    8,976    BP_ResourceNode528
+Iron Ore      normal  node  Miner Mk.3               240         572 / 283,802        -1,140   BP_ResourceNode543
+Iron Ore      normal  node  Miner Mk.3               240         -1,126 / 285,301     -1,140   BP_ResourceNode544
+Iron Ore      normal  node  Miner Mk.3               240         -44,922 / 302,274    -2,543   BP_ResourceNode545
+Iron Ore      normal  node  Miner Mk.3               240         -50,407 / 302,871    -2,583   BP_ResourceNode546
+Iron Ore      normal  node  Miner Mk.3               240         -54,101 / 229,417    -3,846   BP_ResourceNode551
+Iron Ore      normal  node  Miner Mk.3               240         -8,997 / 293,512     -2,527   BP_ResourceNode558
+Iron Ore      normal  node  Miner Mk.3               240         -10,234 / 291,035    -2,476   BP_ResourceNode585
+Iron Ore      normal  node  Miner Mk.3               240         245,700 / 30,065     -847     BP_ResourceNode66
+Iron Ore      normal  node  Miner Mk.3               240         133,276 / 197,857    -7,379   BP_ResourceNode73_6071
+Iron Ore      normal  node  Miner Mk.3               240         131,967 / 194,729    -7,425   BP_ResourceNode74
+Iron Ore      normal  node  Miner Mk.3               240         252,751 / 29,140     -799     BP_ResourceNode90_482
+Iron Ore      impure  node  Miner Mk.3               120         248,481 / -146,160   3,562    BP_ResourceNode12_91
+Iron Ore      impure  node  Miner Mk.3               120         242,692 / -149,433   2,591    BP_ResourceNode13
+Iron Ore      impure  node  Miner Mk.3               120         264,240 / -162,899   3,332    BP_ResourceNode173
+Iron Ore      impure  node  Miner Mk.3               120         311,230 / -128,705   4,669    BP_ResourceNode184
+Iron Ore      impure  node  Miner Mk.3               120         283,969 / -121,598   4,452    BP_ResourceNode200
+Iron Ore      impure  node  Miner Mk.3               120         330,433 / -142,400   3,966    BP_ResourceNode204_0
+Iron Ore      impure  node  Miner Mk.3               120         311,799 / -215,343   2,437    BP_ResourceNode221
+Iron Ore      impure  node  Miner Mk.3               120         314,598 / -196,773   3,906    BP_ResourceNode222
+Iron Ore      impure  node  Miner Mk.3               120         -64,963 / -201,169   6,925    BP_ResourceNode462_UAID_40B076DF2F7907E201_1624182051
+Iron Ore      impure  node  Miner Mk.3               120         -52,877 / -201,762   6,793    BP_ResourceNode462_UAID_40B076DF2F790CE201_2008279933
+Iron Ore      impure  node  Miner Mk.3               120         -94,905 / 262,678    -4,620   BP_ResourceNode488
+Iron Ore      impure  node  Miner Mk.3               120         -97,178 / 264,232    -4,626   BP_ResourceNode489
+Iron Ore      impure  node  Miner Mk.3               120         265,501 / -178,206   3,457    BP_ResourceNode49
+Iron Ore      impure  node  Miner Mk.3               120         -98,579 / 265,801    -4,635   BP_ResourceNode490
+Iron Ore      impure  node  Miner Mk.3               120         -91,268 / 253,077    -4,514   BP_ResourceNode491
+Iron Ore      impure  node  Miner Mk.3               120         -36,500 / 243,894    -2,503   BP_ResourceNode494
+Iron Ore      impure  node  Miner Mk.3               120         -35,041 / 245,805    -2,504   BP_ResourceNode495
+Iron Ore      impure  node  Miner Mk.3               120         -99,587 / 267,812    -4,661   BP_ResourceNode530
+Iron Ore      impure  node  Miner Mk.3               120         -93,267 / 254,146    -4,510   BP_ResourceNode531
+Iron Ore      impure  node  Miner Mk.3               120         -94,007 / 268,116    -3,128   BP_ResourceNode532
+Iron Ore      impure  node  Miner Mk.3               120         -92,372 / 266,082    -3,125   BP_ResourceNode533
+Iron Ore      impure  node  Miner Mk.3               120         -65,049 / 137,464    8,488    BP_ResourceNode535
+Iron Ore      impure  node  Miner Mk.3               120         -42,273 / 132,151    8,669    BP_ResourceNode536
+Iron Ore      impure  node  Miner Mk.3               120         -60,453 / 141,696    8,417    BP_ResourceNode537
+Iron Ore      impure  node  Miner Mk.3               120         -41,928 / 206,908    -2,228   BP_ResourceNode538
+Iron Ore      impure  node  Miner Mk.3               120         -43,940 / 207,992    -2,228   BP_ResourceNode539
+Iron Ore      impure  node  Miner Mk.3               120         -38,249 / 127,975    8,811    BP_ResourceNode541
+Iron Ore      impure  node  Miner Mk.3               120         -41,484 / 125,794    8,645    BP_ResourceNode542
+Iron Ore      impure  node  Miner Mk.3               120         225,651 / 147,648    -193     BP_ResourceNode563_UAID_40B076DF2F79B7E101_1869159978
+Iron Ore      impure  node  Miner Mk.3               120         221,481 / 146,594    -200     BP_ResourceNode563_UAID_40B076DF2F79B8E101_1620414156
+Iron Ore      impure  node  Miner Mk.3               120         233,433 / 145,603    -267     BP_ResourceNode563_UAID_40B076DF2F79B9E101_1570060334
+Iron Ore      impure  node  Miner Mk.3               120         233,293 / 139,880    -304     BP_ResourceNode563_UAID_40B076DF2F79BBE101_1434258671
+Iron Ore      impure  node  Miner Mk.3               120         -43,327 / 130,254    8,662    BP_ResourceNode569
+Iron Ore      impure  node  Miner Mk.3               120         -55,693 / 194,370    -2,557   BP_ResourceNode577
+Iron Ore      impure  node  Miner Mk.3               120         -57,161 / 192,773    -2,513   BP_ResourceNode578
+Iron Ore      impure  node  Miner Mk.3               120         -58,919 / 195,893    -2,196   BP_ResourceNode579
+Iron Ore      impure  node  Miner Mk.3               120         -61,757 / 194,634    -2,042   BP_ResourceNode580
+Iron Ore      impure  node  Miner Mk.3               120         -47,534 / 289,607    -2,526   BP_ResourceNode591
+Iron Ore      impure  node  Miner Mk.3               120         -50,102 / 284,478    -2,615   BP_ResourceNode592
+Limestone     pure    node  Miner Mk.3               480         -178,099 / -165,242  7,617    BP_ResourceNode110
+Limestone     pure    node  Miner Mk.3               480         -165,002 / -133,278  1,611    BP_ResourceNode113
+Limestone     pure    node  Miner Mk.3               480         -221,697 / -104,736  4,106    BP_ResourceNode163
+Limestone     pure    node  Miner Mk.3               480         -261,496 / -116,493  4,303    BP_ResourceNode164
+Limestone     pure    node  Miner Mk.3               480         -281,761 / -134,704  1,998    BP_ResourceNode165
+Limestone     pure    node  Miner Mk.3               480         -206,173 / -141,689  4,860    BP_ResourceNode166
+Limestone     pure    node  Miner Mk.3               480         311,623 / -69,811    5,620    BP_ResourceNode190
+Limestone     pure    node  Miner Mk.3               480         -280,306 / -181,363  338      BP_ResourceNode20_3137
+Limestone     pure    node  Miner Mk.3               480         -278,906 / -186,363  338      BP_ResourceNode20_UAID_04D9F5D42711A7C902_1245462149
+Limestone     pure    node  Miner Mk.3               480         391,118 / -208,703   4,998    BP_ResourceNode225
+Limestone     pure    node  Miner Mk.3               480         348,908 / -163,350   4,238    BP_ResourceNode227
+Limestone     pure    node  Miner Mk.3               480         355,116 / -122,970   5,004    BP_ResourceNode234
+Limestone     pure    node  Miner Mk.3               480         69,552 / -100,369    9,392    BP_ResourceNode440
+Limestone     pure    node  Miner Mk.3               480         -55,555 / -129,406   6,952    BP_ResourceNode463
+Limestone     pure    node  Miner Mk.3               480         50,260 / -157,153    -144     BP_ResourceNode464
+Limestone     pure    node  Miner Mk.3               480         120,085 / -9,957     10,448   BP_ResourceNode508
+Limestone     pure    node  Miner Mk.3               480         166,452 / 7,804      15,934   BP_ResourceNode516
+Limestone     pure    node  Miner Mk.3               480         -107,865 / 60,191    2,653    BP_ResourceNode521
+Limestone     pure    node  Miner Mk.3               480         -41,845 / -152,412   9,227    BP_ResourceNode54_833
+Limestone     pure    node  Miner Mk.3               480         -55,288 / 129,003    8,672    BP_ResourceNode561
+Limestone     pure    node  Miner Mk.3               480         284,986 / 111,894    -1,606   BP_ResourceNode564
+Limestone     pure    node  Miner Mk.3               480         -53,615 / 160,376    3,356    BP_ResourceNode571
+Limestone     pure    node  Miner Mk.3               480         -80,089 / 204,747    1,545    BP_ResourceNode575
+Limestone     pure    node  Miner Mk.3               480         146,861 / 115,063    12,296   BP_ResourceNode589_UAID_40B076DF2F79B2E101_1298360096
+Limestone     pure    node  Miner Mk.3               480         -227,331 / -158,278  8,948    BP_ResourceNode62
+Limestone     pure    node  Miner Mk.3               480         225,431 / -6,949     -1,550   BP_ResourceNode69_UAID_A036BCACDEB0A7A601_1261875850
+Limestone     pure    node  Miner Mk.3               480         -156,729 / 202,160   961      BP_ResourceNode84
+Limestone     pure    node  Miner Mk.3               480         -151,152 / 184,381   998      BP_ResourceNode85
+Limestone     pure    node  Miner Mk.3               480         219,901 / 42,217     -1,598   BP_ResourceNode93_5
+Limestone     normal  node  Miner Mk.3               240         -280,837 / -42,089   -1,276   BP_ResourceNode102_2068
+Limestone     normal  node  Miner Mk.3               240         -267,051 / -24,387   -724     BP_ResourceNode103
+Limestone     normal  node  Miner Mk.3               240         -273,321 / -19,667   -1,537   BP_ResourceNode104
+Limestone     normal  node  Miner Mk.3               240         -133,445 / -35,240   3,832    BP_ResourceNode118_4340
+Limestone     normal  node  Miner Mk.3               240         -145,781 / -31,969   3,281    BP_ResourceNode119
+Limestone     normal  node  Miner Mk.3               240         -90,458 / -152,279   -1,700   BP_ResourceNode124_5785
+Limestone     normal  node  Miner Mk.3               240         -173,249 / -112,173  32       BP_ResourceNode132_5908
+Limestone     normal  node  Miner Mk.3               240         109,989 / 196,759    -3,247   BP_ResourceNode133_6963
+Limestone     normal  node  Miner Mk.3               240         175,981 / -40,156    6,612    BP_ResourceNode138_590
+Limestone     normal  node  Miner Mk.3               240         158,314 / -65,003    2,591    BP_ResourceNode139_909
+Limestone     normal  node  Miner Mk.3               240         -129,599 / -96,956   4,130    BP_ResourceNode143_1543
+Limestone     normal  node  Miner Mk.3               240         -231,390 / -89,530   824      BP_ResourceNode144_1644
+Limestone     normal  node  Miner Mk.3               240         -194,906 / -25,780   -628     BP_ResourceNode145_1749
+Limestone     normal  node  Miner Mk.3               240         -268,788 / -79,095   -292     BP_ResourceNode157
+Limestone     normal  node  Miner Mk.3               240         -129,015 / -39,541   2,898    BP_ResourceNode158
+Limestone     normal  node  Miner Mk.3               240         186,164 / 77,070     1,138    BP_ResourceNode178
+Limestone     normal  node  Miner Mk.3               240         295,896 / -272,877   1,237    BP_ResourceNode186
+Limestone     normal  node  Miner Mk.3               240         225,406 / -237,057   1,043    BP_ResourceNode187_0
+Limestone     normal  node  Miner Mk.3               240         308,652 / -100,658   6,378    BP_ResourceNode189
+Limestone     normal  node  Miner Mk.3               240         370,713 / -221,971   4,225    BP_ResourceNode228
+Limestone     normal  node  Miner Mk.3               240         385,953 / -254,365   3,420    BP_ResourceNode229
+Limestone     normal  node  Miner Mk.3               240         177,198 / -86,517    2,459    BP_ResourceNode37_178
+Limestone     normal  node  Miner Mk.3               240         107,368 / -43,239    14,774   BP_ResourceNode41_1099
+Limestone     normal  node  Miner Mk.3               240         63,823 / 8,377       14,013   BP_ResourceNode42_1294
+Limestone     normal  node  Miner Mk.3               240         79,671 / -75,852     12,028   BP_ResourceNode439_1
+Limestone     normal  node  Miner Mk.3               240         67,878 / -95,777     9,362    BP_ResourceNode441
+Limestone     normal  node  Miner Mk.3               240         60,593 / -77,891     9,437    BP_ResourceNode442
+Limestone     normal  node  Miner Mk.3               240         -6,449 / -120,483    10,380   BP_ResourceNode443
+Limestone     normal  node  Miner Mk.3               240         66,757 / -150,677    -1,181   BP_ResourceNode464_UAID_40B076DF2F790FE201_1577140465
+Limestone     normal  node  Miner Mk.3               240         40,251 / -144,691    369      BP_ResourceNode464_UAID_40B076DF2F7915E201_1334543513
+Limestone     normal  node  Miner Mk.3               240         121,322 / -88,295    13,669   BP_ResourceNode465
+Limestone     normal  node  Miner Mk.3               240         168,497 / -108,030   1,587    BP_ResourceNode466
+Limestone     normal  node  Miner Mk.3               240         343,519 / -83,470    5,618    BP_ResourceNode46_2284
+Limestone     normal  node  Miner Mk.3               240         -108,120 / 261,059   -4,802   BP_ResourceNode509
+Limestone     normal  node  Miner Mk.3               240         -52,587 / 264,647    -3,820   BP_ResourceNode511
+Limestone     normal  node  Miner Mk.3               240         -89,046 / 153,285    -3,020   BP_ResourceNode512
+Limestone     normal  node  Miner Mk.3               240         -164,381 / 64,841    24,380   BP_ResourceNode521_UAID_40B076DF2F79C3E101_1100698081
+Limestone     normal  node  Miner Mk.3               240         -167,201 / 61,298    24,001   BP_ResourceNode521_UAID_40B076DF2F79C3E101_1735462083
+Limestone     normal  node  Miner Mk.3               240         3,998 / 271,121      -4,108   BP_ResourceNode548
+Limestone     normal  node  Miner Mk.3               240         4,128 / 273,242      -4,108   BP_ResourceNode549
+Limestone     normal  node  Miner Mk.3               240         16,092 / 264,153     -3,824   BP_ResourceNode550
+Limestone     normal  node  Miner Mk.3               240         -37,142 / 201,538    -3,056   BP_ResourceNode554
+Limestone     normal  node  Miner Mk.3               240         -8,701 / 283,440     -1,137   BP_ResourceNode584
+Limestone     normal  node  Miner Mk.3               240         8,342 / 147,572      -9,600   BP_ResourceNode589
+Limestone     normal  node  Miner Mk.3               240         20,776 / -134,970    16,882   BP_ResourceNode59_755
+Limestone     normal  node  Miner Mk.3               240         75,115 / -123,003    13,630   BP_ResourceNode60_984
+Limestone     normal  node  Miner Mk.3               240         270,772 / 47,036     -1,614   BP_ResourceNode67_2193
+Limestone     normal  node  Miner Mk.3               240         226,320 / -200,702   1,079    BP_ResourceNode77
+Limestone     normal  node  Miner Mk.3               240         141,568 / 230,907    -5,835   BP_ResourceNode96_886
+Limestone     normal  node  Miner Mk.3               240         245,860 / -218,934   1,312    BP_ResourceNode97_1
+Limestone     impure  node  Miner Mk.3               120         237,355 / -164,936   2,636    BP_ResourceNode181
+Limestone     impure  node  Miner Mk.3               120         244,591 / -190,903   1,833    BP_ResourceNode182
+Limestone     impure  node  Miner Mk.3               120         299,122 / -85,512    5,936    BP_ResourceNode191
+Limestone     impure  node  Miner Mk.3               120         383,046 / -92,549    207      BP_ResourceNode193
+Limestone     impure  node  Miner Mk.3               120         359,885 / -200,469   4,110    BP_ResourceNode224
+Limestone     impure  node  Miner Mk.3               120         338,761 / -205,718   4,225    BP_ResourceNode226
+Limestone     impure  node  Miner Mk.3               120         15,240 / -158,579    -1,397   BP_ResourceNode464_UAID_40B076DF2F790EE201_1850696287
+Limestone     impure  node  Miner Mk.3               120         92,495 / -132,749    701      BP_ResourceNode464_UAID_40B076DF2F7914E201_2026233335
+Limestone     impure  node  Miner Mk.3               120         -55,951 / 271,565    -3,777   BP_ResourceNode534
+Limestone     impure  node  Miner Mk.3               120         -41,301 / 288,558    -2,546   BP_ResourceNode553
+Limestone     impure  node  Miner Mk.3               120         -62,537 / 228,043    -3,279   BP_ResourceNode555
+Limestone     impure  node  Miner Mk.3               120         -110,522 / 249,722   -5,350   BP_ResourceNode556
+Limestone     impure  node  Miner Mk.3               120         -94,477 / 228,243    -2,399   BP_ResourceNode557
+Limestone     impure  node  Miner Mk.3               120         -43,322 / 239,553    -3,811   BP_ResourceNode586
+Limestone     impure  node  Miner Mk.3               120         135,005 / 123,175    12,311   BP_ResourceNode589_UAID_40B076DF2F79B1E101_1767545917
+Nitrogen Gas  pure    well  Resource Well Extractor  120         212,492 / 138,087    -126     BP_FrackingSatellite10
+Nitrogen Gas  pure    well  Resource Well Extractor  120         216,407 / 139,500    -212     BP_FrackingSatellite11
+Nitrogen Gas  pure    well  Resource Well Extractor  120         218,169 / 137,549    -209     BP_FrackingSatellite12
+Nitrogen Gas  pure    well  Resource Well Extractor  120         211,686 / 133,161    -247     BP_FrackingSatellite13
+Nitrogen Gas  pure    well  Resource Well Extractor  120         225,242 / -309,813   7,876    BP_FrackingSatellite14
+Nitrogen Gas  pure    well  Resource Well Extractor  120         221,785 / -308,346   8,244    BP_FrackingSatellite15
+Nitrogen Gas  pure    well  Resource Well Extractor  120         226,488 / -313,624   8,161    BP_FrackingSatellite17
+Nitrogen Gas  pure    well  Resource Well Extractor  120         221,264 / -312,257   7,932    BP_FrackingSatellite19
+Nitrogen Gas  pure    well  Resource Well Extractor  120         125,104 / 256,475    734      BP_FrackingSatellite2
+Nitrogen Gas  pure    well  Resource Well Extractor  120         223,981 / -314,009   7,867    BP_FrackingSatellite20
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -253,679 / -187,152  -1,241   BP_FrackingSatellite21
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -254,692 / -191,073  -1,582   BP_FrackingSatellite22
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -251,958 / -191,566  -1,741   BP_FrackingSatellite24
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -249,449 / -188,216  -1,740   BP_FrackingSatellite26
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -250,937 / -184,679  -1,457   BP_FrackingSatellite27
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -147,629 / 125,723   15,316   BP_FrackingSatellite28
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -144,342 / 124,610   15,388   BP_FrackingSatellite29
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -145,715 / 119,442   15,182   BP_FrackingSatellite30
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -142,779 / 120,243   15,175   BP_FrackingSatellite31
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -141,750 / 121,998   15,259   BP_FrackingSatellite32
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -142,911 / 118,402   14,995   BP_FrackingSatellite33
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -145,565 / 126,028   15,439   BP_FrackingSatellite34
+Nitrogen Gas  pure    well  Resource Well Extractor  120         87,917 / 102,045     10,178   BP_FrackingSatellite35
+Nitrogen Gas  pure    well  Resource Well Extractor  120         81,639 / 103,495     10,184   BP_FrackingSatellite36
+Nitrogen Gas  pure    well  Resource Well Extractor  120         88,734 / 107,723     9,992    BP_FrackingSatellite37
+Nitrogen Gas  pure    well  Resource Well Extractor  120         83,094 / 101,821     10,216   BP_FrackingSatellite38
+Nitrogen Gas  pure    well  Resource Well Extractor  120         87,991 / 105,052     10,209   BP_FrackingSatellite39
+Nitrogen Gas  pure    well  Resource Well Extractor  120         130,516 / 255,126    -294     BP_FrackingSatellite4
+Nitrogen Gas  pure    well  Resource Well Extractor  120         86,697 / 99,524      10,058   BP_FrackingSatellite40
+Nitrogen Gas  pure    well  Resource Well Extractor  120         83,988 / 107,803     10,104   BP_FrackingSatellite41
+Nitrogen Gas  pure    well  Resource Well Extractor  120         84,661 / 99,203      10,050   BP_FrackingSatellite42
+Nitrogen Gas  pure    well  Resource Well Extractor  120         81,664 / 106,668     10,241   BP_FrackingSatellite43
+Nitrogen Gas  pure    well  Resource Well Extractor  120         86,028 / 109,451     9,962    BP_FrackingSatellite44
+Nitrogen Gas  pure    well  Resource Well Extractor  120         131,025 / 257,428    238      BP_FrackingSatellite5
+Nitrogen Gas  pure    well  Resource Well Extractor  120         -253,969 / -189,214  -1,460   BP_FrackingSatellite51_1
+Nitrogen Gas  pure    well  Resource Well Extractor  120         128,216 / 258,878    890      BP_FrackingSatellite_2
+Nitrogen Gas  normal  well  Resource Well Extractor  60          220,215 / -310,721   7,880    BP_FrackingSatellite16
+Nitrogen Gas  normal  well  Resource Well Extractor  60          126,644 / 253,042    -372     BP_FrackingSatellite18_3
+Nitrogen Gas  normal  well  Resource Well Extractor  60          226,852 / -311,423   7,906    BP_FrackingSatellite23_5
+Nitrogen Gas  normal  well  Resource Well Extractor  60          -249,899 / -190,381  -1,740   BP_FrackingSatellite25
+Nitrogen Gas  normal  well  Resource Well Extractor  60          125,099 / 254,321    160      BP_FrackingSatellite3
+Nitrogen Gas  normal  well  Resource Well Extractor  60          215,726 / 132,791    -285     BP_FrackingSatellite8
+Nitrogen Gas  normal  well  Resource Well Extractor  60          218,041 / 134,223    -188     BP_FrackingSatellite9
+Nitrogen Gas  impure  well  Resource Well Extractor  30          214,660 / 137,994    -225     BP_FrackingSatellite6
+Nitrogen Gas  impure  well  Resource Well Extractor  30          213,449 / 132,707    -317     BP_FrackingSatellite7
+Raw Quartz    pure    node  Miner Mk.3               480         37,926 / 120,939     13,370   BP_ResourceNode136
+Raw Quartz    pure    node  Miner Mk.3               480         61,654 / 196,432     -3,725   BP_ResourceNode136_UAID_40B076DF2F7975DF01_1587576239
+Raw Quartz    pure    node  Miner Mk.3               480         193,980 / -5,468     10,260   BP_ResourceNode474_UAID_40B076DF2F798DDF01_1645035472
+Raw Quartz    pure    node  Miner Mk.3               480         -90,474 / 67,260     2,145    BP_ResourceNode520
+Raw Quartz    pure    node  Miner Mk.3               480         -90,370 / 63,712     2,145    BP_ResourceNode522
+Raw Quartz    pure    node  Miner Mk.3               480         -167,360 / -145,683  -1,914   BP_ResourceNode588
+Raw Quartz    pure    node  Miner Mk.3               480         -171,986 / -144,146  -2,030   BP_ResourceNode588_UAID_40B076DF2F79CEDF01_1910960903
+Raw Quartz    normal  node  Miner Mk.3               240         55,253 / 205,856     -5,763   BP_ResourceNode136_UAID_40B076DF2F7975DF01_1622351243
+Raw Quartz    normal  node  Miner Mk.3               240         34,968 / 118,464     13,410   BP_ResourceNode137_2248
+Raw Quartz    normal  node  Miner Mk.3               240         305,660 / -301,306   1,233    BP_ResourceNode231
+Raw Quartz    normal  node  Miner Mk.3               240         308,598 / -296,079   1,257    BP_ResourceNode232
+Raw Quartz    normal  node  Miner Mk.3               240         196,668 / -13,956    9,398    BP_ResourceNode474_UAID_40B076DF2F7983DF01_2128950703
+Raw Quartz    normal  node  Miner Mk.3               240         190,098 / -17,281    9,457    BP_ResourceNode474_UAID_40B076DF2F798EDF01_2134364650
+Raw Quartz    normal  node  Miner Mk.3               240         -194,230 / -140,422  -1,242   BP_ResourceNode552
+Raw Quartz    impure  node  Miner Mk.3               120         62,111 / 207,627     -4,197   BP_ResourceNode136_UAID_40B076DF2F7975DF01_1617269241
+Raw Quartz    impure  node  Miner Mk.3               120         55,042 / -130,641    7,156    BP_ResourceNode57_UAID_40B076DF2F7935DF01_1413169977
+Raw Quartz    impure  node  Miner Mk.3               120         62,290 / -137,424    8,325    BP_ResourceNode57_UAID_40B076DF2F7991DF01_1459615180
+SAM           pure    node  Miner Mk.3               480         162,899 / 65,414     9,782    BP_ResourceNode101_UAID_40B076DF2F79E7D901_2125168992
+SAM           pure    node  Miner Mk.3               480         82,559 / -219,609    8,929    BP_ResourceNode43
+SAM           pure    node  Miner Mk.3               480         -48,375 / 128,937    23,614   BP_ResourceNode519
+SAM           normal  node  Miner Mk.3               240         -182,183 / -142,367  -1,744   BP_ResourceNode135
+SAM           normal  node  Miner Mk.3               240         -24,066 / 269,858    -13,354  BP_ResourceNode172
+SAM           normal  node  Miner Mk.3               240         172,559 / -285,517   21,591   BP_ResourceNode241
+SAM           normal  node  Miner Mk.3               240         15,460 / -804        14,671   BP_ResourceNode47_3066
+SAM           normal  node  Miner Mk.3               240         -181,814 / 89,077    17,039   BP_ResourceNode519_UAID_40B076DF2F79D3D901_1586151453
+SAM           normal  node  Miner Mk.3               240         228,273 / 116,287    -1,582   BP_ResourceNode78_1097
+SAM           impure  node  Miner Mk.3               120         161,929 / 103,777    5,603    BP_ResourceNode101_1893
+SAM           impure  node  Miner Mk.3               120         119,149 / 71,321     18,674   BP_ResourceNode101_UAID_40B076DF2F79E6D901_1551800812
+SAM           impure  node  Miner Mk.3               120         80,730 / 204,812     5,722    BP_ResourceNode172_UAID_40B076DF2F79DFD901_1471130569
+SAM           impure  node  Miner Mk.3               120         272,832 / -261,866   1,088    BP_ResourceNode241_UAID_40B076DF2F7947D301_1723440520
+SAM           impure  node  Miner Mk.3               120         -46,645 / -252,947   4,931    BP_ResourceNode43_UAID_40B076DF2F7932D901_1711042113
+SAM           impure  node  Miner Mk.3               120         -80,870 / -32,419    15,657   BP_ResourceNode43_UAID_40B076DF2F7936D401_1733397541
+SAM           impure  node  Miner Mk.3               120         152,962 / -24,054    4,287    BP_ResourceNode43_UAID_40B076DF2F793ED901_1532454233
+SAM           impure  node  Miner Mk.3               120         230,542 / -33,617    2,185    BP_ResourceNode43_UAID_40B076DF2F7941D901_1404601764
+SAM           impure  node  Miner Mk.3               120         -143,612 / 20,728    19,458   BP_ResourceNode607
+SAM           impure  node  Miner Mk.3               120         132,958 / 240,893    -14,193  BP_ResourceNode99
+Sulfur        pure    node  Miner Mk.3               480         246,502 / -277,000   1,499    BP_ResourceNode624
+Sulfur        pure    node  Miner Mk.3               480         188,183 / -247,468   23,307   BP_ResourceNode71_UAID_40B076DF2F7912DC01_2042985647
+Sulfur        pure    node  Miner Mk.3               480         242,310 / 152,779    8,888    BP_ResourceNode71_UAID_40B076DF2F7923DB01_2085455593
+Sulfur        pure    node  Miner Mk.3               480         94,847 / 224,537     -86      BP_ResourceNode71_UAID_40B076DF2F7924DB01_1576108771
+Sulfur        pure    node  Miner Mk.3               480         -145,044 / 165,965   12,699   BP_ResourceNode71_UAID_40B076DF2F797CDB01_1695622247
+Sulfur        normal  node  Miner Mk.3               240         92,073 / 3,164       16,079   BP_ResourceNode467
+Sulfur        normal  node  Miner Mk.3               240         380,366 / -109,496   9,237    BP_ResourceNode613
+Sulfur        normal  node  Miner Mk.3               240         -101,382 / 91,579    8,665    BP_ResourceNode71_736
+Sulfur        normal  node  Miner Mk.3               240         96,368 / 220,401     -84      BP_ResourceNode71_UAID_40B076DF2F7929DB01_1177072656
+Sulfur        normal  node  Miner Mk.3               240         -213,023 / -170,021  -1,317   BP_ResourceNode71_UAID_40B076DF2F79B9DB01_1490254983
+Sulfur        impure  node  Miner Mk.3               120         -41,122 / -72,631    23,212   BP_ResourceNode170_363
+Sulfur        impure  node  Miner Mk.3               120         34,655 / 284,303     905      BP_ResourceNode177
+Sulfur        impure  node  Miner Mk.3               120         128,296 / -75,942    3,668    BP_ResourceNode461
+Sulfur        impure  node  Miner Mk.3               120         -39,890 / -93,579    343      BP_ResourceNode510
+Sulfur        impure  node  Miner Mk.3               120         296,500 / 13,254     -882     BP_ResourceNode582
+Sulfur        impure  node  Miner Mk.3               120         91,305 / 220,217     -79      BP_ResourceNode71_UAID_40B076DF2F7925DB01_1453678949
+Uranium       normal  node  Miner Mk.3               240         38,000 / 91,736      -4,809   BP_ResourceNode576
+Uranium       normal  node  Miner Mk.3               240         -75,893 / 51,637     19,146   BP_ResourceNode598_0
+Uranium       impure  node  Miner Mk.3               120         168,713 / 50,839     -9       BP_ResourceNode484
+Uranium       impure  node  Miner Mk.3               120         180,194 / -189,199   23,503   BP_ResourceNode484_UAID_40B076DF2F79E0DF01_2091429101
+Uranium       impure  node  Miner Mk.3               120         -132,772 / -187,579  46,528   BP_ResourceNode632
+Water         pure    well  Resource Well Extractor  120         -22,451 / 171,714    -28      BP_FrackingSatellite108
+Water         pure    well  Resource Well Extractor  120         -17,701 / 174,877    -71      BP_FrackingSatellite109
+Water         pure    well  Resource Well Extractor  120         -16,087 / 170,351    351      BP_FrackingSatellite110
+Water         pure    well  Resource Well Extractor  120         -15,612 / 172,710    239      BP_FrackingSatellite111
+Water         pure    well  Resource Well Extractor  120         -23,407 / 174,254    -438     BP_FrackingSatellite112
+Water         pure    well  Resource Well Extractor  120         -20,451 / 175,654    -100     BP_FrackingSatellite113
+Water         pure    well  Resource Well Extractor  120         -111,801 / 73,189    3,120    BP_FrackingSatellite114_7
+Water         pure    well  Resource Well Extractor  120         -111,815 / 71,121    3,062    BP_FrackingSatellite115
+Water         pure    well  Resource Well Extractor  120         -107,607 / 71,069    2,912    BP_FrackingSatellite116
+Water         pure    well  Resource Well Extractor  120         -104,692 / 73,356    3,096    BP_FrackingSatellite117
+Water         pure    well  Resource Well Extractor  120         -110,139 / 75,375    3,196    BP_FrackingSatellite118
+Water         pure    well  Resource Well Extractor  120         -104,201 / 70,977    2,859    BP_FrackingSatellite119
+Water         pure    well  Resource Well Extractor  120         -108,478 / 77,600    3,709    BP_FrackingSatellite120
+Water         pure    well  Resource Well Extractor  120         314,278 / -289,756   1,268    BP_FrackingSatellite64
+Water         pure    well  Resource Well Extractor  120         319,127 / -290,063   1,228    BP_FrackingSatellite65
+Water         pure    well  Resource Well Extractor  120         316,513 / -293,372   1,243    BP_FrackingSatellite67
+Water         pure    well  Resource Well Extractor  120         316,668 / -288,090   1,174    BP_FrackingSatellite68
+Water         pure    well  Resource Well Extractor  120         188,863 / -57,590    5,566    BP_FrackingSatellite69
+Water         pure    well  Resource Well Extractor  120         183,114 / -55,533    5,512    BP_FrackingSatellite70
+Water         pure    well  Resource Well Extractor  120         186,318 / -52,986    5,426    BP_FrackingSatellite72
+Water         pure    well  Resource Well Extractor  120         188,079 / -54,424    5,519    BP_FrackingSatellite74
+Water         pure    well  Resource Well Extractor  120         240,892 / -66,619    6,183    BP_FrackingSatellite75
+Water         pure    well  Resource Well Extractor  120         238,332 / -69,283    5,403    BP_FrackingSatellite76
+Water         pure    well  Resource Well Extractor  120         242,802 / -71,310    5,419    BP_FrackingSatellite77
+Water         pure    well  Resource Well Extractor  120         239,763 / -71,695    5,257    BP_FrackingSatellite78
+Water         pure    well  Resource Well Extractor  120         95,982 / 85,228      10,170   BP_FrackingSatellite81
+Water         pure    well  Resource Well Extractor  120         101,159 / 85,561     10,250   BP_FrackingSatellite82
+Water         pure    well  Resource Well Extractor  120         98,701 / 86,232      10,246   BP_FrackingSatellite83
+Water         pure    well  Resource Well Extractor  120         97,653 / 82,024      10,255   BP_FrackingSatellite84
+Water         pure    well  Resource Well Extractor  120         100,209 / 81,508     10,271   BP_FrackingSatellite85
+Water         pure    well  Resource Well Extractor  120         102,319 / 82,976     10,270   BP_FrackingSatellite86
+Water         pure    well  Resource Well Extractor  120         4,934 / 184,744      -10,425  BP_FrackingSatellite95
+Water         pure    well  Resource Well Extractor  120         7,164 / 183,858      -10,525  BP_FrackingSatellite96
+Water         pure    well  Resource Well Extractor  120         5,973 / 189,394      -10,358  BP_FrackingSatellite97
+Water         pure    well  Resource Well Extractor  120         9,113 / 184,870      -10,506  BP_FrackingSatellite98
+Water         pure    well  Resource Well Extractor  120         10,343 / 187,521     -10,474  BP_FrackingSatellite99
+Water         normal  well  Resource Well Extractor  60          314,408 / -292,942   1,253    BP_FrackingSatellite103_8
+Water         normal  well  Resource Well Extractor  60          -20,347 / 170,787    7        BP_FrackingSatellite121
+Water         normal  well  Resource Well Extractor  60          182,806 / -58,148    5,536    BP_FrackingSatellite71
+Water         normal  well  Resource Well Extractor  60          183,610 / -59,944    5,586    BP_FrackingSatellite73
+Water         normal  well  Resource Well Extractor  60          245,034 / -71,846    4,617    BP_FrackingSatellite79
+Water         normal  well  Resource Well Extractor  60          240,788 / -74,885    4,802    BP_FrackingSatellite80
+Water         normal  well  Resource Well Extractor  60          99,744 / 147,303     6,441    BP_FrackingSatellite87
+Water         normal  well  Resource Well Extractor  60          106,355 / 139,679    6,603    BP_FrackingSatellite88
+Water         normal  well  Resource Well Extractor  60          103,180 / 141,525    6,429    BP_FrackingSatellite91
+Water         normal  well  Resource Well Extractor  60          104,641 / 149,305    6,456    BP_FrackingSatellite92
+Water         normal  well  Resource Well Extractor  60          100,830 / 143,446    6,461    BP_FrackingSatellite93
+Water         normal  well  Resource Well Extractor  60          100,717 / 149,704    6,494    BP_FrackingSatellite94
+Water         impure  well  Resource Well Extractor  30          9,269 / 190,202      -10,441  BP_FrackingSatellite100
+Water         impure  well  Resource Well Extractor  30          3,583 / 187,082      -10,305  BP_FrackingSatellite101
+Water         impure  well  Resource Well Extractor  30          185,694 / -61,072    5,432    BP_FrackingSatellite102
+Water         impure  well  Resource Well Extractor  30          313,891 / -287,979   1,212    BP_FrackingSatellite58
+Water         impure  well  Resource Well Extractor  30          320,535 / -291,280   1,230    BP_FrackingSatellite66
+Water         impure  well  Resource Well Extractor  30          108,081 / 142,057    6,632    BP_FrackingSatellite89
+Water         impure  well  Resource Well Extractor  30          108,262 / 145,418    6,486    BP_FrackingSatellite90
 
 Totals (impure/normal/pure):
   Bauxite       17 nodes   5/6/6     0 well satellites   -        4920 items per minute

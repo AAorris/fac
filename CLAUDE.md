@@ -1,8 +1,8 @@
 # fac
 
 fac is a fast, exact command-line planner for Satisfactory factories, written
-in Zig. It reads the game's data from `docs.json` and builds up, level by
-level, from items and recipes to whole factory designs.
+in Zig. It compiles the game's data and the map's resource nodes in, and
+builds up, step by step, from items and recipes to whole factory designs.
 
 `ROADMAP.md` holds the vision, the ladder of steps (0 to 9), the
 checkpoints, and the quality rules (Q1 to Q7). Read it before planning work,
@@ -29,14 +29,16 @@ Zig 0.17.1 exactly (`build.zig.zon`), installed on Windows with winget. Zig
 than recalling older versions.
 
 ```sh
-zig build                       # zig-out/bin/fac and fac-docs
-zig build test                  # unit, property, and real-dataset tests
+zig build                       # zig-out/bin/fac
+zig build test                  # unit, property, and real-data tests
 zig build e2e                   # built fac against tests/e2e/golden
 zig build e2e -Dupdate-golden   # rewrite golden files, then read the diff
 zig build verify                # fmt check + build + test + e2e: the gate
 zig build bench                 # ReleaseSafe timings against bench/budgets.zon
 zig build run -- recipe iron plate
 zig build dist-linux            # zig-out/dist/fac-linux-x86_64: static, stripped
+zig build ir                    # regenerate src/data/fac.zon from bootstrap/
+zig build ir-check              # fail if src/data/fac.zon is stale (needs bootstrap/)
 ```
 
 ## Layout
@@ -45,37 +47,48 @@ zig build dist-linux            # zig-out/dist/fac-linux-x86_64: static, strippe
 |---|---|---|
 | `src/core/rational.zig` | Exact rational arithmetic; every quantity in fac | `std` |
 | `src/core/json_reader.zig` | The streaming JSON reader every decoder uses | `std` |
-| `src/catalog/` | The typed model: items, recipes, machines, lookup; and in `map.zig`, the map's nodes, wells, purities, and capacities | `std`, `core` |
+| `src/catalog/` | The typed model: items, recipes, machines, lookup, the `Dataset`; and in `map.zig`, the map's nodes, wells, purities, positions, and capacities | `std`, `core` |
 | `src/docs/` | Decoding docs.json (UTF-16, JSON, Unreal property text) into a catalog | `std`, `core`, `catalog` |
 | `src/mapdata/` | Decoding mapdata.json's resource nodes and well satellites into a map | `std`, `core`, `catalog` |
 | `src/cli/` | Arguments, commands, snapshots, text and JSON output | all of the above |
-| `src/fac.zig` | Library front door and the embedded dataset | |
-| `src/main.zig` | Wiring only: process, streams, exit code | `fac` |
-| `src/docs_processor/` | `fac-docs`, the build-time transform from docs.json to the dataset | `std` only |
-| `src/dataset_test.zig` | Invariants of the real dataset | `fac` |
+| `src/fac.zig` | Library front door | |
+| `src/main.zig` | Wiring only: process, streams, exit code | `fac`, `dataset` |
+| `src/ir/` | `fac-ir`, which compiles bootstrap/ into the IR | `fac` |
+| `src/data/fac.zon` | The IR: a `catalog.Dataset` as ZON. Generated; read its diffs, never edit it | |
+| `src/data/dataset.zig` | The `dataset` module: the IR imported at compile time | `fac` |
+| `src/dataset_test.zig` | Invariants of the real data, run on the IR | `fac`, `dataset` |
 | `tests/e2e/` | Golden-transcript runner, cases, and golden files | `std` |
-| `bench/` | Benchmark and budgets | `fac` |
+| `bench/` | Benchmark and budgets | `fac`, `dataset` |
 
 Dependencies point one way (Q4.1). A new module gets its own folder and is
 reached only through its front door.
 
 ## Data
 
-Outside data lives in `bootstrap/`, which is gitignored: copy it in, never
-commit it.
+fac's data is the IR, `src/data/fac.zon`: only the facts fac uses (items,
+recipes, machines; each map node's resource, purity, position, and well),
+written as ZON and committed. fac imports it at compile time, so building and
+running fac needs nothing else, and the binary carries constant data with no
+decoding at startup.
 
-| File | Source | Used by |
-|---|---|---|
-| `bootstrap/docs.json` | The game's `CommunityResources/Docs/en-US.json`, unchanged (UTF-16 LE with a byte order mark). On this machine: `C:\Program Files (x86)\Steam\steamapps\common\Satisfactory\CommunityResources\Docs\en-US.json` | The build: `fac-docs` turns it into the dataset fac embeds |
-| `bootstrap/mapdata.json` | Resource node map data from satisfactory-calculator.com, UTF-8 | The build embeds it as is; `fac resources`, `fac resource`, and `fac nodes` decode it for node positions, counts by purity, and map limits |
+The IR is generated from originals that stay local, in the gitignored
+`bootstrap/` folder:
 
-The build needs both files; in a fresh checkout it fails with
-`file_open FileNotFound ...\bootstrap\<file>` until they are copied in.
-Because fac embeds them, the built `fac` needs no files at run time. To
-update either: copy the new file in, run `zig build verify`, and read every
-failure in `src/dataset_test.zig` and the golden diffs before updating them.
-Counts there are pinned to docs.json's game data and to mapdata.json's
-`version`.
+| File | Source |
+|---|---|
+| `bootstrap/docs.json` | The game's `CommunityResources/Docs/en-US.json`, unchanged (UTF-16 LE with a byte order mark). On this machine: `C:\Program Files (x86)\Steam\steamapps\common\Satisfactory\CommunityResources\Docs\en-US.json` |
+| `bootstrap/mapdata.json` | Resource node map data from satisfactory-calculator.com, UTF-8 |
+
+To take up a game update or a newer map: copy the new original into
+`bootstrap/` unchanged, run `zig build ir`, and read the diff of
+`src/data/fac.zon`: it is the change in the game or on the map. Then run `zig
+build verify` and read every failure in `src/dataset_test.zig` and the golden
+diffs before updating them; counts there are pinned to the game data and to
+the map's `version`. Commit the IR, the pins, and the golden changes together.
+The IR refers to items and machines by index, so an added item shifts later
+indexes and makes that diff noisy; purity, position, and rate changes diff
+cleanly. With `bootstrap/` present, `zig build ir-check` proves the committed
+IR is what the originals give.
 
 ## Zig conventions
 

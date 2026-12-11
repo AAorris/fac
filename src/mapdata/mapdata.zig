@@ -180,7 +180,7 @@ const State = struct {
         }
         const diagnostic = state.diagnostic;
         diagnostic.* = .{ .where = id orelse @tagName(tab) };
-        const path = id orelse return state.missing("pathName");
+        const path = shortName(id orelse return state.missing("pathName"));
         // Geysers sit among the wells with no resource: they belong to power,
         // not extraction (ROADMAP.md, known gaps).
         if (item_key == null and tab == .resource_wells and core == null) return;
@@ -209,7 +209,7 @@ const State = struct {
             .id = path,
             .resource = resource,
             .purity = purity,
-            .core = if (tab == .resource_wells) core else null,
+            .core = if (tab == .resource_wells) shortName(core.?) else null,
             .position = .{ .x = position[0], .y = position[1], .z = position[2] },
         });
     }
@@ -271,6 +271,14 @@ fn wellIndex(wells: []const []const u8, core: []const u8) catalog.WellIndex {
     return @intCast(index);
 }
 
+/// Every actor in the map's one level shares this prefix; without it a
+/// name is still unique and reads as players see it: `BP_ResourceNode555`.
+const level_prefix = "Persistent_Level:PersistentLevel.";
+
+fn shortName(path: []const u8) []const u8 {
+    return if (std.mem.startsWith(u8, path, level_prefix)) path[level_prefix.len..] else path;
+}
+
 /// The game spells impure `RP_Inpure`; the corrected spelling is accepted
 /// too, so a fix upstream does not break fac.
 fn parsePurity(text: []const u8) ?catalog.Purity {
@@ -319,7 +327,7 @@ pub const minimal_mapdata =
     \\    {"tabId": "resource_wells", "name": "Resource wells", "options": [
     \\      {"name": "Water", "type": "Desc_Water_C", "options": [
     \\        {"layerId": "waterWellNormal", "purity": "RP_Normal", "markers": [
-    \\          {"pathName": "Level.BP_FrackingSatellite1", "type": "Desc_Water_C", "purity": "RP_Normal", "x": 100000, "y": 0, "z": 0, "core": "Level.BP_FrackingCore1"},
+    \\          {"pathName": "Persistent_Level:PersistentLevel.BP_FrackingSatellite1", "type": "Desc_Water_C", "purity": "RP_Normal", "x": 100000, "y": 0, "z": 0, "core": "Level.BP_FrackingCore1"},
     \\          {"pathName": "Level.BP_FrackingSatellite2", "type": "Desc_Water_C", "purity": "RP_Pure", "x": 106000, "y": 0, "z": 0, "core": "Level.BP_FrackingCore1"}]}]},
     \\      {"name": "Geysers", "type": "Desc_Geyser_C", "options": [
     \\        {"layerId": "geyserNormal", "purity": "RP_Normal", "markers": [
@@ -350,7 +358,7 @@ test "decodes nodes and well satellites, and skips geysers and other tabs" {
     const map = try decodeForTest(arena.allocator(), minimal_mapdata);
     try testing.expectEqualStrings("1796743281", map.version);
     try testing.expectEqual(@as(usize, 5), map.nodes.len);
-    try testing.expectEqualStrings("Level.BP_FrackingSatellite1", map.nodes[0].id);
+    try testing.expectEqualStrings("BP_FrackingSatellite1", map.nodes[0].id); // the level prefix is dropped
     try testing.expectEqual(catalog.PurityCounts{ .impure = 1, .pure = 2 }, map.count(1, .node));
     try testing.expectEqual(catalog.PurityCounts{ .normal = 1, .pure = 1 }, map.count(2, .well));
     try testing.expectEqual(catalog.PurityCounts{}, map.count(2, .node));

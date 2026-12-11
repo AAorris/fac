@@ -66,7 +66,7 @@ builds ReleaseSafe whatever `-Doptimize` says, times each case 15 times after
 | A bug fix | A test that fails before the fix (Q5.1). Run it before fixing to see it fail. |
 | Arithmetic, a solver, any algebra | Property tests of its laws with a fixed seed and thousands of cases, like `src/core/rational.zig` (Q5.2). |
 | A decoder of outside bytes | A property test over random bytes and over mutated real input, like `src/docs/docs.zig`. Errors return with a `Diagnostic`, never a panic (Q1.2). |
-| What fac reads from docs.json or mapdata.json | An invariant in `src/dataset_test.zig` that checks it across the whole real file (Q1.3), and checks the two files agree where they meet, as every map node needing an extractor that stands on it does. |
+| What fac reads from docs.json or mapdata.json | The decoder change with its fixture tests; then `zig build ir`, a read of the `src/data/fac.zon` diff, and `zig build ir-check`. And an invariant in `src/dataset_test.zig` that checks it across the whole real data (Q1.3), including where the two sources meet, as every map node needing an extractor that stands on it does. |
 | A command, flag, JSON field, or error | A row in `specs` in `src/cli/cli.zig`, its help line, and a golden case in `tests/e2e/cases.zon` for success and each failure (Q2.3). Text and JSON render the same snapshot (Q2.2). |
 | A hot path | A benchmark case in `bench/bench.zig` with a budget. |
 
@@ -101,17 +101,19 @@ End with a short report:
 
 ## Gotchas
 
-- The real dataset tests and the e2e cases decode 10 MB of UTF-16 JSON per
-  run, about 0.3 s each in a Debug build. `zig build e2e` takes about 12 s.
-  That cost is why compacting the dataset (ROADMAP step 0) is planned; do not trim cases to save time.
+- `zig build verify` does not read `bootstrap/`: fac builds from the
+  committed IR. When a change touches a decoder, the IR generator, or the
+  originals, also run `zig build ir-check` (it needs the local `bootstrap/`
+  files), and say so in the report if they were not available.
 - docs.json is UTF-16 LE with a byte order mark. Python reads it with
   `open(path, 'rb').read().decode('utf-16')`. Run Python with `-I`.
 - Counts in `src/dataset_test.zig` are pinned to the current
   `bootstrap/docs.json` and to `bootstrap/mapdata.json`'s `version`. After
   replacing either, expect them to fail; update them only after reading what
   changed in the game or on the map.
-- `bootstrap/` is gitignored, so a fresh checkout cannot build until
-  `bootstrap/docs.json` is copied in (CLAUDE.md, Data). Never commit it.
+- `bootstrap/` holds the originals, local and gitignored; never commit
+  them. Replace one only with the new file unchanged, regenerate the IR, and
+  commit the IR with the updated pins and golden files (CLAUDE.md, Data).
 - In this environment, backslash escapes inside shell heredocs can be
   rewritten before Python sees them. Edit Zig sources with the Edit tool, not
   with scripted string replacement that contains `\n`.

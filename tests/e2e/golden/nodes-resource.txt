@@ -6,11 +6,11 @@ Positions are as the map shows them; distances are in meters. Rates are per
 minute at 100% clock with the fastest extractor.
 
 Resource  Purity  Site  Fastest extractor  Per minute  Position             Height  Id
-Uranium   normal  node  Miner Mk.3         240         38,000 / 91,736      -4,809  Persistent_Level:PersistentLevel.BP_ResourceNode576
-Uranium   normal  node  Miner Mk.3         240         -75,893 / 51,637     19,146  Persistent_Level:PersistentLevel.BP_ResourceNode598_0
-Uranium   impure  node  Miner Mk.3         120         168,713 / 50,839     -9      Persistent_Level:PersistentLevel.BP_ResourceNode484
-Uranium   impure  node  Miner Mk.3         120         180,194 / -189,199   23,503  Persistent_Level:PersistentLevel.BP_ResourceNode484_UAID_40B076DF2F79E0DF01_2091429101
-Uranium   impure  node  Miner Mk.3         120         -132,772 / -187,579  46,528  Persistent_Level:PersistentLevel.BP_ResourceNode632
+Uranium   normal  node  Miner Mk.3         240         38,000 / 91,736      -4,809  BP_ResourceNode576
+Uranium   normal  node  Miner Mk.3         240         -75,893 / 51,637     19,146  BP_ResourceNode598_0
+Uranium   impure  node  Miner Mk.3         120         168,713 / 50,839     -9      BP_ResourceNode484
+Uranium   impure  node  Miner Mk.3         120         180,194 / -189,199   23,503  BP_ResourceNode484_UAID_40B076DF2F79E0DF01_2091429101
+Uranium   impure  node  Miner Mk.3         120         -132,772 / -187,579  46,528  BP_ResourceNode632
 
 Totals (impure/normal/pure):
   Uranium  5 nodes  3/2/0  0 well satellites  -  840 items per minute

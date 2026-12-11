@@ -6,8 +6,8 @@ Positions are as the map shows them; distances are in meters. Rates are per
 minute at 100% clock with the fastest extractor.
 
 Distance  Resource  Purity  Site  Fastest extractor  Per minute  Position             Height  Id
-326.44    Uranium   impure  node  Miner Mk.3         120         -132,772 / -187,579  46,528  Persistent_Level:PersistentLevel.BP_ResourceNode632
-390.79    Iron Ore  impure  node  Miner Mk.3         120         -64,963 / -201,169   6,925   Persistent_Level:PersistentLevel.BP_ResourceNode462_UAID_40B076DF2F7907E201_1624182051
+326.44    Uranium   impure  node  Miner Mk.3         120         -132,772 / -187,579  46,528  BP_ResourceNode632
+390.79    Iron Ore  impure  node  Miner Mk.3         120         -64,963 / -201,169   6,925   BP_ResourceNode462_UAID_40B076DF2F7907E201_1624182051
 
 Totals (impure/normal/pure):
   Iron Ore  1 node  1/0/0  0 well satellites  -  120 items per minute

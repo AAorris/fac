@@ -4,11 +4,11 @@
 
 const std = @import("std");
 const fac = @import("fac");
+const dataset = @import("dataset").dataset;
 
 /// Budgets in milliseconds, read from budgets.zon.
 const Budgets = struct {
-    decode_ms: f64,
-    map_decode_ms: f64,
+    catalog_init_ms: f64,
     help_cold_ms: f64,
     recipe_cold_ms: f64,
     resources_cold_ms: f64,
@@ -43,15 +43,8 @@ pub fn main(init: std.process.Init) !u8 {
         return err;
     };
 
-    // The map decodes against a catalog, so decode one first, untimed.
-    var catalog_arena: std.heap.ArenaAllocator = .init(init.gpa);
-    defer catalog_arena.deinit();
-    var docs_diagnostic: fac.docs.Diagnostic = .{};
-    const catalog = try fac.docs.decode(catalog_arena.allocator(), fac.dataset, &docs_diagnostic);
-
     const results = [_]Result{
-        try measure(io, "decode dataset (in process)", budgets.decode_ms, decodeOnce, .{init.gpa}),
-        try measure(io, "decode map (in process)", budgets.map_decode_ms, decodeMapOnce, .{ init.gpa, &catalog }),
+        try measure(io, "catalog from the IR (in process)", budgets.catalog_init_ms, catalogOnce, .{init.gpa}),
         try measure(io, "fac help (cold process)", budgets.help_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{"help"} }),
         try measure(io, "fac recipe (cold process)", budgets.recipe_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "recipe", "iron-plate" } }),
         try measure(io, "fac resources (cold process)", budgets.resources_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{"resources"} }),
@@ -90,20 +83,12 @@ fn measure(io: std.Io, name: []const u8, budget_ms: f64, comptime func: anytype,
     return .{ .name = name, .median_ms = samples[measured_runs / 2], .min_ms = samples[0], .budget_ms = budget_ms };
 }
 
-fn decodeMapOnce(gpa: std.mem.Allocator, catalog: *const fac.catalog.Catalog) !void {
+/// What every data command does before its own work: index the IR.
+fn catalogOnce(gpa: std.mem.Allocator) !void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
-    var diagnostic: fac.mapdata.Diagnostic = .{};
-    const map = try fac.mapdata.decode(arena.allocator(), fac.map_dataset, catalog.items, &diagnostic);
-    std.mem.doNotOptimizeAway(map.nodes.len);
-}
-
-fn decodeOnce(gpa: std.mem.Allocator) !void {
-    var arena: std.heap.ArenaAllocator = .init(gpa);
-    defer arena.deinit();
-    var diagnostic: fac.docs.Diagnostic = .{};
-    const data = try fac.docs.decode(arena.allocator(), fac.dataset, &diagnostic);
-    std.mem.doNotOptimizeAway(data.recipes.len);
+    const catalog = try fac.catalog.Catalog.init(arena.allocator(), dataset.items, dataset.recipes, dataset.machines);
+    std.mem.doNotOptimizeAway(catalog.producers.len);
 }
 
 fn runFac(gpa: std.mem.Allocator, io: std.Io, fac_path: []const u8, args: []const []const u8) !void {
