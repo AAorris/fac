@@ -16,12 +16,21 @@
 // its own work to a cold command, well inside the 30% margin, so the cold
 // plan budgets match the other Windows cold commands. Tighten them when they
 // are measured on Windows.
+//
+// `suggest_every_item_ms` was added 2026-12-11 for ROADMAP.md step 7, on the
+// same Linux machine: planning every item under a binding state (300 MW,
+// 800 m of reach) with its suggestions, 5.81 to 5.93 ms. With this case in
+// the bench binary, `plan_every_item_ms` reads 3.86 to 3.95 ms; without it,
+// on the same plan code, 3.64 to 3.66 ms, against 3.57 to 3.60 before step
+// 7. The plan itself grew by about 0.05 ms; the rest moves with the
+// benchmark binary's layout. Both stay under their budgets.
 .{
     .catalog_init_ms = 0.1,
     .help_cold_ms = 18,
     .recipe_cold_ms = 19,
     .resources_cold_ms = 19,
     .plan_every_item_ms = 4.5,
+    .suggest_every_item_ms = 7.6,
     .plan_hmf_cold_ms = 19,
     .plan_acu_cold_ms = 19,
 }

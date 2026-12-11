@@ -439,6 +439,68 @@ test "every item in the game plans at 1 a minute with no state, and fits the map
     }
 }
 
+test "suggestions for every item under budgets of 6 decimals, whose walk can pass i64" {
+    var data: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer data.deinit();
+    const c = try decodeDataset(data.allocator());
+    const d = try defaults(data.allocator(), c);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const tick = try Rational.init(1, 1_000_000);
+    // Plutonium Fuel Rods under 333.333333 MW passed i64 and failed the
+    // plan before the walk learned big integers.
+    for ([_][]const u8{ "333.333333", "7.123457", "0.000001" }) |budget| {
+        const s: fac.state.State = .{ .power = try Rational.parseDecimal(budget) };
+        for (0..c.items.len) |index| {
+            _ = arena.reset(.retain_capacity);
+            const a = arena.allocator();
+            const target: fac.catalog.ItemIndex = @intCast(index);
+            const p = try fac.plan.plan(a, c, d, dataset.map, s, target, .one);
+            const lift = try fac.plan.suggest(a, c, d, dataset.map, s, p);
+            const most = lift.max_per_minute orelse continue;
+            try testing.expect((try fac.plan.plan(a, c, d, dataset.map, s, target, most)).fits());
+            if (most.order(.int(fac.plan.max_rate)) == .lt) {
+                try testing.expect(!(try fac.plan.plan(a, c, d, dataset.map, s, target, try most.add(tick))).fits());
+            }
+        }
+    }
+}
+
+test "suggestions on the real map: the most fits, a tick more binds, and lifting every limit fits" {
+    var data: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer data.deinit();
+    const c = try decodeDataset(data.allocator());
+    const d = try defaults(data.allocator(), c);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const tick = try Rational.init(1, 1_000_000);
+    var lifted: usize = 0;
+    for ([_][]const u8{ "Desc_ModularFrameHeavy_C", "Desc_Computer_C", "Desc_SpaceElevatorPart_5_C", "Desc_Plastic_C" }) |key| {
+        const target = try itemIndex(c, key);
+        for ([_]u32{ 30000, 80000, 150000 }) |radius| for ([_]i64{ 100, 300, 600 }) |mw| for ([_]i64{ 1, 2, 5 }) |rate| {
+            _ = arena.reset(.retain_capacity);
+            const a = arena.allocator();
+            const s: fac.state.State = .{ .power = .int(mw), .origin = .{ .x = -104000, .y = -203000 }, .radius = radius };
+            const p = try fac.plan.plan(a, c, d, dataset.map, s, target, .int(rate));
+            const lift = try fac.plan.suggest(a, c, d, dataset.map, s, p);
+            if (lift.max_per_minute) |most| {
+                try testing.expect((try fac.plan.plan(a, c, d, dataset.map, s, target, most)).fits());
+                try testing.expect(!(try fac.plan.plan(a, c, d, dataset.map, s, target, try most.add(tick))).fits());
+            }
+            const coverable = for (lift.supply) |supply| {
+                if (supply.radius == null) break false;
+            } else true;
+            if (!coverable or p.fits()) continue;
+            var all = s;
+            if (lift.radius) |r| all.radius = r;
+            if (lift.power) |power| all.power = power;
+            try testing.expect((try fac.plan.plan(a, c, d, dataset.map, all, target, .int(rate))).fits());
+            lifted += 1;
+        };
+    }
+    try testing.expect(lifted > 20);
+}
+
 test "the plan for a Heavy Modular Frame matches the chain worked by hand" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

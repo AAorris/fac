@@ -216,7 +216,7 @@ const Spec = struct {
 };
 
 const specs = [_]Spec{
-    .{ .command = .plan, .usage = "plan <item> <rate>", .summary = "Plan making an item at a rate per minute under your state", .takes_query = true, .operand = "an item and a rate per minute, such as 'heavy modular frame 1'", .flags = &.{ .json, .state }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
+    .{ .command = .plan, .usage = "plan <item> <rate|max>", .summary = "Plan making an item at a rate per minute under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1'", .flags = &.{ .json, .state }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
     .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json}, .example = "fac items --json" },
     .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
     .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
@@ -334,7 +334,7 @@ const HelpSnapshot = struct {
             "{error, message, exit_code, query, candidates}. error is one of " ++ reasons ++
             ". candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous " ++
             "(pick one by key), the nearest commands or flags when usage, the one thing found when not_raw. " ++
-            "infeasible (a plan that does not fit your state) adds limits, the binding ones, and plan, the whole plan.";
+            "infeasible (a plan that does not fit your state) adds limits, the binding ones; suggestions, what makes it fit; and plan, the whole plan.";
     },
 
     fn text(_: HelpSnapshot, out: *Output) Error!void {
@@ -416,7 +416,7 @@ const Parsed = struct {
     /// Claims and unlocks are looked up later, since they need the data.
     event: ?state.Event = null,
     /// For `plan`: the rate per minute, the query's last word; `query` is
-    /// then the item.
+    /// then the item. Null after `max`: the most that fits.
     rate: ?Rational = null,
 };
 
@@ -615,15 +615,16 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     }
     parsed.query = words.items;
     if (spec.command == .plan) {
-        // The rate is the last word; a last word with no digit is part of
-        // the item's name, so the rate is missing.
+        // The rate is the last word, or `max`; any other last word with no
+        // digit is part of the item's name, so the rate is missing.
         const cut = std.mem.findScalarLast(u8, parsed.query, ' ');
         const text = parsed.query[if (cut) |at| at + 1 else 0..];
-        if (cut == null or std.mem.findAny(u8, text, "0123456789") == null) {
+        const max = cut != null and std.ascii.eqlIgnoreCase(text, "max");
+        if (!max and (cut == null or std.mem.findAny(u8, text, "0123456789") == null)) {
             usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
             return error.Usage;
         }
-        parsed.rate = plan.parseRate(text) orelse {
+        if (!max) parsed.rate = plan.parseRate(text) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = "plan rate", .value = text, .expected = plan.expected_rate } };
             return error.Usage;
         };
@@ -729,9 +730,13 @@ const Failure = struct {
     /// match, any of whose keys picks one. `usage`: the nearest commands or
     /// flags to an unknown one. `not_raw`: the one thing the query found.
     candidates: []const Ref = &.{},
-    /// `infeasible` only: the limits that bind, and the whole plan, as
-    /// `fac plan` prints it when the plan fits. Left out of other failures.
+    /// `infeasible` only: the limits that bind, and below the whole plan,
+    /// as `fac plan` prints it when the plan fits. Left out of other
+    /// failures.
     limits: ?[]const PlanSnapshot.LimitRow = null,
+    /// `infeasible` only: what makes the plan fit, as in the plan's own
+    /// `suggestions`.
+    suggestions: ?*const PlanSnapshot.SuggestionsRow = null,
     plan: ?*const PlanSnapshot = null,
 
     const Reason = enum {
@@ -765,12 +770,13 @@ const Failure = struct {
         return .{ .@"error" = if (code == exit_usage) .usage else .failed, .message = message.items, .exit_code = code };
     }
 
-    /// The JSON object: every field, but `limits` and `plan` only when set.
+    /// The JSON object: every field, but `limits`, `suggestions`, and
+    /// `plan` only when set.
     pub fn jsonStringify(f: Failure, jw: anytype) !void {
         try jw.beginObject();
         inline for (comptime std.meta.fieldNames(Failure)) |name| {
             const value = @field(f, name);
-            const optional = comptime std.mem.eql(u8, name, "limits") or std.mem.eql(u8, name, "plan");
+            const optional = comptime std.mem.eql(u8, name, "limits") or std.mem.eql(u8, name, "suggestions") or std.mem.eql(u8, name, "plan");
             if (!optional or value != null) {
                 try jw.objectField(name);
                 try jw.write(value);
@@ -1433,6 +1439,10 @@ const ItemFlow = struct {
 /// `plan`.
 const PlanSnapshot = struct {
     item: Ref,
+    /// What to type for the item: its name, or its key when the name also
+    /// finds another (Fuel finds Packaged Fuel's key). Text only: not in
+    /// the JSON.
+    query: []const u8,
     unit: []const u8,
     per_minute: Rational,
     /// The state the plan was made under.
@@ -1442,6 +1452,8 @@ const PlanSnapshot = struct {
     /// Every limit the state sets, binding or not: power first, then each
     /// extracted resource, in key order.
     limits: []const LimitRow,
+    /// What makes the plan fit, or how far it goes (ROADMAP.md step 7).
+    suggestions: SuggestionsRow,
     /// The flow tree, top down: the goal at depth 0, and below each item
     /// the items its step uses, at depth + 1.
     flow: []const FlowRow,
@@ -1484,6 +1496,47 @@ const PlanSnapshot = struct {
         available: Rational,
         binding: bool,
         message: []const u8,
+    };
+
+    const SuggestionsRow = struct {
+        /// The most of the item per minute that fits the state, up to the
+        /// most fac plans: exact when `fac plan` takes it as a rate (a
+        /// denominator of at most 1,000,000), else rounded down to 6
+        /// decimals. Null when no rate fits.
+        max_per_minute: ?Rational,
+        /// The same rate as `fac plan` takes it, exactly: `2/3`, `1.25`.
+        /// A number printed to 6 places can round up past the most that
+        /// fits; this cannot.
+        max_rate: ?[]const u8,
+        /// The smallest radius, in meters, that puts enough nodes in reach
+        /// for every supply limit that binds. Null when none binds in
+        /// reach, or when the map cannot cover one that binds.
+        radius_m: ?Rational,
+        /// The power budget the plan needs, rounded up to 6 decimals, with
+        /// `radius_m` in the state when it is set. Null when the state sets
+        /// no budget or it fits.
+        power_mw: ?Rational,
+        /// Each supply limit that binds, in limit order.
+        supply: []const SupplyRow,
+    };
+
+    const SupplyRow = struct {
+        resource: Ref,
+        unit: []const u8,
+        /// The plan's extractor, the slowest that works the resource.
+        machine: Ref,
+        needed: Rational,
+        available: Rational,
+        /// What every node of the resource on the map gives at 100% clock
+        /// with the plan's extractor.
+        map_per_minute: Rational,
+        /// With a reach, the smallest radius around the origin that covers
+        /// `needed`, in meters. Null without a reach, or when the whole
+        /// map does not cover it.
+        radius_m: ?Rational,
+        /// With a reach, the fewest nodes outside it to claim instead,
+        /// richest first, then nearest. Empty when `radius_m` is null.
+        claim: []const NodeRow,
     };
 
     const FlowRow = struct {
@@ -1577,9 +1630,21 @@ const PlanSnapshot = struct {
 
     const MachineTotal = struct { machine: Ref, count: u64 };
 
+    /// The JSON object: every field but `query`.
+    pub fn jsonStringify(s: PlanSnapshot, jw: anytype) !void {
+        try jw.beginObject();
+        inline for (comptime std.meta.fieldNames(PlanSnapshot)) |name| {
+            if (comptime !std.mem.eql(u8, name, "query")) {
+                try jw.objectField(name);
+                try jw.write(@field(s, name));
+            }
+        }
+        try jw.endObject();
+    }
+
     fn text(s: PlanSnapshot, out: *Output) Error!void {
         const w = out.w;
-        try w.print("Plan: {s} per minute.\n", .{try amountText(out, s.per_minute, s.unit, s.item.name)});
+        try w.print("Plan: {s} per minute.\n", .{try goalText(out, s.per_minute, s.unit, s.item.name, .nearest)});
         try w.writeAll("State: ");
         try writeSafe(w, s.state.path);
         if (!s.state.exists) {
@@ -1597,12 +1662,18 @@ const PlanSnapshot = struct {
             try w.print(", {f}: {s}.\n", .{ count(st.events, "event"), if (parts.items.len == 0) "nothing that limits a plan" else try std.mem.join(out.arena, ", ", parts.items) });
         }
 
-        try w.writeAll(if (s.fits) "\nFits.\n" else "\nDoes not fit.\n");
+        const most = s.suggestions.max_per_minute;
+        if (!s.fits) {
+            try w.writeAll("\nDoes not fit.\n");
+        } else if (most != null and most.?.order(.int(plan.max_rate)) == .lt) {
+            try w.print("\nFits, up to {s} per minute.\n", .{try goalText(out, most.?, s.unit, s.item.name, .down)});
+        } else try w.writeAll("\nFits, at any rate fac plans.\n");
         if (s.limits.len > 0) {
             var limits = try out.table(null);
             for (s.limits) |limit| try limits.row(&.{ if (limit.binding) "binds" else "fits", limit.message });
             try limits.finish();
         }
+        if (!s.fits) try s.suggestionsText(out);
 
         try w.writeAll("\nFlow, per minute. An item's later rows refer to its first; \"of\" is its total.\n");
         var flow = try out.table(&.{ "Per minute", "Item", "Made by", "Clock", "Line" });
@@ -1715,6 +1786,69 @@ const PlanSnapshot = struct {
 
         try w.writeAll("\nNotes:\n");
         for (s.notes) |note| try w.print("- {s}\n", .{note});
+    }
+
+    /// What makes the plan fit: a lower rate, or a wider reach and more
+    /// power, and per resource the radius or the claims that cover it.
+    fn suggestionsText(s: PlanSnapshot, out: *Output) Error!void {
+        const w = out.w;
+        const lift = s.suggestions;
+        try w.writeAll("\nTo fit:\n");
+        if (lift.max_per_minute) |most| {
+            try w.print("  Plan at most {s} per minute: fac plan ", .{try goalText(out, most, s.unit, s.item.name, .down)});
+            try writeSafe(w, s.query);
+            try w.writeAll(" max\n");
+        } else try w.print("  No rate of {s} fits this state.\n", .{s.item.name});
+        var lifts: std.ArrayList([]const u8) = .empty;
+        var commands: std.ArrayList([]const u8) = .empty;
+        if (lift.radius_m) |r| {
+            try lifts.append(out.arena, try out.arena.print("a radius of {f} m", .{r}));
+            try commands.append(out.arena, try out.arena.print("fac state radius {f}", .{r}));
+        }
+        if (lift.power_mw) |mw| {
+            try lifts.append(out.arena, try out.arena.print("a power budget of {f} MW", .{mw}));
+            try commands.append(out.arena, try out.arena.print("fac state power {f}", .{mw}));
+        }
+        const lifted = for (lift.supply) |row| {
+            if (row.radius_m == null) break false;
+        } else true;
+        if (lifted and lifts.items.len > 0) {
+            const unit = if (std.mem.eql(u8, s.unit, catalog.Form.liquid.unit())) " m3" else "";
+            try w.print("  Or keep {s}{s} per minute with {s}:\n", .{ try readableRate(out.arena, s.per_minute, .nearest), unit, try std.mem.join(out.arena, " and ", lifts.items) });
+            for (commands.items) |command| try w.print("    {s}\n", .{command});
+        }
+        for (lift.supply) |row| {
+            try w.print("  {s}: ", .{row.resource.name});
+            const fluid = std.mem.eql(u8, row.unit, catalog.Form.liquid.unit());
+            const unit = if (fluid) " m3" else "";
+            if (row.radius_m) |radius| {
+                try w.print("a radius of {f} m covers {f}{s} per minute, or claim {f}:\n", .{ radius, row.needed, unit, count(row.claim.len, "node") });
+            } else if (row.claim.len > 0) {
+                try w.print("no radius up to {d} m covers {f}{s} per minute; claim {f}:\n", .{ state.max_radius_m, row.needed, unit, count(row.claim.len, "node") });
+            } else {
+                try w.print("the whole map gives {f}{s} per minute with {s}, short of {f}{s}.\n", .{ row.map_per_minute, unit, row.machine.name, row.needed, unit });
+                continue;
+            }
+            var nodes = try out.table(null);
+            for (row.claim) |node| {
+                try nodes.row(&.{
+                    try out.arena.print("  {t}", .{node.purity}),
+                    try out.number(node.per_minute),
+                    try out.arena.print("{f}", .{MapPoint{ .x = node.position.x, .y = node.position.y }}),
+                    try out.arena.print("{f} m", .{node.distance_m.?}),
+                    node.id,
+                });
+            }
+            try nodes.finish();
+        }
+    }
+
+    /// A goal, its rate as a player reads it (`readableRate`): `2/3 Heavy
+    /// Modular Frame`, `30 m3 of Water`.
+    fn goalText(out: *Output, rate: Rational, unit: []const u8, name: []const u8, rounding: Rounding) Error![]const u8 {
+        const readable = try readableRate(out.arena, rate, rounding);
+        const fluid = std.mem.eql(u8, unit, catalog.Form.liquid.unit());
+        return if (fluid) out.arena.print("{s} m3 of {s}", .{ readable, name }) else out.arena.print("{s} {s}", .{ readable, name });
     }
 
     /// `1 Heavy Modular Frame`, `30 m3 of Water`; without a name, `255
@@ -2431,13 +2565,14 @@ const Session = struct {
             .exit_code = exit_failed,
             .query = parsed.query,
         };
-        const p = plan.plan(arena, session.data, defaults, session.map, now, target, parsed.rate.?) catch |err| switch (err) {
+        const planned = session.planAndSuggest(defaults, now, target, parsed.rate) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.NotPositive => unreachable, // parseRate refuses it
+            error.NotPositive => unreachable, // parseRate refuses it, and maxRate gives none
             error.Overflow, error.DivisionByZero => return session.fail(too_big),
         };
+        const p = planned.plan;
         const snapshot = try arena.create(PlanSnapshot);
-        snapshot.* = session.planSnapshot(p, defaults, now, path, log) catch |err| switch (err) {
+        snapshot.* = session.planSnapshot(p, planned.lift, defaults, now, path, log) catch |err| switch (err) {
             error.Overflow, error.DivisionByZero => return session.fail(too_big),
             else => |e| return e,
         };
@@ -2451,17 +2586,39 @@ const Session = struct {
             try messages.append(arena, limit.message);
         }
         if (!session.json) _ = try session.emit(snapshot.*);
+        const reasons = try std.mem.join(arena, "; ", messages.items);
         return session.fail(.{
             .@"error" = .infeasible,
-            .message = try arena.print("the plan does not fit: {s}", .{try std.mem.join(arena, "; ", messages.items)}),
+            .message = if (planned.none_fits)
+                try arena.print("no rate fits; at {f} per minute the plan does not fit: {s}", .{ p.per_minute, reasons })
+            else
+                try arena.print("the plan does not fit: {s}", .{reasons}),
             .exit_code = exit_failed,
             .query = parsed.query,
             .limits = binding.items,
+            .suggestions = &snapshot.suggestions,
             .plan = snapshot,
         });
     }
 
-    fn planSnapshot(session: Session, p: plan.Plan, d: resolve.Defaults, now: state.State, path: []const u8, log: Log) Error!PlanSnapshot {
+    /// The plan at `rate`, and its suggestions. Without a rate (`fac plan
+    /// <item> max`), the plan at the most that fits, or at 1 a minute
+    /// when no rate fits (`none_fits`), so the plan shows why.
+    fn planAndSuggest(session: Session, d: resolve.Defaults, now: state.State, target: catalog.ItemIndex, rate: ?Rational) (plan.Error || error{NotPositive})!struct { plan: plan.Plan, lift: plan.Suggestions, none_fits: bool } {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        var none_fits = false;
+        const per_minute = rate orelse most: {
+            const probe = try plan.plan(arena, c, d, session.map, now, target, .one);
+            const most = try plan.maxRate(arena, c, probe);
+            none_fits = most == null;
+            break :most most orelse Rational.one;
+        };
+        const p = try plan.plan(arena, c, d, session.map, now, target, per_minute);
+        return .{ .plan = p, .lift = try plan.suggest(arena, c, d, session.map, now, p), .none_fits = none_fits };
+    }
+
+    fn planSnapshot(session: Session, p: plan.Plan, lift: plan.Suggestions, d: resolve.Defaults, now: state.State, path: []const u8, log: Log) Error!PlanSnapshot {
         const arena = session.ctx.arena;
         const c = session.data;
         const hundred = Rational.int(100);
@@ -2494,18 +2651,7 @@ const Session = struct {
         var assumed = false;
         for (p.extraction, extraction, raw) |e, *row, *total| {
             const resource = c.items[e.resource];
-            const nodes = try arena.alloc(PlanSnapshot.NodeRow, e.nodes.len);
-            for (e.nodes, nodes) |used, *node_row| {
-                const node = session.map.nodes[used.node];
-                node_row.* = .{
-                    .id = node.id,
-                    .purity = node.purity,
-                    .claimed = used.claimed,
-                    .position = Point.of(node.position),
-                    .distance_m = if (origin) |o| try cmToMeters(@intCast(std.math.sqrt(node.position.horizontalDistanceSquared(o)))) else null,
-                    .per_minute = used.per_minute,
-                };
-            }
+            const nodes = try session.nodeRows(e.nodes, origin);
             row.* = .{
                 .resource = .of(resource),
                 .unit = resource.form.unit(),
@@ -2549,6 +2695,21 @@ const Session = struct {
                         });
                     },
                 },
+            };
+        }
+
+        const supply = try arena.alloc(PlanSnapshot.SupplyRow, lift.supply.len);
+        for (lift.supply, supply) |lifted, *row| {
+            const resource = c.items[lifted.resource];
+            row.* = .{
+                .resource = .of(resource),
+                .unit = resource.form.unit(),
+                .machine = .of(c.machines[lifted.machine]),
+                .needed = lifted.needed,
+                .available = lifted.available,
+                .map_per_minute = lifted.map_per_minute,
+                .radius_m = if (lifted.radius) |cm| try cmToMeters(cm) else null,
+                .claim = try session.nodeRows(lifted.claim, origin),
             };
         }
 
@@ -2604,9 +2765,15 @@ const Session = struct {
         if (p.taken_in.len > 0) try notes.append(arena, "No recipe fac knows makes what is taken in: gather it, or bring it in.");
         if (several_lines) try notes.append(arena, "Some flows need more than one line of your fastest belt or pipe; the Line column says how many.");
 
+        const item = c.items[p.target];
+        const query = switch (try c.findItem(arena, item.name)) {
+            .one => |index| if (index == p.target) item.name else item.key,
+            .many, .none => item.key,
+        };
         return .{
-            .item = .of(c.items[p.target]),
-            .unit = c.items[p.target].form.unit(),
+            .item = .of(item),
+            .query = query,
+            .unit = item.form.unit(),
             .per_minute = p.per_minute,
             .state = .{
                 .path = path,
@@ -2622,6 +2789,13 @@ const Session = struct {
             },
             .fits = p.fits(),
             .limits = limits,
+            .suggestions = .{
+                .max_per_minute = lift.max_per_minute,
+                .max_rate = if (lift.max_per_minute) |most| try exactRate(arena, most) else null,
+                .radius_m = if (lift.radius) |cm| try cmToMeters(cm) else null,
+                .power_mw = lift.power,
+                .supply = supply,
+            },
             .flow = flow,
             .steps = steps,
             .extraction = extraction,
@@ -2636,6 +2810,22 @@ const Session = struct {
             },
             .notes = notes.items,
         };
+    }
+
+    fn nodeRows(session: Session, used: []const plan.UsedNode, origin: ?catalog.Position) Error![]const PlanSnapshot.NodeRow {
+        const rows = try session.ctx.arena.alloc(PlanSnapshot.NodeRow, used.len);
+        for (used, rows) |u, *row| {
+            const node = session.map.nodes[u.node];
+            row.* = .{
+                .id = node.id,
+                .purity = node.purity,
+                .claimed = u.claimed,
+                .position = Point.of(node.position),
+                .distance_m = if (origin) |o| try cmToMeters(@intCast(std.math.sqrt(node.position.horizontalDistanceSquared(o)))) else null,
+                .per_minute = u.per_minute,
+            };
+        }
+        return rows;
     }
 
     fn itemFlows(session: Session, rates: []const resolve.ItemRate) Allocator.Error![]const ItemFlow {
@@ -2678,6 +2868,26 @@ const Session = struct {
         return null;
     }
 };
+
+/// A rate as `fac plan` reads it, exactly: a decimal when it ends within 6
+/// places, else a fraction such as `432000/497309`.
+fn exactRate(arena: Allocator, rate: Rational) Error![]const u8 {
+    if ((try rate.mul(.int(1_000_000))).den == 1) return arena.print("{f}", .{rate});
+    return arena.print("{d}/{d}", .{ rate.num, rate.den });
+}
+
+const Rounding = enum { nearest, down };
+
+/// A rate for a player to read: exact when it is a decimal of 6 places
+/// or a fraction of twelfths or less (`10/3`), else a decimal to 6 places,
+/// rounded as every number fac prints, or rounded down for a most that
+/// fits, so that the rate shown fits too.
+fn readableRate(arena: Allocator, rate: Rational, rounding: Rounding) Error![]const u8 {
+    if (rate.den <= 12) return exactRate(arena, rate);
+    if (rounding == .nearest) return arena.print("{f}", .{rate});
+    const millionths = std.math.cast(i64, @divFloor(@as(i128, rate.num) * 1_000_000, rate.den)) orelse return error.Overflow;
+    return arena.print("{f}", .{try Rational.init(millionths, 1_000_000)});
+}
 
 fn refs(comptime T: type, arena: Allocator, list: []const T, indexes: []const u16) Allocator.Error![]const Ref {
     const result = try arena.alloc(Ref, indexes.len);
@@ -3347,11 +3557,12 @@ test "a plan that does not fit prints it, says why, and exits 1" {
     try testing.expectEqual(@as(usize, 2), binding.len);
     try testing.expectEqualStrings("supply", binding[1].object.get("kind").?.string);
     try testing.expectEqualStrings("map", binding[1].object.get("scope").?.string);
-    // Other failures carry neither field.
+    // Other failures carry none of the plan's fields.
     const missing = try runInDir(a, tmp.dir, &.{ "plan", "nothing", "1", "--json" });
     try testing.expectEqual(exit_failed, missing.code);
     try testing.expect(std.mem.find(u8, missing.stderr, "\"not_found\"") != null);
     try testing.expect(std.mem.find(u8, missing.stderr, "\"limits\"") == null);
+    try testing.expect(std.mem.find(u8, missing.stderr, "\"suggestions\"") == null);
     try testing.expect(std.mem.find(u8, missing.stderr, "\"plan\"") == null);
 }
 
@@ -3365,10 +3576,40 @@ test "a plan's rate is parsed with bounds" {
         try testing.expect(std.mem.find(u8, result.stderr, "is not a rate per minute") != null);
     }
     // No rate, after a name of one word or several: the rate is missing.
-    for ([_][]const [:0]const u8{ &.{ "plan", "ingot" }, &.{ "plan", "iron", "ingot" }, &.{ "plan", "iron ingot", "many" } }) |args| {
+    for ([_][]const [:0]const u8{ &.{ "plan", "ingot" }, &.{ "plan", "iron", "ingot" }, &.{ "plan", "iron ingot", "many" }, &.{ "plan", "max" }, &.{ "plan", "iron ingot", "maximum" } }) |args| {
         const missing = try runForTest(a, args);
         try testing.expectEqual(exit_usage, missing.code);
         try testing.expect(std.mem.find(u8, missing.stderr, "'plan' needs an item and a rate per minute") != null);
+    }
+}
+
+test "a plan's suggestions: the most that fits, and 'max' plans it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    // 4 MW: a Smelter draws 4 MW for 30 ingots, a Miner Mk.1 5 MW for 120
+    // ore on the map's richest node, so an ingot a minute takes 4/30 +
+    // 5/120 = 7/40 MW, and 4 MW makes 160/7.
+    try testing.expectEqual(exit_ok, (try runInDir(a, tmp.dir, &.{ "state", "power", "4" })).code);
+    const over = try runInDir(a, tmp.dir, &.{ "plan", "iron ingot", "45", "--json" });
+    try testing.expectEqual(exit_failed, over.code);
+    const failure = try std.json.parseFromSliceLeaky(std.json.Value, a, over.stderr, .{});
+    const lift = failure.object.get("suggestions").?.object;
+    try testing.expectEqualStrings("160/7", lift.get("max_rate").?.string);
+    // The plan's own suggestions say the same.
+    try testing.expectEqualStrings("160/7", failure.object.get("plan").?.object.get("suggestions").?.object.get("max_rate").?.string);
+    // Text names it as a player reads it: sevenths as a fraction.
+    const text = try runInDir(a, tmp.dir, &.{ "plan", "iron ingot", "45" });
+    try testing.expect(std.mem.find(u8, text.stdout, "Plan at most 160/7 Iron Ingot per minute: fac plan Iron Ingot max\n") != null);
+    // 'max', in any case, plans exactly that, and it fits.
+    for ([_][:0]const u8{ "max", "Max" }) |word| {
+        const most = try runInDir(a, tmp.dir, &.{ "plan", "iron ingot", word, "--json" });
+        try testing.expectEqual(exit_ok, most.code);
+        const plan_json = try std.json.parseFromSliceLeaky(std.json.Value, a, most.stdout, .{});
+        try testing.expectEqual(@as(f64, 22.857143), plan_json.object.get("per_minute").?.float);
+        try testing.expect(plan_json.object.get("fits").?.bool);
     }
 }
 

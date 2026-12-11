@@ -104,6 +104,13 @@ exit: 0
       "message": "Limestone: needs 90 items per minute, 540 in reach with Miner Mk.1"
     }
   ],
+  "suggestions": {
+    "max_per_minute": 1.133124,
+    "max_rate": "64000/56481",
+    "radius_m": null,
+    "power_mw": null,
+    "supply": []
+  },
   "flow": [
     {
       "depth": 0,

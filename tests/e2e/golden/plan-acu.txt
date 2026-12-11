@@ -4,7 +4,7 @@ exit: 0
 Plan: 1 Adaptive Control Unit per minute.
 State: fac.state does not exist yet, so only the map limits the plan.
 
-Fits.
+Fits, up to 19.627659 Adaptive Control Unit per minute.
   fits  Coal: needs 112.5 items per minute, 4230 on the whole map with Miner Mk.1
   fits  Crude Oil: needs 126 m3 per minute, 3960 on the whole map with Oil Extractor
   fits  Copper Ore: needs 188 items per minute, 3690 on the whole map with Miner Mk.1

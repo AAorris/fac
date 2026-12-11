@@ -1,0 +1,909 @@
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+$ fac plan computer max --json
+exit: 1
+--- stdout
+--- stderr
+{
+  "error": "infeasible",
+  "message": "no rate fits; at 1 per minute the plan does not fit: Crude Oil: needs 48 m3 per minute, 0 in reach with Oil Extractor; Copper Ore: needs 24 items per minute, 0 in reach with Miner Mk.1",
+  "exit_code": 1,
+  "query": "computer",
+  "candidates": [],
+  "limits": [
+    {
+      "kind": "supply",
+      "resource": {
+        "key": "Desc_LiquidOil_C",
+        "name": "Crude Oil"
+      },
+      "unit": "m3",
+      "scope": "reach",
+      "needed": 48,
+      "available": 0,
+      "binding": true,
+      "message": "Crude Oil: needs 48 m3 per minute, 0 in reach with Oil Extractor"
+    },
+    {
+      "kind": "supply",
+      "resource": {
+        "key": "Desc_OreCopper_C",
+        "name": "Copper Ore"
+      },
+      "unit": "items",
+      "scope": "reach",
+      "needed": 24,
+      "available": 0,
+      "binding": true,
+      "message": "Copper Ore: needs 24 items per minute, 0 in reach with Miner Mk.1"
+    }
+  ],
+  "suggestions": {
+    "max_per_minute": null,
+    "max_rate": null,
+    "radius_m": 617.06,
+    "power_mw": null,
+    "supply": [
+      {
+        "resource": {
+          "key": "Desc_LiquidOil_C",
+          "name": "Crude Oil"
+        },
+        "unit": "m3",
+        "machine": {
+          "key": "Build_OilPump_C",
+          "name": "Oil Extractor"
+        },
+        "needed": 48,
+        "available": 0,
+        "map_per_minute": 3960,
+        "radius_m": 617.06,
+        "claim": [
+          {
+            "id": "BP_ResourceNode16",
+            "purity": "impure",
+            "claimed": false,
+            "position": {
+              "x": -43612,
+              "y": -190316,
+              "z": 2291
+            },
+            "distance_m": 617.05,
+            "per_minute": 60
+          }
+        ]
+      },
+      {
+        "resource": {
+          "key": "Desc_OreCopper_C",
+          "name": "Copper Ore"
+        },
+        "unit": "items",
+        "machine": {
+          "key": "Build_MinerMk1_C",
+          "name": "Miner Mk.1"
+        },
+        "needed": 24,
+        "available": 0,
+        "map_per_minute": 3690,
+        "radius_m": 603.48,
+        "claim": [
+          {
+            "id": "BP_ResourceNode162_5199",
+            "purity": "normal",
+            "claimed": false,
+            "position": {
+              "x": -163354,
+              "y": -192097,
+              "z": 10761
+            },
+            "distance_m": 603.47,
+            "per_minute": 60
+          }
+        ]
+      }
+    ]
+  },
+  "plan": {
+    "item": {
+      "key": "Desc_Computer_C",
+      "name": "Computer"
+    },
+    "unit": "items",
+    "per_minute": 1,
+    "state": {
+      "path": "fac.state",
+      "exists": true,
+      "events": 2,
+      "power_mw": null,
+      "belt": null,
+      "pipe": null,
+      "origin": {
+        "x": -104000,
+        "y": -203000
+      },
+      "radius_m": 100,
+      "claimed": 0,
+      "unlocked": 0
+    },
+    "fits": false,
+    "limits": [
+      {
+        "kind": "supply",
+        "resource": {
+          "key": "Desc_LiquidOil_C",
+          "name": "Crude Oil"
+        },
+        "unit": "m3",
+        "scope": "reach",
+        "needed": 48,
+        "available": 0,
+        "binding": true,
+        "message": "Crude Oil: needs 48 m3 per minute, 0 in reach with Oil Extractor"
+      },
+      {
+        "kind": "supply",
+        "resource": {
+          "key": "Desc_OreCopper_C",
+          "name": "Copper Ore"
+        },
+        "unit": "items",
+        "scope": "reach",
+        "needed": 24,
+        "available": 0,
+        "binding": true,
+        "message": "Copper Ore: needs 24 items per minute, 0 in reach with Miner Mk.1"
+      }
+    ],
+    "suggestions": {
+      "max_per_minute": null,
+      "max_rate": null,
+      "radius_m": 617.06,
+      "power_mw": null,
+      "supply": [
+        {
+          "resource": {
+            "key": "Desc_LiquidOil_C",
+            "name": "Crude Oil"
+          },
+          "unit": "m3",
+          "machine": {
+            "key": "Build_OilPump_C",
+            "name": "Oil Extractor"
+          },
+          "needed": 48,
+          "available": 0,
+          "map_per_minute": 3960,
+          "radius_m": 617.06,
+          "claim": [
+            {
+              "id": "BP_ResourceNode16",
+              "purity": "impure",
+              "claimed": false,
+              "position": {
+                "x": -43612,
+                "y": -190316,
+                "z": 2291
+              },
+              "distance_m": 617.05,
+              "per_minute": 60
+            }
+          ]
+        },
+        {
+          "resource": {
+            "key": "Desc_OreCopper_C",
+            "name": "Copper Ore"
+          },
+          "unit": "items",
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "needed": 24,
+          "available": 0,
+          "map_per_minute": 3690,
+          "radius_m": 603.48,
+          "claim": [
+            {
+              "id": "BP_ResourceNode162_5199",
+              "purity": "normal",
+              "claimed": false,
+              "position": {
+                "x": -163354,
+                "y": -192097,
+                "z": 10761
+              },
+              "distance_m": 603.47,
+              "per_minute": 60
+            }
+          ]
+        }
+      ]
+    },
+    "flow": [
+      {
+        "depth": 0,
+        "item": {
+          "key": "Desc_Computer_C",
+          "name": "Computer"
+        },
+        "unit": "items",
+        "per_minute": 1,
+        "total_per_minute": 1,
+        "first": true,
+        "source": "recipe",
+        "step": 0,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 1,
+        "item": {
+          "key": "Desc_CircuitBoard_C",
+          "name": "Circuit Board"
+        },
+        "unit": "items",
+        "per_minute": 4,
+        "total_per_minute": 4,
+        "first": true,
+        "source": "recipe",
+        "step": 2,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 2,
+        "item": {
+          "key": "Desc_CopperSheet_C",
+          "name": "Copper Sheet"
+        },
+        "unit": "items",
+        "per_minute": 8,
+        "total_per_minute": 8,
+        "first": true,
+        "source": "recipe",
+        "step": 3,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 3,
+        "item": {
+          "key": "Desc_CopperIngot_C",
+          "name": "Copper Ingot"
+        },
+        "unit": "items",
+        "per_minute": 16,
+        "total_per_minute": 24,
+        "first": true,
+        "source": "recipe",
+        "step": 6,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 4,
+        "item": {
+          "key": "Desc_OreCopper_C",
+          "name": "Copper Ore"
+        },
+        "unit": "items",
+        "per_minute": 24,
+        "total_per_minute": 24,
+        "first": true,
+        "source": "extracted",
+        "step": null,
+        "shows_step": false,
+        "extraction": 1,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 2,
+        "item": {
+          "key": "Desc_Plastic_C",
+          "name": "Plastic"
+        },
+        "unit": "items",
+        "per_minute": 16,
+        "total_per_minute": 32,
+        "first": true,
+        "source": "recipe",
+        "step": 4,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 3,
+        "item": {
+          "key": "Desc_LiquidOil_C",
+          "name": "Crude Oil"
+        },
+        "unit": "m3",
+        "per_minute": 48,
+        "total_per_minute": 48,
+        "first": true,
+        "source": "extracted",
+        "step": null,
+        "shows_step": false,
+        "extraction": 0,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "pipe",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 1,
+        "item": {
+          "key": "Desc_Cable_C",
+          "name": "Cable"
+        },
+        "unit": "items",
+        "per_minute": 8,
+        "total_per_minute": 8,
+        "first": true,
+        "source": "recipe",
+        "step": 1,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 2,
+        "item": {
+          "key": "Desc_Wire_C",
+          "name": "Wire"
+        },
+        "unit": "items",
+        "per_minute": 16,
+        "total_per_minute": 16,
+        "first": true,
+        "source": "recipe",
+        "step": 5,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 3,
+        "item": {
+          "key": "Desc_CopperIngot_C",
+          "name": "Copper Ingot"
+        },
+        "unit": "items",
+        "per_minute": 8,
+        "total_per_minute": 24,
+        "first": false,
+        "source": "recipe",
+        "step": 6,
+        "shows_step": false,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 1,
+        "item": {
+          "key": "Desc_Plastic_C",
+          "name": "Plastic"
+        },
+        "unit": "items",
+        "per_minute": 16,
+        "total_per_minute": 32,
+        "first": false,
+        "source": "recipe",
+        "step": 4,
+        "shows_step": false,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      }
+    ],
+    "steps": [
+      {
+        "recipe": {
+          "key": "Recipe_Computer_C",
+          "name": "Computer"
+        },
+        "machine": {
+          "key": "Build_ManufacturerMk1_C",
+          "name": "Manufacturer"
+        },
+        "makes": [
+          {
+            "key": "Desc_Computer_C",
+            "name": "Computer"
+          }
+        ],
+        "machines": 1,
+        "clock_percent": 40,
+        "machines_exact": 0.4,
+        "power_mw": 22,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_CircuitBoard_C",
+              "name": "Circuit Board"
+            },
+            "unit": "items",
+            "per_minute": 4
+          },
+          {
+            "item": {
+              "key": "Desc_Cable_C",
+              "name": "Cable"
+            },
+            "unit": "items",
+            "per_minute": 8
+          },
+          {
+            "item": {
+              "key": "Desc_Plastic_C",
+              "name": "Plastic"
+            },
+            "unit": "items",
+            "per_minute": 16
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_Computer_C",
+              "name": "Computer"
+            },
+            "unit": "items",
+            "per_minute": 1
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_Cable_C",
+          "name": "Cable"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "makes": [
+          {
+            "key": "Desc_Cable_C",
+            "name": "Cable"
+          }
+        ],
+        "machines": 1,
+        "clock_percent": 26.666667,
+        "machines_exact": 0.266667,
+        "power_mw": 1.066667,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_Wire_C",
+              "name": "Wire"
+            },
+            "unit": "items",
+            "per_minute": 16
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_Cable_C",
+              "name": "Cable"
+            },
+            "unit": "items",
+            "per_minute": 8
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_CircuitBoard_C",
+          "name": "Circuit Board"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "makes": [
+          {
+            "key": "Desc_CircuitBoard_C",
+            "name": "Circuit Board"
+          }
+        ],
+        "machines": 1,
+        "clock_percent": 53.333333,
+        "machines_exact": 0.533333,
+        "power_mw": 8,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_CopperSheet_C",
+              "name": "Copper Sheet"
+            },
+            "unit": "items",
+            "per_minute": 8
+          },
+          {
+            "item": {
+              "key": "Desc_Plastic_C",
+              "name": "Plastic"
+            },
+            "unit": "items",
+            "per_minute": 16
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_CircuitBoard_C",
+              "name": "Circuit Board"
+            },
+            "unit": "items",
+            "per_minute": 4
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_CopperSheet_C",
+          "name": "Copper Sheet"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "makes": [
+          {
+            "key": "Desc_CopperSheet_C",
+            "name": "Copper Sheet"
+          }
+        ],
+        "machines": 1,
+        "clock_percent": 80,
+        "machines_exact": 0.8,
+        "power_mw": 3.2,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_CopperIngot_C",
+              "name": "Copper Ingot"
+            },
+            "unit": "items",
+            "per_minute": 16
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_CopperSheet_C",
+              "name": "Copper Sheet"
+            },
+            "unit": "items",
+            "per_minute": 8
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_Plastic_C",
+          "name": "Plastic"
+        },
+        "machine": {
+          "key": "Build_OilRefinery_C",
+          "name": "Refinery"
+        },
+        "makes": [
+          {
+            "key": "Desc_Plastic_C",
+            "name": "Plastic"
+          }
+        ],
+        "machines": 2,
+        "clock_percent": 80,
+        "machines_exact": 1.6,
+        "power_mw": 48,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_LiquidOil_C",
+              "name": "Crude Oil"
+            },
+            "unit": "m3",
+            "per_minute": 48
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_Plastic_C",
+              "name": "Plastic"
+            },
+            "unit": "items",
+            "per_minute": 32
+          },
+          {
+            "item": {
+              "key": "Desc_HeavyOilResidue_C",
+              "name": "Heavy Oil Residue"
+            },
+            "unit": "m3",
+            "per_minute": 16
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_Wire_C",
+          "name": "Wire"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "makes": [
+          {
+            "key": "Desc_Wire_C",
+            "name": "Wire"
+          }
+        ],
+        "machines": 1,
+        "clock_percent": 53.333333,
+        "machines_exact": 0.533333,
+        "power_mw": 2.133333,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_CopperIngot_C",
+              "name": "Copper Ingot"
+            },
+            "unit": "items",
+            "per_minute": 8
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_Wire_C",
+              "name": "Wire"
+            },
+            "unit": "items",
+            "per_minute": 16
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_IngotCopper_C",
+          "name": "Copper Ingot"
+        },
+        "machine": {
+          "key": "Build_SmelterMk1_C",
+          "name": "Smelter"
+        },
+        "makes": [
+          {
+            "key": "Desc_CopperIngot_C",
+            "name": "Copper Ingot"
+          }
+        ],
+        "machines": 1,
+        "clock_percent": 80,
+        "machines_exact": 0.8,
+        "power_mw": 3.2,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_OreCopper_C",
+              "name": "Copper Ore"
+            },
+            "unit": "items",
+            "per_minute": 24
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_CopperIngot_C",
+              "name": "Copper Ingot"
+            },
+            "unit": "items",
+            "per_minute": 24
+          }
+        ],
+        "unlocked_alternates": []
+      }
+    ],
+    "extraction": [
+      {
+        "resource": {
+          "key": "Desc_LiquidOil_C",
+          "name": "Crude Oil"
+        },
+        "unit": "m3",
+        "per_minute": 48,
+        "machine": {
+          "key": "Build_OilPump_C",
+          "name": "Oil Extractor"
+        },
+        "site": "node",
+        "machines": 0,
+        "clock_percent": 0,
+        "machines_exact": 0,
+        "power_mw": 0,
+        "scope": "reach",
+        "available_per_minute": 0,
+        "nodes": [],
+        "assumed_nodes": {
+          "impure": 0,
+          "normal": 0,
+          "pure": 0
+        }
+      },
+      {
+        "resource": {
+          "key": "Desc_OreCopper_C",
+          "name": "Copper Ore"
+        },
+        "unit": "items",
+        "per_minute": 24,
+        "machine": {
+          "key": "Build_MinerMk1_C",
+          "name": "Miner Mk.1"
+        },
+        "site": "node",
+        "machines": 0,
+        "clock_percent": 0,
+        "machines_exact": 0,
+        "power_mw": 0,
+        "scope": "reach",
+        "available_per_minute": 0,
+        "nodes": [],
+        "assumed_nodes": {
+          "impure": 0,
+          "normal": 0,
+          "pure": 0
+        }
+      }
+    ],
+    "taken_in": [],
+    "surplus": [
+      {
+        "item": {
+          "key": "Desc_HeavyOilResidue_C",
+          "name": "Heavy Oil Residue"
+        },
+        "unit": "m3",
+        "per_minute": 16
+      }
+    ],
+    "totals": {
+      "power_mw": 87.6,
+      "raw": [
+        {
+          "item": {
+            "key": "Desc_LiquidOil_C",
+            "name": "Crude Oil"
+          },
+          "unit": "m3",
+          "per_minute": 48
+        },
+        {
+          "item": {
+            "key": "Desc_OreCopper_C",
+            "name": "Copper Ore"
+          },
+          "unit": "items",
+          "per_minute": 24
+        }
+      ],
+      "machines": [
+        {
+          "machine": {
+            "key": "Build_AssemblerMk1_C",
+            "name": "Assembler"
+          },
+          "count": 1
+        },
+        {
+          "machine": {
+            "key": "Build_ConstructorMk1_C",
+            "name": "Constructor"
+          },
+          "count": 3
+        },
+        {
+          "machine": {
+            "key": "Build_ManufacturerMk1_C",
+            "name": "Manufacturer"
+          },
+          "count": 1
+        },
+        {
+          "machine": {
+            "key": "Build_OilRefinery_C",
+            "name": "Refinery"
+          },
+          "count": 2
+        },
+        {
+          "machine": {
+            "key": "Build_SmelterMk1_C",
+            "name": "Smelter"
+          },
+          "count": 1
+        }
+      ],
+      "belt_mk": 1,
+      "pipe_mk": 1
+    },
+    "notes": [
+      "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
+      "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind."
+    ]
+  }
+}
+--- file fac.state
+origin -104,000 / -203,000
+radius 100

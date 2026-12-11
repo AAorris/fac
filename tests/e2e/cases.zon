@@ -131,6 +131,21 @@
     .{ .name = "plan-water", .args = .{ "plan", "water", "10" } },
     .{ .name = "plan-alternates", .setup = .{ .{ "state", "unlock", "pure iron ingot" }, .{ "state", "unlock", "cast screws" }, .{ "state", "belt", "1" } }, .args = .{ "plan", "reinforced iron plate", "10" } },
     .{ .name = "plan-state-file", .setup = .{.{ "state", "power", "10", "--state", "mine.state" }}, .args = .{ "plan", "iron plate", "30", "--state=mine.state" } },
+    // Suggestions (step 7): the most that fits, and the radius, claims,
+    // and power that lift every limit; `max` plans the most that fits.
+    .{ .name = "plan-suggest", .setup = .{ .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "800" } }, .args = .{ "plan", "heavy modular frame", "2" } },
+    .{ .name = "plan-suggest-json", .setup = .{ .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "800" } }, .args = .{ "plan", "heavy modular frame", "2", "--json" } },
+    .{ .name = "plan-suggest-map", .args = .{ "plan", "heavy modular frame", "50" } },
+    .{ .name = "plan-max", .setup = .{ .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "800" } }, .args = .{ "plan", "heavy modular frame", "max" } },
+    .{ .name = "plan-max-json", .setup = .{ .{ "state", "power", "600" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "adaptive control unit", "MAX", "--json" } },
+    .{ .name = "plan-max-none", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "computer", "max" } },
+    .{ .name = "plan-max-none-json", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "computer", "max", "--json" } },
+    .{ .name = "error-plan-max-only", .args = .{ "plan", "max" } },
+    // Past the widest radius, claims still cover it.
+    .{ .name = "plan-suggest-claim-far", .setup = .{ .{ "state", "origin", "-2,900,000 / 0" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "iron plate", "1" } },
+    // Fuel's name also finds Packaged Fuel's key, so the command names its key.
+    .{ .name = "plan-suggest-ambiguous-name", .setup = .{.{ "state", "power", "1" }}, .args = .{ "plan", "Desc_LiquidFuel_C", "1000" } },
+
     .{ .name = "error-plan-bad-rate", .args = .{ "plan", "computer", "0" } },
     .{ .name = "error-plan-missing-rate", .args = .{ "plan", "computer" } },
     .{ .name = "error-plan-missing-rate-long", .args = .{ "plan", "heavy", "modular", "frame" } },

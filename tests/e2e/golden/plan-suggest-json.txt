@@ -1,0 +1,1519 @@
+# setup: fac state power 300
+# setup: fac state belt 2
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 800
+$ fac plan 'heavy modular frame' 2 --json
+exit: 1
+--- stdout
+--- stderr
+{
+  "error": "infeasible",
+  "message": "the plan does not fit: power: needs up to 480 MW, budget 300 MW; Iron Ore: needs 480 items per minute, 240 in reach with Miner Mk.1; Limestone: needs 180 items per minute, 60 in reach with Miner Mk.1",
+  "exit_code": 1,
+  "query": "heavy modular frame",
+  "candidates": [],
+  "limits": [
+    {
+      "kind": "power",
+      "resource": null,
+      "unit": "MW",
+      "scope": null,
+      "needed": 480,
+      "available": 300,
+      "binding": true,
+      "message": "power: needs up to 480 MW, budget 300 MW"
+    },
+    {
+      "kind": "supply",
+      "resource": {
+        "key": "Desc_OreIron_C",
+        "name": "Iron Ore"
+      },
+      "unit": "items",
+      "scope": "reach",
+      "needed": 480,
+      "available": 240,
+      "binding": true,
+      "message": "Iron Ore: needs 480 items per minute, 240 in reach with Miner Mk.1"
+    },
+    {
+      "kind": "supply",
+      "resource": {
+        "key": "Desc_Stone_C",
+        "name": "Limestone"
+      },
+      "unit": "items",
+      "scope": "reach",
+      "needed": 180,
+      "available": 60,
+      "binding": true,
+      "message": "Limestone: needs 180 items per minute, 60 in reach with Miner Mk.1"
+    }
+  ],
+  "suggestions": {
+    "max_per_minute": 0.666667,
+    "max_rate": "2/3",
+    "radius_m": 867.83,
+    "power_mw": 492.5,
+    "supply": [
+      {
+        "resource": {
+          "key": "Desc_OreIron_C",
+          "name": "Iron Ore"
+        },
+        "unit": "items",
+        "machine": {
+          "key": "Build_MinerMk1_C",
+          "name": "Miner Mk.1"
+        },
+        "needed": 480,
+        "available": 240,
+        "map_per_minute": 9210,
+        "radius_m": 867.83,
+        "claim": [
+          {
+            "id": "BP_ResourceNode55_1215",
+            "purity": "pure",
+            "claimed": false,
+            "position": {
+              "x": -47085,
+              "y": -141055,
+              "z": 8074
+            },
+            "distance_m": 841.21,
+            "per_minute": 120
+          },
+          {
+            "id": "BP_ResourceNode453",
+            "purity": "pure",
+            "claimed": false,
+            "position": {
+              "x": -44869,
+              "y": -139480,
+              "z": 7983
+            },
+            "distance_m": 867.82,
+            "per_minute": 120
+          }
+        ]
+      },
+      {
+        "resource": {
+          "key": "Desc_Stone_C",
+          "name": "Limestone"
+        },
+        "unit": "items",
+        "machine": {
+          "key": "Build_MinerMk1_C",
+          "name": "Miner Mk.1"
+        },
+        "needed": 180,
+        "available": 60,
+        "map_per_minute": 6930,
+        "radius_m": 801.4,
+        "claim": [
+          {
+            "id": "BP_ResourceNode54_833",
+            "purity": "pure",
+            "claimed": false,
+            "position": {
+              "x": -41845,
+              "y": -152412,
+              "z": 9227
+            },
+            "distance_m": 801.39,
+            "per_minute": 120
+          }
+        ]
+      }
+    ]
+  },
+  "plan": {
+    "item": {
+      "key": "Desc_ModularFrameHeavy_C",
+      "name": "Heavy Modular Frame"
+    },
+    "unit": "items",
+    "per_minute": 2,
+    "state": {
+      "path": "fac.state",
+      "exists": true,
+      "events": 4,
+      "power_mw": 300,
+      "belt": 2,
+      "pipe": null,
+      "origin": {
+        "x": -104000,
+        "y": -203000
+      },
+      "radius_m": 800,
+      "claimed": 0,
+      "unlocked": 0
+    },
+    "fits": false,
+    "limits": [
+      {
+        "kind": "power",
+        "resource": null,
+        "unit": "MW",
+        "scope": null,
+        "needed": 480,
+        "available": 300,
+        "binding": true,
+        "message": "power: needs up to 480 MW, budget 300 MW"
+      },
+      {
+        "kind": "supply",
+        "resource": {
+          "key": "Desc_Coal_C",
+          "name": "Coal"
+        },
+        "unit": "items",
+        "scope": "reach",
+        "needed": 180,
+        "available": 240,
+        "binding": false,
+        "message": "Coal: needs 180 items per minute, 240 in reach with Miner Mk.1"
+      },
+      {
+        "kind": "supply",
+        "resource": {
+          "key": "Desc_OreIron_C",
+          "name": "Iron Ore"
+        },
+        "unit": "items",
+        "scope": "reach",
+        "needed": 480,
+        "available": 240,
+        "binding": true,
+        "message": "Iron Ore: needs 480 items per minute, 240 in reach with Miner Mk.1"
+      },
+      {
+        "kind": "supply",
+        "resource": {
+          "key": "Desc_Stone_C",
+          "name": "Limestone"
+        },
+        "unit": "items",
+        "scope": "reach",
+        "needed": 180,
+        "available": 60,
+        "binding": true,
+        "message": "Limestone: needs 180 items per minute, 60 in reach with Miner Mk.1"
+      }
+    ],
+    "suggestions": {
+      "max_per_minute": 0.666667,
+      "max_rate": "2/3",
+      "radius_m": 867.83,
+      "power_mw": 492.5,
+      "supply": [
+        {
+          "resource": {
+            "key": "Desc_OreIron_C",
+            "name": "Iron Ore"
+          },
+          "unit": "items",
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "needed": 480,
+          "available": 240,
+          "map_per_minute": 9210,
+          "radius_m": 867.83,
+          "claim": [
+            {
+              "id": "BP_ResourceNode55_1215",
+              "purity": "pure",
+              "claimed": false,
+              "position": {
+                "x": -47085,
+                "y": -141055,
+                "z": 8074
+              },
+              "distance_m": 841.21,
+              "per_minute": 120
+            },
+            {
+              "id": "BP_ResourceNode453",
+              "purity": "pure",
+              "claimed": false,
+              "position": {
+                "x": -44869,
+                "y": -139480,
+                "z": 7983
+              },
+              "distance_m": 867.82,
+              "per_minute": 120
+            }
+          ]
+        },
+        {
+          "resource": {
+            "key": "Desc_Stone_C",
+            "name": "Limestone"
+          },
+          "unit": "items",
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "needed": 180,
+          "available": 60,
+          "map_per_minute": 6930,
+          "radius_m": 801.4,
+          "claim": [
+            {
+              "id": "BP_ResourceNode54_833",
+              "purity": "pure",
+              "claimed": false,
+              "position": {
+                "x": -41845,
+                "y": -152412,
+                "z": 9227
+              },
+              "distance_m": 801.39,
+              "per_minute": 120
+            }
+          ]
+        }
+      ]
+    },
+    "flow": [
+      {
+        "depth": 0,
+        "item": {
+          "key": "Desc_ModularFrameHeavy_C",
+          "name": "Heavy Modular Frame"
+        },
+        "unit": "items",
+        "per_minute": 2,
+        "total_per_minute": 2,
+        "first": true,
+        "source": "recipe",
+        "step": 0,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 1,
+        "item": {
+          "key": "Desc_ModularFrame_C",
+          "name": "Modular Frame"
+        },
+        "unit": "items",
+        "per_minute": 10,
+        "total_per_minute": 10,
+        "first": true,
+        "source": "recipe",
+        "step": 2,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 2,
+        "item": {
+          "key": "Desc_IronPlateReinforced_C",
+          "name": "Reinforced Iron Plate"
+        },
+        "unit": "items",
+        "per_minute": 15,
+        "total_per_minute": 15,
+        "first": true,
+        "source": "recipe",
+        "step": 6,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 3,
+        "item": {
+          "key": "Desc_IronPlate_C",
+          "name": "Iron Plate"
+        },
+        "unit": "items",
+        "per_minute": 90,
+        "total_per_minute": 90,
+        "first": true,
+        "source": "recipe",
+        "step": 7,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 1
+        }
+      },
+      {
+        "depth": 4,
+        "item": {
+          "key": "Desc_IronIngot_C",
+          "name": "Iron Ingot"
+        },
+        "unit": "items",
+        "per_minute": 135,
+        "total_per_minute": 300,
+        "first": true,
+        "source": "recipe",
+        "step": 11,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 2
+        }
+      },
+      {
+        "depth": 5,
+        "item": {
+          "key": "Desc_OreIron_C",
+          "name": "Iron Ore"
+        },
+        "unit": "items",
+        "per_minute": 300,
+        "total_per_minute": 480,
+        "first": true,
+        "source": "extracted",
+        "step": null,
+        "shows_step": false,
+        "extraction": 1,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 3
+        }
+      },
+      {
+        "depth": 3,
+        "item": {
+          "key": "Desc_IronScrew_C",
+          "name": "Screws"
+        },
+        "unit": "items",
+        "per_minute": 180,
+        "total_per_minute": 420,
+        "first": true,
+        "source": "recipe",
+        "step": 8,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 2
+        }
+      },
+      {
+        "depth": 4,
+        "item": {
+          "key": "Desc_IronRod_C",
+          "name": "Iron Rod"
+        },
+        "unit": "items",
+        "per_minute": 105,
+        "total_per_minute": 165,
+        "first": true,
+        "source": "recipe",
+        "step": 9,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 1
+        }
+      },
+      {
+        "depth": 5,
+        "item": {
+          "key": "Desc_IronIngot_C",
+          "name": "Iron Ingot"
+        },
+        "unit": "items",
+        "per_minute": 165,
+        "total_per_minute": 300,
+        "first": false,
+        "source": "recipe",
+        "step": 11,
+        "shows_step": false,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 2
+        }
+      },
+      {
+        "depth": 2,
+        "item": {
+          "key": "Desc_IronRod_C",
+          "name": "Iron Rod"
+        },
+        "unit": "items",
+        "per_minute": 60,
+        "total_per_minute": 165,
+        "first": false,
+        "source": "recipe",
+        "step": 9,
+        "shows_step": false,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 1,
+        "item": {
+          "key": "Desc_SteelPipe_C",
+          "name": "Steel Pipe"
+        },
+        "unit": "items",
+        "per_minute": 40,
+        "total_per_minute": 40,
+        "first": true,
+        "source": "recipe",
+        "step": 4,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 2,
+        "item": {
+          "key": "Desc_SteelIngot_C",
+          "name": "Steel Ingot"
+        },
+        "unit": "items",
+        "per_minute": 60,
+        "total_per_minute": 180,
+        "first": true,
+        "source": "recipe",
+        "step": 5,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 3,
+        "item": {
+          "key": "Desc_OreIron_C",
+          "name": "Iron Ore"
+        },
+        "unit": "items",
+        "per_minute": 180,
+        "total_per_minute": 480,
+        "first": false,
+        "source": "extracted",
+        "step": null,
+        "shows_step": false,
+        "extraction": 1,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 2
+        }
+      },
+      {
+        "depth": 3,
+        "item": {
+          "key": "Desc_Coal_C",
+          "name": "Coal"
+        },
+        "unit": "items",
+        "per_minute": 180,
+        "total_per_minute": 180,
+        "first": true,
+        "source": "extracted",
+        "step": null,
+        "shows_step": false,
+        "extraction": 0,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 2
+        }
+      },
+      {
+        "depth": 1,
+        "item": {
+          "key": "Desc_SteelPlateReinforced_C",
+          "name": "Encased Industrial Beam"
+        },
+        "unit": "items",
+        "per_minute": 10,
+        "total_per_minute": 10,
+        "first": true,
+        "source": "recipe",
+        "step": 1,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 2,
+        "item": {
+          "key": "Desc_SteelPlate_C",
+          "name": "Steel Beam"
+        },
+        "unit": "items",
+        "per_minute": 30,
+        "total_per_minute": 30,
+        "first": true,
+        "source": "recipe",
+        "step": 3,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 3,
+        "item": {
+          "key": "Desc_SteelIngot_C",
+          "name": "Steel Ingot"
+        },
+        "unit": "items",
+        "per_minute": 120,
+        "total_per_minute": 180,
+        "first": false,
+        "source": "recipe",
+        "step": 5,
+        "shows_step": false,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 1
+        }
+      },
+      {
+        "depth": 2,
+        "item": {
+          "key": "Desc_Cement_C",
+          "name": "Concrete"
+        },
+        "unit": "items",
+        "per_minute": 60,
+        "total_per_minute": 60,
+        "first": true,
+        "source": "recipe",
+        "step": 10,
+        "shows_step": true,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 1,
+          "count": 1
+        }
+      },
+      {
+        "depth": 3,
+        "item": {
+          "key": "Desc_Stone_C",
+          "name": "Limestone"
+        },
+        "unit": "items",
+        "per_minute": 180,
+        "total_per_minute": 180,
+        "first": true,
+        "source": "extracted",
+        "step": null,
+        "shows_step": false,
+        "extraction": 2,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 2
+        }
+      },
+      {
+        "depth": 1,
+        "item": {
+          "key": "Desc_IronScrew_C",
+          "name": "Screws"
+        },
+        "unit": "items",
+        "per_minute": 240,
+        "total_per_minute": 420,
+        "first": false,
+        "source": "recipe",
+        "step": 8,
+        "shows_step": false,
+        "extraction": null,
+        "byproduct_per_minute": 0,
+        "line": {
+          "carrier": "belt",
+          "mk": 2,
+          "count": 2
+        }
+      }
+    ],
+    "steps": [
+      {
+        "recipe": {
+          "key": "Recipe_ModularFrameHeavy_C",
+          "name": "Heavy Modular Frame"
+        },
+        "machine": {
+          "key": "Build_ManufacturerMk1_C",
+          "name": "Manufacturer"
+        },
+        "makes": [
+          {
+            "key": "Desc_ModularFrameHeavy_C",
+            "name": "Heavy Modular Frame"
+          }
+        ],
+        "machines": 1,
+        "clock_percent": 100,
+        "machines_exact": 1,
+        "power_mw": 55,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_ModularFrame_C",
+              "name": "Modular Frame"
+            },
+            "unit": "items",
+            "per_minute": 10
+          },
+          {
+            "item": {
+              "key": "Desc_SteelPipe_C",
+              "name": "Steel Pipe"
+            },
+            "unit": "items",
+            "per_minute": 40
+          },
+          {
+            "item": {
+              "key": "Desc_SteelPlateReinforced_C",
+              "name": "Encased Industrial Beam"
+            },
+            "unit": "items",
+            "per_minute": 10
+          },
+          {
+            "item": {
+              "key": "Desc_IronScrew_C",
+              "name": "Screws"
+            },
+            "unit": "items",
+            "per_minute": 240
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_ModularFrameHeavy_C",
+              "name": "Heavy Modular Frame"
+            },
+            "unit": "items",
+            "per_minute": 2
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_EncasedIndustrialBeam_C",
+          "name": "Encased Industrial Beam"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "makes": [
+          {
+            "key": "Desc_SteelPlateReinforced_C",
+            "name": "Encased Industrial Beam"
+          }
+        ],
+        "machines": 2,
+        "clock_percent": 83.333333,
+        "machines_exact": 1.666667,
+        "power_mw": 25,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_SteelPlate_C",
+              "name": "Steel Beam"
+            },
+            "unit": "items",
+            "per_minute": 30
+          },
+          {
+            "item": {
+              "key": "Desc_Cement_C",
+              "name": "Concrete"
+            },
+            "unit": "items",
+            "per_minute": 60
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_SteelPlateReinforced_C",
+              "name": "Encased Industrial Beam"
+            },
+            "unit": "items",
+            "per_minute": 10
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_ModularFrame_C",
+          "name": "Modular Frame"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "makes": [
+          {
+            "key": "Desc_ModularFrame_C",
+            "name": "Modular Frame"
+          }
+        ],
+        "machines": 5,
+        "clock_percent": 100,
+        "machines_exact": 5,
+        "power_mw": 75,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_IronPlateReinforced_C",
+              "name": "Reinforced Iron Plate"
+            },
+            "unit": "items",
+            "per_minute": 15
+          },
+          {
+            "item": {
+              "key": "Desc_IronRod_C",
+              "name": "Iron Rod"
+            },
+            "unit": "items",
+            "per_minute": 60
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_ModularFrame_C",
+              "name": "Modular Frame"
+            },
+            "unit": "items",
+            "per_minute": 10
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_SteelBeam_C",
+          "name": "Steel Beam"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "makes": [
+          {
+            "key": "Desc_SteelPlate_C",
+            "name": "Steel Beam"
+          }
+        ],
+        "machines": 2,
+        "clock_percent": 100,
+        "machines_exact": 2,
+        "power_mw": 8,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_SteelIngot_C",
+              "name": "Steel Ingot"
+            },
+            "unit": "items",
+            "per_minute": 120
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_SteelPlate_C",
+              "name": "Steel Beam"
+            },
+            "unit": "items",
+            "per_minute": 30
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_SteelPipe_C",
+          "name": "Steel Pipe"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "makes": [
+          {
+            "key": "Desc_SteelPipe_C",
+            "name": "Steel Pipe"
+          }
+        ],
+        "machines": 2,
+        "clock_percent": 100,
+        "machines_exact": 2,
+        "power_mw": 8,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_SteelIngot_C",
+              "name": "Steel Ingot"
+            },
+            "unit": "items",
+            "per_minute": 60
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_SteelPipe_C",
+              "name": "Steel Pipe"
+            },
+            "unit": "items",
+            "per_minute": 40
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_IngotSteel_C",
+          "name": "Steel Ingot"
+        },
+        "machine": {
+          "key": "Build_FoundryMk1_C",
+          "name": "Foundry"
+        },
+        "makes": [
+          {
+            "key": "Desc_SteelIngot_C",
+            "name": "Steel Ingot"
+          }
+        ],
+        "machines": 4,
+        "clock_percent": 100,
+        "machines_exact": 4,
+        "power_mw": 64,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_OreIron_C",
+              "name": "Iron Ore"
+            },
+            "unit": "items",
+            "per_minute": 180
+          },
+          {
+            "item": {
+              "key": "Desc_Coal_C",
+              "name": "Coal"
+            },
+            "unit": "items",
+            "per_minute": 180
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_SteelIngot_C",
+              "name": "Steel Ingot"
+            },
+            "unit": "items",
+            "per_minute": 180
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_IronPlateReinforced_C",
+          "name": "Reinforced Iron Plate"
+        },
+        "machine": {
+          "key": "Build_AssemblerMk1_C",
+          "name": "Assembler"
+        },
+        "makes": [
+          {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          }
+        ],
+        "machines": 3,
+        "clock_percent": 100,
+        "machines_exact": 3,
+        "power_mw": 45,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_IronPlate_C",
+              "name": "Iron Plate"
+            },
+            "unit": "items",
+            "per_minute": 90
+          },
+          {
+            "item": {
+              "key": "Desc_IronScrew_C",
+              "name": "Screws"
+            },
+            "unit": "items",
+            "per_minute": 180
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_IronPlateReinforced_C",
+              "name": "Reinforced Iron Plate"
+            },
+            "unit": "items",
+            "per_minute": 15
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_IronPlate_C",
+          "name": "Iron Plate"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "makes": [
+          {
+            "key": "Desc_IronPlate_C",
+            "name": "Iron Plate"
+          }
+        ],
+        "machines": 5,
+        "clock_percent": 90,
+        "machines_exact": 4.5,
+        "power_mw": 18,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_IronIngot_C",
+              "name": "Iron Ingot"
+            },
+            "unit": "items",
+            "per_minute": 135
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_IronPlate_C",
+              "name": "Iron Plate"
+            },
+            "unit": "items",
+            "per_minute": 90
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_Screw_C",
+          "name": "Screws"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "makes": [
+          {
+            "key": "Desc_IronScrew_C",
+            "name": "Screws"
+          }
+        ],
+        "machines": 11,
+        "clock_percent": 95.454545,
+        "machines_exact": 10.5,
+        "power_mw": 42,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_IronRod_C",
+              "name": "Iron Rod"
+            },
+            "unit": "items",
+            "per_minute": 105
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_IronScrew_C",
+              "name": "Screws"
+            },
+            "unit": "items",
+            "per_minute": 420
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_IronRod_C",
+          "name": "Iron Rod"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "makes": [
+          {
+            "key": "Desc_IronRod_C",
+            "name": "Iron Rod"
+          }
+        ],
+        "machines": 11,
+        "clock_percent": 100,
+        "machines_exact": 11,
+        "power_mw": 44,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_IronIngot_C",
+              "name": "Iron Ingot"
+            },
+            "unit": "items",
+            "per_minute": 165
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_IronRod_C",
+              "name": "Iron Rod"
+            },
+            "unit": "items",
+            "per_minute": 165
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_Concrete_C",
+          "name": "Concrete"
+        },
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "makes": [
+          {
+            "key": "Desc_Cement_C",
+            "name": "Concrete"
+          }
+        ],
+        "machines": 4,
+        "clock_percent": 100,
+        "machines_exact": 4,
+        "power_mw": 16,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_Stone_C",
+              "name": "Limestone"
+            },
+            "unit": "items",
+            "per_minute": 180
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_Cement_C",
+              "name": "Concrete"
+            },
+            "unit": "items",
+            "per_minute": 60
+          }
+        ],
+        "unlocked_alternates": []
+      },
+      {
+        "recipe": {
+          "key": "Recipe_IngotIron_C",
+          "name": "Iron Ingot"
+        },
+        "machine": {
+          "key": "Build_SmelterMk1_C",
+          "name": "Smelter"
+        },
+        "makes": [
+          {
+            "key": "Desc_IronIngot_C",
+            "name": "Iron Ingot"
+          }
+        ],
+        "machines": 10,
+        "clock_percent": 100,
+        "machines_exact": 10,
+        "power_mw": 40,
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_OreIron_C",
+              "name": "Iron Ore"
+            },
+            "unit": "items",
+            "per_minute": 300
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_IronIngot_C",
+              "name": "Iron Ingot"
+            },
+            "unit": "items",
+            "per_minute": 300
+          }
+        ],
+        "unlocked_alternates": []
+      }
+    ],
+    "extraction": [
+      {
+        "resource": {
+          "key": "Desc_Coal_C",
+          "name": "Coal"
+        },
+        "unit": "items",
+        "per_minute": 180,
+        "machine": {
+          "key": "Build_MinerMk1_C",
+          "name": "Miner Mk.1"
+        },
+        "site": "node",
+        "machines": 3,
+        "clock_percent": 100,
+        "machines_exact": 3,
+        "power_mw": 15,
+        "scope": "reach",
+        "available_per_minute": 240,
+        "nodes": [
+          {
+            "id": "BP_ResourceNode122",
+            "purity": "normal",
+            "claimed": false,
+            "position": {
+              "x": -99604,
+              "y": -146823,
+              "z": -1631
+            },
+            "distance_m": 563.48,
+            "per_minute": 60
+          },
+          {
+            "id": "BP_ResourceNode7_380",
+            "purity": "normal",
+            "claimed": false,
+            "position": {
+              "x": -102630,
+              "y": -140320,
+              "z": -1582
+            },
+            "distance_m": 626.94,
+            "per_minute": 60
+          },
+          {
+            "id": "BP_ResourceNode5_381",
+            "purity": "normal",
+            "claimed": false,
+            "position": {
+              "x": -107739,
+              "y": -130640,
+              "z": -1525
+            },
+            "distance_m": 724.56,
+            "per_minute": 60
+          }
+        ],
+        "assumed_nodes": {
+          "impure": 0,
+          "normal": 0,
+          "pure": 0
+        }
+      },
+      {
+        "resource": {
+          "key": "Desc_OreIron_C",
+          "name": "Iron Ore"
+        },
+        "unit": "items",
+        "per_minute": 480,
+        "machine": {
+          "key": "Build_MinerMk1_C",
+          "name": "Miner Mk.1"
+        },
+        "site": "node",
+        "machines": 4,
+        "clock_percent": 100,
+        "machines_exact": 4,
+        "power_mw": 20,
+        "scope": "reach",
+        "available_per_minute": 240,
+        "nodes": [
+          {
+            "id": "BP_ResourceNode123_5084",
+            "purity": "pure",
+            "claimed": false,
+            "position": {
+              "x": -110588,
+              "y": -135153,
+              "z": 1911
+            },
+            "distance_m": 681.66,
+            "per_minute": 120
+          },
+          {
+            "id": "BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169",
+            "purity": "normal",
+            "claimed": false,
+            "position": {
+              "x": -58996,
+              "y": -224575,
+              "z": 9574
+            },
+            "distance_m": 499.08,
+            "per_minute": 60
+          },
+          {
+            "id": "BP_ResourceNode462_UAID_40B076DF2F7907E201_1624182051",
+            "purity": "impure",
+            "claimed": false,
+            "position": {
+              "x": -64963,
+              "y": -201169,
+              "z": 6925
+            },
+            "distance_m": 390.79,
+            "per_minute": 30
+          },
+          {
+            "id": "BP_ResourceNode462_UAID_40B076DF2F790CE201_2008279933",
+            "purity": "impure",
+            "claimed": false,
+            "position": {
+              "x": -52877,
+              "y": -201762,
+              "z": 6793
+            },
+            "distance_m": 511.37,
+            "per_minute": 30
+          }
+        ],
+        "assumed_nodes": {
+          "impure": 0,
+          "normal": 0,
+          "pure": 0
+        }
+      },
+      {
+        "resource": {
+          "key": "Desc_Stone_C",
+          "name": "Limestone"
+        },
+        "unit": "items",
+        "per_minute": 180,
+        "machine": {
+          "key": "Build_MinerMk1_C",
+          "name": "Miner Mk.1"
+        },
+        "site": "node",
+        "machines": 1,
+        "clock_percent": 100,
+        "machines_exact": 1,
+        "power_mw": 5,
+        "scope": "reach",
+        "available_per_minute": 60,
+        "nodes": [
+          {
+            "id": "BP_ResourceNode124_5785",
+            "purity": "normal",
+            "claimed": false,
+            "position": {
+              "x": -90458,
+              "y": -152279,
+              "z": -1700
+            },
+            "distance_m": 524.97,
+            "per_minute": 60
+          }
+        ],
+        "assumed_nodes": {
+          "impure": 0,
+          "normal": 0,
+          "pure": 0
+        }
+      }
+    ],
+    "taken_in": [],
+    "surplus": [],
+    "totals": {
+      "power_mw": 480,
+      "raw": [
+        {
+          "item": {
+            "key": "Desc_Coal_C",
+            "name": "Coal"
+          },
+          "unit": "items",
+          "per_minute": 180
+        },
+        {
+          "item": {
+            "key": "Desc_OreIron_C",
+            "name": "Iron Ore"
+          },
+          "unit": "items",
+          "per_minute": 480
+        },
+        {
+          "item": {
+            "key": "Desc_Stone_C",
+            "name": "Limestone"
+          },
+          "unit": "items",
+          "per_minute": 180
+        }
+      ],
+      "machines": [
+        {
+          "machine": {
+            "key": "Build_AssemblerMk1_C",
+            "name": "Assembler"
+          },
+          "count": 10
+        },
+        {
+          "machine": {
+            "key": "Build_ConstructorMk1_C",
+            "name": "Constructor"
+          },
+          "count": 35
+        },
+        {
+          "machine": {
+            "key": "Build_FoundryMk1_C",
+            "name": "Foundry"
+          },
+          "count": 4
+        },
+        {
+          "machine": {
+            "key": "Build_ManufacturerMk1_C",
+            "name": "Manufacturer"
+          },
+          "count": 1
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "count": 8
+        },
+        {
+          "machine": {
+            "key": "Build_SmelterMk1_C",
+            "name": "Smelter"
+          },
+          "count": 10
+        }
+      ],
+      "belt_mk": 2,
+      "pipe_mk": null
+    },
+    "notes": [
+      "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
+      "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.",
+      "Some flows need more than one line of your fastest belt or pipe; the Line column says how many."
+    ]
+  }
+}
+--- file fac.state
+power 300
+belt 2
+origin -104,000 / -203,000
+radius 800

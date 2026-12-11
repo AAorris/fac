@@ -11,6 +11,11 @@ Does not fit.
   fits   Crude Oil: needs 120 m3 per minute, 3960 on the whole map with Oil Extractor
   fits   Copper Ore: needs 60 items per minute, 3690 on the whole map with Miner Mk.1
 
+To fit:
+  Plan at most 1.035196 Computer per minute: fac plan Computer max
+  Or keep 2.5 per minute with a power budget of 241.5 MW:
+    fac state power 241.5
+
 Flow, per minute. An item's later rows refer to its first; "of" is its total.
 Per minute  Item                Made by            Clock       Line
 2.5         Computer            1 x Manufacturer   100%        belt Mk 1

@@ -1,10 +1,10 @@
 $ fac plan computer 10/3
 exit: 0
 --- stdout
-Plan: 3.333333 Computer per minute.
+Plan: 10/3 Computer per minute.
 State: fac.state does not exist yet, so only the map limits the plan.
 
-Fits.
+Fits, up to 82.5 Computer per minute.
   fits  Crude Oil: needs 160 m3 per minute, 3960 on the whole map with Oil Extractor
   fits  Copper Ore: needs 80 items per minute, 3690 on the whole map with Miner Mk.1
 

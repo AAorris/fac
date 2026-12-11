@@ -2,5 +2,5 @@ $ fac plan heavy modular frame
 exit: 2
 --- stdout
 --- stderr
-fac: 'plan' needs an item and a rate per minute, such as 'heavy modular frame 1'
+fac: 'plan' needs an item and a rate per minute or max, such as 'heavy modular frame 1'
 Run 'fac help' for usage.

@@ -15,6 +15,11 @@ Does not fit.
   fits   Iron Ore: needs 262.5 items per minute, 720 in reach with Miner Mk.1
   fits   Limestone: needs 90 items per minute, 540 in reach with Miner Mk.1
 
+To fit:
+  Plan at most 0.868675 Adaptive Control Unit per minute: fac plan Adaptive Control Unit max
+  Or keep 1 per minute with a power budget of 706.0125 MW:
+    fac state power 706.0125
+
 Flow, per minute. An item's later rows refer to its first; "of" is its total.
 Per minute      Item                         Made by            Clock       Line
 1               Adaptive Control Unit        1 x Manufacturer   100%        belt Mk 1

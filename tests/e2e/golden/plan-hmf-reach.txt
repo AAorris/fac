@@ -12,6 +12,18 @@ Does not fit.
   binds  Iron Ore: needs 240 items per minute, 90 in reach with Miner Mk.1
   binds  Limestone: needs 90 items per minute, 0 in reach with Miner Mk.1
 
+To fit:
+  No rate of Heavy Modular Frame fits this state.
+  Or keep 1 per minute with a radius of 801.4 m:
+    fac state radius 801.4
+  Coal: a radius of 626.95 m covers 90 per minute, or claim 1 node:
+    pure  120  -107,640 / -52,376  1506.67 m  BP_ResourceNode130
+  Iron Ore: a radius of 681.67 m covers 240 per minute, or claim 2 nodes:
+    pure    120  -110,588 / -135,153  681.66 m  BP_ResourceNode123_5084
+    impure  30   -52,877 / -201,762   511.37 m  BP_ResourceNode462_UAID_40B076DF2F790CE201_2008279933
+  Limestone: a radius of 801.4 m covers 90 per minute, or claim 1 node:
+    pure  120  -41,845 / -152,412  801.39 m  BP_ResourceNode54_833
+
 Flow, per minute. An item's later rows refer to its first; "of" is its total.
 Per minute    Item                       Made by           Clock       Line
 1             Heavy Modular Frame        1 x Manufacturer  50%         belt Mk 1

@@ -26,5 +26,6 @@ test {
     _ = @import("state/state.zig");
     _ = @import("state/log.zig");
     _ = @import("plan/plan.zig");
+    _ = @import("plan/suggest.zig");
     _ = @import("cli/cli.zig");
 }

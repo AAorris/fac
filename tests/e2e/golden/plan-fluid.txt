@@ -4,7 +4,7 @@ exit: 0
 Plan: 20 Plastic per minute.
 State: fac.state does not exist yet, so only the map limits the plan.
 
-Fits.
+Fits, up to 2640 Plastic per minute.
   fits  Crude Oil: needs 30 m3 per minute, 3960 on the whole map with Oil Extractor
 
 Flow, per minute. An item's later rows refer to its first; "of" is its total.

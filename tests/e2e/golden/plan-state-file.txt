@@ -9,6 +9,11 @@ Does not fit.
   binds  power: needs up to 13.875 MW, budget 10 MW
   fits   Iron Ore: needs 45 items per minute, 9210 on the whole map with Miner Mk.1
 
+To fit:
+  Plan at most 21.621621 Iron Plate per minute: fac plan Iron Plate max
+  Or keep 30 per minute with a power budget of 13.875 MW:
+    fac state power 13.875
+
 Flow, per minute. An item's later rows refer to its first; "of" is its total.
 Per minute  Item          Made by          Clock  Line
 30          Iron Plate    2 x Constructor  75%    belt Mk 1

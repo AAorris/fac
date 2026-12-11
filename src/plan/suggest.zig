@@ -1,0 +1,773 @@
+//! Suggestions (ROADMAP.md step 7): what makes a plan fit the state, from
+//! the plan's own data, exactly.
+//!
+//! - **The most that fits.** Every limit a plan checks grows with the
+//!   rate: the resolver scales every step linearly, so steps' power and
+//!   raw demand are linear in the rate. Extraction power is not: it is the
+//!   work of the extractors the plan takes, `k * demand / capacity(k)` for
+//!   the fewest `k` from the front of the scope's rungs that cover the
+//!   demand. That is linear between the demands where one more extractor
+//!   is taken, and jumps there. So power is linear through 0 on each piece
+//!   between those breakpoints, and the largest rate that fits is found
+//!   exactly by walking the pieces from the top. With a reach, the rungs
+//!   are richest first, so the jumps only go up and power grows with the
+//!   rate; without one, claimed nodes come first whatever their purity,
+//!   so power can drop where a rich node joins a poor claimed one, and the
+//!   rates that fit need not be one interval. The walk finds the largest
+//!   either way.
+//! - **More reach.** For each resource that binds in reach, the smallest
+//!   radius around the origin whose nodes, with the claimed ones, cover the
+//!   demand at the plan's extractor; and the fewest nodes outside reach to
+//!   claim, the nearest such set.
+//! - **More power.** The budget the plan needs, with the wider radius when
+//!   one is suggested: more nodes in reach changes the extractors, and so
+//!   the power.
+//!
+//! What a tier unlocks (a faster extractor, an alternate) is step 4 data,
+//! not in fac yet, so no suggestion names an unlock.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Rational = @import("../core/rational.zig").Rational;
+const catalog = @import("../catalog/catalog.zig");
+const resolve = @import("../resolve/resolve.zig");
+const state = @import("../state/state.zig");
+const plan_ = @import("plan.zig");
+
+const Catalog = catalog.Catalog;
+const ItemIndex = catalog.ItemIndex;
+const Plan = plan_.Plan;
+const UsedNode = plan_.UsedNode;
+const Error = plan_.Error;
+
+/// The decimals a rate or power figure takes when typed, as `fac plan` and
+/// `fac state power` read them.
+const scale: i64 = 1_000_000;
+
+pub const Suggestions = struct {
+    /// The most of the target per minute that fits the state, as `fac
+    /// plan` takes a rate: exactly when its denominator is at most
+    /// 1,000,000 (`2/3`), else rounded down to 6 decimals; at most
+    /// `plan.max_rate`. Null when no such rate fits.
+    max_per_minute: ?Rational,
+    /// Each supply limit that binds, in limit order.
+    supply: []const Supply,
+    /// The smallest radius, in cm, that puts enough nodes in reach for
+    /// every binding supply limit. Null when none binds in reach, or when
+    /// the map cannot cover one that binds: then no radius makes it fit.
+    radius: ?u32,
+    /// The power budget the plan needs, in MW, rounded up to 6 decimals,
+    /// with `radius` in the state when it is set. Null when the state sets
+    /// no budget or it fits.
+    power: ?Rational,
+};
+
+/// What would lift one binding supply limit.
+pub const Supply = struct {
+    resource: ItemIndex,
+    /// The plan's extractor for it.
+    machine: catalog.MachineIndex,
+    needed: Rational,
+    available: Rational,
+    /// What every node of the resource on the map gives at 100% clock with
+    /// the plan's extractor.
+    map_per_minute: Rational,
+    /// With a reach: the smallest radius, in cm, around the origin whose
+    /// nodes and the claimed ones cover `needed`. Null without a reach,
+    /// when the whole map does not cover it, or when the radius it takes
+    /// is past `state.max_radius_m`.
+    radius: ?u32,
+    /// With a reach: the fewest nodes outside it to claim so that it
+    /// covers `needed`, and of those the set whose farthest node is
+    /// nearest; richest first, then nearest. Empty without a reach, or
+    /// when the whole map does not cover it.
+    claim: []const UsedNode,
+};
+
+/// Suggestions for `p`, planned under `s`. Allocated with `arena`.
+pub fn suggest(
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    p: Plan,
+) (Error || error{NotPositive})!Suggestions {
+    var supply: std.ArrayList(Supply) = .empty;
+    var radius: ?u32 = null;
+    var coverable = true;
+    for (p.limits) |limit| {
+        if (limit.kind != .supply or !limit.binding()) continue;
+        const e = for (p.extraction) |e| {
+            if (e.resource == limit.resource.?) break e;
+        } else unreachable; // every supply limit is an extraction's
+        const lift = try reachFor(arena, c, map, s, e);
+        try supply.append(arena, lift);
+        if (lift.radius) |r| {
+            radius = @max(radius orelse 0, r);
+        } else coverable = false;
+    }
+    if (!coverable) radius = null;
+
+    var power: ?Rational = null;
+    if (s.power) |budget| {
+        var needed = p.power;
+        if (radius) |r| {
+            var wider = s;
+            wider.radius = r;
+            needed = (try plan_.plan(arena, c, d, map, wider, p.target, p.per_minute)).power;
+        }
+        if (needed.order(budget) == .gt) power = try ceilScaled(needed);
+    }
+    return .{
+        .max_per_minute = try maxRate(arena, c, p),
+        .supply = supply.items,
+        .radius = radius,
+        .power = power,
+    };
+}
+
+/// The smallest radius and the fewest claims that cover extraction `e`.
+fn reachFor(arena: Allocator, c: Catalog, map: catalog.Map, s: state.State, e: plan_.Extraction) Error!Supply {
+    const base = try c.machines[e.machine].kind.extractor.perMinute();
+    var lift: Supply = .{
+        .resource = e.resource,
+        .machine = e.machine,
+        .needed = e.per_minute,
+        .available = e.available.?,
+        .map_per_minute = .zero,
+        .radius = null,
+        .claim = &.{},
+    };
+    // Every node of the resource: the claimed ones count wherever they are,
+    // the rest by distance from the origin.
+    const origin: ?catalog.Position = if (s.origin) |o| .{ .x = o.x, .y = o.y, .z = 0 } else null;
+    var claimed = Rational.zero;
+    var outside: std.ArrayList(UsedNode) = .empty;
+    for (map.nodes, 0..) |node, index| {
+        if (node.resource != e.resource or node.site() != e.site) continue;
+        const rate = try base.mul(node.purity.multiplier());
+        lift.map_per_minute = try lift.map_per_minute.add(rate);
+        if (plan_.isClaimed(s, @intCast(index))) {
+            claimed = try claimed.add(rate);
+            continue;
+        }
+        try outside.append(arena, .{
+            .node = @intCast(index),
+            .claimed = false,
+            .distance_squared = if (origin) |o| node.position.horizontalDistanceSquared(o) else null,
+            .per_minute = rate,
+        });
+    }
+    if (e.scope != .reach or lift.map_per_minute.order(e.per_minute) == .lt) return lift;
+    const o = origin.?;
+    const radius_cm = s.radius.?;
+
+    // The radius: nearest first, until they cover the need.
+    std.mem.sort(UsedNode, outside.items, {}, struct {
+        fn less(_: void, a: UsedNode, b: UsedNode) bool {
+            if (a.distance_squared.? != b.distance_squared.?) return a.distance_squared.? < b.distance_squared.?;
+            return a.node < b.node;
+        }
+    }.less);
+    var capacity = claimed;
+    for (outside.items) |node| {
+        capacity = try capacity.add(node.per_minute);
+        if (capacity.order(e.per_minute) == .lt) continue;
+        // A point exactly on the circle is in reach, so the radius is the
+        // distance rounded up to the centimeter.
+        const cm = ceilSqrt(node.distance_squared.?);
+        // Past the widest radius the state takes, no radius covers it;
+        // claims still do.
+        if (cm <= state.max_radius_m * catalog.Position.cm_per_meter) lift.radius = @intCast(cm);
+        break;
+    }
+
+    // The claims: the fewest nodes outside reach that cover the shortfall,
+    // and of those the set whose farthest node is nearest. Nodes of one
+    // resource differ only by purity, so the richest k of the nearest
+    // nodes are their pure ones first, nearest first, then normal, then
+    // impure; the first prefix, by distance, whose richest k cover it
+    // holds the set. `outside` is sorted nearest first.
+    var unreached: std.ArrayList(UsedNode) = .empty;
+    for (outside.items) |node| {
+        if (!map.nodes[node.node].position.within(o, radius_cm)) try unreached.append(arena, node);
+    }
+    const shortfall = try e.per_minute.sub(lift.available);
+    const fewest = try fewestCovering(map, unreached.items, shortfall, unreached.items.len);
+    if (fewest > unreached.items.len) return lift; // the radius above proves they cover it
+    var end: usize = fewest;
+    while (end < unreached.items.len) : (end += 1) {
+        if (try fewestCovering(map, unreached.items, shortfall, end) == fewest) break;
+    }
+    const near = unreached.items[0..end];
+    var claim: std.ArrayList(UsedNode) = try .initCapacity(arena, fewest);
+    for ([_]catalog.Purity{ .pure, .normal, .impure }) |purity| {
+        for (near) |node| {
+            if (claim.items.len == fewest) break;
+            if (map.nodes[node.node].purity == purity) claim.appendAssumeCapacity(node);
+        }
+    }
+    lift.claim = claim.items;
+    return lift;
+}
+
+/// How many of the first `end` of `nodes` it takes, richest first, to
+/// cover `shortfall`; `nodes.len + 1` when they all do not.
+fn fewestCovering(map: catalog.Map, nodes: []const UsedNode, shortfall: Rational, end: usize) Error!usize {
+    var by_purity: [3]Rational = @splat(.zero); // impure, normal, pure
+    var counts: catalog.PurityCounts = .{};
+    for (nodes[0..end]) |node| {
+        const purity = map.nodes[node.node].purity;
+        counts.add(purity);
+        by_purity[@backingInt(purity)] = node.per_minute;
+    }
+    var capacity = Rational.zero;
+    var taken: usize = 0;
+    for ([_]catalog.Purity{ .pure, .normal, .impure }) |purity| {
+        for (0..counts.get(purity)) |_| {
+            if (capacity.order(shortfall) != .lt) return taken;
+            capacity = try capacity.add(by_purity[@backingInt(purity)]);
+            taken += 1;
+        }
+    }
+    return if (capacity.order(shortfall) != .lt) taken else nodes.len + 1;
+}
+
+/// The least whole number whose square is at least `n`.
+fn ceilSqrt(n: u128) u128 {
+    const root = std.math.sqrt(n);
+    return if (root * root == n) root else root + 1;
+}
+
+/// The extractors of one resource, as the plan takes them: `thresholds[k]`
+/// is what the first k + 1 yield at 100% clock. `N` is `Small` or `Wide`.
+fn Ladder(comptime N: type) type {
+    return struct {
+        /// Demand per unit of the target's rate.
+        per_rate: N,
+        /// MW per extractor at 100% clock.
+        draw: N,
+        thresholds: []const N,
+
+        /// The extractors' work in machines at 100% clock, at `demand`: the
+        /// fewest k from the front that cover it, at a shared clock, or all
+        /// of them at 100% when they do not.
+        fn work(ladder: @This(), arena: Allocator, demand: N) !N {
+            if (!demand.isPositive()) return N.of(arena, .zero);
+            // The first threshold at or above the demand.
+            var at: usize = 0;
+            var end = ladder.thresholds.len;
+            while (at < end) {
+                const middle = at + (end - at) / 2;
+                if (try ladder.thresholds[middle].order(demand) == .lt) at = middle + 1 else end = middle;
+            }
+            if (at == ladder.thresholds.len) return N.of(arena, .int(@intCast(ladder.thresholds.len)));
+            return (try (try N.of(arena, .int(@intCast(at + 1)))).mul(demand)).div(ladder.thresholds[at]);
+        }
+    };
+}
+
+/// The most of `p`'s target per minute that fits the state `p` was
+/// planned under, as `fac plan` takes a rate: exactly when it can, else
+/// rounded down to 6 decimals; at most `plan.max_rate`. Null when no
+/// such rate fits, which includes a most below 0.000001, the least rate
+/// `fac plan` takes.
+pub fn maxRate(arena: Allocator, c: Catalog, p: Plan) Error!?Rational {
+    // In i64 first; the rare plan whose walk passes it walks again,
+    // exactly, on big integers.
+    return mostThatFits(Small, arena, c, p) catch |err| switch (err) {
+        error.Overflow => mostThatFits(Wide, arena, c, p),
+        else => |e| e,
+    };
+}
+
+fn mostThatFits(comptime N: type, arena: Allocator, c: Catalog, p: Plan) !?Rational {
+    const rate = try N.of(arena, p.per_minute);
+    const zero = try N.of(arena, .zero);
+    const cap = try N.of(arena, .int(plan_.max_rate));
+    // The supply limits: needed grows with the rate, available does not.
+    var top: ?N = null;
+    for (p.limits) |limit| {
+        if (limit.kind != .supply) continue;
+        const most = try (try (try N.of(arena, limit.available)).mul(rate)).div(try N.of(arena, limit.needed));
+        if (top == null or try most.order(top.?) == .lt) top = most;
+    }
+    const budget: ?Rational = for (p.limits) |limit| {
+        if (limit.kind == .power) break limit.available;
+    } else null;
+
+    // Power: linear in the rate but for the extractors on nodes.
+    var ladders: std.ArrayList(Ladder(N)) = .empty;
+    var linear = try N.of(arena, p.power);
+    for (p.extraction) |e| {
+        if (e.site == .water) continue;
+        linear = try linear.sub(try N.of(arena, e.power));
+        var thresholds: std.ArrayList(N) = .empty;
+        var capacity = Rational.zero;
+        for (e.rungs) |rung| for (0..rung.count) |_| {
+            capacity = try capacity.add(rung.per_minute);
+            try thresholds.append(arena, try N.of(arena, capacity));
+        };
+        try ladders.append(arena, .{
+            .per_rate = try (try N.of(arena, e.per_minute)).div(rate),
+            .draw = try N.of(arena, c.machines[e.machine].power),
+            .thresholds = thresholds.items,
+        });
+    }
+    linear = try linear.div(rate);
+
+    const limit_b = try N.of(arena, budget orelse return N.typeable(if (top) |t| try t.min(cap) else cap, zero));
+    // No resource limits the rate: power alone, linear.
+    const highest = top orelse {
+        if (!linear.isPositive()) return N.typeable(cap, zero);
+        return N.typeable(try (try limit_b.div(linear)).min(cap), zero);
+    };
+
+    // The rates where an extractor joins, below the supply's top: power is
+    // linear through 0 between two of them.
+    var breaks: std.ArrayList(N) = .empty;
+    for (ladders.items) |ladder| {
+        for (ladder.thresholds) |threshold| {
+            const at = try threshold.div(ladder.per_rate);
+            if (try at.order(highest) == .lt) try breaks.append(arena, at);
+        }
+    }
+    try breaks.append(arena, highest);
+    // Ordering big integers allocates; a failure ends the sort's meaning
+    // and the walk.
+    const Sorting = struct {
+        failed: bool = false,
+        fn less(sorting: *@This(), a: N, b: N) bool {
+            const order = a.order(b) catch {
+                sorting.failed = true;
+                return false;
+            };
+            return order == .lt;
+        }
+    };
+    var sorting: Sorting = .{};
+    std.mem.sort(N, breaks.items, &sorting, Sorting.less);
+    if (sorting.failed) return error.OutOfMemory;
+
+    // From the top piece down, the first that holds a rate that fits.
+    var index = breaks.items.len;
+    while (index > 0) {
+        index -= 1;
+        const hi = breaks.items[index];
+        const lo = if (index > 0) breaks.items[index - 1] else zero;
+        if (!hi.isPositive() or try hi.order(lo) == .eq) continue;
+        var power = try linear.mul(hi);
+        for (ladders.items) |ladder| {
+            const work = try ladder.work(arena, try ladder.per_rate.mul(hi));
+            power = try power.add(try ladder.draw.mul(work));
+        }
+        // On (lo, hi], power is hi's power scaled: the most that fits is
+        // where it meets the budget, or hi.
+        const most = if (try power.order(limit_b) != .gt) hi else try (try hi.mul(limit_b)).div(power);
+        if (try N.typeable(try most.min(cap), lo)) |found| return found;
+    }
+    return null;
+}
+
+/// `Rational`, as the walk's numbers: fast, and bounded by i64.
+const Small = struct {
+    r: Rational,
+
+    fn of(_: Allocator, r: Rational) Rational.Error!Small {
+        return .{ .r = r };
+    }
+    fn add(a: Small, b: Small) Rational.Error!Small {
+        return .{ .r = try a.r.add(b.r) };
+    }
+    fn sub(a: Small, b: Small) Rational.Error!Small {
+        return .{ .r = try a.r.sub(b.r) };
+    }
+    fn mul(a: Small, b: Small) Rational.Error!Small {
+        return .{ .r = try a.r.mul(b.r) };
+    }
+    fn div(a: Small, b: Small) Rational.Error!Small {
+        return .{ .r = try a.r.div(b.r) };
+    }
+    fn order(a: Small, b: Small) error{}!std.math.Order {
+        return a.r.order(b.r);
+    }
+    fn isPositive(a: Small) bool {
+        return a.r.isPositive();
+    }
+    fn min(a: Small, b: Small) error{}!Small {
+        return if (a.r.order(b.r) == .gt) b else a;
+    }
+    fn typeable(value: Small, floor: Small) Rational.Error!?Rational {
+        return typeableRate(value.r, floor.r);
+    }
+};
+
+/// An exact rational on big integers, unreduced, for the rare walk whose
+/// numbers pass i64. The denominator is positive.
+const Wide = struct {
+    num: Managed,
+    den: Managed,
+
+    const Managed = std.math.big.int.Managed;
+    const WideError = Allocator.Error || error{DivisionByZero};
+
+    fn of(arena: Allocator, r: Rational) Allocator.Error!Wide {
+        return .{ .num = try .initSet(arena, r.num), .den = try .initSet(arena, r.den) };
+    }
+    fn product(a: Managed, b: Managed) Allocator.Error!Managed {
+        var r: Managed = try .init(a.allocator);
+        try r.mul(&a, &b);
+        return r;
+    }
+    fn add(a: Wide, b: Wide) Allocator.Error!Wide {
+        var num = try product(a.num, b.den);
+        try num.add(&num, &(try product(b.num, a.den)));
+        return .{ .num = num, .den = try product(a.den, b.den) };
+    }
+    fn sub(a: Wide, b: Wide) Allocator.Error!Wide {
+        var num = try product(a.num, b.den);
+        try num.sub(&num, &(try product(b.num, a.den)));
+        return .{ .num = num, .den = try product(a.den, b.den) };
+    }
+    fn mul(a: Wide, b: Wide) Allocator.Error!Wide {
+        return .{ .num = try product(a.num, b.num), .den = try product(a.den, b.den) };
+    }
+    fn div(a: Wide, b: Wide) WideError!Wide {
+        if (b.num.eqlZero()) return error.DivisionByZero;
+        var num = try product(a.num, b.den);
+        var den = try product(a.den, b.num);
+        if (!den.isPositive()) {
+            num.negate();
+            den.negate();
+        }
+        return .{ .num = num, .den = den };
+    }
+    fn order(a: Wide, b: Wide) Allocator.Error!std.math.Order {
+        // Both denominators are positive, so cross products compare.
+        return (try product(a.num, b.den)).order(try product(b.num, a.den));
+    }
+    fn isPositive(a: Wide) bool {
+        return a.num.isPositive() and !a.num.eqlZero();
+    }
+    fn min(a: Wide, b: Wide) Allocator.Error!Wide {
+        return if (try a.order(b) == .gt) b else a;
+    }
+    /// As `typeableRate`: `value` is at most `plan.max_rate`, so its
+    /// 6-decimal floor fits i64.
+    fn typeable(value: Wide, floor: Wide) WideError!?Rational {
+        const allocator = value.num.allocator;
+        var divisor: Managed = try .init(allocator);
+        try divisor.gcd(&value.num, &value.den);
+        var num: Managed = try .init(allocator);
+        var den: Managed = try .init(allocator);
+        var rest: Managed = try .init(allocator);
+        try num.divFloor(&rest, &value.num, &divisor);
+        try den.divFloor(&rest, &value.den, &divisor);
+        const rate = if (den.toInt(i64)) |small_den| (if (small_den <= plan_.max_rate_den)
+            Rational.init(num.toInt(i64) catch unreachable, small_den) catch unreachable
+        else
+            null) else |_| null;
+        const typed = rate orelse rounded: {
+            const scaled = try product(num, try .initSet(allocator, scale));
+            var floored: Managed = try .init(allocator);
+            try floored.divFloor(&rest, &scaled, &den);
+            break :rounded Rational.init(floored.toInt(i64) catch unreachable, scale) catch unreachable;
+        };
+        if (!typed.isPositive()) return null;
+        if (try (try of(allocator, typed)).order(floor) != .gt) return null;
+        return typed;
+    }
+};
+
+/// `value` as `fac plan` takes it, when that is above `floor`: exactly,
+/// when its denominator is small enough, else rounded down to 6 decimals.
+fn typeableRate(value: Rational, floor: Rational) Rational.Error!?Rational {
+    const rate = if (value.den <= plan_.max_rate_den) value else try floorScaled(value);
+    if (rate.order(floor) != .gt or !rate.isPositive()) return null;
+    return rate;
+}
+
+/// `value` rounded down to 6 decimals.
+fn floorScaled(value: Rational) Rational.Error!Rational {
+    const scaled = @divFloor(@as(i128, value.num) * scale, value.den);
+    return Rational.init(std.math.cast(i64, scaled) orelse return error.Overflow, scale);
+}
+
+/// `value` rounded up to 6 decimals.
+pub fn ceilScaled(value: Rational) Rational.Error!Rational {
+    const scaled = -@divFloor(-@as(i128, value.num) * scale, value.den);
+    return Rational.init(std.math.cast(i64, scaled) orelse return error.Overflow, scale);
+}
+
+const testing = std.testing;
+const F = plan_.Fixture;
+
+fn fits(arena: Allocator, s: state.State, target: ItemIndex, rate: Rational) !bool {
+    return (try F.planned(arena, s, target, rate)).fits();
+}
+
+/// One millionth: the step between two rates `fac plan` takes.
+const tick: Rational = .{ .num = 1, .den = scale };
+
+test "the most that fits: supply alone, power alone, both, and neither" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const w = try F.world(a);
+    // 250 m of the origin reaches 90 ore a minute: 90 ore at most.
+    const near: state.State = .{ .origin = .{ .x = 0, .y = 0 }, .radius = 25000 };
+    try testing.expectEqual(Rational.int(90), (try maxRate(a, w.c, try F.planned(a, near, F.ore, .int(100)))).?);
+    // The same from any rate: the answer is the state's, not the plan's.
+    try testing.expectEqual(Rational.int(90), (try maxRate(a, w.c, try F.planned(a, near, F.ore, try .init(1, 7)))).?);
+
+    // Plates under 18 MW with no reach. A plate a minute takes 4/5 MW of
+    // steps and 1 MW of pumped water, and 2 ore, which go on the pure node
+    // (120 a minute, 5 MW) first: 1/12 MW. So power is 113/60 MW per plate
+    // until the ore passes 120, at 60 plates, and 18 MW fits 1080/113.
+    const budget: state.State = .{ .power = .int(18) };
+    const most = (try maxRate(a, w.c, try F.planned(a, budget, F.plate, .int(10)))).?;
+    try testing.expectEqual(try Rational.init(1080, 113), most);
+    try testing.expect(try fits(a, budget, F.plate, most));
+    try testing.expect(!try fits(a, budget, F.plate, try most.add(tick)));
+
+    // No limit at all on water, or on a gift no recipe makes: the most fac
+    // plans. A budget limits the Constructor that makes ornaments, 4 MW each.
+    try testing.expectEqual(Rational.int(plan_.max_rate), (try maxRate(a, w.c, try F.planned(a, .{}, F.water, .one))).?);
+    try testing.expectEqual(Rational.int(plan_.max_rate), (try maxRate(a, w.c, try F.planned(a, .{}, F.ornament, .one))).?);
+    try testing.expectEqual(try Rational.init(5, 4), (try maxRate(a, w.c, try F.planned(a, .{ .power = .int(5) }, F.ornament, .one))).?);
+    // Water under a budget: 20 MW a pump of 120 m3 a minute.
+    try testing.expectEqual(Rational.int(30), (try maxRate(a, w.c, try F.planned(a, .{ .power = .int(5) }, F.water, .one))).?);
+
+    // Nothing in reach: no rate fits. A budget of 0 fits no rate either.
+    const none: state.State = .{ .origin = .{ .x = -500000, .y = 0 }, .radius = 100 };
+    try testing.expectEqual(@as(?Rational, null), try maxRate(a, w.c, try F.planned(a, none, F.ore, .one)));
+    try testing.expectEqual(@as(?Rational, null), try maxRate(a, w.c, try F.planned(a, .{ .power = .zero }, F.plate, .one)));
+}
+
+test "the most that fits when power drops as a rich node joins a poor claimed one" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const w = try F.world(a);
+    // No reach, the impure node claimed: it goes first. Up to 30 ore a
+    // minute one miner works it, 5 MW at 30. Past 30 the pure node joins
+    // and both run at r / 150: 31 ore draws 2 * 31 / 150 * 5 = 2.07 MW.
+    // So under a 4 MW budget, 24 ore fits (4 MW), 25 to 30 do not, and
+    // above 30 the rates up to 60 fit again (two miners at 60/150: 4 MW).
+    const s: state.State = .{ .claimed = &.{0}, .power = .int(4) };
+    try testing.expect(try fits(a, s, F.ore, .int(24)));
+    try testing.expect(!try fits(a, s, F.ore, .int(27)));
+    try testing.expect(try fits(a, s, F.ore, .int(31)));
+    try testing.expectEqual(Rational.int(60), (try maxRate(a, w.c, try F.planned(a, s, F.ore, .int(27)))).?);
+    try testing.expect(!try fits(a, s, F.ore, try Rational.int(60).add(tick)));
+}
+
+test "the radius and the claims that put enough ore in reach" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const w = try F.world(a);
+    // 100 ore within 150 m: only the impure node (30) is in reach. The
+    // normal one at 200 m gives 90; the pure one at 1000 m covers it.
+    const s: state.State = .{ .origin = .{ .x = 0, .y = 0 }, .radius = 15000, .power = .int(4) };
+    const p = try F.planned(a, s, F.ore, .int(100));
+    const lift = try suggest(a, w.c, w.d, F.map, s, p);
+    try testing.expectEqual(@as(usize, 1), lift.supply.len);
+    const ore = lift.supply[0];
+    try testing.expectEqual(Rational.int(30), ore.available);
+    try testing.expectEqual(Rational.int(210), ore.map_per_minute);
+    try testing.expectEqual(@as(?u32, 100000), ore.radius);
+    try testing.expectEqual(@as(?u32, 100000), lift.radius);
+    // Claiming the pure node alone covers it: fewest first.
+    try testing.expectEqual(@as(usize, 1), ore.claim.len);
+    try testing.expectEqualStrings("C", F.map.nodes[ore.claim[0].node].id);
+    // With 1000 m the pure node covers it, one miner at 100/120: 25/6 MW,
+    // past the 4 MW budget.
+    try testing.expectEqual(try ceilScaled(try Rational.init(25, 6)), lift.power.?);
+    // In reach now, the impure node at 5 MW for 30 ore: 4 MW gives 24.
+    try testing.expectEqual(Rational.int(24), lift.max_per_minute.?);
+
+    // 80 ore: one node covers the 50 short, the normal one nearer than the
+    // pure one, so it is the one to claim.
+    const some = try suggest(a, w.c, w.d, F.map, s, try F.planned(a, s, F.ore, .int(80)));
+    try testing.expectEqual(@as(usize, 1), some.supply[0].claim.len);
+    try testing.expectEqualStrings("B", F.map.nodes[some.supply[0].claim[0].node].id);
+    try testing.expectEqual(@as(?u32, 20000), some.radius);
+
+    // 300 ore: more than the whole map gives.
+    const huge = try suggest(a, w.c, w.d, F.map, s, try F.planned(a, s, F.ore, .int(300)));
+    try testing.expectEqual(@as(?u32, null), huge.supply[0].radius);
+    try testing.expectEqual(@as(usize, 0), huge.supply[0].claim.len);
+    try testing.expectEqual(@as(?u32, null), huge.radius);
+
+    // 25 km west of the nodes, past the widest radius: no radius covers
+    // the ore, but claiming the pure node does.
+    const far: state.State = .{ .origin = .{ .x = -2_500_000, .y = 0 }, .radius = 10000 };
+    const away = try suggest(a, w.c, w.d, F.map, far, try F.planned(a, far, F.ore, .int(100)));
+    try testing.expectEqual(@as(?u32, null), away.supply[0].radius);
+    try testing.expectEqual(@as(?u32, null), away.radius);
+    try testing.expectEqual(@as(usize, 1), away.supply[0].claim.len);
+    try testing.expectEqualStrings("C", F.map.nodes[away.supply[0].claim[0].node].id);
+
+    // A plan that fits suggests nothing but how far it goes.
+    const easy = try suggest(a, w.c, w.d, F.map, s, try F.planned(a, s, F.ore, .int(10)));
+    try testing.expectEqual(@as(usize, 0), easy.supply.len);
+    try testing.expectEqual(@as(?u32, null), easy.radius);
+    try testing.expectEqual(@as(?Rational, null), easy.power);
+}
+
+test "ceil and floor to 6 decimals" {
+    try testing.expectEqual(try Rational.init(333334, scale), try ceilScaled(try .init(1, 3)));
+    try testing.expectEqual(try Rational.init(333333, scale), try floorScaled(try .init(1, 3)));
+    try testing.expectEqual(Rational.int(2), try ceilScaled(.int(2)));
+    try testing.expectEqual(Rational.int(2), try floorScaled(.int(2)));
+    try testing.expectEqual(@as(u128, 3), ceilSqrt(9));
+    try testing.expectEqual(@as(u128, 4), ceilSqrt(10));
+    try testing.expectEqual(@as(u128, 0), ceilSqrt(0));
+}
+
+/// A random state over the fixture's map: a budget, a reach, claims.
+fn randomState(arena: Allocator, random: std.Random) !state.State {
+    var s: state.State = .{};
+    if (random.boolean()) s.power = try Rational.init(random.intRangeAtMost(i64, 0, 4000), random.intRangeAtMost(i64, 1, 100));
+    if (random.boolean()) {
+        s.origin = .{ .x = random.intRangeAtMost(i32, -50000, 150000), .y = random.intRangeAtMost(i32, -20000, 20000) };
+        s.radius = random.uintAtMost(u32, 120000);
+    }
+    var claimed: std.ArrayList(state.NodeIndex) = .empty;
+    for (0..F.map.nodes.len) |index| {
+        if (random.uintLessThan(u8, 4) == 0) try claimed.append(arena, @intCast(index));
+    }
+    s.claimed = claimed.items;
+    return s;
+}
+
+test "property: the most that fits fits, one tick more binds, and no larger rate fits" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0x57E9_0007);
+    const random = prng.random();
+    var bounded: usize = 0;
+    var none: usize = 0;
+    for (0..1500) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        const w = try F.world(a);
+        const s = try randomState(a, random);
+        const target = random.uintLessThan(ItemIndex, F.items.len);
+        const rate = try Rational.init(random.intRangeAtMost(i64, 1, 3000), random.intRangeAtMost(i64, 1, 60));
+        const p = try F.planned(a, s, target, rate);
+        const most = try maxRate(a, w.c, p);
+        // The walk on big integers, for plans past i64, agrees.
+        try testing.expectEqual(most, try mostThatFits(Wide, a, w.c, p));
+        // Planned from another rate, the answer is the same.
+        try testing.expectEqual(most, try maxRate(a, w.c, try F.planned(a, s, target, try rate.mul(.int(3)))));
+        if (most) |m| {
+            try testing.expect(try fits(a, s, target, m));
+            if (m.order(.int(plan_.max_rate)) == .lt) {
+                try testing.expect(!try fits(a, s, target, try m.add(tick)));
+                bounded += 1;
+            }
+            // A larger rate of 6 decimals that fac plans never fits.
+            const larger = try m.add(try Rational.init(random.intRangeAtMost(i64, 1, 1 << 24), scale));
+            if (larger.order(.int(plan_.max_rate)) != .gt) try testing.expect(!try fits(a, s, target, larger));
+        }
+        // A rate the most does not hold exactly is rounded down: then it
+        // has 6 decimals.
+        if (most) |m| try testing.expect(m.den <= plan_.max_rate_den);
+        // Any rate of 6 decimals that fits is at most the most.
+        const probe = try Rational.init(random.intRangeAtMost(i64, 1, 400 * scale), scale);
+        if (try fits(a, s, target, probe)) try testing.expect(most != null and probe.order(most.?) != .gt);
+        if (most == null) none += 1;
+    }
+    // The cases hold limits that bind, and some that fit no rate.
+    try testing.expect(bounded > 500 and none > 20);
+}
+
+test "property: a ladder's work is the plan's own extractor work at any demand" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0x57E9_0008);
+    const random = prng.random();
+    for (0..1500) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        const s = try randomState(a, random);
+        const target: ItemIndex = if (random.boolean()) F.ore else F.gas;
+        const p = try F.planned(a, s, target, try Rational.init(random.intRangeAtMost(i64, 1, 3000), random.intRangeAtMost(i64, 1, 12)));
+        const e = p.extraction[0];
+        var small: std.ArrayList(Small) = .empty;
+        var wide: std.ArrayList(Wide) = .empty;
+        var capacity = Rational.zero;
+        for (e.rungs) |rung| for (0..rung.count) |_| {
+            capacity = try capacity.add(rung.per_minute);
+            try small.append(a, .{ .r = capacity });
+            try wide.append(a, try .of(a, capacity));
+        };
+        // In i64 and on big integers alike.
+        const in_i64: Ladder(Small) = .{ .per_rate = .{ .r = .one }, .draw = .{ .r = .one }, .thresholds = small.items };
+        try testing.expectEqual(e.exact, (try in_i64.work(a, .{ .r = e.per_minute })).r);
+        const one: Wide = try .of(a, .one);
+        const in_big: Ladder(Wide) = .{ .per_rate = one, .draw = one, .thresholds = wide.items };
+        const work = try in_big.work(a, try .of(a, e.per_minute));
+        try testing.expectEqual(std.math.Order.eq, try work.order(try .of(a, e.exact)));
+    }
+}
+
+test "property: the suggested radius and power make the plan fit, and a centimeter less does not" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0x57E9_0009);
+    const random = prng.random();
+    var lifted: usize = 0;
+    for (0..1500) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        const w = try F.world(a);
+        var s = try randomState(a, random);
+        if (s.origin == null) {
+            s.origin = .{ .x = random.intRangeAtMost(i32, -50000, 150000), .y = 0 };
+            s.radius = random.uintAtMost(u32, 120000);
+        }
+        const target = random.uintLessThan(ItemIndex, F.items.len);
+        const rate = try Rational.init(random.intRangeAtMost(i64, 1, 300), random.intRangeAtMost(i64, 1, 6));
+        const p = try F.planned(a, s, target, rate);
+        const lift = try suggest(a, w.c, w.d, F.map, s, p);
+        for (lift.supply) |supply| {
+            const r = supply.radius orelse continue;
+            // That resource fits at r, and binds a centimeter closer.
+            var at = s;
+            at.radius = r;
+            try testing.expect(supplyFits(try F.planned(a, at, target, rate), supply.resource));
+            at.radius = r - 1;
+            try testing.expect(!supplyFits(try F.planned(a, at, target, rate), supply.resource));
+            // Claiming the suggested nodes instead covers it too.
+            var claims: std.ArrayList(state.NodeIndex) = .empty;
+            try claims.appendSlice(a, s.claimed);
+            for (supply.claim) |node| try claims.append(a, node.node);
+            std.mem.sort(state.NodeIndex, claims.items, {}, std.sort.asc(state.NodeIndex));
+            var claimed = s;
+            claimed.claimed = claims.items;
+            try testing.expect(supplyFits(try F.planned(a, claimed, target, rate), supply.resource));
+        }
+        const can_lift = for (lift.supply) |supply| {
+            if (supply.radius == null) break false;
+        } else true;
+        if (!can_lift) continue;
+        var all = s;
+        if (lift.radius) |r| all.radius = r;
+        if (lift.power) |mw| all.power = mw;
+        try testing.expect(try fits(a, all, target, rate));
+        if (!p.fits()) lifted += 1;
+    }
+    // Enough of the cases lift a plan that did not fit.
+    try testing.expect(lifted > 100);
+}
+
+fn supplyFits(p: Plan, resource: ItemIndex) bool {
+    for (p.limits) |limit| {
+        if (limit.kind == .supply and limit.resource.? == resource) return !limit.binding();
+    }
+    return true;
+}

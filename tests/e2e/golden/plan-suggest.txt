@@ -1,0 +1,87 @@
+# setup: fac state power 300
+# setup: fac state belt 2
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 800
+$ fac plan 'heavy modular frame' 2
+exit: 1
+--- stdout
+Plan: 2 Heavy Modular Frame per minute.
+State: fac.state, 4 events: power 300 MW, belt Mk 2, origin -104,000 / -203,000, radius 800 m.
+
+Does not fit.
+  binds  power: needs up to 480 MW, budget 300 MW
+  fits   Coal: needs 180 items per minute, 240 in reach with Miner Mk.1
+  binds  Iron Ore: needs 480 items per minute, 240 in reach with Miner Mk.1
+  binds  Limestone: needs 180 items per minute, 60 in reach with Miner Mk.1
+
+To fit:
+  Plan at most 2/3 Heavy Modular Frame per minute: fac plan Heavy Modular Frame max
+  Or keep 2 per minute with a radius of 867.83 m and a power budget of 492.5 MW:
+    fac state radius 867.83
+    fac state power 492.5
+  Iron Ore: a radius of 867.83 m covers 480 per minute, or claim 2 nodes:
+    pure  120  -47,085 / -141,055  841.21 m  BP_ResourceNode55_1215
+    pure  120  -44,869 / -139,480  867.82 m  BP_ResourceNode453
+  Limestone: a radius of 801.4 m covers 180 per minute, or claim 1 node:
+    pure  120  -41,845 / -152,412  801.39 m  BP_ResourceNode54_833
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item                       Made by           Clock       Line
+2           Heavy Modular Frame        1 x Manufacturer  100%        belt Mk 1
+10            Modular Frame            5 x Assembler     100%        belt Mk 1
+15              Reinforced Iron Plate  3 x Assembler     100%        belt Mk 1
+90                Iron Plate           5 x Constructor   90%         belt Mk 2
+135 of 300          Iron Ingot         10 x Smelter      100%        2 x belt Mk 2
+300 of 480            Iron Ore         4 x Miner Mk.1    100%        3 x belt Mk 2
+180 of 420        Screws               11 x Constructor  95.454545%  2 x belt Mk 2
+105 of 165          Iron Rod           11 x Constructor  100%        belt Mk 2
+165                   Iron Ingot       (above)                       2 x belt Mk 2
+60              Iron Rod               (above)                       belt Mk 1
+40            Steel Pipe               2 x Constructor   100%        belt Mk 1
+60 of 180       Steel Ingot            4 x Foundry       100%        belt Mk 1
+180               Iron Ore             (above)                       2 x belt Mk 2
+180               Coal                 3 x Miner Mk.1    100%        2 x belt Mk 2
+10            Encased Industrial Beam  2 x Assembler     83.333333%  belt Mk 1
+30              Steel Beam             2 x Constructor   100%        belt Mk 1
+120               Steel Ingot          (above)                       belt Mk 2
+60              Concrete               4 x Constructor   100%        belt Mk 1
+180               Limestone            1 x Miner Mk.1    100%        2 x belt Mk 2
+240           Screws                   (above)                       2 x belt Mk 2
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Coal: 180 items per minute, 3 x Miner Mk.1 at 100%, on nodes in reach (240 per minute there).
+  normal  60  -99,604 / -146,823   563.48 m    BP_ResourceNode122
+  normal  60  -102,630 / -140,320  626.94 m    BP_ResourceNode7_380
+  normal  60  -107,739 / -130,640  724.56 m    BP_ResourceNode5_381
+Iron Ore: 480 items per minute, 4 x Miner Mk.1 at 100%, on nodes in reach (240 per minute there).
+  pure    120  -110,588 / -135,153  681.66 m    BP_ResourceNode123_5084
+  normal  60   -58,996 / -224,575   499.08 m    BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169
+  impure  30   -64,963 / -201,169   390.79 m    BP_ResourceNode462_UAID_40B076DF2F7907E201_1624182051
+  impure  30   -52,877 / -201,762   511.37 m    BP_ResourceNode462_UAID_40B076DF2F790CE201_2008279933
+Limestone: 180 items per minute, 1 x Miner Mk.1 at 100%, on nodes in reach (60 per minute there).
+  normal  60  -90,458 / -152,279  524.97 m    BP_ResourceNode124_5785
+
+Totals:
+  Raw input per minute  Coal 180, Iron Ore 480, Limestone 180
+  Surplus per minute    none
+  Machines              68, all whole
+                        10 x Assembler
+                        35 x Constructor
+                        4 x Foundry
+                        1 x Manufacturer
+                        8 x Miner Mk.1
+                        10 x Smelter
+  Power                 up to 480 MW
+  Fastest line          belt Mk 2, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+- Some flows need more than one line of your fastest belt or pipe; the Line column says how many.
+--- stderr
+fac: the plan does not fit: power: needs up to 480 MW, budget 300 MW; Iron Ore: needs 480 items per minute, 240 in reach with Miner Mk.1; Limestone: needs 180 items per minute, 60 in reach with Miner Mk.1
+--- file fac.state
+power 300
+belt 2
+origin -104,000 / -203,000
+radius 800

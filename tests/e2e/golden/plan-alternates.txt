@@ -7,7 +7,7 @@ exit: 0
 Plan: 10 Reinforced Iron Plate per minute.
 State: fac.state, 3 events: belt Mk 1, 2 unlocked alternates.
 
-Fits.
+Fits, up to 767.5 Reinforced Iron Plate per minute.
   fits  Iron Ore: needs 120 items per minute, 9210 on the whole map with Miner Mk.1
 
 Flow, per minute. An item's later rows refer to its first; "of" is its total.

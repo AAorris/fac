@@ -63,8 +63,9 @@ $ fac item computr --json          # exit 1, stdout empty, stderr:
 for `not_found`, every match for `ambiguous`, the nearest commands or flags
 for `usage` (`fac recipies` suggests `recipes`), and the thing that was found
 for `not_raw`. Retry with a candidate's `key` rather than guessing a new
-spelling. `infeasible` comes only from `fac plan`, and adds two fields:
-`limits`, the binding ones, and `plan`, the whole plan (see Planning a goal).
+spelling. `infeasible` comes only from `fac plan`, and adds three fields:
+`limits`, the binding ones; `suggestions`, what makes the plan fit; and
+`plan`, the whole plan (see Planning a goal).
 
 ## Commands and their JSON
 
@@ -81,7 +82,7 @@ an item, recipe, or machine.
 | `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor` |
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
-| `plan <item> <rate>` | `item, unit, per_minute, state, fits, limits, flow, steps, extraction, taken_in, surplus, totals, notes` |
+| `plan <item> <rate\|max>` | `item, unit, per_minute, state, fits, limits, suggestions, flow, steps, extraction, taken_in, surplus, totals, notes` |
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, errors` |
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
@@ -231,7 +232,8 @@ it, exactly (next section).
 under the player's state: default recipes, whole machines, the nodes it
 extracts from, belts and pipes, power, and every limit the state sets. The
 rate comes last, after the item's name: `1`, `2.5`, or `10/3`, above 0 and
-at most 1000000. Without a `fac.state` it plans on the whole map.
+at most 1000000, or `max`, the most that fits the state (below). Without a
+`fac.state` it plans on the whole map.
 
 ```
 $ fac plan heavy modular frame 1 --json
@@ -250,6 +252,40 @@ Fields, from real runs:
   budget, both MW) or `supply` (a raw resource per minute; `scope` is `reach`,
   the nodes within the radius of the origin plus claimed ones, or `map`, the
   whole map, when no origin and radius are set). Water is never a limit.
+- `suggestions: {max_per_minute, max_rate, radius_m, power_mw, supply}`:
+  what makes the plan fit, exactly, or how far a plan that fits goes.
+  - `max_per_minute` is the most of the item per minute that fits the
+    state, at most 1000000; `null` when no rate `fac plan` takes does (a
+    resource with nothing in reach, or a most below 0.000001, the least
+    rate it takes). `max_rate` is the same rate as a string `fac plan`
+    takes exactly: `"2/3"`, or `"432000/497309"`. Pass `max_rate`, or the
+    word `max`, never the printed number: a number printed to 6 places can
+    round up past the most that fits. When the exact most has a
+    denominator over 1000000, both are rounded down to 6 places. Every
+    limit grows with the rate, so a plan at this rate fits and one tick
+    more binds; without a reach the rates that fit need not be one range
+    (a rich node joining a poor claimed one lowers power), and this is
+    still the largest.
+  - `radius_m` is the smallest radius, in meters, that puts enough nodes
+    in reach for every supply limit that binds: `null` when none binds in
+    reach, or when the whole map cannot cover one. `power_mw` is the
+    budget the plan needs with that radius set, rounded up to 6 places:
+    more nodes in reach changes the extractors, so it can differ from the
+    power limit's `needed`. `null` when there is no budget or it fits.
+    Setting both (`fac state radius`, `fac state power`) makes the plan fit
+    at the same rate.
+  - `supply: [{resource, unit, machine, needed, available,
+    map_per_minute, radius_m, claim}]`: each supply limit that binds.
+    `map_per_minute` is what every node on the map gives with `machine`.
+    `radius_m` is the smallest radius that covers this one (rounded up to
+    the centimeter, so the farthest node's `distance_m`, rounded down, can
+    read a centimeter less), `null` when that is past 20000 m; `claim` is
+    the other way: the fewest nodes outside reach to claim, and of those
+    the nearest set, as node rows (`{id, purity, claimed, position,
+    distance_m, per_minute}`). Both are `null` and empty when the scope is
+    the whole map or the whole map falls short.
+  - Unlocks are not suggested: what a tier unlocks (a faster extractor,
+    an alternate) is step 4 data that fac does not have yet.
 - `steps: [{recipe, machine, makes, machines, clock_percent, machines_exact,
   power_mw, inputs, outputs, unlocked_alternates}]`: each default recipe the
   plan runs. `machines` whole machines all run at `clock_percent`;
@@ -288,9 +324,18 @@ Fields, from real runs:
 A plan that does not fit exits 1. As text it still prints the plan on
 stdout, with the reason on stderr. With `--json`, stdout is empty and
 stderr holds the failure object, with `error: "infeasible"`, `message`
-naming every binding limit, `limits` holding the binding ones, and `plan`
-the same object a fitting plan prints. So read `plan` from stderr when the
-exit code is 1 and `error` is `infeasible`.
+naming every binding limit, `limits` holding the binding ones,
+`suggestions` the same object as the plan's, and `plan` the same object a
+fitting plan prints. So read `plan` from stderr when the exit code is 1 and
+`error` is `infeasible`.
+
+The text's `To fit:` block names the command to type; for an item whose
+name also finds another item, such as Fuel, it names the key
+(`fac plan Desc_LiquidFuel_C max`).
+
+`fac plan <item> max` plans the most that fits: `max_rate` of the plan at
+1 a minute. When no rate fits, it plans 1 a minute, fails as `infeasible`
+like any plan that does not fit, and its `message` starts `no rate fits`.
 
 ## Worked example: an Adaptive Control Unit from the player's base
 
@@ -320,6 +365,13 @@ $ fac plan adaptive control unit 1 --json      # exit 1, stdout empty, stderr:
       "message": "power: needs up to 706.0125 MW, budget 600 MW"
     }
   ],
+  "suggestions": {
+    "max_per_minute": 0.868675,
+    "max_rate": "432000/497309",
+    "radius_m": null,
+    "power_mw": 706.0125,
+    "supply": []
+  },
   "plan": { ... }
 }
 ```
@@ -332,8 +384,10 @@ at 626.94 m, with 2 Miner Mk.1 at 93.75%. `plan.totals.machines` is 82
 machines (37 Constructors, 12 Smelters, 11 Assemblers, 9 Miner Mk.1, ...),
 `belt_mk` 3 and `pipe_mk` 1.
 
-Tell the player the plan needs up to 706 MW and that the figure is an upper
-bound. If they add power:
+`suggestions` gives the two ways out: plan at most 0.868675 a minute
+(`fac plan adaptive control unit max`, or the exact `432000/497309`), or
+keep 1 a minute with 706.0125 MW. Tell the player the plan needs up to 706
+MW and that the figure is an upper bound. If they add power:
 
 ```
 $ fac state power 800 --json
@@ -344,7 +398,12 @@ $ fac plan adaptive control unit 1 --json      # exit 0, the plan on stdout
 500 m, every resource would bind too: within 500 m there is no Coal,
 Limestone, Copper Ore, or Crude Oil, and only 90 Iron Ore a minute. Claiming two coal nodes (`fac state claim BP_ResourceNode122`,
 `fac state claim BP_ResourceNode7_380`) puts them in reach wherever they
-are, and Coal then fits with 120 a minute.
+are, and Coal then fits with 120 a minute. At 500 m `suggestions` says so
+itself: `max_per_minute` is `null`, since no Coal is in reach at any rate;
+each resource's `supply` row gives the radius that covers it (Coal 626.95
+m, Copper Ore 962.01 m) and the nodes to claim instead (one pure Coal node
+at 1506.67 m); and `radius_m` 962.01 with `power_mw` 706.0125 fits all of
+it.
 
 ## Not built yet
 
@@ -354,6 +413,8 @@ yet. `fac help --json` lists what exists.
 - Unlocks by tier, and belt and pipe speeds from the game data (step 4).
   Until then the plan may use recipes and machines the player has not
   unlocked, and uses belt and pipe speeds fac owns.
-- Suggestions that make a plan fit (step 7), and optimization over
-  alternates (step 8). The plan lists unlocked alternates but does not use
-  them.
+- Unlocks as a suggestion (step 7 waits on step 4): `suggestions` gives a
+  lower rate, a radius or nodes to claim, and power, but not the tier
+  whose unlock would make a plan fit.
+- Optimization over alternates (step 8). The plan lists unlocked alternates
+  but does not use them.

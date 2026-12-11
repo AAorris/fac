@@ -13,6 +13,7 @@ const Budgets = struct {
     recipe_cold_ms: f64,
     resources_cold_ms: f64,
     plan_every_item_ms: f64,
+    suggest_every_item_ms: f64,
     plan_hmf_cold_ms: f64,
     plan_acu_cold_ms: f64,
 };
@@ -52,6 +53,7 @@ pub fn main(init: std.process.Init) !u8 {
         try measure(io, "fac recipe (cold process)", budgets.recipe_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "recipe", "iron-plate" } }),
         try measure(io, "fac resources (cold process)", budgets.resources_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{"resources"} }),
         try measure(io, "plan every item (in process)", budgets.plan_every_item_ms, planEveryItem, .{init.gpa}),
+        try measure(io, "suggest each item (in process)", budgets.suggest_every_item_ms, suggestEveryItem, .{init.gpa}),
         // No log at this path, so the plan runs under an empty state.
         try measure(io, "fac plan HMF (cold process)", budgets.plan_hmf_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "heavy modular frame", "1", "--json", "--state", "bench-no-such.state" } }),
         try measure(io, "fac plan ACU (cold process)", budgets.plan_acu_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "adaptive control unit", "1", "--json", "--state", "bench-no-such.state" } }),
@@ -111,6 +113,24 @@ fn planEveryItem(gpa: std.mem.Allocator) !void {
     for (0..c.items.len) |index| {
         const p = try fac.plan.plan(a, c, d, dataset.map, .{}, @intCast(index), .one);
         std.mem.doNotOptimizeAway((try fac.plan.flow(a, c, d, p)).len);
+    }
+}
+
+/// Plans every item in the game at 1 a minute under a state where power and
+/// reach bind for many of them, as a player's base does, with the
+/// suggestions every plan carries: the most that fits, and the radius,
+/// claims, and power that lift its limits.
+fn suggestEveryItem(gpa: std.mem.Allocator) !void {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
+    const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
+    const s: fac.state.State = .{ .power = .int(300), .origin = .{ .x = -104_000, .y = -203_000 }, .radius = 80_000 };
+    for (0..c.items.len) |index| {
+        const p = try fac.plan.plan(a, c, d, dataset.map, s, @intCast(index), .one);
+        std.mem.doNotOptimizeAway((try fac.plan.suggest(a, c, d, dataset.map, s, p)).supply.len);
     }
 }
 

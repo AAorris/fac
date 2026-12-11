@@ -6,7 +6,7 @@ fac: an exact planner for Satisfactory factories
 Usage: fac <command> [<name or key>] [flags]
 
 Commands:
-  plan <item> <rate>         Plan making an item at a rate per minute under your state
+  plan <item> <rate|max>     Plan making an item at a rate per minute under your state
   items                      List every item
   item <name or key>         Describe an item and the recipes that make and use it
   recipes                    List production recipes

@@ -36,6 +36,13 @@ exit: 0
       "message": "Crude Oil: needs 30 m3 per minute, 3960 on the whole map with Oil Extractor"
     }
   ],
+  "suggestions": {
+    "max_per_minute": 2640,
+    "max_rate": "2640",
+    "radius_m": null,
+    "power_mw": null,
+    "supply": []
+  },
   "flow": [
     {
       "depth": 0,

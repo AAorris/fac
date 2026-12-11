@@ -23,6 +23,13 @@ exit: 1
       "message": "power: needs up to 706.0125 MW, budget 600 MW"
     }
   ],
+  "suggestions": {
+    "max_per_minute": 0.868675,
+    "max_rate": "432000/497309",
+    "radius_m": null,
+    "power_mw": 706.0125,
+    "supply": []
+  },
   "plan": {
     "item": {
       "key": "Desc_SpaceElevatorPart_5_C",
@@ -123,6 +130,13 @@ exit: 1
         "message": "Limestone: needs 90 items per minute, 540 in reach with Miner Mk.1"
       }
     ],
+    "suggestions": {
+      "max_per_minute": 0.868675,
+      "max_rate": "432000/497309",
+      "radius_m": null,
+      "power_mw": 706.0125,
+      "supply": []
+    },
     "flow": [
       {
         "depth": 0,

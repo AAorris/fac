@@ -58,7 +58,7 @@ cases, and its properties are tested.
 | 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | |
 | 5 | **State as an event log.** `fac state tier/power/belt/pipe/origin/radius/claim/unlock/undo` append events to a text log, `fac state show` replays it (`--at <n>` replays a prefix), `fac state log` lists it, and `--state <path>` picks the file; replay is a pure function. | Done |
 | 6 | **The plan.** `fac plan <item> <rate>` under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; tiers and unlocks wait for step 4 |
-| 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | |
+| 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, and power; unlocks wait for step 4 |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
 | 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | |
 
@@ -197,7 +197,58 @@ render the same snapshot.
   checked at all yet: the plan may use recipes and machines the player has
   not unlocked, and says so.
 - **Not yet:** tier and unlock checks (step 4), suggestions for an
-  infeasible plan (step 7), the power curve and overclocking (step 9).
+  infeasible plan (step 7, since built), the power curve and overclocking
+  (step 9).
+
+### How step 7 settled suggestions
+
+`src/plan/suggest.zig` reads a plan and its state and says what makes the
+plan fit; every plan carries the answer, in text under `To fit:` and in
+JSON as `suggestions`, also inside the `infeasible` failure on stderr.
+Every figure is exact, and property tests hold each one on fixtures and on
+the real map.
+
+- **Linearity, checked rather than assumed.** The resolver scales every
+  step with the rate, so machine counts, steps' power, and raw demand are
+  linear through 0. Extraction power is not: it is the extractors' work,
+  `k * demand / capacity(k)` for the fewest `k` that cover the demand,
+  which jumps where one more extractor is taken. So power is linear on
+  each piece between those breakpoints, and each piece's best rate is
+  exact: the piece's top if it fits, else top times budget over power
+  there.
+- **The most that fits** walks the pieces from the top of what supply
+  allows down, and stops at the first rate that fits. With a reach the
+  nodes go richest first, power only grows, and the fitting rates are one
+  interval. Without a reach the claimed nodes go first whatever their
+  purity, so a pure node joining an impure claimed one lowers power, and
+  the fitting rates need not be one interval; the walk still finds the
+  largest (a fixture test covers that case). The answer is a rate `fac
+  plan` takes: exact when its denominator is at most 1,000,000, else
+  rounded down to 6 decimals, never up, and at most 1,000,000; a most
+  below 0.000001 is no rate `fac plan` takes. The walk runs in i64 and,
+  for the rare plan whose numbers pass it, again on big integers, so a
+  budget like 333.333333 MW never costs the plan. JSON gives
+  it twice: `max_per_minute`, a number (Q1.1 rounding), and `max_rate`,
+  the exact string to type. `fac plan <item> max` plans it, and fails as
+  `infeasible` with `no rate fits` when nothing does, as when a resource
+  has no node in reach. Property tests: the most fits, one 6-decimal tick
+  more binds, no larger rate typed with 6 decimals fits, and the answer
+  does not depend on the rate planned.
+- **More reach**, per binding resource: the smallest radius, rounded up to
+  the centimeter, whose nodes and the claimed ones cover the demand with
+  the plan's extractor, and the other way, the fewest nodes outside reach
+  to claim, and of those the set whose farthest node is nearest. When the
+  whole map falls short, both are absent and the row says what the map
+  gives. Past 20,000 m, the widest radius the state takes, only the
+  claims are offered. Property tests: the radius fits and a centimeter
+  less binds; the claims fit.
+- **More power**: the budget the plan needs at the suggested radius,
+  rounded up to 6 decimals, since a wider reach changes the extractors and
+  so the power. The radius suggestion is the largest of the resources';
+  setting it and the power makes the plan fit at the same rate (property
+  tested).
+- **Unlocks are not suggested.** What a tier unlocks is step 4 data fac
+  does not have; no suggestion names one until it does.
 
 ### Known gaps in the data
 

@@ -46,15 +46,21 @@ const ItemRate = resolve.ItemRate;
 
 pub const Error = Rational.Error || Allocator.Error;
 
+const suggestions = @import("suggest.zig");
+/// What makes a plan fit (ROADMAP.md step 7): `suggest.zig`.
+pub const Suggestions = suggestions.Suggestions;
+pub const suggest = suggestions.suggest;
+pub const maxRate = suggestions.maxRate;
+
 /// The largest rate a plan takes, per minute: far beyond any factory.
 pub const max_rate = 1_000_000;
 /// The largest denominator a rate may have once reduced, so the exact
 /// arithmetic of a whole chain stays far from overflow.
-const max_rate_den = 1_000_000;
+pub const max_rate_den = 1_000_000;
 
 /// What a rate must look like, to finish "... is not <expected_rate>".
 pub const expected_rate = std.fmt.comptimePrint(
-    "a rate per minute after the item, such as 1, 2.5, or 10/3, above 0 and at most {d}",
+    "a rate per minute after the item, such as 1, 2.5, or 10/3, above 0 and at most {d}, or max",
     .{max_rate},
 );
 
@@ -163,6 +169,12 @@ pub const Extraction = struct {
     /// purity, after `nodes`: the richest first, and never more than the
     /// map has. fac knows no position to pick them by, so the player does.
     assumed: catalog.PurityCounts,
+    /// Every extractor the scope allows, in the order the plan takes them:
+    /// with a reach, the nodes in it (richest first, then claimed, then
+    /// nearest); without one, the claimed nodes so ordered, then the map's
+    /// other nodes by purity, richest first. The plan takes the fewest from
+    /// the front that cover the demand (`take`). Empty on water.
+    rungs: []const Rung,
     /// The extractors' work in machines at 100% clock.
     exact: Rational,
     /// On nodes, `count` is one extractor per node, and every one runs at
@@ -174,6 +186,31 @@ pub const Extraction = struct {
     /// What the scope gives at 100% clock; null when unlimited.
     available: ?Rational,
 };
+
+/// Extractors that each yield `per_minute` at 100% clock: one node, or
+/// `count` nodes of one purity.
+pub const Rung = struct {
+    per_minute: Rational,
+    count: u32,
+};
+
+/// Takes extractors from the front of `rungs`, whole rungs and then part
+/// of one, until they cover `demand` at 100% clock, and returns what they
+/// yield then: all the rungs give when that is less than `demand`.
+/// `taken[i]` is how many it took of `rungs[i]`; the rest are 0. So the
+/// plan uses the fewest extractors, in the rungs' order.
+pub fn take(rungs: []const Rung, demand: Rational, taken: []u32) Rational.Error!Rational {
+    std.debug.assert(rungs.len == taken.len);
+    @memset(taken, 0);
+    var capacity = Rational.zero;
+    for (rungs, taken) |rung, *n| {
+        if (capacity.order(demand) != .lt) break;
+        const wanted = (try (try demand.sub(capacity)).div(rung.per_minute)).ceil();
+        n.* = @intCast(@min(wanted, rung.count));
+        capacity = try capacity.add(try rung.per_minute.mul(.int(n.*)));
+    }
+    return capacity;
+}
 
 pub const Limit = struct {
     kind: enum { power, supply },
@@ -365,6 +402,7 @@ fn extract(
         .site = choice.site,
         .nodes = &.{},
         .assumed = .{},
+        .rungs = &.{},
         .exact = undefined,
         .whole = undefined,
         .power = undefined,
@@ -384,11 +422,7 @@ fn extract(
     var others: catalog.PurityCounts = .{};
     for (map.nodes, 0..) |node, index| {
         if (node.resource != import.item or node.site() != choice.site) continue;
-        const claimed = std.sort.binarySearch(state.NodeIndex, s.claimed, @as(state.NodeIndex, @intCast(index)), struct {
-            fn order(wanted: state.NodeIndex, item: state.NodeIndex) std.math.Order {
-                return std.math.order(wanted, item);
-            }
-        }.order) != null;
+        const claimed = isClaimed(s, @intCast(index));
         const near = if (reach) |r| node.position.within(r.origin, r.radius_cm) else false;
         if (!claimed and !near) {
             others.add(node.purity);
@@ -405,31 +439,32 @@ fn extract(
     }
     std.mem.sort(UsedNode, candidates.items, map, lessUsed);
 
-    // The fewest of them, richest first, that cover the demand.
+    // Every extractor in the scope, in the order the plan takes them: the
+    // nodes, then without a reach one rung per purity of the map's others.
+    const purities = [_]catalog.Purity{ .pure, .normal, .impure };
+    var rungs: std.ArrayList(Rung) = try .initCapacity(arena, candidates.items.len + purities.len);
+    for (candidates.items) |used| rungs.appendAssumeCapacity(.{ .per_minute = used.per_minute, .count = 1 });
+    if (reach == null) for (purities) |purity| {
+        rungs.appendAssumeCapacity(.{ .per_minute = try base.mul(purity.multiplier()), .count = others.get(purity) });
+    };
+    e.rungs = rungs.items;
+
+    // The fewest of them, from the front, that cover the demand.
+    const taken = try arena.alloc(u32, rungs.items.len);
+    const capacity = try take(rungs.items, demand, taken);
     var picked: usize = 0;
-    var capacity = Rational.zero;
-    while (picked < candidates.items.len and capacity.order(demand) == .lt) : (picked += 1) {
-        capacity = try capacity.add(candidates.items[picked].per_minute);
-    }
+    while (picked < candidates.items.len and taken[picked] == 1) picked += 1;
     e.nodes = candidates.items[0..picked];
+    if (reach == null) {
+        const assumed = taken[candidates.items.len..];
+        e.assumed = .{ .pure = assumed[0], .normal = assumed[1], .impure = assumed[2] };
+    }
     if (reach != null) {
         e.scope = .reach;
         e.available = in_reach;
     } else {
         e.scope = .map;
         e.available = try map.capacity(extractor, import.item);
-        for ([_]catalog.Purity{ .pure, .normal, .impure }) |purity| {
-            if (capacity.order(demand) != .lt) break;
-            const rate = try base.mul(purity.multiplier());
-            const wanted = (try (try demand.sub(capacity)).div(rate)).ceil();
-            const taken: u32 = @intCast(@min(wanted, others.get(purity)));
-            switch (purity) {
-                .impure => e.assumed.impure = taken,
-                .normal => e.assumed.normal = taken,
-                .pure => e.assumed.pure = taken,
-            }
-            capacity = try capacity.add(try rate.mul(.int(taken)));
-        }
     }
     const count: u64 = e.nodes.len + e.assumed.total();
     // Every extractor shares one clock; short of nodes, all run at 100%.
@@ -438,6 +473,15 @@ fn extract(
     e.exact = try clock.mul(.int(@intCast(count)));
     e.power = try e.exact.mul(machine.power);
     return e;
+}
+
+/// Whether the state claims the node at `index`.
+pub fn isClaimed(s: state.State, index: state.NodeIndex) bool {
+    return std.sort.binarySearch(state.NodeIndex, s.claimed, index, struct {
+        fn order(wanted: state.NodeIndex, item: state.NodeIndex) std.math.Order {
+            return std.math.order(wanted, item);
+        }
+    }.order) != null;
 }
 
 /// Richest first, then claimed, then nearest, then by id.
@@ -702,25 +746,25 @@ test "property: a line carries its flow, and one fewer would not" {
     }
 }
 
-/// A small world: ore mined on nodes, water pumped, ingots, rods, and
+/// For tests here and in `suggest.zig`. A small world: ore mined on nodes, water pumped, ingots, rods, and
 /// plates from both, and a gift no recipe makes. Every cycle is 60 s, so
 /// per cycle is per minute.
-const Fixture = struct {
-    const ingot = 0;
-    const ore = 1;
-    const plate = 2;
-    const rod = 3;
-    const water = 4;
-    const gift = 5;
-    const ornament = 6;
-    const gas = 7;
+pub const Fixture = struct {
+    pub const ingot = 0;
+    pub const ore = 1;
+    pub const plate = 2;
+    pub const rod = 3;
+    pub const water = 4;
+    pub const gift = 5;
+    pub const ornament = 6;
+    pub const gas = 7;
 
     fn item(key: []const u8, name: []const u8, form: catalog.Form, raw: bool) catalog.Item {
         return .{ .key = key, .name = name, .description = "", .form = form, .raw = raw, .sink_points = null };
     }
 
     /// Sorted by key, as every catalog list is.
-    const items = [_]catalog.Item{
+    pub const items = [_]catalog.Item{
         item("Desc_AIngot_C", "Ingot", .solid, false),       item("Desc_BOre_C", "Ore", .solid, true),
         item("Desc_CPlate_C", "Plate", .solid, false),       item("Desc_DRod_C", "Rod", .solid, false),
         item("Desc_EWater_C", "Water", .liquid, true),       item("Desc_FGift_C", "Gift", .solid, false),
@@ -735,7 +779,7 @@ const Fixture = struct {
         return .{ .key = key, .name = key[7 .. key.len - 2], .machine = machine, .duration = .int(60), .inputs = inputs, .outputs = outputs, .alternate = std.mem.startsWith(u8, key, "Recipe_Alternate_"), .power = null };
     }
 
-    const recipes = [_]catalog.Recipe{
+    pub const recipes = [_]catalog.Recipe{
         recipe("Recipe_Alternate_Rod_C", 1, &.{amount(ore, 2)}, &.{amount(rod, 1)}),
         recipe("Recipe_Ingot_C", 0, &.{amount(ore, 30)}, &.{amount(ingot, 30)}),
         recipe("Recipe_Ornament_C", 1, &.{amount(gift, 1)}, &.{amount(ornament, 1)}),
@@ -743,7 +787,7 @@ const Fixture = struct {
         recipe("Recipe_Rod_C", 1, &.{amount(ingot, 15)}, &.{amount(rod, 15)}),
     };
 
-    const machines = [_]catalog.Machine{
+    pub const machines = [_]catalog.Machine{
         .{ .key = "Build_A_Smelter_C", .name = "Smelter", .description = "", .power = .int(4), .kind = .{ .manufacturer = .{ .variable_power = false } } },
         .{ .key = "Build_B_Constructor_C", .name = "Constructor", .description = "", .power = .int(4), .kind = .{ .manufacturer = .{ .variable_power = false } } },
         // 60 ore a minute on a normal node.
@@ -760,7 +804,7 @@ const Fixture = struct {
 
     /// Ore: an impure node 100 m east, a normal one 200 m, and a pure one
     /// 1000 m; gas on two satellites of one well.
-    const map: catalog.Map = .{
+    pub const map: catalog.Map = .{
         .nodes = &.{
             node("A", ore, .impure, 100, null),
             node("B", ore, .normal, 200, null),
@@ -772,15 +816,15 @@ const Fixture = struct {
         .version = "test",
     };
 
-    const World = struct { c: Catalog, d: resolve.Defaults };
+    pub const World = struct { c: Catalog, d: resolve.Defaults };
 
-    fn world(arena: Allocator) !World {
+    pub fn world(arena: Allocator) !World {
         const c: Catalog = try .init(arena, &items, &recipes, &machines);
         var diagnostic: resolve.Defaults.Diagnostic = .{};
         return .{ .c = c, .d = try resolve.Defaults.init(arena, c, &diagnostic) };
     }
 
-    fn planned(arena: Allocator, s: state.State, target: ItemIndex, rate: Rational) !Plan {
+    pub fn planned(arena: Allocator, s: state.State, target: ItemIndex, rate: Rational) !Plan {
         const w = try world(arena);
         return plan(arena, w.c, w.d, map, s, target, rate);
     }

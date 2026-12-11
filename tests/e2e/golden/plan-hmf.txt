@@ -4,7 +4,7 @@ exit: 0
 Plan: 1 Heavy Modular Frame per minute.
 State: fac.state does not exist yet, so only the map limits the plan.
 
-Fits.
+Fits, up to 38.375 Heavy Modular Frame per minute.
   fits  Coal: needs 90 items per minute, 4230 on the whole map with Miner Mk.1
   fits  Iron Ore: needs 240 items per minute, 9210 on the whole map with Miner Mk.1
   fits  Limestone: needs 90 items per minute, 6930 on the whole map with Miner Mk.1
