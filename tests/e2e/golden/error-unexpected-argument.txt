@@ -1,0 +1,6 @@
+$ fac machines extra
+exit: 2
+--- stdout
+--- stderr
+fac: 'machines' takes no arguments, but got 'extra'
+Run 'fac help' for usage.

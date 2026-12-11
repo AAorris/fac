@@ -1,0 +1,44 @@
+$ fac item Water
+exit: 0
+--- stdout
+Water (Desc_Water_C)
+Form: liquid (raw resource)   Unit: m3   Sink points: 5
+
+It's water.
+
+Extracted by 2 machines (m3 per minute, normal node):
+  Resource Well Extractor  60
+  Water Extractor          120
+
+Made by 8 recipes (m3 per minute per machine):
+  Alternate: Distilled Silica          Blender   80
+  Alternate: Electrode Aluminum Scrap  Refinery  105
+  Alternate: Fertile Uranium           Blender   40
+  Alternate: Instant Scrap             Blender   50
+  Aluminum Scrap                       Refinery  120
+  Battery                              Blender   30
+  Non-Fissile Uranium                  Blender   15
+  Unpackage Water                      Packager  120
+
+Used by 20 recipes (m3 per minute per machine):
+  Alternate: Diluted Fuel          Blender   100
+  Alternate: Distilled Silica      Blender   100
+  Alternate: Instant Scrap         Blender   60
+  Alternate: Polyester Fabric      Refinery  30
+  Alternate: Pure Caterium Ingot   Refinery  24
+  Alternate: Pure Copper Ingot     Refinery  10
+  Alternate: Pure Iron Ingot       Refinery  20
+  Alternate: Pure Quartz Crystal   Refinery  37.5
+  Alternate: Sloppy Alumina        Refinery  200
+  Alternate: Steamed Copper Sheet  Refinery  22.5
+  Alternate: Wet Concrete          Refinery  100
+  Alumina Solution                 Refinery  180
+  Biochemical Sculptor             Blender   10
+  Cooling System                   Blender   30
+  Liquid Biofuel                   Refinery  45
+  Nitric Acid                      Blender   30
+  Packaged Water                   Packager  60
+  Residual Plastic                 Refinery  20
+  Residual Rubber                  Refinery  40
+  Sulfuric Acid                    Refinery  50
+--- stderr

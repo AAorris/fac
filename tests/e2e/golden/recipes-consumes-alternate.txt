@@ -1,0 +1,16 @@
+$ fac recipes --consumes water --alternate
+exit: 0
+--- stdout
+Name                             Machine   Alt  Outputs per minute            Key
+Alternate: Diluted Fuel          Blender   alt  100 Fuel                      Recipe_Alternate_DilutedFuel_C
+Alternate: Distilled Silica      Blender   alt  270 Silica, 80 Water          Recipe_Alternate_Silica_Distilled_C
+Alternate: Instant Scrap         Blender   alt  300 Aluminum Scrap, 50 Water  Recipe_Alternate_InstantScrap_C
+Alternate: Polyester Fabric      Refinery  alt  30 Fabric                     Recipe_Alternate_PolyesterFabric_C
+Alternate: Pure Caterium Ingot   Refinery  alt  12 Caterium Ingot             Recipe_Alternate_PureCateriumIngot_C
+Alternate: Pure Copper Ingot     Refinery  alt  37.5 Copper Ingot             Recipe_Alternate_PureCopperIngot_C
+Alternate: Pure Iron Ingot       Refinery  alt  65 Iron Ingot                 Recipe_Alternate_PureIronIngot_C
+Alternate: Pure Quartz Crystal   Refinery  alt  52.5 Quartz Crystal           Recipe_Alternate_PureQuartzCrystal_C
+Alternate: Sloppy Alumina        Refinery  alt  240 Alumina Solution          Recipe_Alternate_SloppyAlumina_C
+Alternate: Steamed Copper Sheet  Refinery  alt  22.5 Copper Sheet             Recipe_Alternate_SteamedCopperSheet_C
+Alternate: Wet Concrete          Refinery  alt  80 Concrete                   Recipe_Alternate_WetConcrete_C
+--- stderr

@@ -1,0 +1,61 @@
+$ fac machine miner-mk1 --json
+exit: 0
+--- stdout
+{
+  "key": "Build_MinerMk1_C",
+  "name": "Miner Mk.1",
+  "kind": "extractor",
+  "description": "Extracts solid resources from the resource node it is built on. \nDefault extraction rate is 60 resources per minute. \nExtraction rate varies based on resource node purity. Outputs all extracted resources onto connected Conveyor Belts.",
+  "power_mw": 5,
+  "variable_power": false,
+  "recipes": [],
+  "extractor": {
+    "cycle_seconds": 1,
+    "unit": "items",
+    "per_cycle": 1,
+    "per_minute": 60,
+    "resources": [
+      {
+        "key": "Desc_OreBauxite_C",
+        "name": "Bauxite"
+      },
+      {
+        "key": "Desc_OreGold_C",
+        "name": "Caterium Ore"
+      },
+      {
+        "key": "Desc_Coal_C",
+        "name": "Coal"
+      },
+      {
+        "key": "Desc_OreCopper_C",
+        "name": "Copper Ore"
+      },
+      {
+        "key": "Desc_OreIron_C",
+        "name": "Iron Ore"
+      },
+      {
+        "key": "Desc_Stone_C",
+        "name": "Limestone"
+      },
+      {
+        "key": "Desc_RawQuartz_C",
+        "name": "Raw Quartz"
+      },
+      {
+        "key": "Desc_SAM_C",
+        "name": "SAM"
+      },
+      {
+        "key": "Desc_Sulfur_C",
+        "name": "Sulfur"
+      },
+      {
+        "key": "Desc_OreUranium_C",
+        "name": "Uranium"
+      }
+    ]
+  }
+}
+--- stderr

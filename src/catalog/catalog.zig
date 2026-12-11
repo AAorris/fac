@@ -1,0 +1,351 @@
+//! The typed model fac reasons about: items, recipes, and machines, with
+//! every quantity exact. The catalog never parses bytes (ROADMAP.md Q4.1);
+//! `src/docs/` builds it.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Rational = @import("../core/rational.zig").Rational;
+
+pub const ItemIndex = u16;
+pub const RecipeIndex = u16;
+pub const MachineIndex = u16;
+
+pub const Form = enum {
+    solid,
+    liquid,
+    gas,
+
+    pub fn isFluid(form: Form) bool {
+        return form != .solid;
+    }
+
+    /// The unit amounts of this form are counted in. Fluids are in cubic
+    /// meters, which docs.json stores as thousandths.
+    pub fn unit(form: Form) []const u8 {
+        return if (form.isFluid()) "m3" else "items";
+    }
+};
+
+pub const Item = struct {
+    /// The docs.json class name, such as `Desc_IronPlate_C`. Unique.
+    key: []const u8,
+    name: []const u8,
+    description: []const u8,
+    form: Form,
+    /// Extracted from the world rather than made by a recipe.
+    raw: bool,
+    /// Points the AWESOME Sink gives for one, or null when docs.json lists
+    /// none.
+    sink_points: ?u32,
+};
+
+/// An amount of one item per machine cycle, in the item's unit.
+pub const Amount = struct {
+    item: ItemIndex,
+    amount: Rational,
+};
+
+/// The power a variable-power machine draws while running a recipe, in MW.
+/// It sweeps from `min` to `max` over each cycle.
+pub const PowerRange = struct {
+    min: Rational,
+    max: Rational,
+
+    pub fn average(range: PowerRange) Rational.Error!Rational {
+        return (try range.min.add(range.max)).div(Rational.int(2));
+    }
+};
+
+pub const Recipe = struct {
+    /// The docs.json class name, such as `Recipe_IronPlate_C`. Unique.
+    key: []const u8,
+    name: []const u8,
+    machine: MachineIndex,
+    /// Seconds per cycle at 100% clock speed. Always positive.
+    duration: Rational,
+    inputs: []const Amount,
+    /// Never empty.
+    outputs: []const Amount,
+    alternate: bool,
+    /// Set when the machine's power depends on the recipe.
+    power: ?PowerRange,
+
+    /// The rate of an amount from this recipe, per minute at 100% clock.
+    pub fn perMinute(recipe: Recipe, amount: Rational) Rational.Error!Rational {
+        return (try amount.mul(Rational.int(60))).div(recipe.duration);
+    }
+};
+
+pub const Extractor = struct {
+    /// Seconds per cycle at 100% clock speed. Always positive.
+    cycle: Rational,
+    /// The amount extracted per cycle from a normal-purity node, in the
+    /// resource's unit.
+    per_cycle: Rational,
+    /// The raw items this extractor can extract, by index.
+    resources: []const ItemIndex,
+
+    pub fn perMinute(extractor: Extractor) Rational.Error!Rational {
+        return (try extractor.per_cycle.mul(Rational.int(60))).div(extractor.cycle);
+    }
+};
+
+pub const Machine = struct {
+    /// The docs.json class name, such as `Build_ConstructorMk1_C`. Unique.
+    key: []const u8,
+    name: []const u8,
+    description: []const u8,
+    /// MW drawn at 100% clock speed. Zero for variable-power machines,
+    /// whose recipes carry their power.
+    power: Rational,
+    kind: Kind,
+
+    pub const Kind = union(enum) {
+        manufacturer: struct { variable_power: bool },
+        extractor: Extractor,
+    };
+};
+
+pub const Catalog = struct {
+    /// Each list is sorted by key, and every index in the catalog points into
+    /// these lists.
+    items: []const Item,
+    recipes: []const Recipe,
+    machines: []const Machine,
+    /// For each item, the recipes that output it, in key order.
+    producers: []const []const RecipeIndex,
+    /// For each item, the recipes that take it as input, in key order.
+    consumers: []const []const RecipeIndex,
+
+    /// Builds the producer and consumer indexes. The lists must already be
+    /// sorted by key and their indexes valid. Everything is allocated with
+    /// `arena`; the catalog borrows the lists.
+    pub fn init(
+        arena: Allocator,
+        items: []const Item,
+        recipes: []const Recipe,
+        machines: []const Machine,
+    ) Allocator.Error!Catalog {
+        return .{
+            .items = items,
+            .recipes = recipes,
+            .machines = machines,
+            .producers = try indexBy(arena, items.len, recipes, .outputs),
+            .consumers = try indexBy(arena, items.len, recipes, .inputs),
+        };
+    }
+
+    fn indexBy(
+        arena: Allocator,
+        item_count: usize,
+        recipes: []const Recipe,
+        comptime side: enum { inputs, outputs },
+    ) Allocator.Error![]const []const RecipeIndex {
+        const lists = try arena.alloc(std.ArrayList(RecipeIndex), item_count);
+        for (lists) |*list| list.* = .empty;
+        for (recipes, 0..) |recipe, recipe_index| {
+            const amounts = if (side == .inputs) recipe.inputs else recipe.outputs;
+            for (amounts) |amount| {
+                const list = &lists[amount.item];
+                // A recipe that lists one item twice is indexed once.
+                if (list.last()) |last| if (last == recipe_index) continue;
+                try list.append(arena, @intCast(recipe_index));
+            }
+        }
+        const result = try arena.alloc([]const RecipeIndex, item_count);
+        for (lists, result) |*list, *slot| slot.* = try list.toOwnedSlice(arena);
+        return result;
+    }
+
+    pub fn findItem(catalog: Catalog, arena: Allocator, query: []const u8) Allocator.Error!Match {
+        return find(Item, catalog.items, arena, query);
+    }
+
+    pub fn findRecipe(catalog: Catalog, arena: Allocator, query: []const u8) Allocator.Error!Match {
+        return find(Recipe, catalog.recipes, arena, query);
+    }
+
+    pub fn findMachine(catalog: Catalog, arena: Allocator, query: []const u8) Allocator.Error!Match {
+        return find(Machine, catalog.machines, arena, query);
+    }
+};
+
+/// The result of looking something up by key or name.
+pub const Match = union(enum) {
+    one: u16,
+    /// More than one matched equally well; indexes in list order.
+    many: []const u16,
+    /// Nothing matched. Holds up to `max_suggestions` whose names contain
+    /// the query, in list order.
+    none: []const u16,
+};
+
+pub const max_suggestions = 5;
+/// Longest query that `find` compares; a longer one matches nothing.
+const max_query_bytes = 128;
+
+/// Looks up `query` in `list` (items, recipes, or machines):
+/// 1. an exact key, such as `Desc_IronPlate_C`, wins outright;
+/// 2. otherwise everything whose name or short key matches when both are
+///    lowercased with punctuation and spaces removed, so `iron-plate`,
+///    `Iron Plate`, and `IronPlate` all find Iron Plate;
+/// 3. otherwise nothing, with names that contain the query as suggestions.
+/// Result slices are allocated with `arena`.
+pub fn find(comptime T: type, list: []const T, arena: Allocator, query: []const u8) Allocator.Error!Match {
+    for (list, 0..) |entry, index| {
+        if (std.mem.eql(u8, entry.key, query)) return .{ .one = @intCast(index) };
+    }
+    var query_buffer: [max_query_bytes]u8 = undefined;
+    const wanted = normalize(query, &query_buffer) orelse return .{ .none = &.{} };
+    if (wanted.len == 0) return .{ .none = &.{} };
+
+    var matches: std.ArrayList(u16) = .empty;
+    for (list, 0..) |entry, index| {
+        if (normalizedEql(entry.name, wanted) or normalizedEql(shortKey(entry.key), wanted)) {
+            try matches.append(arena, @intCast(index));
+        }
+    }
+    switch (matches.items.len) {
+        0 => {},
+        1 => return .{ .one = matches.items[0] },
+        else => return .{ .many = matches.items },
+    }
+    for (list, 0..) |entry, index| {
+        if (matches.items.len == max_suggestions) break;
+        var name_buffer: [256]u8 = undefined;
+        const name = normalize(entry.name, &name_buffer) orelse continue;
+        if (std.mem.find(u8, name, wanted) != null) try matches.append(arena, @intCast(index));
+    }
+    return .{ .none = matches.items };
+}
+
+/// The key without its class prefix and `_C` suffix: `IronPlate` for
+/// `Desc_IronPlate_C`, `ConstructorMk1` for `Build_ConstructorMk1_C`.
+pub fn shortKey(key: []const u8) []const u8 {
+    var short = key;
+    for ([_][]const u8{ "Desc_", "Recipe_", "Build_", "BP_" }) |prefix| {
+        if (std.mem.startsWith(u8, short, prefix)) {
+            short = short[prefix.len..];
+            break;
+        }
+    }
+    if (std.mem.endsWith(u8, short, "_C")) short = short[0 .. short.len - 2];
+    return short;
+}
+
+/// Lowercases ASCII letters and drops ASCII bytes that are not letters or
+/// digits; bytes above ASCII are kept. Null when `out` is too small.
+fn normalize(text: []const u8, out: []u8) ?[]const u8 {
+    var len: usize = 0;
+    for (text) |char| {
+        if (char < 0x80 and !std.ascii.isAlphanumeric(char)) continue;
+        if (len == out.len) return null;
+        out[len] = std.ascii.toLower(char);
+        len += 1;
+    }
+    return out[0..len];
+}
+
+/// Whether `text` normalizes to `wanted`, without a buffer.
+fn normalizedEql(text: []const u8, wanted: []const u8) bool {
+    var index: usize = 0;
+    for (text) |char| {
+        if (char < 0x80 and !std.ascii.isAlphanumeric(char)) continue;
+        if (index == wanted.len or wanted[index] != std.ascii.toLower(char)) return false;
+        index += 1;
+    }
+    return index == wanted.len;
+}
+
+const testing = std.testing;
+
+const Named = struct { key: []const u8, name: []const u8 };
+
+const sample = [_]Named{
+    .{ .key = "Desc_IronPlate_C", .name = "Iron Plate" },
+    .{ .key = "Desc_IronPlateReinforced_C", .name = "Reinforced Iron Plate" },
+    .{ .key = "Recipe_CartridgeChaos_C", .name = "Turbo Rifle Ammo" },
+    .{ .key = "Recipe_CartridgeChaos_Packaged_C", .name = "Turbo Rifle Ammo" },
+    .{ .key = "Build_ConstructorMk1_C", .name = "Constructor" },
+};
+
+test "find matches keys exactly, then names and short keys loosely" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try testing.expectEqual(Match{ .one = 0 }, try find(Named, &sample, a, "Desc_IronPlate_C"));
+    try testing.expectEqual(Match{ .one = 0 }, try find(Named, &sample, a, "iron-plate"));
+    try testing.expectEqual(Match{ .one = 0 }, try find(Named, &sample, a, "IRON PLATE"));
+    try testing.expectEqual(Match{ .one = 1 }, try find(Named, &sample, a, "ironplatereinforced"));
+    try testing.expectEqual(Match{ .one = 4 }, try find(Named, &sample, a, "constructor-mk1"));
+    try testing.expectEqual(Match{ .one = 4 }, try find(Named, &sample, a, "constructor"));
+    try testing.expectEqual(Match{ .one = 2 }, try find(Named, &sample, a, "Recipe_CartridgeChaos_C"));
+}
+
+test "find reports ambiguity and suggests near misses" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const ambiguous = try find(Named, &sample, a, "turbo rifle ammo");
+    try testing.expectEqualSlices(u16, &.{ 2, 3 }, ambiguous.many);
+    const missing = try find(Named, &sample, a, "plate");
+    try testing.expectEqualSlices(u16, &.{ 0, 1 }, missing.none);
+    try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, "zzz")).none.len);
+    try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, "---")).none.len);
+    try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, "")).none.len);
+    const long: [max_query_bytes + 1]u8 = @splat('a');
+    try testing.expectEqual(@as(usize, 0), (try find(Named, &sample, a, &long)).none.len);
+}
+
+test "shortKey strips one prefix and the class suffix" {
+    try testing.expectEqualStrings("IronPlate", shortKey("Desc_IronPlate_C"));
+    try testing.expectEqualStrings("Alternate_Turbofuel", shortKey("Recipe_Alternate_Turbofuel_C"));
+    try testing.expectEqualStrings("EquipmentDescriptorRifle", shortKey("BP_EquipmentDescriptorRifle_C"));
+    try testing.expectEqualStrings("Plain", shortKey("Plain"));
+}
+
+test "rates and indexes on a two-recipe catalog" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const items = [_]Item{
+        .{ .key = "Desc_IronIngot_C", .name = "Iron Ingot", .description = "", .form = .solid, .raw = false, .sink_points = 2 },
+        .{ .key = "Desc_IronPlate_C", .name = "Iron Plate", .description = "", .form = .solid, .raw = false, .sink_points = 6 },
+    };
+    const machines = [_]Machine{.{
+        .key = "Build_ConstructorMk1_C",
+        .name = "Constructor",
+        .description = "",
+        .power = Rational.int(4),
+        .kind = .{ .manufacturer = .{ .variable_power = false } },
+    }};
+    const recipes = [_]Recipe{
+        .{
+            .key = "Recipe_IronPlate_C",
+            .name = "Iron Plate",
+            .machine = 0,
+            .duration = Rational.int(6),
+            .inputs = &.{.{ .item = 0, .amount = Rational.int(3) }},
+            .outputs = &.{.{ .item = 1, .amount = Rational.int(2) }},
+            .alternate = false,
+            .power = null,
+        },
+        .{
+            .key = "Recipe_Twice_C",
+            .name = "Twice",
+            .machine = 0,
+            .duration = try Rational.parseDecimal("2.4"),
+            .inputs = &.{ .{ .item = 0, .amount = Rational.one }, .{ .item = 0, .amount = Rational.one } },
+            .outputs = &.{.{ .item = 1, .amount = Rational.one }},
+            .alternate = false,
+            .power = null,
+        },
+    };
+    const catalog: Catalog = try .init(arena.allocator(), &items, &recipes, &machines);
+    try testing.expectEqual(Rational.int(30), try recipes[0].perMinute(recipes[0].inputs[0].amount));
+    try testing.expectEqual(Rational.int(25), try recipes[1].perMinute(Rational.one));
+    try testing.expectEqualSlices(RecipeIndex, &.{ 0, 1 }, catalog.producers[1]);
+    try testing.expectEqualSlices(RecipeIndex, &.{ 0, 1 }, catalog.consumers[0]);
+    try testing.expectEqual(@as(usize, 0), catalog.producers[0].len);
+    const power: PowerRange = .{ .min = Rational.int(250), .max = Rational.int(750) };
+    try testing.expectEqual(Rational.int(500), try power.average());
+}

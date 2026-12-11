@@ -1,0 +1,18 @@
+$ fac resources
+exit: 0
+--- stdout
+Name          Form    Extracted by (per minute, normal node)           Key
+Bauxite       solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreBauxite_C
+Caterium Ore  solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreGold_C
+Coal          solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_Coal_C
+Copper Ore    solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreCopper_C
+Crude Oil     liquid  Oil Extractor 120, Resource Well Extractor 60    Desc_LiquidOil_C
+Iron Ore      solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreIron_C
+Limestone     solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_Stone_C
+Nitrogen Gas  gas     Resource Well Extractor 60                       Desc_NitrogenGas_C
+Raw Quartz    solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_RawQuartz_C
+SAM           solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_SAM_C
+Sulfur        solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_Sulfur_C
+Uranium       solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreUranium_C
+Water         liquid  Resource Well Extractor 60, Water Extractor 120  Desc_Water_C
+--- stderr

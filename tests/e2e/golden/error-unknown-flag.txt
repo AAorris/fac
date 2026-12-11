@@ -1,0 +1,6 @@
+$ fac items --all
+exit: 2
+--- stdout
+--- stderr
+fac: unknown flag '--all'
+Run 'fac help' for usage.

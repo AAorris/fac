@@ -1,0 +1,6 @@
+$ fac item water --machine x
+exit: 2
+--- stdout
+--- stderr
+fac: 'item' does not take --machine
+Run 'fac help' for usage.

@@ -1,0 +1,1035 @@
+//! fac's command line: arguments, dispatch, and rendering. Every command
+//! builds one snapshot and renders it as text or as JSON (ROADMAP.md Q2.2).
+//! Results go to stdout and diagnostics to stderr; exit 0 on success, 1 when
+//! a query fails, 2 on a usage error (Q2.1).
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Writer = std.Io.Writer;
+const Rational = @import("../core/rational.zig").Rational;
+const catalog = @import("../catalog/catalog.zig");
+const docs = @import("../docs/docs.zig");
+
+const Catalog = catalog.Catalog;
+
+pub const version = "0.1.0";
+
+pub const exit_ok: u8 = 0;
+pub const exit_failed: u8 = 1;
+pub const exit_usage: u8 = 2;
+
+pub const Context = struct {
+    /// Holds everything one run allocates; the caller frees it.
+    arena: Allocator,
+    stdout: *Writer,
+    stderr: *Writer,
+    /// The docs.json bytes to decode when a command needs data.
+    dataset: []const u8,
+};
+
+pub const Error = Writer.Error || Allocator.Error || Rational.Error;
+
+/// Runs one fac command. `args` excludes the program name. Returns the exit
+/// code; an error means fac itself failed, such as a closed stdout.
+pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
+    var usage_error: UsageError = undefined;
+    const parsed = parse(ctx.arena, args, &usage_error) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Usage => {
+            try ctx.stderr.print("fac: {f}\nRun 'fac help' for usage.\n", .{usage_error});
+            return exit_usage;
+        },
+    };
+    switch (parsed.command) {
+        .help => {
+            try ctx.stdout.writeAll(help_text);
+            return exit_ok;
+        },
+        .version => {
+            try ctx.stdout.print("fac {s}\n", .{version});
+            return exit_ok;
+        },
+        else => {},
+    }
+    var diagnostic: docs.Diagnostic = .{};
+    const data = docs.decode(ctx.arena, ctx.dataset, &diagnostic) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {
+            try ctx.stderr.print("fac: the embedded dataset is invalid: {t}{f}\n", .{ err, diagnostic });
+            return exit_failed;
+        },
+    };
+    const session: Session = .{ .ctx = ctx, .data = data, .json = parsed.json };
+    return switch (parsed.command) {
+        .help, .version => unreachable, // answered above, without the dataset
+        .items => session.listItems(),
+        .item => session.showItem(parsed.query),
+        .recipes => session.listRecipes(parsed),
+        .recipe => session.showRecipe(parsed.query),
+        .machines => session.listMachines(),
+        .machine => session.showMachine(parsed.query),
+        .resources => session.listResources(),
+    };
+}
+
+// ------------------------------------------------------------- arguments
+
+const Command = enum { help, version, items, item, recipes, recipe, machines, machine, resources };
+
+const Flag = enum {
+    json,
+    machine,
+    produces,
+    consumes,
+    alternate,
+
+    fn takesValue(flag: Flag) bool {
+        return switch (flag) {
+            .machine, .produces, .consumes => true,
+            .json, .alternate => false,
+        };
+    }
+
+    fn name(flag: Flag) []const u8 {
+        return switch (flag) {
+            inline else => |tag| "--" ++ @tagName(tag),
+        };
+    }
+};
+
+/// Each command's surface, in help order. Help, parsing, and the golden
+/// tests all follow this table (Q2.3).
+const Spec = struct {
+    command: Command,
+    usage: []const u8,
+    summary: []const u8,
+    takes_query: bool = false,
+    flags: []const Flag = &.{},
+};
+
+const specs = [_]Spec{
+    .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json} },
+    .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json} },
+    .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate } },
+    .{ .command = .recipe, .usage = "recipe <name or key>", .summary = "Describe a recipe and its rates", .takes_query = true, .flags = &.{.json} },
+    .{ .command = .machines, .usage = "machines", .summary = "List manufacturers and extractors", .flags = &.{.json} },
+    .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine", .takes_query = true, .flags = &.{.json} },
+    .{ .command = .resources, .usage = "resources", .summary = "List raw resources and what extracts them", .flags = &.{.json} },
+    .{ .command = .help, .usage = "help", .summary = "Show this help" },
+    .{ .command = .version, .usage = "version", .summary = "Show fac's version" },
+};
+
+const flag_help = [_]struct { []const u8, []const u8 }{
+    .{ "--json", "Print JSON instead of text" },
+    .{ "--machine <name or key>", "recipes: only those made in this machine" },
+    .{ "--produces <name or key>", "recipes: only those that output this item" },
+    .{ "--consumes <name or key>", "recipes: only those that take this item" },
+    .{ "--alternate", "recipes: only alternate recipes" },
+};
+
+const help_text = blk: {
+    @setEvalBranchQuota(50000);
+    var text: []const u8 =
+        \\fac: an exact planner for Satisfactory factories
+        \\
+        \\Usage: fac <command> [<name or key>] [flags]
+        \\
+        \\Commands:
+        \\
+    ;
+    for (specs) |spec| text = text ++ std.fmt.comptimePrint("  {s: <27}{s}\n", .{ spec.usage, spec.summary });
+    text = text ++ "\nFlags:\n";
+    for (flag_help) |entry| text = text ++ std.fmt.comptimePrint("  {s: <27}{s}\n", .{ entry[0], entry[1] });
+    text = text ++
+        \\
+        \\Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
+        \\Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids
+        \\are in cubic meters (m3).
+        \\
+    ;
+    break :blk text;
+};
+
+const Parsed = struct {
+    command: Command,
+    /// The positional words joined by spaces, for commands that take a query.
+    query: []const u8 = "",
+    json: bool = false,
+    machine: ?[]const u8 = null,
+    produces: ?[]const u8 = null,
+    consumes: ?[]const u8 = null,
+    alternate: bool = false,
+};
+
+/// Why arguments were refused. Fields borrow the arguments.
+const UsageError = union(enum) {
+    unknown_command: []const u8,
+    unknown_flag: []const u8,
+    flag_not_allowed: struct { flag: []const u8, command: []const u8 },
+    missing_value: []const u8,
+    repeated_flag: []const u8,
+    missing_query: []const u8,
+    unexpected_argument: struct { argument: []const u8, command: []const u8 },
+
+    pub fn format(err: UsageError, writer: *Writer) Writer.Error!void {
+        switch (err) {
+            .unknown_command => |name| try writer.print("unknown command '{s}'", .{name}),
+            .unknown_flag => |name| try writer.print("unknown flag '{s}'", .{name}),
+            .flag_not_allowed => |e| try writer.print("'{s}' does not take {s}", .{ e.command, e.flag }),
+            .missing_value => |name| try writer.print("{s} needs a value", .{name}),
+            .repeated_flag => |name| try writer.print("{s} is given twice", .{name}),
+            .missing_query => |name| try writer.print("'{s}' needs a name or key", .{name}),
+            .unexpected_argument => |e| try writer.print("'{s}' takes no arguments, but got '{s}'", .{ e.command, e.argument }),
+        }
+    }
+};
+
+/// Parses `args` (without the program name). On `error.Usage`, `usage_error`
+/// says why. `--help` or `-h` anywhere asks for help.
+fn parse(arena: Allocator, args: []const [:0]const u8, usage_error: *UsageError) (Allocator.Error || error{Usage})!Parsed {
+    for (args) |arg| {
+        if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) return .{ .command = .help };
+    }
+    if (args.len == 0) return .{ .command = .help };
+    if (std.mem.eql(u8, args[0], "--version")) return .{ .command = .version };
+    const spec = for (specs) |spec| {
+        if (std.mem.eql(u8, args[0], @tagName(spec.command))) break spec;
+    } else {
+        usage_error.* = .{ .unknown_command = args[0] };
+        return error.Usage;
+    };
+
+    var parsed: Parsed = .{ .command = spec.command };
+    var words: std.ArrayList(u8) = .empty;
+    var index: usize = 1;
+    while (index < args.len) : (index += 1) {
+        const arg: []const u8 = args[index];
+        if (!std.mem.startsWith(u8, arg, "--")) {
+            if (!spec.takes_query) {
+                usage_error.* = .{ .unexpected_argument = .{ .argument = arg, .command = args[0] } };
+                return error.Usage;
+            }
+            if (words.items.len > 0) try words.append(arena, ' ');
+            try words.appendSlice(arena, arg);
+            continue;
+        }
+        const equals = std.mem.findScalar(u8, arg, '=');
+        const flag_name = arg[0 .. equals orelse arg.len];
+        const flag = std.meta.stringToEnum(Flag, flag_name[2..]) orelse {
+            usage_error.* = .{ .unknown_flag = flag_name };
+            return error.Usage;
+        };
+        if (std.mem.findScalar(Flag, spec.flags, flag) == null) {
+            usage_error.* = .{ .flag_not_allowed = .{ .flag = flag_name, .command = args[0] } };
+            return error.Usage;
+        }
+        var value: ?[]const u8 = null;
+        if (flag.takesValue()) {
+            if (equals) |at| {
+                value = arg[at + 1 ..];
+            } else if (index + 1 < args.len) {
+                index += 1;
+                value = args[index];
+            }
+            if (value == null or value.?.len == 0) {
+                usage_error.* = .{ .missing_value = flag_name };
+                return error.Usage;
+            }
+        } else if (equals != null) {
+            usage_error.* = .{ .unknown_flag = arg };
+            return error.Usage;
+        }
+        const repeated = switch (flag) {
+            .json => set(&parsed.json),
+            .alternate => set(&parsed.alternate),
+            .machine => setValue(&parsed.machine, value.?),
+            .produces => setValue(&parsed.produces, value.?),
+            .consumes => setValue(&parsed.consumes, value.?),
+        };
+        if (repeated) {
+            usage_error.* = .{ .repeated_flag = flag.name() };
+            return error.Usage;
+        }
+    }
+    if (spec.takes_query and words.items.len == 0) {
+        usage_error.* = .{ .missing_query = args[0] };
+        return error.Usage;
+    }
+    parsed.query = words.items;
+    return parsed;
+}
+
+/// Sets a boolean flag; true when it was already set.
+fn set(field: *bool) bool {
+    defer field.* = true;
+    return field.*;
+}
+
+fn setValue(field: *?[]const u8, value: []const u8) bool {
+    defer field.* = value;
+    return field.* != null;
+}
+
+// -------------------------------------------------------------- snapshots
+
+/// Names one item, recipe, or machine: its key and its display name.
+const Ref = struct {
+    key: []const u8,
+    name: []const u8,
+
+    fn of(entry: anytype) Ref {
+        return .{ .key = entry.key, .name = entry.name };
+    }
+};
+
+/// How one recipe makes or uses one item.
+const RecipeRate = struct {
+    recipe: Ref,
+    machine: Ref,
+    per_minute: Rational,
+};
+
+/// How fast one extractor extracts a resource from a normal node.
+const ExtractorRate = struct {
+    machine: Ref,
+    per_minute: Rational,
+};
+
+const ItemsSnapshot = struct {
+    items: []const Row,
+
+    const Row = struct {
+        key: []const u8,
+        name: []const u8,
+        form: catalog.Form,
+        raw: bool,
+        sink_points: ?u32,
+    };
+
+    fn text(s: ItemsSnapshot, out: *Output) Error!void {
+        var table = try out.table(&.{ "Name", "Form", "Raw", "Sink points", "Key" });
+        for (s.items) |row| {
+            try table.row(&.{ row.name, @tagName(row.form), if (row.raw) "raw" else "", try out.optionalInt(row.sink_points), row.key });
+        }
+        try table.finish();
+    }
+};
+
+const ItemSnapshot = struct {
+    key: []const u8,
+    name: []const u8,
+    form: catalog.Form,
+    unit: []const u8,
+    raw: bool,
+    sink_points: ?u32,
+    description: []const u8,
+    extracted_by: []const ExtractorRate,
+    produced_by: []const RecipeRate,
+    consumed_by: []const RecipeRate,
+
+    fn text(s: ItemSnapshot, out: *Output) Error!void {
+        try out.heading(s.name, s.key);
+        try out.w.print("Form: {s}{s}   Unit: {s}   Sink points: {s}\n", .{
+            @tagName(s.form),
+            if (s.raw) " (raw resource)" else "",
+            s.unit,
+            try out.optionalInt(s.sink_points),
+        });
+        try out.paragraph(s.description);
+        if (s.extracted_by.len > 0) {
+            try out.w.print("\nExtracted by {f} ({s} per minute, normal node):\n", .{ count(s.extracted_by.len, "machine"), s.unit });
+            var table = try out.table(null);
+            for (s.extracted_by) |rate| try table.row(&.{ rate.machine.name, try out.number(rate.per_minute) });
+            try table.finish();
+        }
+        try recipeRates(out, "Made by", s.produced_by, s.unit);
+        try recipeRates(out, "Used by", s.consumed_by, s.unit);
+    }
+
+    fn recipeRates(out: *Output, title: []const u8, rates: []const RecipeRate, unit: []const u8) Error!void {
+        if (rates.len == 0) {
+            try out.w.print("\n{s} no recipes.\n", .{title});
+            return;
+        }
+        try out.w.print("\n{s} {f} ({s} per minute per machine):\n", .{ title, count(rates.len, "recipe"), unit });
+        var table = try out.table(null);
+        for (rates) |rate| try table.row(&.{ rate.recipe.name, rate.machine.name, try out.number(rate.per_minute) });
+        try table.finish();
+    }
+};
+
+const RecipesSnapshot = struct {
+    recipes: []const Row,
+
+    const Row = struct {
+        key: []const u8,
+        name: []const u8,
+        machine: Ref,
+        alternate: bool,
+        outputs: []const Flow,
+    };
+
+    fn text(s: RecipesSnapshot, out: *Output) Error!void {
+        var table = try out.table(&.{ "Name", "Machine", "Alt", "Outputs per minute", "Key" });
+        for (s.recipes) |row| {
+            var outputs: std.Io.Writer.Allocating = .init(out.arena);
+            for (row.outputs, 0..) |flow, index| {
+                if (index > 0) try outputs.writer.writeAll(", ");
+                try outputs.writer.print("{f} {s}", .{ flow.per_minute, flow.item.name });
+            }
+            try table.row(&.{ row.name, row.machine.name, if (row.alternate) "alt" else "", outputs.written(), row.key });
+        }
+        try table.finish();
+    }
+};
+
+/// One input or output of a recipe.
+const Flow = struct {
+    item: Ref,
+    unit: []const u8,
+    per_cycle: Rational,
+    per_minute: Rational,
+};
+
+const RecipeSnapshot = struct {
+    key: []const u8,
+    name: []const u8,
+    machine: Ref,
+    alternate: bool,
+    cycle_seconds: Rational,
+    /// The machine's draw, or the average over a cycle when it varies.
+    power_mw: Rational,
+    power_range_mw: ?catalog.PowerRange,
+    inputs: []const Flow,
+    outputs: []const Flow,
+
+    fn text(s: RecipeSnapshot, out: *Output) Error!void {
+        try out.heading(s.name, s.key);
+        try out.w.print("{s} recipe in a {s}. Cycle: {f} s. Power: {f} MW", .{
+            if (s.alternate) "Alternate" else "Standard",
+            s.machine.name,
+            s.cycle_seconds,
+            s.power_mw,
+        });
+        if (s.power_range_mw) |range| try out.w.print(" average ({f} to {f} MW)", .{ range.min, range.max });
+        try out.w.writeAll(".\n\n");
+        var table = try out.table(&.{ "", "Unit", "Per cycle", "Per minute" });
+        try flows(&table, out, "Inputs", s.inputs);
+        try flows(&table, out, "Outputs", s.outputs);
+        try table.finish();
+    }
+
+    fn flows(table: *Table, out: *Output, title: []const u8, list: []const Flow) Error!void {
+        try table.row(&.{ title, "", "", "" });
+        if (list.len == 0) try table.row(&.{ "  (none)", "", "", "" });
+        for (list) |flow| {
+            try table.row(&.{ try out.arena.print("  {s}", .{flow.item.name}), flow.unit, try out.number(flow.per_cycle), try out.number(flow.per_minute) });
+        }
+    }
+};
+
+const MachinesSnapshot = struct {
+    machines: []const Row,
+
+    const Row = struct {
+        key: []const u8,
+        name: []const u8,
+        kind: Kind,
+        power_mw: Rational,
+        variable_power: bool,
+    };
+
+    fn text(s: MachinesSnapshot, out: *Output) Error!void {
+        var table = try out.table(&.{ "Name", "Kind", "Power (MW)", "Key" });
+        for (s.machines) |row| {
+            const power = if (row.variable_power) "by recipe" else try out.number(row.power_mw);
+            try table.row(&.{ row.name, @tagName(row.kind), power, row.key });
+        }
+        try table.finish();
+    }
+};
+
+const Kind = enum { manufacturer, extractor };
+
+const MachineSnapshot = struct {
+    key: []const u8,
+    name: []const u8,
+    kind: Kind,
+    description: []const u8,
+    power_mw: Rational,
+    variable_power: bool,
+    /// The recipes a manufacturer makes; empty for an extractor.
+    recipes: []const Ref,
+    extractor: ?Extraction,
+
+    const Extraction = struct {
+        cycle_seconds: Rational,
+        unit: []const u8,
+        per_cycle: Rational,
+        per_minute: Rational,
+        resources: []const Ref,
+    };
+
+    fn text(s: MachineSnapshot, out: *Output) Error!void {
+        try out.heading(s.name, s.key);
+        if (s.variable_power) {
+            try out.w.print("{s}. Power: set by each recipe.\n", .{if (s.kind == .manufacturer) "Manufacturer" else "Extractor"});
+        } else {
+            try out.w.print("{s}. Power: {f} MW.\n", .{ if (s.kind == .manufacturer) "Manufacturer" else "Extractor", s.power_mw });
+        }
+        if (s.extractor) |e| {
+            try out.w.print("Extracts {f} {s} per minute from a normal node ({f} per {f} s cycle).\n", .{ e.per_minute, e.unit, e.per_cycle, e.cycle_seconds });
+        }
+        try out.paragraph(s.description);
+        if (s.extractor) |e| {
+            try out.w.print("\nExtracts {f}:\n", .{count(e.resources.len, "resource")});
+            var table = try out.table(null);
+            for (e.resources) |resource| try table.row(&.{ resource.name, resource.key });
+            try table.finish();
+        } else {
+            try out.w.print("\nMakes {f}:\n", .{count(s.recipes.len, "recipe")});
+            var table = try out.table(null);
+            for (s.recipes) |recipe| try table.row(&.{ recipe.name, recipe.key });
+            try table.finish();
+        }
+    }
+};
+
+const ResourcesSnapshot = struct {
+    resources: []const Row,
+
+    const Row = struct {
+        key: []const u8,
+        name: []const u8,
+        form: catalog.Form,
+        unit: []const u8,
+        extracted_by: []const ExtractorRate,
+    };
+
+    fn text(s: ResourcesSnapshot, out: *Output) Error!void {
+        var table = try out.table(&.{ "Name", "Form", "Extracted by (per minute, normal node)", "Key" });
+        for (s.resources) |row| {
+            var by: std.Io.Writer.Allocating = .init(out.arena);
+            for (row.extracted_by, 0..) |rate, index| {
+                if (index > 0) try by.writer.writeAll(", ");
+                try by.writer.print("{s} {f}", .{ rate.machine.name, rate.per_minute });
+            }
+            try table.row(&.{ row.name, @tagName(row.form), by.written(), row.key });
+        }
+        try table.finish();
+    }
+};
+
+// --------------------------------------------------------------- commands
+
+const Session = struct {
+    ctx: Context,
+    data: Catalog,
+    json: bool,
+
+    fn emit(session: Session, snapshot: anytype) Error!u8 {
+        if (session.json) {
+            try std.json.Stringify.value(snapshot, .{ .whitespace = .indent_2 }, session.ctx.stdout);
+            try session.ctx.stdout.writeByte('\n');
+        } else {
+            var out: Output = .{ .arena = session.ctx.arena, .w = session.ctx.stdout };
+            try snapshot.text(&out);
+        }
+        return exit_ok;
+    }
+
+    fn listItems(session: Session) Error!u8 {
+        const order = try byName(catalog.Item, session.ctx.arena, session.data.items);
+        const rows = try session.ctx.arena.alloc(ItemsSnapshot.Row, order.len);
+        for (order, rows) |index, *row| {
+            const item = session.data.items[index];
+            row.* = .{ .key = item.key, .name = item.name, .form = item.form, .raw = item.raw, .sink_points = item.sink_points };
+        }
+        return session.emit(ItemsSnapshot{ .items = rows });
+    }
+
+    fn showItem(session: Session, query: []const u8) Error!u8 {
+        const index = try session.lookup(catalog.Item, "item", "items", session.data.items, query) orelse return exit_failed;
+        const found = session.data.items[index];
+        var extracted_by: std.ArrayList(ExtractorRate) = .empty;
+        for (try byName(catalog.Machine, session.ctx.arena, session.data.machines)) |machine_index| {
+            const machine = session.data.machines[machine_index];
+            if (machine.kind != .extractor) continue;
+            const extractor = machine.kind.extractor;
+            if (std.mem.findScalar(catalog.ItemIndex, extractor.resources, index) == null) continue;
+            try extracted_by.append(session.ctx.arena, .{ .machine = .of(machine), .per_minute = try extractor.perMinute() });
+        }
+        return session.emit(ItemSnapshot{
+            .key = found.key,
+            .name = found.name,
+            .form = found.form,
+            .unit = found.form.unit(),
+            .raw = found.raw,
+            .sink_points = found.sink_points,
+            .description = found.description,
+            .extracted_by = extracted_by.items,
+            .produced_by = try session.recipeRates(session.data.producers[index], index, .outputs),
+            .consumed_by = try session.recipeRates(session.data.consumers[index], index, .inputs),
+        });
+    }
+
+    /// The rate of `item` in each recipe, sorted by recipe name.
+    fn recipeRates(
+        session: Session,
+        recipe_indexes: []const catalog.RecipeIndex,
+        item: catalog.ItemIndex,
+        comptime side: enum { inputs, outputs },
+    ) Error![]const RecipeRate {
+        const order = try session.ctx.arena.dupe(catalog.RecipeIndex, recipe_indexes);
+        std.mem.sort(catalog.RecipeIndex, order, session.data.recipes, lessRecipeByName);
+        const rates = try session.ctx.arena.alloc(RecipeRate, order.len);
+        for (order, rates) |recipe_index, *rate| {
+            const recipe = session.data.recipes[recipe_index];
+            var total = Rational.zero;
+            for (if (side == .inputs) recipe.inputs else recipe.outputs) |amount| {
+                if (amount.item == item) total = try total.add(amount.amount);
+            }
+            rate.* = .{
+                .recipe = .of(recipe),
+                .machine = .of(session.data.machines[recipe.machine]),
+                .per_minute = try recipe.perMinute(total),
+            };
+        }
+        return rates;
+    }
+
+    fn listRecipes(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const machine_filter = if (parsed.machine) |q| try session.lookup(catalog.Machine, "machine", "machines", session.data.machines, q) orelse return exit_failed else null;
+        const produces = if (parsed.produces) |q| try session.lookup(catalog.Item, "item", "items", session.data.items, q) orelse return exit_failed else null;
+        const consumes = if (parsed.consumes) |q| try session.lookup(catalog.Item, "item", "items", session.data.items, q) orelse return exit_failed else null;
+
+        var rows: std.ArrayList(RecipesSnapshot.Row) = .empty;
+        for (try byName(catalog.Recipe, arena, session.data.recipes)) |index| {
+            const recipe = session.data.recipes[index];
+            if (machine_filter) |m| if (recipe.machine != m) continue;
+            if (produces) |i| if (!hasItem(recipe.outputs, i)) continue;
+            if (consumes) |i| if (!hasItem(recipe.inputs, i)) continue;
+            if (parsed.alternate and !recipe.alternate) continue;
+            try rows.append(arena, .{
+                .key = recipe.key,
+                .name = recipe.name,
+                .machine = .of(session.data.machines[recipe.machine]),
+                .alternate = recipe.alternate,
+                .outputs = try session.flows(recipe, recipe.outputs),
+            });
+        }
+        return session.emit(RecipesSnapshot{ .recipes = rows.items });
+    }
+
+    fn showRecipe(session: Session, query: []const u8) Error!u8 {
+        const index = try session.lookup(catalog.Recipe, "recipe", "recipes", session.data.recipes, query) orelse return exit_failed;
+        const found = session.data.recipes[index];
+        const machine = session.data.machines[found.machine];
+        return session.emit(RecipeSnapshot{
+            .key = found.key,
+            .name = found.name,
+            .machine = .of(machine),
+            .alternate = found.alternate,
+            .cycle_seconds = found.duration,
+            .power_mw = if (found.power) |range| try range.average() else machine.power,
+            .power_range_mw = found.power,
+            .inputs = try session.flows(found, found.inputs),
+            .outputs = try session.flows(found, found.outputs),
+        });
+    }
+
+    fn flows(session: Session, recipe_: catalog.Recipe, amounts: []const catalog.Amount) Error![]const Flow {
+        const list = try session.ctx.arena.alloc(Flow, amounts.len);
+        for (amounts, list) |amount, *flow| {
+            const it = session.data.items[amount.item];
+            flow.* = .{
+                .item = .of(it),
+                .unit = it.form.unit(),
+                .per_cycle = amount.amount,
+                .per_minute = try recipe_.perMinute(amount.amount),
+            };
+        }
+        return list;
+    }
+
+    fn listMachines(session: Session) Error!u8 {
+        const order = try byName(catalog.Machine, session.ctx.arena, session.data.machines);
+        const rows = try session.ctx.arena.alloc(MachinesSnapshot.Row, order.len);
+        for (order, rows) |index, *row| {
+            const machine = session.data.machines[index];
+            row.* = .{
+                .key = machine.key,
+                .name = machine.name,
+                .kind = kindOf(machine),
+                .power_mw = machine.power,
+                .variable_power = variablePower(machine),
+            };
+        }
+        return session.emit(MachinesSnapshot{ .machines = rows });
+    }
+
+    fn showMachine(session: Session, query: []const u8) Error!u8 {
+        const arena = session.ctx.arena;
+        const index = try session.lookup(catalog.Machine, "machine", "machines", session.data.machines, query) orelse return exit_failed;
+        const found = session.data.machines[index];
+        var made: std.ArrayList(Ref) = .empty;
+        var extraction: ?MachineSnapshot.Extraction = null;
+        switch (found.kind) {
+            .manufacturer => for (try byName(catalog.Recipe, arena, session.data.recipes)) |recipe_index| {
+                const r = session.data.recipes[recipe_index];
+                if (r.machine == index) try made.append(arena, .of(r));
+            },
+            .extractor => |extractor| {
+                var resources: std.ArrayList(Ref) = .empty;
+                for (try byName(catalog.Item, arena, session.data.items)) |item_index| {
+                    if (std.mem.findScalar(catalog.ItemIndex, extractor.resources, item_index) == null) continue;
+                    const it = session.data.items[item_index];
+                    try resources.append(arena, .of(it));
+                }
+                const fluid = extractor.resources.len > 0 and session.data.items[extractor.resources[0]].form.isFluid();
+                extraction = .{
+                    .cycle_seconds = extractor.cycle,
+                    .unit = if (fluid) catalog.Form.liquid.unit() else catalog.Form.solid.unit(),
+                    .per_cycle = extractor.per_cycle,
+                    .per_minute = try extractor.perMinute(),
+                    .resources = resources.items,
+                };
+            },
+        }
+        return session.emit(MachineSnapshot{
+            .key = found.key,
+            .name = found.name,
+            .kind = kindOf(found),
+            .description = found.description,
+            .power_mw = found.power,
+            .variable_power = variablePower(found),
+            .recipes = made.items,
+            .extractor = extraction,
+        });
+    }
+
+    fn listResources(session: Session) Error!u8 {
+        const arena = session.ctx.arena;
+        const machine_order = try byName(catalog.Machine, arena, session.data.machines);
+        var rows: std.ArrayList(ResourcesSnapshot.Row) = .empty;
+        for (try byName(catalog.Item, arena, session.data.items)) |index| {
+            const it = session.data.items[index];
+            if (!it.raw) continue;
+            var by: std.ArrayList(ExtractorRate) = .empty;
+            for (machine_order) |machine_index| {
+                const m = session.data.machines[machine_index];
+                if (m.kind != .extractor) continue;
+                if (std.mem.findScalar(catalog.ItemIndex, m.kind.extractor.resources, index) == null) continue;
+                try by.append(arena, .{ .machine = .of(m), .per_minute = try m.kind.extractor.perMinute() });
+            }
+            try rows.append(arena, .{ .key = it.key, .name = it.name, .form = it.form, .unit = it.form.unit(), .extracted_by = by.items });
+        }
+        return session.emit(ResourcesSnapshot{ .resources = rows.items });
+    }
+
+    /// Finds one entry or explains on stderr why not (exit 1).
+    fn lookup(
+        session: Session,
+        comptime T: type,
+        noun: []const u8,
+        plural: []const u8,
+        list: []const T,
+        query: []const u8,
+    ) Error!?u16 {
+        const stderr = session.ctx.stderr;
+        switch (try catalog.find(T, list, session.ctx.arena, query)) {
+            .one => |index| return index,
+            .many => |indexes| {
+                try stderr.print("fac: '{s}' matches {d} {s}:\n", .{ query, indexes.len, plural });
+                for (indexes) |index| try stderr.print("  {s} ({s})\n", .{ list[index].name, list[index].key });
+                try stderr.writeAll("Use a key to pick one.\n");
+            },
+            .none => |suggestions| {
+                try stderr.print("fac: no {s} matches '{s}'\n", .{ noun, query });
+                if (suggestions.len > 0) {
+                    try stderr.writeAll("Did you mean:\n");
+                    for (suggestions) |index| try stderr.print("  {s} ({s})\n", .{ list[index].name, list[index].key });
+                }
+            },
+        }
+        return null;
+    }
+};
+
+fn kindOf(machine: catalog.Machine) Kind {
+    return switch (machine.kind) {
+        .manufacturer => .manufacturer,
+        .extractor => .extractor,
+    };
+}
+
+fn variablePower(machine: catalog.Machine) bool {
+    return switch (machine.kind) {
+        .manufacturer => |m| m.variable_power,
+        .extractor => false,
+    };
+}
+
+fn hasItem(amounts: []const catalog.Amount, item: catalog.ItemIndex) bool {
+    for (amounts) |amount| if (amount.item == item) return true;
+    return false;
+}
+
+/// Indexes of `list` sorted by name ignoring case, then by exact name, then
+/// by key, so listings read alphabetically and never depend on input order
+/// (Q1.4).
+fn byName(comptime T: type, arena: Allocator, list: []const T) Allocator.Error![]const u16 {
+    const order = try arena.alloc(u16, list.len);
+    for (order, 0..) |*slot, index| slot.* = @intCast(index);
+    std.mem.sort(u16, order, list, struct {
+        fn less(context: []const T, a: u16, b: u16) bool {
+            return lessByName(context[a], context[b]);
+        }
+    }.less);
+    return order;
+}
+
+fn lessByName(a: anytype, b: @TypeOf(a)) bool {
+    const order = switch (std.ascii.orderIgnoreCase(a.name, b.name)) {
+        .eq => std.mem.order(u8, a.name, b.name),
+        else => |o| o,
+    };
+    return switch (order) {
+        .lt => true,
+        .gt => false,
+        .eq => std.mem.lessThan(u8, a.key, b.key),
+    };
+}
+
+fn lessRecipeByName(recipes: []const catalog.Recipe, a: catalog.RecipeIndex, b: catalog.RecipeIndex) bool {
+    return lessByName(recipes[a], recipes[b]);
+}
+
+// ----------------------------------------------------------------- output
+
+/// Text rendering helpers. Text from docs.json goes through `safe`, so no
+/// control character from the data reaches the terminal.
+const Output = struct {
+    arena: Allocator,
+    w: *Writer,
+
+    fn heading(out: *Output, name: []const u8, key: []const u8) Error!void {
+        try out.safe(name);
+        try out.w.print(" ({s})\n", .{key});
+    }
+
+    /// Writes `text` as a paragraph after a blank line, if it is not empty,
+    /// with no line ending in spaces.
+    fn paragraph(out: *Output, text: []const u8) Error!void {
+        if (text.len == 0) return;
+        try out.w.writeByte('\n');
+        var lines = std.mem.splitScalar(u8, text, '\n');
+        while (lines.next()) |line| {
+            try out.safe(std.mem.trimEnd(u8, line, " \t\r"));
+            try out.w.writeByte('\n');
+        }
+    }
+
+    fn safe(out: *Output, text: []const u8) Error!void {
+        for (text) |char| {
+            if (char == '\n' or char >= 0x20 and char != 0x7F) try out.w.writeByte(char);
+        }
+    }
+
+    fn number(out: *Output, value: Rational) Error![]const u8 {
+        return out.arena.print("{f}", .{value});
+    }
+
+    /// A count, or "-" when there is none.
+    fn optionalInt(out: *Output, value: ?u32) Error![]const u8 {
+        return if (value) |v| out.arena.print("{d}", .{v}) else "-";
+    }
+
+    fn table(out: *Output, header: ?[]const []const u8) Error!Table {
+        var t: Table = .{ .out = out };
+        if (header) |cells| try t.row(cells);
+        t.has_header = header != null;
+        return t;
+    }
+};
+
+/// Collects rows, then writes them with each column padded to its widest
+/// cell. Headed tables indent nothing; unheaded ones indent by two spaces.
+const Table = struct {
+    out: *Output,
+    rows: std.ArrayList([]const []const u8) = .empty,
+    has_header: bool = false,
+
+    fn row(t: *Table, cells: []const []const u8) Error!void {
+        try t.rows.append(t.out.arena, try t.out.arena.dupe([]const u8, cells));
+    }
+
+    fn finish(t: *Table) Error!void {
+        if (t.rows.items.len == 0) return;
+        const columns = t.rows.items[0].len;
+        const widths = try t.out.arena.alloc(usize, columns);
+        @memset(widths, 0);
+        for (t.rows.items) |cells| {
+            for (cells, widths) |cell, *width| width.* = @max(width.*, displayWidth(cell));
+        }
+        for (t.rows.items) |cells| {
+            if (!t.has_header) try t.out.w.writeAll("  ");
+            // Trailing empty cells are not padded, so no line ends in spaces.
+            var last = cells.len;
+            while (last > 1 and cells[last - 1].len == 0) last -= 1;
+            for (cells[0..last], widths[0..last], 0..) |cell, width, index| {
+                try t.out.safe(cell);
+                if (index + 1 < last) try t.out.w.splatByteAll(' ', width - displayWidth(cell) + 2);
+            }
+            try t.out.w.writeByte('\n');
+        }
+    }
+};
+
+/// "1 recipe", "2 recipes": a count with its noun in the right number.
+fn count(n: usize, noun: []const u8) Count {
+    return .{ .n = n, .noun = noun };
+}
+
+const Count = struct {
+    n: usize,
+    noun: []const u8,
+
+    pub fn format(c: Count, writer: *Writer) Writer.Error!void {
+        try writer.print("{d} {s}{s}", .{ c.n, c.noun, if (c.n == 1) "" else "s" });
+    }
+};
+
+/// Columns a cell takes: one per UTF-8 code point.
+fn displayWidth(text: []const u8) usize {
+    var width: usize = 0;
+    for (text) |byte| {
+        if (byte & 0xC0 != 0x80 and (byte >= 0x20 and byte != 0x7F)) width += 1;
+    }
+    return width;
+}
+
+const testing = std.testing;
+
+const RunResult = struct { code: u8, stdout: []const u8, stderr: []const u8 };
+
+fn runForTest(arena: Allocator, args: []const [:0]const u8) !RunResult {
+    var stdout: std.Io.Writer.Allocating = .init(arena);
+    var stderr: std.Io.Writer.Allocating = .init(arena);
+    const code = try run(.{
+        .arena = arena,
+        .stdout = &stdout.writer,
+        .stderr = &stderr.writer,
+        .dataset = docs.minimal_docs,
+    }, args);
+    return .{ .code = code, .stdout = stdout.written(), .stderr = stderr.written() };
+}
+
+test "help lists every command and flag in the spec table" {
+    for (specs) |spec| try testing.expect(std.mem.find(u8, help_text, spec.usage) != null);
+    for (std.enums.values(Flag)) |flag| try testing.expect(std.mem.find(u8, help_text, flag.name()) != null);
+}
+
+test "usage errors exit 2 with a reason on stderr" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const cases = [_]struct { args: []const [:0]const u8, message: []const u8 }{
+        .{ .args = &.{"frobnicate"}, .message = "unknown command 'frobnicate'" },
+        .{ .args = &.{ "items", "--nope" }, .message = "unknown flag '--nope'" },
+        .{ .args = &.{ "items", "--machine", "x" }, .message = "'items' does not take --machine" },
+        .{ .args = &.{ "recipes", "--machine" }, .message = "--machine needs a value" },
+        .{ .args = &.{ "recipes", "--machine=" }, .message = "--machine needs a value" },
+        .{ .args = &.{ "recipes", "--json", "--json" }, .message = "--json is given twice" },
+        .{ .args = &.{ "recipes", "--json=yes" }, .message = "unknown flag '--json=yes'" },
+        .{ .args = &.{"item"}, .message = "'item' needs a name or key" },
+        .{ .args = &.{ "items", "iron" }, .message = "'items' takes no arguments, but got 'iron'" },
+    };
+    for (cases) |case| {
+        const result = try runForTest(a, case.args);
+        try testing.expectEqual(exit_usage, result.code);
+        try testing.expectEqualStrings("", result.stdout);
+        try testing.expect(std.mem.find(u8, result.stderr, case.message) != null);
+    }
+}
+
+test "help and version answer without decoding the dataset" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var stdout: std.Io.Writer.Allocating = .init(a);
+    var stderr: std.Io.Writer.Allocating = .init(a);
+    const broken: Context = .{ .arena = a, .stdout = &stdout.writer, .stderr = &stderr.writer, .dataset = "not json" };
+    for ([_][]const [:0]const u8{ &.{}, &.{"help"}, &.{ "items", "--help" }, &.{"-h"} }) |args| {
+        try testing.expectEqual(exit_ok, try run(broken, args));
+    }
+    try testing.expectEqual(exit_ok, try run(broken, &.{"version"}));
+    try testing.expectEqual(exit_ok, try run(broken, &.{"--version"}));
+    try testing.expectEqual(exit_failed, try run(broken, &.{"items"}));
+    try testing.expect(std.mem.find(u8, stderr.written(), "the embedded dataset is invalid: InvalidJson") != null);
+}
+
+test "a recipe renders the same numbers in text and JSON" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = try runForTest(a, &.{ "recipe", "iron", "ingot" });
+    try testing.expectEqual(exit_ok, text.code);
+    try testing.expectEqualStrings(
+        \\Iron Ingot (Recipe_IngotIron_C)
+        \\Standard recipe in a Smelter. Cycle: 2 s. Power: 4 MW.
+        \\
+        \\              Unit   Per cycle  Per minute
+        \\Inputs
+        \\  Iron Ore    items  1          30
+        \\Outputs
+        \\  Iron Ingot  items  1          30
+        \\
+    , text.stdout);
+    const json = try runForTest(a, &.{ "recipe", "Recipe_IngotIron_C", "--json" });
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, json.stdout, .{});
+    const output = parsed.object.get("outputs").?.array.items[0].object;
+    try testing.expectEqual(@as(i64, 30), output.get("per_minute").?.integer);
+    try testing.expectEqualStrings("Desc_IronIngot_C", output.get("item").?.object.get("key").?.string);
+}
+
+test "lookups that fail exit 1 and explain" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const missing = try runForTest(a, &.{ "item", "iron" });
+    try testing.expectEqual(exit_failed, missing.code);
+    try testing.expectEqualStrings(
+        \\fac: no item matches 'iron'
+        \\Did you mean:
+        \\  Iron Ingot (Desc_IronIngot_C)
+        \\  Iron Ore (Desc_OreIron_C)
+        \\
+    , missing.stderr);
+    const filtered = try runForTest(a, &.{ "recipes", "--machine", "nothing" });
+    try testing.expectEqual(exit_failed, filtered.code);
+    try testing.expectEqualStrings("", filtered.stdout);
+}
+
+test "property: random arguments never crash the CLI" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0xC11_0001);
+    const random = prng.random();
+    const words = [_][:0]const u8{
+        "items",       "item",      "recipes",    "recipe",     "machines",    "machine",  "resources", "help",     "version",
+        "--json",      "--machine", "--produces", "--consumes", "--alternate", "--help",   "iron",      "Iron Ore", "Desc_Water_C",
+        "--machine=x", "",          "-",          "--",         "smelter",     "\x1b[31m", "water",
+    };
+    for (0..2000) |_| {
+        _ = arena.reset(.retain_capacity);
+        var args: [5][:0]const u8 = undefined;
+        const len = random.uintAtMost(usize, args.len);
+        for (args[0..len]) |*arg| arg.* = words[random.uintLessThan(usize, words.len)];
+        const result = try runForTest(arena.allocator(), args[0..len]);
+        try testing.expect(result.code <= exit_usage);
+        // A command either answers or explains: never silence on failure.
+        if (result.code != exit_ok) try testing.expect(result.stderr.len > 0);
+    }
+}

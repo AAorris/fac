@@ -1,0 +1,48 @@
+// End-to-end cases: each runs the built fac with `args`, and its transcript
+// must match golden/<name>.txt. Every command and flag in `fac help` has a
+// case (ROADMAP.md Q2.3). Regenerate with `zig build e2e -Dupdate-golden`.
+.{
+    // Help and version answer without decoding the dataset.
+    .{ .name = "help", .args = .{"help"} },
+    .{ .name = "help-no-args", .args = .{} },
+    .{ .name = "help-flag", .args = .{ "recipe", "--help" } },
+    .{ .name = "version", .args = .{"version"} },
+
+    // Items.
+    .{ .name = "items", .args = .{"items"} },
+    .{ .name = "item-iron-plate", .args = .{ "item", "iron", "plate" } },
+    .{ .name = "item-water", .args = .{ "item", "Water" } },
+    .{ .name = "item-no-sink-points", .args = .{ "item", "Desc_XmasDataCartridge1_C" } },
+    .{ .name = "item-json", .args = .{ "item", "iron-plate", "--json" } },
+    .{ .name = "item-not-found", .args = .{ "item", "plate" } },
+
+    // Recipes.
+    .{ .name = "recipes", .args = .{"recipes"} },
+    .{ .name = "recipes-machine", .args = .{ "recipes", "--machine", "smelter" } },
+    .{ .name = "recipes-produces", .args = .{ "recipes", "--produces=Iron Plate" } },
+    .{ .name = "recipes-consumes-alternate", .args = .{ "recipes", "--consumes", "water", "--alternate" } },
+    .{ .name = "recipes-json", .args = .{ "recipes", "--machine", "Build_Packager_C", "--json" } },
+    .{ .name = "recipes-unknown-machine", .args = .{ "recipes", "--machine", "smelt" } },
+    .{ .name = "recipe-iron-plate", .args = .{ "recipe", "iron plate" } },
+    .{ .name = "recipe-fluid-alternate", .args = .{ "recipe", "Recipe_Alternate_Turbofuel_C" } },
+    .{ .name = "recipe-variable-power", .args = .{ "recipe", "nuclear", "pasta" } },
+    .{ .name = "recipe-no-inputs", .args = .{ "recipe", "Recipe_QuantumEnergy_C" } },
+    .{ .name = "recipe-json", .args = .{ "recipe", "plutonium pellet", "--json" } },
+
+    // Machines and resources.
+    .{ .name = "machines", .args = .{"machines"} },
+    .{ .name = "machine-constructor", .args = .{ "machine", "constructor" } },
+    .{ .name = "machine-extractor", .args = .{ "machine", "Water Extractor" } },
+    .{ .name = "machine-json", .args = .{ "machine", "miner-mk1", "--json" } },
+    .{ .name = "resources", .args = .{"resources"} },
+    .{ .name = "resources-json", .args = .{ "resources", "--json" } },
+
+    // Usage errors exit 2 and print nothing on stdout.
+    .{ .name = "error-unknown-command", .args = .{"plan"} },
+    .{ .name = "error-unknown-flag", .args = .{ "items", "--all" } },
+    .{ .name = "error-flag-not-allowed", .args = .{ "item", "water", "--machine", "x" } },
+    .{ .name = "error-missing-value", .args = .{ "recipes", "--produces" } },
+    .{ .name = "error-repeated-flag", .args = .{ "recipes", "--alternate", "--alternate" } },
+    .{ .name = "error-missing-query", .args = .{"recipe"} },
+    .{ .name = "error-unexpected-argument", .args = .{ "machines", "extra" } },
+}

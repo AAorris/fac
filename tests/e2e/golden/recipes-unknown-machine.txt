@@ -1,0 +1,7 @@
+$ fac recipes --machine smelt
+exit: 1
+--- stdout
+--- stderr
+fac: no machine matches 'smelt'
+Did you mean:
+  Smelter (Build_SmelterMk1_C)

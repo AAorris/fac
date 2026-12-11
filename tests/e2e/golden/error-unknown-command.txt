@@ -1,0 +1,6 @@
+$ fac plan
+exit: 2
+--- stdout
+--- stderr
+fac: unknown command 'plan'
+Run 'fac help' for usage.

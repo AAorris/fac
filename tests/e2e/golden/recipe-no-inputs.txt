@@ -1,0 +1,12 @@
+$ fac recipe Recipe_QuantumEnergy_C
+exit: 0
+--- stdout
+Excited Photonic Matter (Recipe_QuantumEnergy_C)
+Standard recipe in a Converter. Cycle: 3 s. Power: 250 MW average (100 to 400 MW).
+
+                           Unit  Per cycle  Per minute
+Inputs
+  (none)
+Outputs
+  Excited Photonic Matter  m3    10         200
+--- stderr

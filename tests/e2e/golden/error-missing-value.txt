@@ -1,0 +1,6 @@
+$ fac recipes --produces
+exit: 2
+--- stdout
+--- stderr
+fac: --produces needs a value
+Run 'fac help' for usage.

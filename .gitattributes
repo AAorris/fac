@@ -1,0 +1,4 @@
+*.zig text eol=lf
+*.zon text eol=lf
+*.md text eol=lf
+tests/e2e/golden/* text eol=lf

@@ -1,0 +1,13 @@
+$ fac recipe Recipe_Alternate_Turbofuel_C
+exit: 0
+--- stdout
+Turbofuel (Recipe_Alternate_Turbofuel_C)
+Alternate recipe in a Refinery. Cycle: 16 s. Power: 30 MW.
+
+                  Unit   Per cycle  Per minute
+Inputs
+  Fuel            m3     6          22.5
+  Compacted Coal  items  4          15
+Outputs
+  Turbofuel       m3     5          18.75
+--- stderr

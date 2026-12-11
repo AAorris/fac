@@ -1,0 +1,4 @@
+.zig-cache/
+zig-out/
+# Game and map data: copied locally, never committed (see CLAUDE.md, Data).
+bootstrap/

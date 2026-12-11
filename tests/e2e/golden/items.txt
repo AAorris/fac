@@ -1,0 +1,200 @@
+$ fac items
+exit: 0
+--- stdout
+Name                           Form    Raw  Sink points  Key
+Adaptive Control Unit          solid        76368        Desc_SpaceElevatorPart_5_C
+AI Expansion Server            solid        597652       Desc_SpaceElevatorPart_12_C
+AI Limiter                     solid        920          Desc_CircuitBoardHighSpeed_C
+Alclad Aluminum Sheet          solid        266          Desc_AluminumPlate_C
+Alien DNA Capsule              solid        0            Desc_AlienDNACapsule_C
+Alien Power Matrix             solid        210          Desc_AlienPowerFuel_C
+Alien Protein                  solid        0            Desc_AlienProtein_C
+Alumina Solution               liquid       20           Desc_AluminaSolution_C
+Aluminum Casing                solid        393          Desc_AluminumCasing_C
+Aluminum Ingot                 solid        131          Desc_AluminumIngot_C
+Aluminum Scrap                 solid        27           Desc_AluminumScrap_C
+Assembly Director System       solid        500176       Desc_SpaceElevatorPart_7_C
+Automated Wiring               solid        1440         Desc_SpaceElevatorPart_3_C
+Bacon Agaric                   solid        0            Desc_Shroom_C
+Ballistic Warp Drive           solid        2895334      Desc_SpaceElevatorPart_11_C
+Battery                        solid        465          Desc_Battery_C
+Bauxite                        solid   raw  8            Desc_OreBauxite_C
+Beryl Nut                      solid        0            Desc_Nut_C
+Biochemical Sculptor           solid        301778       Desc_SpaceElevatorPart_10_C
+Biomass                        solid        12           Desc_GenericBiomass_C
+Black Powder                   solid        14           Desc_Gunpowder_C
+Blade Runners                  solid        4088         BP_EquipmentDescriptorJumpingStilts_C
+Blue FICSMAS Ornament          solid        1            Desc_XmasBall2_C
+Blue Power Slug                solid        0            Desc_Crystal_C
+Cable                          solid        24           Desc_Cable_C
+Candy Cane                     solid        6            Desc_CandyCane_C
+Candy Cane Basher              solid        7850         BP_EquipmentDescriptorCandyCane_C
+Caterium Ingot                 solid        42           Desc_GoldIngot_C
+Caterium Ore                   solid   raw  7            Desc_OreGold_C
+Chainsaw                       solid        2760         Desc_Chainsaw_C
+Circuit Board                  solid        696          Desc_CircuitBoard_C
+Cluster Nobelisk               solid        1376         Desc_NobeliskCluster_C
+Coal                           solid   raw  3            Desc_Coal_C
+Compacted Coal                 solid        28           Desc_CompactedCoal_C
+Computer                       solid        8352         Desc_Computer_C
+Concrete                       solid        12           Desc_Cement_C
+Cooling System                 solid        12006        Desc_CoolingSystem_C
+Copper FICSMAS Ornament        solid        32           Desc_XmasBall3_C
+Copper Ingot                   solid        6            Desc_CopperIngot_C
+Copper Ore                     solid   raw  3            Desc_OreCopper_C
+Copper Powder                  solid        72           Desc_CopperDust_C
+Copper Sheet                   solid        24           Desc_CopperSheet_C
+Crude Oil                      liquid  raw  30           Desc_LiquidOil_C
+Crystal Oscillator             solid        3072         Desc_CrystalOscillator_C
+Dark Matter Crystal            solid        1780         Desc_DarkMatter_C
+Dark Matter Residue            gas          130          Desc_DarkEnergy_C
+Diamonds                       solid        240          Desc_Diamond_C
+Dissolved Silica               liquid       0            Desc_DissolvedSilica_C
+Electromagnetic Control Rod    solid        2560         Desc_ElectromagneticControlRod_C
+Empty Canister                 solid        60           Desc_FluidCanister_C
+Empty Fluid Tank               solid        170          Desc_GasTank_C
+Encased Industrial Beam        solid        528          Desc_SteelPlateReinforced_C
+Encased Plutonium Cell         solid        0            Desc_PlutoniumCell_C
+Encased Uranium Cell           solid        147          Desc_UraniumCell_C
+Excited Photonic Matter        gas          100          Desc_QuantumEnergy_C
+Explosive Rebar                solid        360          Desc_Rebar_Explosive_C
+Fabric                         solid        140          Desc_Fabric_C
+Factory Cart™                  solid        1552         Desc_GolfCart_C
+Fancy Fireworks                solid        40           Desc_Fireworks_Projectile_02_C
+Ficsite Ingot                  solid        1936         Desc_FicsiteIngot_C
+Ficsite Trigon                 solid        1291         Desc_FicsiteMesh_C
+FICSMAS Actual Snow            solid        5            Desc_Snow_C
+FICSMAS Bow                    solid        4            Desc_XmasBow_C
+FICSMAS Data Cartridge Day 1   solid        -            Desc_XmasDataCartridge1_C
+FICSMAS Data Cartridge Day 14  solid        -            Desc_XmasDataCartridge4_C
+FICSMAS Data Cartridge Day 4   solid        -            Desc_XmasDataCartridge2_C
+FICSMAS Data Cartridge Day 8   solid        -            Desc_XmasDataCartridge3_C
+FICSMAS Gift                   solid        1            Desc_Gift_C
+FICSMAS Ornament Bundle        solid        100          Desc_XmasBallCluster_C
+FICSMAS Tree Branch            solid        2            Desc_XmasBranch_C
+FICSMAS Wonder Star            solid        6540         Desc_XmasStar_C
+FICSMAS Wreath                 solid        630          Desc_XmasWreath_C
+Ficsonium                      solid        0            Desc_Ficsonium_C
+Ficsonium Fuel Rod             solid        0            Desc_FicsoniumFuelRod_C
+Fuel                           liquid       75           Desc_LiquidFuel_C
+Fused Modular Frame            solid        62840        Desc_ModularFrameFused_C
+Gas Filter                     solid        608          Desc_Filter_C
+Gas Mask                       solid        14960        BP_EquipmentDescriptorGasmask_C
+Gas Nobelisk                   solid        544          Desc_NobeliskGas_C
+Golden Factory Cart™           solid        1852         Desc_GolfCartGold_C
+Hatcher Remains                solid        0            Desc_HatcherParts_C
+Hazmat Suit                    solid        54100        BP_EquipmentDescriptorHazmatSuit_C
+Heat Sink                      solid        2804         Desc_AluminumPlateReinforced_C
+Heavy Modular Frame            solid        10800        Desc_ModularFrameHeavy_C
+Heavy Oil Residue              liquid       30           Desc_HeavyOilResidue_C
+High-Speed Connector           solid        3776         Desc_HighSpeedConnector_C
+Hog Remains                    solid        0            Desc_HogParts_C
+Homing Rifle Ammo              solid        855          Desc_CartridgeSmartProjectile_C
+Hoverpack                      solid        265632       BP_EquipmentDescriptorHoverPack_C
+Iodine-Infused Filter          solid        2274         Desc_HazmatFilter_C
+Ionized Fuel                   gas          2398         Desc_IonizedFuel_C
+Iron FICSMAS Ornament          solid        18           Desc_XmasBall4_C
+Iron Ingot                     solid        2            Desc_IronIngot_C
+Iron Ore                       solid   raw  1            Desc_OreIron_C
+Iron Plate                     solid        6            Desc_IronPlate_C
+Iron Rebar                     solid        8            Desc_SpikedRebar_C
+Iron Rod                       solid        4            Desc_IronRod_C
+Jetpack                        solid        16580        BP_EquipmentDescriptorJetPack_C
+Leaves                         solid        3            Desc_Leaves_C
+Limestone                      solid   raw  2            Desc_Stone_C
+Liquid Biofuel                 liquid       261          Desc_LiquidBiofuel_C
+Magnetic Field Generator       solid        11000        Desc_SpaceElevatorPart_6_C
+Medicinal Inhaler              solid        125          Desc_Medkit_C
+Mercer Sphere                  solid        0            Desc_WAT2_C
+Modular Engine                 solid        9960         Desc_SpaceElevatorPart_4_C
+Modular Frame                  solid        408          Desc_ModularFrame_C
+Motor                          solid        1520         Desc_Motor_C
+Mycelia                        solid        10           Desc_Mycelia_C
+Neural-Quantum Processor       solid        248034       Desc_TemporalProcessor_C
+Nitric Acid                    liquid       94           Desc_NitricAcid_C
+Nitrogen Gas                   gas     raw  10           Desc_NitrogenGas_C
+Nobelisk                       solid        152          Desc_NobeliskExplosive_C
+Nobelisk Detonator             solid        6480         BP_EquipmentDescriptorNobeliskDetonator_C
+Non-Fissile Uranium            solid        0            Desc_NonFissibleUranium_C
+Nuclear Pasta                  solid        538976       Desc_SpaceElevatorPart_9_C
+Nuke Nobelisk                  solid        19600        Desc_NobeliskNuke_C
+Object Scanner                 solid        1400         BP_EquipmentDescriptorObjectScanner_C
+Packaged Alumina Solution      solid        160          Desc_PackagedAlumina_C
+Packaged Fuel                  solid        270          Desc_Fuel_C
+Packaged Heavy Oil Residue     solid        180          Desc_PackagedOilResidue_C
+Packaged Ionized Fuel          solid        5246         Desc_PackagedIonizedFuel_C
+Packaged Liquid Biofuel        solid        370          Desc_PackagedBiofuel_C
+Packaged Nitric Acid           solid        412          Desc_PackagedNitricAcid_C
+Packaged Nitrogen Gas          solid        312          Desc_PackagedNitrogenGas_C
+Packaged Oil                   solid        180          Desc_PackagedOil_C
+Packaged Rocket Fuel           solid        1028         Desc_PackagedRocketFuel_C
+Packaged Sulfuric Acid         solid        152          Desc_PackagedSulfuricAcid_C
+Packaged Turbofuel             solid        570          Desc_TurboFuel_C
+Packaged Water                 solid        130          Desc_PackagedWater_C
+Paleberry                      solid        0            Desc_Berry_C
+Parachute                      solid        6080         Desc_Parachute_C
+Petroleum Coke                 solid        20           Desc_PetroleumCoke_C
+Plastic                        solid        75           Desc_Plastic_C
+Plutonium Fuel Rod             solid        153184       Desc_PlutoniumFuelRod_C
+Plutonium Pellet               solid        0            Desc_PlutoniumPellet_C
+Plutonium Waste                solid        0            Desc_PlutoniumWaste_C
+Polymer Resin                  solid        12           Desc_PolymerResin_C
+Portable Miner                 solid        56           BP_ItemDescriptorPortableMiner_C
+Power Shard                    solid        0            Desc_CrystalShard_C
+Pressure Conversion Cube       solid        255088       Desc_PressureConversionCube_C
+Pulse Nobelisk                 solid        1533         Desc_NobeliskShockwave_C
+Purple Power Slug              solid        0            Desc_Crystal_mk3_C
+Quartz Crystal                 solid        50           Desc_QuartzCrystal_C
+Quickwire                      solid        17           Desc_HighSpeedWire_C
+Radio Control Unit             solid        32352        Desc_ModularFrameLightweight_C
+Raw Quartz                     solid   raw  15           Desc_RawQuartz_C
+Reanimated SAM                 solid        160          Desc_SAMIngot_C
+Rebar Gun                      solid        1968         Desc_RebarGunProjectile_C
+Red FICSMAS Ornament           solid        2            Desc_XmasBall1_C
+Reinforced Iron Plate          solid        120          Desc_IronPlateReinforced_C
+Rifle                          solid        9480         BP_EquipmentDescriptorRifle_C
+Rifle Ammo                     solid        25           Desc_CartridgeStandard_C
+Rocket Fuel                    gas          289          Desc_RocketFuel_C
+Rotor                          solid        140          Desc_Rotor_C
+Rubber                         solid        60           Desc_Rubber_C
+SAM                            solid   raw  20           Desc_SAM_C
+SAM Fluctuator                 solid        1968         Desc_SAMFluctuator_C
+Screws                         solid        2            Desc_IronScrew_C
+Shatter Rebar                  solid        332          Desc_Rebar_Spreadshot_C
+Silica                         solid        20           Desc_Silica_C
+Singularity Cell               solid        114675       Desc_SingularityCell_C
+Smart Plating                  solid        520          Desc_SpaceElevatorPart_1_C
+Smokeless Powder               solid        58           Desc_GunpowderMK2_C
+Snowball                       solid        30           Desc_SnowballProjectile_C
+Solid Biofuel                  solid        48           Desc_Biofuel_C
+Somersloop                     solid        0            Desc_WAT1_C
+Sparkly Fireworks              solid        32           Desc_Fireworks_Projectile_03_C
+Spitter Remains                solid        0            Desc_SpitterParts_C
+Stator                         solid        240          Desc_Stator_C
+Steel Beam                     solid        64           Desc_SteelPlate_C
+Steel Ingot                    solid        8            Desc_SteelIngot_C
+Steel Pipe                     solid        24           Desc_SteelPipe_C
+Stinger Remains                solid        0            Desc_StingerParts_C
+Stun Rebar                     solid        186          Desc_Rebar_Stunshot_C
+Sulfur                         solid   raw  11           Desc_Sulfur_C
+Sulfuric Acid                  liquid       16           Desc_SulfuricAcid_C
+Supercomputer                  solid        97352        Desc_ComputerSuper_C
+Superposition Oscillator       solid        37292        Desc_QuantumOscillator_C
+Sweet Fireworks                solid        60           Desc_Fireworks_Projectile_01_C
+Thermal Propulsion Rocket      solid        728508       Desc_SpaceElevatorPart_8_C
+Time Crystal                   solid        960          Desc_TimeCrystal_C
+Turbo Motor                    solid        240496       Desc_MotorLightweight_C
+Turbo Rifle Ammo               solid        120          Desc_CartridgeChaos_C
+Turbofuel                      liquid       225          Desc_LiquidTurboFuel_C
+Uranium                        solid   raw  35           Desc_OreUranium_C
+Uranium Fuel Rod               solid        43468        Desc_NuclearFuelRod_C
+Uranium Waste                  solid        0            Desc_NuclearWaste_C
+Versatile Framework            solid        1176         Desc_SpaceElevatorPart_2_C
+Water                          liquid  raw  5            Desc_Water_C
+Wire                           solid        6            Desc_Wire_C
+Wood                           solid        30           Desc_Wood_C
+Xeno-Basher                    solid        17800        BP_EquipmentDescriptorStunSpear_C
+Xeno-Zapper                    solid        1880         BP_EquipmentDescriptorShockShank_C
+Yellow Power Slug              solid        0            Desc_Crystal_mk2_C
+Zipline                        solid        5284         BP_EqDescZipLine_C
+--- stderr

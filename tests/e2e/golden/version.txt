@@ -1,0 +1,5 @@
+$ fac version
+exit: 0
+--- stdout
+fac 0.1.0
+--- stderr

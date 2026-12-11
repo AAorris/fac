@@ -1,0 +1,296 @@
+$ fac recipes
+exit: 0
+--- stdout
+Name                                       Machine               Alt  Outputs per minute                                   Key
+Adaptive Control Unit                      Manufacturer               1 Adaptive Control Unit                              Recipe_SpaceElevatorPart_5_C
+AI Expansion Server                        Quantum Encoder            4 AI Expansion Server, 100 Dark Matter Residue       Recipe_SpaceElevatorPart_12_C
+AI Limiter                                 Assembler                  5 AI Limiter                                         Recipe_AILimiter_C
+Alclad Aluminum Sheet                      Assembler                  30 Alclad Aluminum Sheet                             Recipe_AluminumSheet_C
+Alien DNA Capsule                          Constructor                10 Alien DNA Capsule                                 Recipe_AlienDNACapsule_C
+Alien Power Matrix                         Quantum Encoder            2.5 Alien Power Matrix, 60 Dark Matter Residue       Recipe_AlienPowerFuel_C
+Alternate: Adhered Iron Plate              Assembler             alt  3.75 Reinforced Iron Plate                           Recipe_Alternate_AdheredIronPlate_C
+Alternate: Alclad Casing                   Assembler             alt  112.5 Aluminum Casing                                Recipe_Alternate_AlcladCasing_C
+Alternate: Aluminum Beam                   Constructor           alt  22.5 Steel Beam                                      Recipe_Alternate_SteelBeam_Aluminum_C
+Alternate: Aluminum Rod                    Constructor           alt  52.5 Iron Rod                                        Recipe_Alternate_AluminumRod_C
+Alternate: Automated Miner                 Assembler             alt  1 Portable Miner                                     Recipe_Alternate_AutomatedMiner_C
+Alternate: Automated Speed Wiring          Manufacturer          alt  7.5 Automated Wiring                                 Recipe_Alternate_HighSpeedWiring_C
+Alternate: Basic Iron Ingot                Foundry               alt  50 Iron Ingot                                        Recipe_Alternate_IronIngot_Basic_C
+Alternate: Biocoal                         Constructor           alt  45 Coal                                              Recipe_Alternate_Coal_2_C
+Alternate: Bolted Frame                    Assembler             alt  5 Modular Frame                                      Recipe_Alternate_BoltedFrame_C
+Alternate: Bolted Iron Plate               Assembler             alt  15 Reinforced Iron Plate                             Recipe_Alternate_ReinforcedIronPlate_1_C
+Alternate: Cast Screws                     Constructor           alt  50 Screws                                            Recipe_Alternate_Screw_C
+Alternate: Caterium Circuit Board          Assembler             alt  8.75 Circuit Board                                   Recipe_Alternate_CircuitBoard_2_C
+Alternate: Caterium Computer               Manufacturer          alt  3.75 Computer                                        Recipe_Alternate_Computer_1_C
+Alternate: Caterium Wire                   Constructor           alt  120 Wire                                             Recipe_Alternate_Wire_2_C
+Alternate: Charcoal                        Constructor           alt  150 Coal                                             Recipe_Alternate_Coal_1_C
+Alternate: Cheap Silica                    Assembler             alt  52.5 Silica                                          Recipe_Alternate_Silica_C
+Alternate: Classic Battery                 Manufacturer          alt  30 Battery                                           Recipe_Alternate_ClassicBattery_C
+Alternate: Cloudy Diamonds                 Particle Accelerator  alt  20 Diamonds                                          Recipe_Alternate_Diamond_Cloudy_C
+Alternate: Coated Cable                    Refinery              alt  67.5 Cable                                           Recipe_Alternate_CoatedCable_C
+Alternate: Coated Iron Canister            Assembler             alt  60 Empty Canister                                    Recipe_Alternate_CoatedIronCanister_C
+Alternate: Coated Iron Plate               Assembler             alt  75 Iron Plate                                        Recipe_Alternate_CoatedIronPlate_C
+Alternate: Coke Steel Ingot                Foundry               alt  100 Steel Ingot                                      Recipe_Alternate_CokeSteelIngot_C
+Alternate: Compacted Coal                  Assembler             alt  25 Compacted Coal                                    Recipe_Alternate_EnrichedCoal_C
+Alternate: Compacted Steel Ingot           Foundry               alt  10 Steel Ingot                                       Recipe_Alternate_IngotSteel_2_C
+Alternate: Cooling Device                  Blender               alt  5 Cooling System                                     Recipe_Alternate_CoolingDevice_C
+Alternate: Copper Alloy Ingot              Foundry               alt  100 Copper Ingot                                     Recipe_Alternate_CopperAlloyIngot_C
+Alternate: Copper Rotor                    Assembler             alt  11.25 Rotor                                          Recipe_Alternate_CopperRotor_C
+Alternate: Crystal Computer                Assembler             alt  3.333333 Computer                                    Recipe_Alternate_Computer_2_C
+Alternate: Dark Matter Crystallization     Particle Accelerator  alt  20 Dark Matter Crystal                               Recipe_Alternate_DarkMatter_Crystallization_C
+Alternate: Dark Matter Trap                Particle Accelerator  alt  60 Dark Matter Crystal                               Recipe_Alternate_DarkMatter_Trap_C
+Alternate: Dark-Ion Fuel                   Converter             alt  200 Ionized Fuel, 40 Compacted Coal                  Recipe_Alternate_IonizedFuel_Dark_C
+Alternate: Diluted Fuel                    Blender               alt  100 Fuel                                             Recipe_Alternate_DilutedFuel_C
+Alternate: Diluted Packaged Fuel           Refinery              alt  60 Packaged Fuel                                     Recipe_Alternate_DilutedPackagedFuel_C
+Alternate: Distilled Silica                Blender               alt  270 Silica, 80 Water                                 Recipe_Alternate_Silica_Distilled_C
+Alternate: Electric Motor                  Assembler             alt  7.5 Motor                                            Recipe_Alternate_ElectricMotor_C
+Alternate: Electrode Aluminum Scrap        Refinery              alt  300 Aluminum Scrap, 105 Water                        Recipe_Alternate_ElectroAluminumScrap_C
+Alternate: Electrode Circuit Board         Assembler             alt  5 Circuit Board                                      Recipe_Alternate_ElectrodeCircuitBoard_C
+Alternate: Electromagnetic Connection Rod  Assembler             alt  8 Electromagnetic Control Rod                        Recipe_Alternate_ElectromagneticControlRod_1_C
+Alternate: Encased Industrial Pipe         Assembler             alt  4 Encased Industrial Beam                            Recipe_Alternate_EncasedIndustrialBeam_C
+Alternate: Fertile Uranium                 Blender               alt  100 Non-Fissile Uranium, 40 Water                    Recipe_Alternate_FertileUranium_C
+Alternate: Fine Black Powder               Assembler             alt  45 Black Powder                                      Recipe_Alternate_Gunpowder_1_C
+Alternate: Fine Concrete                   Assembler             alt  50 Concrete                                          Recipe_Alternate_Concrete_C
+Alternate: Flexible Framework              Manufacturer          alt  7.5 Versatile Framework                              Recipe_Alternate_FlexibleFramework_C
+Alternate: Fused Quartz Crystal            Foundry               alt  54 Quartz Crystal                                    Recipe_Alternate_Quartz_Fused_C
+Alternate: Fused Quickwire                 Assembler             alt  90 Quickwire                                         Recipe_Alternate_Quickwire_C
+Alternate: Fused Wire                      Assembler             alt  90 Wire                                              Recipe_Alternate_FusedWire_C
+Alternate: Heat Exchanger                  Assembler             alt  10 Heat Sink                                         Recipe_Alternate_HeatSink_1_C
+Alternate: Heat-Fused Frame                Blender               alt  3 Fused Modular Frame                                Recipe_Alternate_HeatFusedFrame_C
+Alternate: Heavy Encased Frame             Manufacturer          alt  2.8125 Heavy Modular Frame                           Recipe_Alternate_ModularFrameHeavy_C
+Alternate: Heavy Flexible Frame            Manufacturer          alt  3.75 Heavy Modular Frame                             Recipe_Alternate_HeavyFlexibleFrame_C
+Alternate: Heavy Oil Residue               Refinery              alt  40 Heavy Oil Residue, 20 Polymer Resin               Recipe_Alternate_HeavyOilResidue_C
+Alternate: Infused Uranium Cell            Manufacturer          alt  20 Encased Uranium Cell                              Recipe_Alternate_UraniumCell_1_C
+Alternate: Instant Plutonium Cell          Particle Accelerator  alt  10 Encased Plutonium Cell                            Recipe_Alternate_InstantPlutoniumCell_C
+Alternate: Instant Scrap                   Blender               alt  300 Aluminum Scrap, 50 Water                         Recipe_Alternate_InstantScrap_C
+Alternate: Insulated Cable                 Assembler             alt  100 Cable                                            Recipe_Alternate_Cable_1_C
+Alternate: Insulated Crystal Oscillator    Manufacturer          alt  1.875 Crystal Oscillator                             Recipe_Alternate_CrystalOscillator_C
+Alternate: Iron Alloy Ingot                Foundry               alt  75 Iron Ingot                                        Recipe_Alternate_IngotIron_C
+Alternate: Iron Pipe                       Constructor           alt  25 Steel Pipe                                        Recipe_Alternate_SteelPipe_Iron_C
+Alternate: Iron Wire                       Constructor           alt  22.5 Wire                                            Recipe_Alternate_Wire_1_C
+Alternate: Leached Caterium Ingot          Refinery              alt  36 Caterium Ingot                                    Recipe_Alternate_CateriumIngot_Leached_C
+Alternate: Leached Copper Ingot            Refinery              alt  110 Copper Ingot                                     Recipe_Alternate_CopperIngot_Leached_C
+Alternate: Leached Iron Ingot              Refinery              alt  100 Iron Ingot                                       Recipe_Alternate_IronIngot_Leached_C
+Alternate: Molded Beam                     Foundry               alt  45 Steel Beam                                        Recipe_Alternate_SteelBeam_Molded_C
+Alternate: Molded Steel Pipe               Foundry               alt  50 Steel Pipe                                        Recipe_Alternate_SteelPipe_Molded_C
+Alternate: Nitro Rocket Fuel               Blender               alt  150 Rocket Fuel, 25 Compacted Coal                   Recipe_Alternate_RocketFuel_Nitro_C
+Alternate: OC Supercomputer                Assembler             alt  3 Supercomputer                                      Recipe_Alternate_OCSupercomputer_C
+Alternate: Oil-Based Diamonds              Particle Accelerator  alt  40 Diamonds                                          Recipe_Alternate_Diamond_OilBased_C
+Alternate: Petroleum Diamonds              Particle Accelerator  alt  30 Diamonds                                          Recipe_Alternate_Diamond_Petroleum_C
+Alternate: Pink Diamonds                   Converter             alt  15 Diamonds                                          Recipe_Alternate_Diamond_Pink_C
+Alternate: Plastic AI Limiter              Assembler             alt  8 AI Limiter                                         Recipe_Alternate_AILimiter_Plastic_C
+Alternate: Plastic Smart Plating           Manufacturer          alt  5 Smart Plating                                      Recipe_Alternate_PlasticSmartPlating_C
+Alternate: Plutonium Fuel Unit             Assembler             alt  0.5 Plutonium Fuel Rod                               Recipe_Alternate_PlutoniumFuelUnit_C
+Alternate: Polyester Fabric                Refinery              alt  30 Fabric                                            Recipe_Alternate_PolyesterFabric_C
+Alternate: Polymer Resin                   Refinery              alt  130 Polymer Resin, 20 Heavy Oil Residue              Recipe_Alternate_PolymerResin_C
+Alternate: Pure Aluminum Ingot             Smelter               alt  30 Aluminum Ingot                                    Recipe_PureAluminumIngot_C
+Alternate: Pure Caterium Ingot             Refinery              alt  12 Caterium Ingot                                    Recipe_Alternate_PureCateriumIngot_C
+Alternate: Pure Copper Ingot               Refinery              alt  37.5 Copper Ingot                                    Recipe_Alternate_PureCopperIngot_C
+Alternate: Pure Iron Ingot                 Refinery              alt  65 Iron Ingot                                        Recipe_Alternate_PureIronIngot_C
+Alternate: Pure Quartz Crystal             Refinery              alt  52.5 Quartz Crystal                                  Recipe_Alternate_PureQuartzCrystal_C
+Alternate: Quartz Purification             Refinery              alt  75 Quartz Crystal, 60 Dissolved Silica               Recipe_Alternate_Quartz_Purified_C
+Alternate: Quickwire Cable                 Assembler             alt  27.5 Cable                                           Recipe_Alternate_Cable_2_C
+Alternate: Quickwire Stator                Assembler             alt  8 Stator                                             Recipe_Alternate_Stator_C
+Alternate: Radio Connection Unit           Manufacturer          alt  3.75 Radio Control Unit                              Recipe_Alternate_RadioControlUnit_1_C
+Alternate: Radio Control System            Manufacturer          alt  4.5 Radio Control Unit                               Recipe_Alternate_RadioControlSystem_C
+Alternate: Recycled Plastic                Refinery              alt  60 Plastic                                           Recipe_Alternate_Plastic_1_C
+Alternate: Recycled Rubber                 Refinery              alt  60 Rubber                                            Recipe_Alternate_RecycledRubber_C
+Alternate: Rigor Motor                     Manufacturer          alt  7.5 Motor                                            Recipe_Alternate_Motor_1_C
+Alternate: Rubber Concrete                 Assembler             alt  90 Concrete                                          Recipe_Alternate_RubberConcrete_C
+Alternate: Silicon Circuit Board           Assembler             alt  12.5 Circuit Board                                   Recipe_Alternate_CircuitBoard_1_C
+Alternate: Silicon High-Speed Connector    Manufacturer          alt  3 High-Speed Connector                               Recipe_Alternate_HighSpeedConnector_C
+Alternate: Sloppy Alumina                  Refinery              alt  240 Alumina Solution                                 Recipe_Alternate_SloppyAlumina_C
+Alternate: Solid Steel Ingot               Foundry               alt  60 Steel Ingot                                       Recipe_Alternate_IngotSteel_1_C
+Alternate: Steamed Copper Sheet            Refinery              alt  22.5 Copper Sheet                                    Recipe_Alternate_SteamedCopperSheet_C
+Alternate: Steel Canister                  Constructor           alt  40 Empty Canister                                    Recipe_Alternate_SteelCanister_C
+Alternate: Steel Cast Plate                Foundry               alt  45 Iron Plate                                        Recipe_Alternate_SteelCastedPlate_C
+Alternate: Steel Rod                       Constructor           alt  48 Iron Rod                                          Recipe_Alternate_SteelRod_C
+Alternate: Steel Rotor                     Assembler             alt  5 Rotor                                              Recipe_Alternate_Rotor_C
+Alternate: Steel Screws                    Constructor           alt  260 Screws                                           Recipe_Alternate_Screw_2_C
+Alternate: Steeled Frame                   Assembler             alt  3 Modular Frame                                      Recipe_Alternate_ModularFrame_C
+Alternate: Stitched Iron Plate             Assembler             alt  5.625 Reinforced Iron Plate                          Recipe_Alternate_ReinforcedIronPlate_2_C
+Alternate: Super-State Computer            Manufacturer          alt  2.4 Supercomputer                                    Recipe_Alternate_SuperStateComputer_C
+Alternate: Tempered Caterium Ingot         Foundry               alt  22.5 Caterium Ingot                                  Recipe_Alternate_CateriumIngot_Tempered_C
+Alternate: Tempered Copper Ingot           Foundry               alt  60 Copper Ingot                                      Recipe_Alternate_CopperIngot_Tempered_C
+Alternate: Turbo Blend Fuel                Blender               alt  45 Turbofuel                                         Recipe_Alternate_TurboBlendFuel_C
+Alternate: Turbo Diamonds                  Particle Accelerator  alt  60 Diamonds                                          Recipe_Alternate_Diamond_Turbo_C
+Alternate: Turbo Electric Motor            Manufacturer          alt  2.8125 Turbo Motor                                   Recipe_Alternate_TurboMotor_1_C
+Alternate: Turbo Heavy Fuel                Refinery              alt  30 Turbofuel                                         Recipe_Alternate_TurboHeavyFuel_C
+Alternate: Turbo Pressure Motor            Manufacturer          alt  3.75 Turbo Motor                                     Recipe_Alternate_TurboPressureMotor_C
+Alternate: Uranium Fuel Unit               Manufacturer          alt  0.6 Uranium Fuel Rod                                 Recipe_Alternate_NuclearFuelRod_1_C
+Alternate: Wet Concrete                    Refinery              alt  80 Concrete                                          Recipe_Alternate_WetConcrete_C
+Alumina Solution                           Refinery                   120 Alumina Solution, 50 Silica                      Recipe_AluminaSolution_C
+Aluminum Casing                            Constructor                60 Aluminum Casing                                   Recipe_AluminumCasing_C
+Aluminum Ingot                             Foundry                    60 Aluminum Ingot                                    Recipe_IngotAluminum_C
+Aluminum Scrap                             Refinery                   360 Aluminum Scrap, 120 Water                        Recipe_AluminumScrap_C
+Assembly Director System                   Assembler                  0.75 Assembly Director System                        Recipe_SpaceElevatorPart_7_C
+Automated Wiring                           Assembler                  2.5 Automated Wiring                                 Recipe_SpaceElevatorPart_3_C
+Ballistic Warp Drive                       Manufacturer               1 Ballistic Warp Drive                               Recipe_SpaceElevatorPart_11_C
+Battery                                    Blender                    20 Battery, 30 Water                                 Recipe_Battery_C
+Bauxite (Caterium)                         Converter                  120 Bauxite                                          Recipe_Bauxite_Caterium_C
+Bauxite (Copper)                           Converter                  120 Bauxite                                          Recipe_Bauxite_Copper_C
+Biochemical Sculptor                       Blender                    2 Biochemical Sculptor                               Recipe_SpaceElevatorPart_10_C
+Biomass (Alien Protein)                    Constructor                1500 Biomass                                         Recipe_Biomass_AlienProtein_C
+Biomass (Leaves)                           Constructor                60 Biomass                                           Recipe_Biomass_Leaves_C
+Biomass (Mycelia)                          Constructor                150 Biomass                                          Recipe_Biomass_Mycelia_C
+Biomass (Wood)                             Constructor                300 Biomass                                          Recipe_Biomass_Wood_C
+Black Powder                               Assembler                  30 Black Powder                                      Recipe_Gunpowder_C
+Blue FICSMAS Ornament                      Smelter                    10 Blue FICSMAS Ornament                             Recipe_XmasBall2_C
+Cable                                      Constructor                30 Cable                                             Recipe_Cable_C
+Candy Cane                                 Constructor                5 Candy Cane                                         Recipe_CandyCane_C
+Caterium Ingot                             Smelter                    15 Caterium Ingot                                    Recipe_IngotCaterium_C
+Caterium Ore (Copper)                      Converter                  120 Caterium Ore                                     Recipe_Caterium_Copper_C
+Caterium Ore (Quartz)                      Converter                  120 Caterium Ore                                     Recipe_Caterium_Quartz_C
+Circuit Board                              Assembler                  7.5 Circuit Board                                    Recipe_CircuitBoard_C
+Cluster Nobelisk                           Assembler                  2.5 Cluster Nobelisk                                 Recipe_NobeliskCluster_C
+Coal (Iron)                                Converter                  120 Coal                                             Recipe_Coal_Iron_C
+Coal (Limestone)                           Converter                  120 Coal                                             Recipe_Coal_Limestone_C
+Computer                                   Manufacturer               2.5 Computer                                         Recipe_Computer_C
+Concrete                                   Constructor                15 Concrete                                          Recipe_Concrete_C
+Cooling System                             Blender                    6 Cooling System                                     Recipe_CoolingSystem_C
+Copper FICSMAS Ornament                    Foundry                    5 Copper FICSMAS Ornament                            Recipe_XmasBall3_C
+Copper Ingot                               Smelter                    30 Copper Ingot                                      Recipe_IngotCopper_C
+Copper Ore (Quartz)                        Converter                  120 Copper Ore                                       Recipe_Copper_Quartz_C
+Copper Ore (Sulfur)                        Converter                  120 Copper Ore                                       Recipe_Copper_Sulfur_C
+Copper Powder                              Constructor                50 Copper Powder                                     Recipe_CopperDust_C
+Copper Sheet                               Constructor                10 Copper Sheet                                      Recipe_CopperSheet_C
+Crystal Oscillator                         Manufacturer               1 Crystal Oscillator                                 Recipe_CrystalOscillator_C
+Dark Matter Crystal                        Particle Accelerator       30 Dark Matter Crystal                               Recipe_DarkMatter_C
+Dark Matter Residue                        Converter                  100 Dark Matter Residue                              Recipe_DarkEnergy_C
+Diamonds                                   Particle Accelerator       30 Diamonds                                          Recipe_Diamond_C
+Electromagnetic Control Rod                Assembler                  4 Electromagnetic Control Rod                        Recipe_ElectromagneticControlRod_C
+Empty Canister                             Constructor                60 Empty Canister                                    Recipe_FluidCanister_C
+Empty Fluid Tank                           Constructor                60 Empty Fluid Tank                                  Recipe_GasTank_C
+Encased Industrial Beam                    Assembler                  6 Encased Industrial Beam                            Recipe_EncasedIndustrialBeam_C
+Encased Plutonium Cell                     Assembler                  5 Encased Plutonium Cell                             Recipe_PlutoniumCell_C
+Encased Uranium Cell                       Blender                    25 Encased Uranium Cell, 10 Sulfuric Acid            Recipe_UraniumCell_C
+Excited Photonic Matter                    Converter                  200 Excited Photonic Matter                          Recipe_QuantumEnergy_C
+Explosive Rebar                            Manufacturer               5 Explosive Rebar                                    Recipe_Rebar_Explosive_C
+Fabric                                     Assembler                  15 Fabric                                            Recipe_Fabric_C
+Fancy Fireworks                            Assembler                  2.5 Fancy Fireworks                                  Recipe_Fireworks_02_C
+Ficsite Ingot (Aluminum)                   Converter                  30 Ficsite Ingot                                     Recipe_FicsiteIngot_AL_C
+Ficsite Ingot (Caterium)                   Converter                  15 Ficsite Ingot                                     Recipe_FicsiteIngot_CAT_C
+Ficsite Ingot (Iron)                       Converter                  10 Ficsite Ingot                                     Recipe_FicsiteIngot_Iron_C
+Ficsite Trigon                             Constructor                30 Ficsite Trigon                                    Recipe_FicsiteMesh_C
+FICSMAS Actual Snow                        Constructor                10 FICSMAS Actual Snow                               Recipe_Snow_C
+FICSMAS Bow                                Constructor                5 FICSMAS Bow                                        Recipe_XmasBow_C
+FICSMAS Ornament Bundle                    Assembler                  5 FICSMAS Ornament Bundle                            Recipe_XmasBallCluster_C
+FICSMAS Tree Branch                        Constructor                10 FICSMAS Tree Branch                               Recipe_XmasBranch_C
+FICSMAS Wonder Star                        Assembler                  1 FICSMAS Wonder Star                                Recipe_XmasStar_C
+FICSMAS Wreath                             Assembler                  2 FICSMAS Wreath                                     Recipe_XmasWreath_C
+Ficsonium                                  Particle Accelerator       10 Ficsonium                                         Recipe_Ficsonium_C
+Ficsonium Fuel Rod                         Quantum Encoder            2.5 Ficsonium Fuel Rod, 50 Dark Matter Residue       Recipe_FicsoniumFuelRod_C
+Fuel                                       Refinery                   40 Fuel, 30 Polymer Resin                            Recipe_LiquidFuel_C
+Fused Modular Frame                        Blender                    1.5 Fused Modular Frame                              Recipe_FusedModularFrame_C
+Gas Filter                                 Manufacturer               7.5 Gas Filter                                       Recipe_FilterGasMask_C
+Gas Nobelisk                               Assembler                  5 Gas Nobelisk                                       Recipe_NobeliskGas_C
+Hatcher Protein                            Constructor                20 Alien Protein                                     Recipe_Protein_Crab_C
+Heat Sink                                  Assembler                  7.5 Heat Sink                                        Recipe_HeatSink_C
+Heavy Modular Frame                        Manufacturer               2 Heavy Modular Frame                                Recipe_ModularFrameHeavy_C
+High-Speed Connector                       Manufacturer               3.75 High-Speed Connector                            Recipe_HighSpeedConnector_C
+Hog Protein                                Constructor                20 Alien Protein                                     Recipe_Protein_Hog_C
+Homing Rifle Ammo                          Assembler                  25 Homing Rifle Ammo                                 Recipe_CartridgeSmart_C
+Iodine-Infused Filter                      Manufacturer               3.75 Iodine-Infused Filter                           Recipe_FilterHazmat_C
+Ionized Fuel                               Refinery                   40 Ionized Fuel, 5 Compacted Coal                    Recipe_IonizedFuel_C
+Iron FICSMAS Ornament                      Foundry                    5 Iron FICSMAS Ornament                              Recipe_XmasBall4_C
+Iron Ingot                                 Smelter                    30 Iron Ingot                                        Recipe_IngotIron_C
+Iron Ore (Limestone)                       Converter                  120 Iron Ore                                         Recipe_Iron_Limestone_C
+Iron Plate                                 Constructor                20 Iron Plate                                        Recipe_IronPlate_C
+Iron Rebar                                 Constructor                15 Iron Rebar                                        Recipe_SpikedRebar_C
+Iron Rod                                   Constructor                15 Iron Rod                                          Recipe_IronRod_C
+Limestone (Sulfur)                         Converter                  120 Limestone                                        Recipe_Limestone_Sulfur_C
+Liquid Biofuel                             Refinery                   60 Liquid Biofuel                                    Recipe_LiquidBiofuel_C
+Magnetic Field Generator                   Assembler                  1 Magnetic Field Generator                           Recipe_SpaceElevatorPart_6_C
+Modular Engine                             Manufacturer               1 Modular Engine                                     Recipe_SpaceElevatorPart_4_C
+Modular Frame                              Assembler                  2 Modular Frame                                      Recipe_ModularFrame_C
+Motor                                      Assembler                  5 Motor                                              Recipe_Motor_C
+Neural-Quantum Processor                   Quantum Encoder            3 Neural-Quantum Processor, 75 Dark Matter Residue   Recipe_TemporalProcessor_C
+Nitric Acid                                Blender                    30 Nitric Acid                                       Recipe_NitricAcid_C
+Nitrogen Gas (Bauxite)                     Converter                  120 Nitrogen Gas                                     Recipe_Nitrogen_Bauxite_C
+Nitrogen Gas (Caterium)                    Converter                  120 Nitrogen Gas                                     Recipe_Nitrogen_Caterium_C
+Nobelisk                                   Assembler                  10 Nobelisk                                          Recipe_Nobelisk_C
+Non-Fissile Uranium                        Blender                    50 Non-Fissile Uranium, 15 Water                     Recipe_NonFissileUranium_C
+Nuclear Pasta                              Particle Accelerator       0.5 Nuclear Pasta                                    Recipe_SpaceElevatorPart_9_C
+Nuke Nobelisk                              Manufacturer               0.5 Nuke Nobelisk                                    Recipe_NobeliskNuke_C
+Packaged Alumina Solution                  Packager                   120 Packaged Alumina Solution                        Recipe_PackagedAlumina_C
+Packaged Fuel                              Packager                   40 Packaged Fuel                                     Recipe_Fuel_C
+Packaged Heavy Oil Residue                 Packager                   30 Packaged Heavy Oil Residue                        Recipe_PackagedOilResidue_C
+Packaged Ionized Fuel                      Packager                   40 Packaged Ionized Fuel                             Recipe_PackagedIonizedFuel_C
+Packaged Liquid Biofuel                    Packager                   40 Packaged Liquid Biofuel                           Recipe_PackagedBiofuel_C
+Packaged Nitric Acid                       Packager                   30 Packaged Nitric Acid                              Recipe_PackagedNitricAcid_C
+Packaged Nitrogen Gas                      Packager                   60 Packaged Nitrogen Gas                             Recipe_PackagedNitrogen_C
+Packaged Oil                               Packager                   30 Packaged Oil                                      Recipe_PackagedCrudeOil_C
+Packaged Rocket Fuel                       Packager                   60 Packaged Rocket Fuel                              Recipe_PackagedRocketFuel_C
+Packaged Sulfuric Acid                     Packager                   40 Packaged Sulfuric Acid                            Recipe_PackagedSulfuricAcid_C
+Packaged Turbofuel                         Packager                   20 Packaged Turbofuel                                Recipe_PackagedTurboFuel_C
+Packaged Water                             Packager                   60 Packaged Water                                    Recipe_PackagedWater_C
+Petroleum Coke                             Refinery                   120 Petroleum Coke                                   Recipe_PetroleumCoke_C
+Plastic                                    Refinery                   20 Plastic, 10 Heavy Oil Residue                     Recipe_Plastic_C
+Plutonium Fuel Rod                         Manufacturer               0.25 Plutonium Fuel Rod                              Recipe_PlutoniumFuelRod_C
+Plutonium Pellet                           Particle Accelerator       30 Plutonium Pellet                                  Recipe_Plutonium_C
+Power Shard (1)                            Constructor                7.5 Power Shard                                      Recipe_PowerCrystalShard_1_C
+Power Shard (2)                            Constructor                10 Power Shard                                       Recipe_PowerCrystalShard_2_C
+Power Shard (5)                            Constructor                12.5 Power Shard                                     Recipe_PowerCrystalShard_3_C
+Pressure Conversion Cube                   Assembler                  1 Pressure Conversion Cube                           Recipe_PressureConversionCube_C
+Pulse Nobelisk                             Assembler                  5 Pulse Nobelisk                                     Recipe_NobeliskShockwave_C
+Quartz Crystal                             Constructor                22.5 Quartz Crystal                                  Recipe_QuartzCrystal_C
+Quickwire                                  Constructor                60 Quickwire                                         Recipe_Quickwire_C
+Radio Control Unit                         Manufacturer               2.5 Radio Control Unit                               Recipe_RadioControlUnit_C
+Raw Quartz (Bauxite)                       Converter                  120 Raw Quartz                                       Recipe_Quartz_Bauxite_C
+Raw Quartz (Coal)                          Converter                  120 Raw Quartz                                       Recipe_Quartz_Coal_C
+Reanimated SAM                             Constructor                30 Reanimated SAM                                    Recipe_IngotSAM_C
+Red FICSMAS Ornament                       Smelter                    5 Red FICSMAS Ornament                               Recipe_XmasBall1_C
+Reinforced Iron Plate                      Assembler                  5 Reinforced Iron Plate                              Recipe_IronPlateReinforced_C
+Residual Fuel                              Refinery                   40 Fuel                                              Recipe_ResidualFuel_C
+Residual Plastic                           Refinery                   20 Plastic                                           Recipe_ResidualPlastic_C
+Residual Rubber                            Refinery                   20 Rubber                                            Recipe_ResidualRubber_C
+Rifle Ammo                                 Assembler                  75 Rifle Ammo                                        Recipe_Cartridge_C
+Rocket Fuel                                Blender                    100 Rocket Fuel, 10 Compacted Coal                   Recipe_RocketFuel_C
+Rotor                                      Assembler                  4 Rotor                                              Recipe_Rotor_C
+Rubber                                     Refinery                   20 Rubber, 20 Heavy Oil Residue                      Recipe_Rubber_C
+SAM Fluctuator                             Manufacturer               10 SAM Fluctuator                                    Recipe_SAMFluctuator_C
+Screws                                     Constructor                40 Screws                                            Recipe_Screw_C
+Shatter Rebar                              Assembler                  5 Shatter Rebar                                      Recipe_Rebar_Spreadshot_C
+Silica                                     Constructor                37.5 Silica                                          Recipe_Silica_C
+Singularity Cell                           Manufacturer               10 Singularity Cell                                  Recipe_SingularityCell_C
+Smart Plating                              Assembler                  2 Smart Plating                                      Recipe_SpaceElevatorPart_1_C
+Smokeless Powder                           Refinery                   20 Smokeless Powder                                  Recipe_GunpowderMK2_C
+Snowball                                   Constructor                5 Snowball                                           Recipe_Snowball_C
+Solid Biofuel                              Constructor                60 Solid Biofuel                                     Recipe_Biofuel_C
+Sparkly Fireworks                          Assembler                  2.5 Sparkly Fireworks                                Recipe_Fireworks_03_C
+Spitter Protein                            Constructor                20 Alien Protein                                     Recipe_Protein_Spitter_C
+Stator                                     Assembler                  5 Stator                                             Recipe_Stator_C
+Steel Beam                                 Constructor                15 Steel Beam                                        Recipe_SteelBeam_C
+Steel Ingot                                Foundry                    45 Steel Ingot                                       Recipe_IngotSteel_C
+Steel Pipe                                 Constructor                20 Steel Pipe                                        Recipe_SteelPipe_C
+Stinger Protein                            Constructor                20 Alien Protein                                     Recipe_Protein_Stinger_C
+Stun Rebar                                 Assembler                  10 Stun Rebar                                        Recipe_Rebar_Stunshot_C
+Sulfur (Coal)                              Converter                  120 Sulfur                                           Recipe_Sulfur_Coal_C
+Sulfur (Iron)                              Converter                  120 Sulfur                                           Recipe_Sulfur_Iron_C
+Sulfuric Acid                              Refinery                   50 Sulfuric Acid                                     Recipe_SulfuricAcid_C
+Supercomputer                              Manufacturer               1.875 Supercomputer                                  Recipe_ComputerSuper_C
+Superposition Oscillator                   Quantum Encoder            5 Superposition Oscillator, 125 Dark Matter Residue  Recipe_SuperpositionOscillator_C
+Sweet Fireworks                            Assembler                  2.5 Sweet Fireworks                                  Recipe_Fireworks_01_C
+Synthetic Power Shard                      Quantum Encoder            5 Power Shard, 60 Dark Matter Residue                Recipe_SyntheticPowerShard_C
+Thermal Propulsion Rocket                  Manufacturer               1 Thermal Propulsion Rocket                          Recipe_SpaceElevatorPart_8_C
+Time Crystal                               Converter                  6 Time Crystal                                       Recipe_TimeCrystal_C
+Turbo Motor                                Manufacturer               1.875 Turbo Motor                                    Recipe_MotorTurbo_C
+Turbo Rifle Ammo                           Blender                    250 Turbo Rifle Ammo                                 Recipe_CartridgeChaos_C
+Turbo Rifle Ammo                           Manufacturer               250 Turbo Rifle Ammo                                 Recipe_CartridgeChaos_Packaged_C
+Turbofuel                                  Refinery              alt  18.75 Turbofuel                                      Recipe_Alternate_Turbofuel_C
+Unpackage Alumina Solution                 Packager                   120 Alumina Solution, 120 Empty Canister             Recipe_UnpackageAlumina_C
+Unpackage Fuel                             Packager                   60 Fuel, 60 Empty Canister                           Recipe_UnpackageFuel_C
+Unpackage Heavy Oil Residue                Packager                   20 Heavy Oil Residue, 20 Empty Canister              Recipe_UnpackageOilResidue_C
+Unpackage Ionized Fuel                     Packager                   80 Ionized Fuel, 40 Empty Fluid Tank                 Recipe_UnpackageIonizedFuel_C
+Unpackage Liquid Biofuel                   Packager                   60 Liquid Biofuel, 60 Empty Canister                 Recipe_UnpackageBioFuel_C
+Unpackage Nitric Acid                      Packager                   20 Nitric Acid, 20 Empty Fluid Tank                  Recipe_UnpackageNitricAcid_C
+Unpackage Nitrogen Gas                     Packager                   240 Nitrogen Gas, 60 Empty Fluid Tank                Recipe_UnpackageNitrogen_C
+Unpackage Oil                              Packager                   60 Crude Oil, 60 Empty Canister                      Recipe_UnpackageOil_C
+Unpackage Rocket Fuel                      Packager                   120 Rocket Fuel, 60 Empty Fluid Tank                 Recipe_UnpackageRocketFuel_C
+Unpackage Sulfuric Acid                    Packager                   60 Sulfuric Acid, 60 Empty Canister                  Recipe_UnpackageSulfuricAcid_C
+Unpackage Turbofuel                        Packager                   20 Turbofuel, 20 Empty Canister                      Recipe_UnpackageTurboFuel_C
+Unpackage Water                            Packager                   120 Water, 120 Empty Canister                        Recipe_UnpackageWater_C
+Uranium Fuel Rod                           Manufacturer               0.4 Uranium Fuel Rod                                 Recipe_NuclearFuelRod_C
+Uranium Ore (Bauxite)                      Converter                  120 Uranium                                          Recipe_Uranium_Bauxite_C
+Versatile Framework                        Assembler                  5 Versatile Framework                                Recipe_SpaceElevatorPart_2_C
+Wire                                       Constructor                30 Wire                                              Recipe_Wire_C
+--- stderr

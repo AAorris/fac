@@ -1,0 +1,25 @@
+$ fac item iron plate
+exit: 0
+--- stdout
+Iron Plate (Desc_IronPlate_C)
+Form: solid   Unit: items   Sink points: 6
+
+Used for crafting.
+One of the most basic parts.
+
+Made by 3 recipes (items per minute per machine):
+  Alternate: Coated Iron Plate  Assembler    75
+  Alternate: Steel Cast Plate   Foundry      45
+  Iron Plate                    Constructor  20
+
+Used by 9 recipes (items per minute per machine):
+  Alternate: Adhered Iron Plate    Assembler     11.25
+  Alternate: Automated Miner       Assembler     4
+  Alternate: Bolted Iron Plate     Assembler     90
+  Alternate: Coated Iron Canister  Assembler     30
+  Alternate: Stitched Iron Plate   Assembler     18.75
+  Gas Filter                       Manufacturer  15
+  Nitric Acid                      Blender       10
+  Reinforced Iron Plate            Assembler     30
+  Singularity Cell                 Manufacturer  100
+--- stderr

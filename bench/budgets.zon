@@ -1,0 +1,14 @@
+// Performance budgets for `zig build bench`, in milliseconds, for medians of
+// a ReleaseSafe build (ROADMAP.md Q3). Each sits about 30% above the
+// measurement that set it, so noise passes and a real regression fails.
+// Tighten freely; loosen only with the measurement that justifies it (Q3.2).
+//
+// Set 2026-12-10 on the stakeholder's Windows 11 machine: decode 27.9,
+// help 13.2, recipe 45.4. Process start alone is most of `help`. L0 step 2
+// (a compact dataset) should bring `recipe_cold_ms` to within a few
+// milliseconds of `help_cold_ms`, and these budgets will tighten with it.
+.{
+    .decode_ms = 36,
+    .help_cold_ms = 18,
+    .recipe_cold_ms = 60,
+}

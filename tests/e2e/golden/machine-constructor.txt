@@ -1,0 +1,60 @@
+$ fac machine constructor
+exit: 0
+--- stdout
+Constructor (Build_ConstructorMk1_C)
+Manufacturer. Power: 4 MW.
+
+Crafts 1 part into another part.
+
+Can be automated by feeding component parts in via a Conveyor Belt connected to the input port. The resulting parts can be automatically extracted by connecting a Conveyor Belt to the output port.
+
+Makes 48 recipes:
+  Alien DNA Capsule          Recipe_AlienDNACapsule_C
+  Alternate: Aluminum Beam   Recipe_Alternate_SteelBeam_Aluminum_C
+  Alternate: Aluminum Rod    Recipe_Alternate_AluminumRod_C
+  Alternate: Biocoal         Recipe_Alternate_Coal_2_C
+  Alternate: Cast Screws     Recipe_Alternate_Screw_C
+  Alternate: Caterium Wire   Recipe_Alternate_Wire_2_C
+  Alternate: Charcoal        Recipe_Alternate_Coal_1_C
+  Alternate: Iron Pipe       Recipe_Alternate_SteelPipe_Iron_C
+  Alternate: Iron Wire       Recipe_Alternate_Wire_1_C
+  Alternate: Steel Canister  Recipe_Alternate_SteelCanister_C
+  Alternate: Steel Rod       Recipe_Alternate_SteelRod_C
+  Alternate: Steel Screws    Recipe_Alternate_Screw_2_C
+  Aluminum Casing            Recipe_AluminumCasing_C
+  Biomass (Alien Protein)    Recipe_Biomass_AlienProtein_C
+  Biomass (Leaves)           Recipe_Biomass_Leaves_C
+  Biomass (Mycelia)          Recipe_Biomass_Mycelia_C
+  Biomass (Wood)             Recipe_Biomass_Wood_C
+  Cable                      Recipe_Cable_C
+  Candy Cane                 Recipe_CandyCane_C
+  Concrete                   Recipe_Concrete_C
+  Copper Powder              Recipe_CopperDust_C
+  Copper Sheet               Recipe_CopperSheet_C
+  Empty Canister             Recipe_FluidCanister_C
+  Empty Fluid Tank           Recipe_GasTank_C
+  Ficsite Trigon             Recipe_FicsiteMesh_C
+  FICSMAS Actual Snow        Recipe_Snow_C
+  FICSMAS Bow                Recipe_XmasBow_C
+  FICSMAS Tree Branch        Recipe_XmasBranch_C
+  Hatcher Protein            Recipe_Protein_Crab_C
+  Hog Protein                Recipe_Protein_Hog_C
+  Iron Plate                 Recipe_IronPlate_C
+  Iron Rebar                 Recipe_SpikedRebar_C
+  Iron Rod                   Recipe_IronRod_C
+  Power Shard (1)            Recipe_PowerCrystalShard_1_C
+  Power Shard (2)            Recipe_PowerCrystalShard_2_C
+  Power Shard (5)            Recipe_PowerCrystalShard_3_C
+  Quartz Crystal             Recipe_QuartzCrystal_C
+  Quickwire                  Recipe_Quickwire_C
+  Reanimated SAM             Recipe_IngotSAM_C
+  Screws                     Recipe_Screw_C
+  Silica                     Recipe_Silica_C
+  Snowball                   Recipe_Snowball_C
+  Solid Biofuel              Recipe_Biofuel_C
+  Spitter Protein            Recipe_Protein_Spitter_C
+  Steel Beam                 Recipe_SteelBeam_C
+  Steel Pipe                 Recipe_SteelPipe_C
+  Stinger Protein            Recipe_Protein_Stinger_C
+  Wire                       Recipe_Wire_C
+--- stderr

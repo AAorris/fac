@@ -1,0 +1,29 @@
+$ fac help
+exit: 0
+--- stdout
+fac: an exact planner for Satisfactory factories
+
+Usage: fac <command> [<name or key>] [flags]
+
+Commands:
+  items                      List every item
+  item <name or key>         Describe an item and the recipes that make and use it
+  recipes                    List production recipes
+  recipe <name or key>       Describe a recipe and its rates
+  machines                   List manufacturers and extractors
+  machine <name or key>      Describe a machine
+  resources                  List raw resources and what extracts them
+  help                       Show this help
+  version                    Show fac's version
+
+Flags:
+  --json                     Print JSON instead of text
+  --machine <name or key>    recipes: only those made in this machine
+  --produces <name or key>   recipes: only those that output this item
+  --consumes <name or key>   recipes: only those that take this item
+  --alternate                recipes: only alternate recipes
+
+Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
+Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids
+are in cubic meters (m3).
+--- stderr

@@ -1,0 +1,13 @@
+$ fac recipe nuclear pasta
+exit: 0
+--- stdout
+Nuclear Pasta (Recipe_SpaceElevatorPart_9_C)
+Standard recipe in a Particle Accelerator. Cycle: 120 s. Power: 1000 MW average (500 to 1500 MW).
+
+                            Unit   Per cycle  Per minute
+Inputs
+  Copper Powder             items  200        100
+  Pressure Conversion Cube  items  1          0.5
+Outputs
+  Nuclear Pasta             items  1          0.5
+--- stderr

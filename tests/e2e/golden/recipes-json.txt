@@ -1,0 +1,596 @@
+$ fac recipes --machine Build_Packager_C --json
+exit: 0
+--- stdout
+{
+  "recipes": [
+    {
+      "key": "Recipe_PackagedAlumina_C",
+      "name": "Packaged Alumina Solution",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedAlumina_C",
+            "name": "Packaged Alumina Solution"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 120
+        }
+      ]
+    },
+    {
+      "key": "Recipe_Fuel_C",
+      "name": "Packaged Fuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_Fuel_C",
+            "name": "Packaged Fuel"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 40
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedOilResidue_C",
+      "name": "Packaged Heavy Oil Residue",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedOilResidue_C",
+            "name": "Packaged Heavy Oil Residue"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 30
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedIonizedFuel_C",
+      "name": "Packaged Ionized Fuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedIonizedFuel_C",
+            "name": "Packaged Ionized Fuel"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 40
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedBiofuel_C",
+      "name": "Packaged Liquid Biofuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedBiofuel_C",
+            "name": "Packaged Liquid Biofuel"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 40
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedNitricAcid_C",
+      "name": "Packaged Nitric Acid",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedNitricAcid_C",
+            "name": "Packaged Nitric Acid"
+          },
+          "unit": "items",
+          "per_cycle": 1,
+          "per_minute": 30
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedNitrogen_C",
+      "name": "Packaged Nitrogen Gas",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedNitrogenGas_C",
+            "name": "Packaged Nitrogen Gas"
+          },
+          "unit": "items",
+          "per_cycle": 1,
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedCrudeOil_C",
+      "name": "Packaged Oil",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedOil_C",
+            "name": "Packaged Oil"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 30
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedRocketFuel_C",
+      "name": "Packaged Rocket Fuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedRocketFuel_C",
+            "name": "Packaged Rocket Fuel"
+          },
+          "unit": "items",
+          "per_cycle": 1,
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedSulfuricAcid_C",
+      "name": "Packaged Sulfuric Acid",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedSulfuricAcid_C",
+            "name": "Packaged Sulfuric Acid"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 40
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedTurboFuel_C",
+      "name": "Packaged Turbofuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_TurboFuel_C",
+            "name": "Packaged Turbofuel"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 20
+        }
+      ]
+    },
+    {
+      "key": "Recipe_PackagedWater_C",
+      "name": "Packaged Water",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_PackagedWater_C",
+            "name": "Packaged Water"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageAlumina_C",
+      "name": "Unpackage Alumina Solution",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_AluminaSolution_C",
+            "name": "Alumina Solution"
+          },
+          "unit": "m3",
+          "per_cycle": 2,
+          "per_minute": 120
+        },
+        {
+          "item": {
+            "key": "Desc_FluidCanister_C",
+            "name": "Empty Canister"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 120
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageFuel_C",
+      "name": "Unpackage Fuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_LiquidFuel_C",
+            "name": "Fuel"
+          },
+          "unit": "m3",
+          "per_cycle": 2,
+          "per_minute": 60
+        },
+        {
+          "item": {
+            "key": "Desc_FluidCanister_C",
+            "name": "Empty Canister"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageOilResidue_C",
+      "name": "Unpackage Heavy Oil Residue",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_HeavyOilResidue_C",
+            "name": "Heavy Oil Residue"
+          },
+          "unit": "m3",
+          "per_cycle": 2,
+          "per_minute": 20
+        },
+        {
+          "item": {
+            "key": "Desc_FluidCanister_C",
+            "name": "Empty Canister"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 20
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageIonizedFuel_C",
+      "name": "Unpackage Ionized Fuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_IonizedFuel_C",
+            "name": "Ionized Fuel"
+          },
+          "unit": "m3",
+          "per_cycle": 4,
+          "per_minute": 80
+        },
+        {
+          "item": {
+            "key": "Desc_GasTank_C",
+            "name": "Empty Fluid Tank"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 40
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageBioFuel_C",
+      "name": "Unpackage Liquid Biofuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_LiquidBiofuel_C",
+            "name": "Liquid Biofuel"
+          },
+          "unit": "m3",
+          "per_cycle": 2,
+          "per_minute": 60
+        },
+        {
+          "item": {
+            "key": "Desc_FluidCanister_C",
+            "name": "Empty Canister"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageNitricAcid_C",
+      "name": "Unpackage Nitric Acid",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_NitricAcid_C",
+            "name": "Nitric Acid"
+          },
+          "unit": "m3",
+          "per_cycle": 1,
+          "per_minute": 20
+        },
+        {
+          "item": {
+            "key": "Desc_GasTank_C",
+            "name": "Empty Fluid Tank"
+          },
+          "unit": "items",
+          "per_cycle": 1,
+          "per_minute": 20
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageNitrogen_C",
+      "name": "Unpackage Nitrogen Gas",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_NitrogenGas_C",
+            "name": "Nitrogen Gas"
+          },
+          "unit": "m3",
+          "per_cycle": 4,
+          "per_minute": 240
+        },
+        {
+          "item": {
+            "key": "Desc_GasTank_C",
+            "name": "Empty Fluid Tank"
+          },
+          "unit": "items",
+          "per_cycle": 1,
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageOil_C",
+      "name": "Unpackage Oil",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_LiquidOil_C",
+            "name": "Crude Oil"
+          },
+          "unit": "m3",
+          "per_cycle": 2,
+          "per_minute": 60
+        },
+        {
+          "item": {
+            "key": "Desc_FluidCanister_C",
+            "name": "Empty Canister"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageRocketFuel_C",
+      "name": "Unpackage Rocket Fuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_RocketFuel_C",
+            "name": "Rocket Fuel"
+          },
+          "unit": "m3",
+          "per_cycle": 2,
+          "per_minute": 120
+        },
+        {
+          "item": {
+            "key": "Desc_GasTank_C",
+            "name": "Empty Fluid Tank"
+          },
+          "unit": "items",
+          "per_cycle": 1,
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageSulfuricAcid_C",
+      "name": "Unpackage Sulfuric Acid",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_SulfuricAcid_C",
+            "name": "Sulfuric Acid"
+          },
+          "unit": "m3",
+          "per_cycle": 1,
+          "per_minute": 60
+        },
+        {
+          "item": {
+            "key": "Desc_FluidCanister_C",
+            "name": "Empty Canister"
+          },
+          "unit": "items",
+          "per_cycle": 1,
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageTurboFuel_C",
+      "name": "Unpackage Turbofuel",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_LiquidTurboFuel_C",
+            "name": "Turbofuel"
+          },
+          "unit": "m3",
+          "per_cycle": 2,
+          "per_minute": 20
+        },
+        {
+          "item": {
+            "key": "Desc_FluidCanister_C",
+            "name": "Empty Canister"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 20
+        }
+      ]
+    },
+    {
+      "key": "Recipe_UnpackageWater_C",
+      "name": "Unpackage Water",
+      "machine": {
+        "key": "Build_Packager_C",
+        "name": "Packager"
+      },
+      "alternate": false,
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_Water_C",
+            "name": "Water"
+          },
+          "unit": "m3",
+          "per_cycle": 2,
+          "per_minute": 120
+        },
+        {
+          "item": {
+            "key": "Desc_FluidCanister_C",
+            "name": "Empty Canister"
+          },
+          "unit": "items",
+          "per_cycle": 2,
+          "per_minute": 120
+        }
+      ]
+    }
+  ]
+}
+--- stderr

@@ -1,0 +1,8 @@
+$ fac recipes '--produces=Iron Plate'
+exit: 0
+--- stdout
+Name                          Machine      Alt  Outputs per minute  Key
+Alternate: Coated Iron Plate  Assembler    alt  75 Iron Plate       Recipe_Alternate_CoatedIronPlate_C
+Alternate: Steel Cast Plate   Foundry      alt  45 Iron Plate       Recipe_Alternate_SteelCastedPlate_C
+Iron Plate                    Constructor       20 Iron Plate       Recipe_IronPlate_C
+--- stderr

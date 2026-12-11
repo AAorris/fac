@@ -1,0 +1,11 @@
+$ fac recipes --machine smelter
+exit: 0
+--- stdout
+Name                            Machine  Alt  Outputs per minute        Key
+Alternate: Pure Aluminum Ingot  Smelter  alt  30 Aluminum Ingot         Recipe_PureAluminumIngot_C
+Blue FICSMAS Ornament           Smelter       10 Blue FICSMAS Ornament  Recipe_XmasBall2_C
+Caterium Ingot                  Smelter       15 Caterium Ingot         Recipe_IngotCaterium_C
+Copper Ingot                    Smelter       30 Copper Ingot           Recipe_IngotCopper_C
+Iron Ingot                      Smelter       30 Iron Ingot             Recipe_IngotIron_C
+Red FICSMAS Ornament            Smelter       5 Red FICSMAS Ornament    Recipe_XmasBall1_C
+--- stderr

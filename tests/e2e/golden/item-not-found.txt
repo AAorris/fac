@@ -1,0 +1,8 @@
+$ fac item plate
+exit: 1
+--- stdout
+--- stderr
+fac: no item matches 'plate'
+Did you mean:
+  Reinforced Iron Plate (Desc_IronPlateReinforced_C)
+  Iron Plate (Desc_IronPlate_C)

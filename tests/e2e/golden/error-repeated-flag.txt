@@ -1,0 +1,6 @@
+$ fac recipes --alternate --alternate
+exit: 2
+--- stdout
+--- stderr
+fac: --alternate is given twice
+Run 'fac help' for usage.

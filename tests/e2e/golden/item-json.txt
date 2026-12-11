@@ -1,0 +1,150 @@
+$ fac item iron-plate --json
+exit: 0
+--- stdout
+{
+  "key": "Desc_IronPlate_C",
+  "name": "Iron Plate",
+  "form": "solid",
+  "unit": "items",
+  "raw": false,
+  "sink_points": 6,
+  "description": "Used for crafting.\nOne of the most basic parts.",
+  "extracted_by": [],
+  "produced_by": [
+    {
+      "recipe": {
+        "key": "Recipe_Alternate_CoatedIronPlate_C",
+        "name": "Alternate: Coated Iron Plate"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "per_minute": 75
+    },
+    {
+      "recipe": {
+        "key": "Recipe_Alternate_SteelCastedPlate_C",
+        "name": "Alternate: Steel Cast Plate"
+      },
+      "machine": {
+        "key": "Build_FoundryMk1_C",
+        "name": "Foundry"
+      },
+      "per_minute": 45
+    },
+    {
+      "recipe": {
+        "key": "Recipe_IronPlate_C",
+        "name": "Iron Plate"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "per_minute": 20
+    }
+  ],
+  "consumed_by": [
+    {
+      "recipe": {
+        "key": "Recipe_Alternate_AdheredIronPlate_C",
+        "name": "Alternate: Adhered Iron Plate"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "per_minute": 11.25
+    },
+    {
+      "recipe": {
+        "key": "Recipe_Alternate_AutomatedMiner_C",
+        "name": "Alternate: Automated Miner"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "per_minute": 4
+    },
+    {
+      "recipe": {
+        "key": "Recipe_Alternate_ReinforcedIronPlate_1_C",
+        "name": "Alternate: Bolted Iron Plate"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "per_minute": 90
+    },
+    {
+      "recipe": {
+        "key": "Recipe_Alternate_CoatedIronCanister_C",
+        "name": "Alternate: Coated Iron Canister"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "per_minute": 30
+    },
+    {
+      "recipe": {
+        "key": "Recipe_Alternate_ReinforcedIronPlate_2_C",
+        "name": "Alternate: Stitched Iron Plate"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "per_minute": 18.75
+    },
+    {
+      "recipe": {
+        "key": "Recipe_FilterGasMask_C",
+        "name": "Gas Filter"
+      },
+      "machine": {
+        "key": "Build_ManufacturerMk1_C",
+        "name": "Manufacturer"
+      },
+      "per_minute": 15
+    },
+    {
+      "recipe": {
+        "key": "Recipe_NitricAcid_C",
+        "name": "Nitric Acid"
+      },
+      "machine": {
+        "key": "Build_Blender_C",
+        "name": "Blender"
+      },
+      "per_minute": 10
+    },
+    {
+      "recipe": {
+        "key": "Recipe_IronPlateReinforced_C",
+        "name": "Reinforced Iron Plate"
+      },
+      "machine": {
+        "key": "Build_AssemblerMk1_C",
+        "name": "Assembler"
+      },
+      "per_minute": 30
+    },
+    {
+      "recipe": {
+        "key": "Recipe_SingularityCell_C",
+        "name": "Singularity Cell"
+      },
+      "machine": {
+        "key": "Build_ManufacturerMk1_C",
+        "name": "Manufacturer"
+      },
+      "per_minute": 100
+    }
+  ]
+}
+--- stderr

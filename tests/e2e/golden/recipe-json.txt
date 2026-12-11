@@ -1,0 +1,50 @@
+$ fac recipe 'plutonium pellet' --json
+exit: 0
+--- stdout
+{
+  "key": "Recipe_Plutonium_C",
+  "name": "Plutonium Pellet",
+  "machine": {
+    "key": "Build_HadronCollider_C",
+    "name": "Particle Accelerator"
+  },
+  "alternate": false,
+  "cycle_seconds": 60,
+  "power_mw": 500,
+  "power_range_mw": {
+    "min": 250,
+    "max": 750
+  },
+  "inputs": [
+    {
+      "item": {
+        "key": "Desc_NonFissibleUranium_C",
+        "name": "Non-Fissile Uranium"
+      },
+      "unit": "items",
+      "per_cycle": 100,
+      "per_minute": 100
+    },
+    {
+      "item": {
+        "key": "Desc_NuclearWaste_C",
+        "name": "Uranium Waste"
+      },
+      "unit": "items",
+      "per_cycle": 25,
+      "per_minute": 25
+    }
+  ],
+  "outputs": [
+    {
+      "item": {
+        "key": "Desc_PlutoniumPellet_C",
+        "name": "Plutonium Pellet"
+      },
+      "unit": "items",
+      "per_cycle": 30,
+      "per_minute": 30
+    }
+  ]
+}
+--- stderr

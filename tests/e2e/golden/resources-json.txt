@@ -1,0 +1,357 @@
+$ fac resources --json
+exit: 0
+--- stdout
+{
+  "resources": [
+    {
+      "key": "Desc_OreBauxite_C",
+      "name": "Bauxite",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_OreGold_C",
+      "name": "Caterium Ore",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_Coal_C",
+      "name": "Coal",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_OreCopper_C",
+      "name": "Copper Ore",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_LiquidOil_C",
+      "name": "Crude Oil",
+      "form": "liquid",
+      "unit": "m3",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_OilPump_C",
+            "name": "Oil Extractor"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_FrackingExtractor_C",
+            "name": "Resource Well Extractor"
+          },
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Desc_OreIron_C",
+      "name": "Iron Ore",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_Stone_C",
+      "name": "Limestone",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_NitrogenGas_C",
+      "name": "Nitrogen Gas",
+      "form": "gas",
+      "unit": "m3",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_FrackingExtractor_C",
+            "name": "Resource Well Extractor"
+          },
+          "per_minute": 60
+        }
+      ]
+    },
+    {
+      "key": "Desc_RawQuartz_C",
+      "name": "Raw Quartz",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_SAM_C",
+      "name": "SAM",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_Sulfur_C",
+      "name": "Sulfur",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_OreUranium_C",
+      "name": "Uranium",
+      "form": "solid",
+      "unit": "items",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_MinerMk1_C",
+            "name": "Miner Mk.1"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk2_C",
+            "name": "Miner Mk.2"
+          },
+          "per_minute": 120
+        },
+        {
+          "machine": {
+            "key": "Build_MinerMk3_C",
+            "name": "Miner Mk.3"
+          },
+          "per_minute": 240
+        }
+      ]
+    },
+    {
+      "key": "Desc_Water_C",
+      "name": "Water",
+      "form": "liquid",
+      "unit": "m3",
+      "extracted_by": [
+        {
+          "machine": {
+            "key": "Build_FrackingExtractor_C",
+            "name": "Resource Well Extractor"
+          },
+          "per_minute": 60
+        },
+        {
+          "machine": {
+            "key": "Build_WaterPump_C",
+            "name": "Water Extractor"
+          },
+          "per_minute": 120
+        }
+      ]
+    }
+  ]
+}
+--- stderr

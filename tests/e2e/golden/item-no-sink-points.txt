@@ -1,0 +1,12 @@
+$ fac item Desc_XmasDataCartridge1_C
+exit: 0
+--- stdout
+FICSMAS Data Cartridge Day 1 (Desc_XmasDataCartridge1_C)
+Form: solid   Unit: items   Sink points: -
+
+FICSMAS Data Cartridge Day 1, used to progress FICSMAS MAM research.
+
+Made by no recipes.
+
+Used by no recipes.
+--- stderr

@@ -1,0 +1,6 @@
+$ fac recipe
+exit: 2
+--- stdout
+--- stderr
+fac: 'recipe' needs a name or key
+Run 'fac help' for usage.
