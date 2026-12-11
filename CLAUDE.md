@@ -20,7 +20,9 @@ with a summary and the decisions that need input; between checkpoints, decide.
 Use the `verify` skill (`.claude/skills/verify/SKILL.md`). In short: `zig build
 verify` passes, you ran `./zig-out/bin/fac` on the changed path, you ran `zig
 build bench` if speed could change, you added the tests the skill's table
-asks for, and you said what you could not check.
+asks for, and you said what you could not check. A change to a command,
+flag, JSON field, or failure also updates `docs/agents.md`, with output
+taken from the built fac.
 
 ## Toolchain
 
@@ -60,6 +62,9 @@ zig build ir-check              # fail if src/data/fac.zon is stale (needs boots
 | `src/dataset_test.zig` | Invariants of the real data, run on the IR | `fac`, `dataset` |
 | `tests/e2e/` | Golden-transcript runner, cases, and golden files | `std` |
 | `bench/` | Benchmark and budgets | `fac`, `dataset` |
+
+`docs/agents.md` is the guide for an AI agent that drives fac: the JSON
+contract, failures, and a worked example.
 
 Dependencies point one way (Q4.1). A new module gets its own folder and is
 reached only through its front door.

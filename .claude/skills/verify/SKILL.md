@@ -67,7 +67,7 @@ builds ReleaseSafe whatever `-Doptimize` says, times each case 15 times after
 | Arithmetic, a solver, any algebra | Property tests of its laws with a fixed seed and thousands of cases, like `src/core/rational.zig` (Q5.2). |
 | A decoder of outside bytes | A property test over random bytes and over mutated real input, like `src/docs/docs.zig`. Errors return with a `Diagnostic`, never a panic (Q1.2). |
 | What fac reads from docs.json or mapdata.json | The decoder change with its fixture tests; then `zig build ir`, a read of the `src/data/fac.zon` diff, and `zig build ir-check`. And an invariant in `src/dataset_test.zig` that checks it across the whole real data (Q1.3), including where the two sources meet, as every map node needing an extractor that stands on it does. |
-| A command, flag, JSON field, or error | A row in `specs` in `src/cli/cli.zig`, its help line, and a golden case in `tests/e2e/cases.zon` for success and each failure (Q2.3). Text and JSON render the same snapshot (Q2.2). |
+| A command, flag, JSON field, or error | A row in `specs` in `src/cli/cli.zig`, its help line, and a golden case in `tests/e2e/cases.zon` for success and each failure (Q2.3). Text and JSON render the same snapshot (Q2.2). `docs/agents.md` updated, with output taken from the built fac. |
 | A hot path | A benchmark case in `bench/bench.zig` with a budget. |
 
 Property tests use `std.Random.DefaultPrng` with a literal seed, so a failure

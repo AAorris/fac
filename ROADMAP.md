@@ -21,6 +21,8 @@ What the stakeholder settled at the CP1 interview:
 - **Driven by an agent.** fac is the exact engine; an AI agent talks the plan
   through with the player and calls fac's CLI with `--json`. JSON output is
   the agent's API, so it is complete and only ever grows (Q2.2).
+  `docs/agents.md` is the agent's guide, and `fac help --json` describes
+  every command, flag, and failure for it.
 - **State is an event log.** `fac state ...` commands append events; the
   player's state is their replay. History, undo, and what-ifs branched from
   any event come free, and tests and the verifier build exact scenarios the
