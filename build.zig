@@ -6,6 +6,7 @@ const std = @import("std");
 ///   zig build e2e          run the built fac against tests/e2e golden files
 ///   zig build verify       format check, build, test, and e2e: the done gate
 ///   zig build bench        ReleaseSafe timings against bench/budgets.zon
+///   zig build dist-linux   a static Linux x86_64 fac in zig-out/dist
 /// `-Dupdate-golden` makes `e2e` rewrite the golden files instead of
 /// comparing them (ROADMAP.md Q5.3: read the diff afterwards).
 pub fn build(b: *std.Build) void {
@@ -37,6 +38,18 @@ pub fn build(b: *std.Build) void {
     const run_cmd = b.addRunArtifact(exe);
     run_cmd.addPassthruArgs();
     b.step("run", "Build and run fac").dependOn(&run_cmd.step);
+
+    // A Linux build to hand to another machine: static (musl), ReleaseSafe,
+    // stripped, whatever -Dtarget and -Doptimize say. It embeds the
+    // bootstrap data, so it is a private artifact, never a public release.
+    const linux_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .musl });
+    const linux_exe = facExe(b, facModule(b, linux_target, .safe, dataset), linux_target, .safe);
+    linux_exe.root_module.strip = true;
+    const install_linux = b.addInstallArtifact(linux_exe, .{
+        .dest_dir = .{ .override = .{ .custom = "dist" } },
+        .dest_sub_path = "fac-linux-x86_64",
+    });
+    b.step("dist-linux", "Build zig-out/dist/fac-linux-x86_64: static, ReleaseSafe, stripped").dependOn(&install_linux.step);
 
     // Unit, property, and real-dataset tests.
     const test_step = b.step("test", "Run unit, property, and real-dataset tests");

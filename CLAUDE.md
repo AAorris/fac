@@ -36,6 +36,7 @@ zig build e2e -Dupdate-golden   # rewrite golden files, then read the diff
 zig build verify                # fmt check + build + test + e2e: the gate
 zig build bench                 # ReleaseSafe timings against bench/budgets.zon
 zig build run -- recipe iron plate
+zig build dist-linux            # zig-out/dist/fac-linux-x86_64: static, stripped
 ```
 
 ## Layout
