@@ -26,7 +26,9 @@ pub fn write(w: *Writer, value: anytype) Writer.Error!void {
 
 /// `std.json.Stringify`, except that it walks structs itself, so that each
 /// field goes through `field`. A type's own `jsonStringify` gets this
-/// writer, and writes its members with `field` too.
+/// writer, and writes its members with `field` too: there is no
+/// `objectField`, and a `Rational` reached any way but as a field fails to
+/// compile, so no number can lose its fraction.
 pub const Stringify = struct {
     inner: *std.json.Stringify,
 
@@ -48,21 +50,13 @@ pub const Stringify = struct {
         return s.inner.endArray();
     }
 
-    pub fn objectField(s: Stringify, name: []const u8) Error!void {
-        return s.inner.objectField(name);
-    }
-
-    pub fn print(s: Stringify, comptime fmt: []const u8, args: anytype) Error!void {
-        return s.inner.print(fmt, args);
-    }
-
     /// One member of an object: `name` and its value, and for a `Rational`
     /// or `?Rational`, `name_fraction` after it.
     pub fn field(s: Stringify, comptime name: []const u8, value: anytype) Error!void {
         const T = @TypeOf(value);
         try s.inner.objectField(name);
-        try s.write(value);
-        if (T != Rational and T != ?Rational) return;
+        if (T != Rational and T != ?Rational) return s.write(value);
+        try s.inner.write(value);
         try s.inner.objectField(name ++ fraction_suffix);
         const exact: ?Rational = value;
         if (exact) |x| try s.inner.print("\"{f}\"", .{x.exact()}) else try s.inner.write(null);
@@ -70,6 +64,7 @@ pub const Stringify = struct {
 
     pub fn write(s: Stringify, value: anytype) Error!void {
         const T = @TypeOf(value);
+        if (T == Rational) @compileError("a Rational in JSON must be a struct field, written with `field`, which adds its fraction");
         switch (@typeInfo(T)) {
             .@"struct" => |info| {
                 if (comptime std.meta.hasFn(T, "jsonStringify")) return value.jsonStringify(s);

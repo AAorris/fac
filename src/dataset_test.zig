@@ -640,7 +640,9 @@ fn runFacIn(arena: std.mem.Allocator, dir: std.Io.Dir, args: []const [:0]const u
 /// Checks one JSON document from fac against the exact-number rule
 /// (`src/cli/json.zig`): every `x_fraction` reads back exactly with
 /// `Rational.parseExact`, `x` is that value as the 6-place decimal fac
-/// prints, and no decimal with a fraction part lacks its `x_fraction`.
+/// prints, and no decimal with a fraction part lacks its `x_fraction`. (A
+/// whole number cannot lack one either: `json.zig` refuses to compile a
+/// Rational written any way but as a field with its fraction.)
 /// Returns how many fractions it checked.
 fn checkFractions(arena: std.mem.Allocator, value: std.json.Value) !usize {
     var checked: usize = 0;
@@ -661,6 +663,10 @@ fn checkFractions(arena: std.mem.Allocator, value: std.json.Value) !usize {
                     switch (entry.value_ptr.*) {
                         .null => try testing.expectEqual(std.json.Value.null, decimal),
                         .string => |text| {
+                            if (decimal != .number_string) {
+                                std.debug.print("{s} is not beside a number\n", .{name});
+                                return error.TestUnexpectedResult;
+                            }
                             const exact = try Rational.parseExact(text);
                             try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{f}", .{exact.exact()}), text);
                             try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{f}", .{exact}), decimal.number_string);

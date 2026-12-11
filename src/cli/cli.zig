@@ -333,7 +333,8 @@ const HelpSnapshot = struct {
     /// How numbers read under `--json` (`json.zig`).
     numbers: []const u8 = "Every number is exact in fac. In JSON it prints as a decimal rounded to 6 places, " ++
         "and a field x that holds one is followed by x" ++ fraction_suffix ++ ", the same value exactly as a string in lowest terms: " ++
-        "\"10/3\", \"-3/2\", or \"20\"; null when x is null. Compute with the fractions, not the rounded decimals.",
+        "\"10/3\", \"-3/2\", or \"20\"; null when x is null. Compute with the fractions, not the rounded decimals. " ++
+        "Counts that are whole by nature (machines, count, events) and positions in centimeters are plain integers with no fraction.",
     /// How a failure reads under `--json`.
     errors: []const u8 = blk: {
         var reasons: []const u8 = "";
