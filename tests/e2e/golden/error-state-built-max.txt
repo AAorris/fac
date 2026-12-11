@@ -1,0 +1,6 @@
+$ fac state built rip max
+exit: 2
+--- stdout
+--- stderr
+fac: state built rate 'max' is not the rate you built per minute, such as 5, 2.5, or 10/3: plan with max first, then log the rate it gave
+Run 'fac help' for usage.

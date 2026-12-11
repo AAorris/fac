@@ -197,7 +197,11 @@ exit: 1
       "radius_m": 800,
       "radius_m_fraction": "800",
       "claimed": 0,
-      "unlocked": 0
+      "unlocked": 0,
+      "built": 0,
+      "built_power_mw": 0,
+      "built_power_mw_fraction": "0",
+      "built_nodes": 0
     },
     "fits": false,
     "limits": [

@@ -50,6 +50,17 @@ them as one factory, with what both need made once and one power total.
 `fac help` lists every command; `fac state undo` takes back the last
 change.
 
+Once you have built a plan, log it, and plan what's next on what is left:
+
+```sh
+fac state built heavy modular frame 1     # its power and nodes are spent now
+fac plan computer 1                       # planned on the power and nodes left
+```
+
+A built line keeps its power and its nodes, so the next plan says when
+the factory on the ground has no room for it yet. What a built line makes
+is spoken for: a later plan makes everything it needs anew.
+
 fac does not check tiers and unlocks yet, so a plan may use machines you
 have not unlocked; its power figure is an upper bound; and it extracts
 with Miner Mk.1 rates.

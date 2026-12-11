@@ -1,0 +1,11 @@
+--- file fac.state
+power 60
+built Desc_IronPlate_C 30; nodes BP_ResourceNode123_5084
+$ fac state show
+exit: 1
+--- stdout
+--- stderr
+fac: fac.state:2: built needs the power it draws: 'built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2'
+--- file fac.state
+power 60
+built Desc_IronPlate_C 30; nodes BP_ResourceNode123_5084

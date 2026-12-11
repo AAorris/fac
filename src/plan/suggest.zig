@@ -24,7 +24,11 @@
 //!   claim, the nearest such set.
 //! - **More power.** The budget the plan needs, with the wider radius when
 //!   one is suggested: more nodes in reach changes the extractors, and so
-//!   the power.
+//!   the power. Built lines keep drawing theirs, so the budget to set is
+//!   the plan's power plus theirs.
+//!
+//! Nodes built lines stand on are no one's to take, so no suggestion
+//! counts or names them.
 //!
 //! What a tier unlocks (a faster extractor, an alternate) is step 4 data,
 //! not in fac yet, so no suggestion names an unlock.
@@ -62,7 +66,8 @@ pub const Suggestions = struct {
     radius: ?u32,
     /// The power budget the plan needs, in MW, rounded up to 6 decimals,
     /// with `radius` in the state when it is set, else as the plan
-    /// stands. Null when the state sets no budget or it fits. It can pass
+    /// stands, and what built lines draw added: the budget to set. Null
+    /// when the state sets no budget or it fits. It can pass
     /// `state.max_power_mw`: then no budget fits the plan's rate.
     power: ?Rational,
 };
@@ -75,7 +80,7 @@ pub const Supply = struct {
     needed: Rational,
     available: Rational,
     /// What every node of the resource on the map gives at 100% clock with
-    /// the plan's extractor.
+    /// the plan's extractor, but those built lines stand on.
     map_per_minute: Rational,
     /// With a reach: the smallest radius, in cm, around the origin whose
     /// nodes and the claimed ones cover `needed`. Null without a reach,
@@ -131,7 +136,12 @@ pub fn suggest(
     }
     var power: ?Rational = null;
     if (s.power) |budget| {
-        if (needed.order(budget) == .gt) power = try ceilScaled(needed);
+        // What built lines leave, as the plan's power limit has it. Their
+        // power has at most 6 decimals, so rounding the sum up rounds only
+        // the plan's own.
+        const built = try s.builtPower();
+        const left = if (built.order(budget) == .lt) try budget.sub(built) else Rational.zero;
+        if (needed.order(left) == .gt) power = try ceilScaled(try needed.add(built));
     }
     return .{
         .max_rates = try maxRates(arena, c, p),
@@ -160,6 +170,7 @@ fn reachFor(arena: Allocator, c: Catalog, map: catalog.Map, s: state.State, e: p
     var outside: std.ArrayList(UsedNode) = .empty;
     for (map.nodes, 0..) |node, index| {
         if (node.resource != e.resource or node.site() != e.site) continue;
+        if (s.isOccupied(@intCast(index))) continue;
         const rate = try base.mul(node.purity.multiplier());
         lift.map_per_minute = try lift.map_per_minute.add(rate);
         if (plan_.isClaimed(s, @intCast(index))) {

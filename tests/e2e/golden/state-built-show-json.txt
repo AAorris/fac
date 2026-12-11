@@ -1,0 +1,74 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5
+$ fac state show --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "exists": true,
+  "events": 4,
+  "replayed": 4,
+  "tier": null,
+  "power_mw": 60,
+  "power_mw_fraction": "60",
+  "belt": null,
+  "pipe": null,
+  "origin": {
+    "x": -104000,
+    "y": -203000
+  },
+  "radius_m": 1000,
+  "radius_m_fraction": "1000",
+  "claimed": [],
+  "unlocked": [],
+  "built": [
+    {
+      "goals": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 5,
+          "per_minute_fraction": "5"
+        }
+      ],
+      "power_mw": 41.5,
+      "power_mw_fraction": "83/2",
+      "nodes": [
+        "BP_ResourceNode123_5084"
+      ]
+    }
+  ],
+  "built_power_mw": 41.5,
+  "built_power_mw_fraction": "83/2",
+  "power_left_mw": 18.5,
+  "power_left_mw_fraction": "37/2",
+  "built_nodes": [
+    {
+      "id": "BP_ResourceNode123_5084",
+      "resource": {
+        "key": "Desc_OreIron_C",
+        "name": "Iron Ore"
+      },
+      "purity": "pure",
+      "site": "node",
+      "position": {
+        "x": -110588,
+        "y": -135153,
+        "z": 1911
+      },
+      "distance_m": 681.66,
+      "distance_m_fraction": "34083/50"
+    }
+  ]
+}
+--- stderr
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5; power 41.5; nodes BP_ResourceNode123_5084

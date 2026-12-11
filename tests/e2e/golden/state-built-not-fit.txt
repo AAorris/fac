@@ -1,0 +1,14 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5
+$ fac state built 'smart plating' 2
+exit: 1
+--- stdout
+--- stderr
+fac: nothing was logged: the line does not fit your state: power: needs up to 54.0375 MW, 18.5 MW left of the 60 MW budget after 41.5 MW built; log what changed first, such as more power or reach, then the line
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5; power 41.5; nodes BP_ResourceNode123_5084

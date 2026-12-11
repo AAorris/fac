@@ -28,6 +28,11 @@
 //! - **Limits.** Power against the budget, and each resource against what
 //!   its nodes give at 100%. A limit binds when the plan needs more than it
 //!   allows. Tiers are not checked: what a tier unlocks is step 4.
+//! - **What is built is spent.** Lines the state records as built keep
+//!   their power and their nodes: the power limit is the budget less what
+//!   they draw, and no extractor goes on a node one stands on. Their
+//!   outputs feed what the player built them for, so a plan never counts
+//!   them as supply: it makes everything it needs anew.
 //! - **Belts and pipes.** Every edge of the flow gets the slowest belt or
 //!   pipe that carries it in one line, up to the player's fastest; past
 //!   that, as many lines of their fastest as it takes. That is a note for
@@ -58,10 +63,10 @@ pub const maxRates = suggestions.maxRates;
 pub const ceilScaled = suggestions.ceilScaled;
 
 /// The largest rate a plan takes, per minute: far beyond any factory.
-pub const max_rate = 1_000_000;
+pub const max_rate = state.max_rate;
 /// The largest denominator a rate may have once reduced, so the exact
 /// arithmetic of a whole chain stays far from overflow.
-pub const max_rate_den = 1_000_000;
+pub const max_rate_den = state.max_rate_den;
 
 /// What a rate must look like, to finish "... is not <expected_rate>".
 pub const expected_rate = std.fmt.comptimePrint(
@@ -71,20 +76,7 @@ pub const expected_rate = std.fmt.comptimePrint(
 
 /// Reads a rate per minute as typed: a decimal (`2.5`) or a fraction of
 /// two decimals (`10/3`). Null unless it is above 0 and at most `max_rate`.
-pub fn parseRate(text: []const u8) ?Rational {
-    if (text.len == 0 or text.len > 32) return null;
-    const slash = std.mem.findScalar(u8, text, '/');
-    const top = parseUnsigned(text[0 .. slash orelse text.len]) orelse return null;
-    const bottom = if (slash) |at| parseUnsigned(text[at + 1 ..]) orelse return null else Rational.one;
-    const rate = top.div(bottom) catch return null;
-    if (!rate.isPositive() or rate.order(.int(max_rate)) == .gt or rate.den > max_rate_den) return null;
-    return rate;
-}
-
-fn parseUnsigned(text: []const u8) ?Rational {
-    if (text.len == 0 or text[0] == '-' or text[0] == '+') return null;
-    return Rational.parseDecimal(text) catch null;
-}
+pub const parseRate = state.parseRate;
 
 /// Whole machines sharing one clock speed: 2.4 machines' work is 3 at 80%.
 pub const Whole = struct {
@@ -341,7 +333,13 @@ pub fn planGoals(
             .available = available,
         });
     }
-    if (s.power) |budget| try limits.insert(arena, 0, .{ .kind = .power, .needed = power, .available = budget });
+    if (s.power) |budget| {
+        // The budget less what built lines draw; none left when they draw
+        // it all, or more.
+        const built = try s.builtPower();
+        const left = if (built.order(budget) == .lt) try budget.sub(built) else Rational.zero;
+        try limits.insert(arena, 0, .{ .kind = .power, .needed = power, .available = left });
+    }
 
     return .{
         .goals = goals,
@@ -456,11 +454,13 @@ fn extract(
     }
 
     // The nodes in reach: claimed ones, and with a reach those within it.
+    // A node a built line stands on is no one's to take.
     var candidates: std.ArrayList(UsedNode) = .empty;
     var in_reach = Rational.zero;
     var others: catalog.PurityCounts = .{};
     for (map.nodes, 0..) |node, index| {
         if (node.resource != import.item or node.site() != choice.site) continue;
+        if (s.isOccupied(@intCast(index))) continue;
         const claimed = isClaimed(s, @intCast(index));
         const near = if (reach) |r| node.position.within(r.origin, r.radius_cm) else false;
         if (!claimed and !near) {
@@ -502,8 +502,10 @@ fn extract(
         e.scope = .reach;
         e.available = in_reach;
     } else {
+        // The whole map's nodes but those built on: the claimed ones and
+        // the others.
         e.scope = .map;
-        e.available = try map.capacity(extractor, import.item);
+        e.available = try in_reach.add(try base.mul(try others.normalEquivalent()));
     }
     const count: u64 = e.nodes.len + e.assumed.total();
     // Every extractor shares one clock; short of nodes, all run at 100%.
@@ -727,34 +729,6 @@ test "property: whole machines do exactly the work, at most 100%, and are the fe
         try testing.expect(w.clock.isPositive() and w.clock.order(.one) != .gt);
         // One machine fewer would need more than 100%.
         try testing.expect((try count.sub(.one)).order(exact) == .lt);
-    }
-}
-
-test "rates read as decimals or fractions, within bounds" {
-    try testing.expectEqual(Rational.one, parseRate("1").?);
-    try testing.expectEqual(try Rational.init(5, 2), parseRate("2.5").?);
-    try testing.expectEqual(try Rational.init(10, 3), parseRate("10/3").?);
-    try testing.expectEqual(try Rational.init(1, 2), parseRate(".5").?);
-    try testing.expectEqual(try Rational.init(5, 3), parseRate("2.5/1.5").?);
-    try testing.expectEqual(Rational.int(max_rate), parseRate("1000000").?);
-    for ([_][]const u8{
-        "",          "0",          "-1",      "+1", "1/0", "0/5", "1000000.5", "1e3", "x", "1/", "/2", "1/2/3", " 1",
-        "1/1000001", "0.00000001", "2,000/1", "1 ", "--1", "/",   "1.2.3",
-    }) |bad| {
-        try testing.expectEqual(@as(?Rational, null), parseRate(bad));
-    }
-}
-
-test "property: parseRate never crashes and only returns rates in bounds" {
-    var prng: std.Random.DefaultPrng = .init(0x9A7E_0001);
-    const random = prng.random();
-    const alphabet = "0123456789./-+e ";
-    var buffer: [40]u8 = undefined;
-    for (0..20000) |_| {
-        const len = random.uintAtMost(usize, buffer.len);
-        for (buffer[0..len]) |*char| char.* = alphabet[random.uintLessThan(usize, alphabet.len)];
-        const rate = parseRate(buffer[0..len]) orelse continue;
-        try testing.expect(rate.isPositive() and rate.order(.int(max_rate)) != .gt and rate.den <= max_rate_den);
     }
 }
 
@@ -996,6 +970,126 @@ test "nodes in reach: richest first, then claimed, then nearest; short of ore bi
     try testing.expectEqual(Whole{ .count = 0, .clock = .zero }, none.extraction[0].whole);
     try testing.expectEqual(Rational.zero, none.limits[0].available);
     try testing.expect(!none.fits());
+}
+
+test "a built line's power and nodes are spent: the next plan gets what is left" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // In reach: the impure node A (30) and the normal node B (60). A line
+    // built on B, drawing 10 MW of a 20 MW budget.
+    const line: state.Built = .{ .goals = &.{.{ .item = F.ore, .per_minute = .int(50) }}, .power = .int(10), .nodes = &.{1} };
+    const built: state.State = .{ .power = .int(20), .origin = .{ .x = 0, .y = 0 }, .radius = 25000, .built = &.{line}, .occupied = &.{1} };
+    const p = try F.planned(a, built, F.ore, .int(20));
+    // B is taken, so the 20 ore come from A, at 2/3 clock.
+    const e = p.extraction[0];
+    try testing.expectEqual(@as(usize, 1), e.nodes.len);
+    try testing.expectEqualStrings("A", F.map.nodes[e.nodes[0].node].id);
+    try testing.expectEqual(Rational.int(30), e.available.?);
+    // 10 MW left of 20: the plan's 10/3 MW fits.
+    try testing.expectEqual(Rational.int(10), p.limits[0].available);
+    try testing.expect(p.fits());
+    // 40 ore: more than A gives, and B is not offered.
+    const short = try F.planned(a, built, F.ore, .int(40));
+    try testing.expect(!short.fits());
+    try testing.expectEqual(Rational.int(30), short.limits[1].available);
+    // Nor do suggestions count it: the radius reaches out to C, 1000 m,
+    // not to B at 200 m, and C is the node to claim.
+    const reach_lift = try suggest(a, (try F.world(a)).c, (try F.world(a)).d, F.map, built, short);
+    try testing.expectEqual(@as(?u32, 100000), reach_lift.radius);
+    try testing.expectEqual(Rational.int(210 - 60), reach_lift.supply[0].map_per_minute);
+    try testing.expectEqual(@as(usize, 1), reach_lift.supply[0].claim.len);
+    try testing.expectEqualStrings("C", F.map.nodes[reach_lift.supply[0].claim[0].node].id);
+    // A line that draws the whole budget, or more, leaves none.
+    var over = built;
+    over.built = &.{.{ .goals = line.goals, .power = .int(25), .nodes = &.{} }};
+    over.occupied = &.{};
+    const none = try F.planned(a, over, F.ore, .int(1));
+    try testing.expectEqual(Rational.zero, none.limits[0].available);
+    try testing.expect(!none.fits());
+    // Without a reach, the map's other nodes are counted without B: the
+    // pure node C, then A.
+    const map_wide = try F.planned(a, .{ .built = &.{line}, .occupied = &.{1} }, F.ore, .int(130));
+    try testing.expectEqual(catalog.PurityCounts{ .pure = 1, .impure = 1 }, map_wide.extraction[0].assumed);
+    try testing.expectEqual(Rational.int(150), map_wide.extraction[0].available.?);
+    // The suggested budget keeps the built line's power: 10 MW more than
+    // the plan's own.
+    const w = try F.world(a);
+    var tight = built;
+    tight.power = .int(11);
+    const small = try F.planned(a, tight, F.ore, .int(20));
+    try testing.expect(!small.fits());
+    const lift = try suggest(a, w.c, w.d, F.map, tight, small);
+    try testing.expectEqual(try (try ceilScaled(small.power)).add(.int(10)), lift.power.?);
+}
+
+test "property: a built line's nodes plan as if gone from the map, and its power as if gone from the budget" {
+    var world_arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer world_arena.deinit();
+    const F = Fixture;
+    const w = try F.world(world_arena.allocator());
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0xB017_0001);
+    const random = prng.random();
+    const nodes = F.map.nodes;
+    for (0..3000) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        // Random nodes built on and claimed, a reach or none, a budget or none.
+        var occupied: std.ArrayList(state.NodeIndex) = .empty;
+        var claimed: std.ArrayList(state.NodeIndex) = .empty;
+        var kept: std.ArrayList(catalog.Node) = .empty;
+        var kept_claimed: std.ArrayList(state.NodeIndex) = .empty;
+        for (nodes, 0..) |node, index| {
+            const claim = random.boolean();
+            if (claim) try claimed.append(a, @intCast(index));
+            if (random.uintLessThan(u8, 3) == 0) {
+                try occupied.append(a, @intCast(index));
+                continue;
+            }
+            if (claim) try kept_claimed.append(a, @intCast(kept.items.len));
+            try kept.append(a, node);
+        }
+        const built_power = Rational.int(random.uintAtMost(u8, 40));
+        const budget: ?Rational = if (random.boolean()) .int(random.uintAtMost(u8, 60)) else null;
+        const reach = random.boolean();
+        var with: state.State = .{
+            .power = budget,
+            .claimed = claimed.items,
+            .built = &.{.{ .goals = &.{.{ .item = F.plate, .per_minute = .one }}, .power = built_power, .nodes = occupied.items }},
+            .occupied = occupied.items,
+        };
+        var without: state.State = .{
+            .power = if (budget) |b| (if (built_power.order(b) == .lt) try b.sub(built_power) else .zero) else null,
+            .claimed = kept_claimed.items,
+        };
+        if (reach) {
+            const radius = random.uintAtMost(u32, 150_000);
+            with.origin = .{ .x = 0, .y = 0 };
+            with.radius = radius;
+            without.origin = with.origin;
+            without.radius = radius;
+        }
+        const target = ([_]ItemIndex{ F.ore, F.gas, F.plate })[random.uintLessThan(usize, 3)];
+        const rate = Rational.int(random.intRangeAtMost(i64, 1, 250));
+        const map: catalog.Map = .{ .nodes = kept.items, .wells = F.map.wells, .version = F.map.version };
+        const p = try plan(a, w.c, w.d, F.map, with, target, rate);
+        const q = try plan(a, w.c, w.d, map, without, target, rate);
+        try testing.expect(p.power.eql(q.power));
+        try testing.expectEqual(p.fits(), q.fits());
+        try testing.expectEqual(p.limits.len, q.limits.len);
+        for (p.limits, q.limits) |x, y| {
+            try testing.expect(x.needed.eql(y.needed) and x.available.eql(y.available));
+        }
+        for (p.extraction, q.extraction) |x, y| {
+            try testing.expectEqual(x.whole, y.whole);
+            try testing.expectEqual(x.assumed, y.assumed);
+            try testing.expectEqual(x.nodes.len, y.nodes.len);
+            for (x.nodes, y.nodes) |u, v| try testing.expectEqualStrings(nodes[u.node].id, map.nodes[v.node].id);
+        }
+    }
 }
 
 test "a gas from well satellites, and an item no recipe makes" {

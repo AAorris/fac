@@ -3,11 +3,12 @@ name: play
 description: >-
   Play Satisfactory alongside the player with fac: turn what they say about
   their game into fac's state log, plan goals with `fac plan`, name what
-  stops a goal and the smallest step that fixes it, and explain a plan as a
-  build list they can follow in game. Use when the player asks for help
+  stops a goal and the smallest step that fixes it, explain a plan as a
+  build list they can follow in game, log what they built, and plan
+  what's next on top of it. Use when the player asks for help
   planning their factory with fac, starts or sets up a playthrough, tells
-  you what they have unlocked or built, asks what they can build or how to
-  reach a goal (Heavy Modular Frames, Computers, Adaptive Control Units),
+  you what they have unlocked or built, asks what's next, what they can
+  build, or how to reach a goal (Heavy Modular Frames, Computers, Adaptive Control Units),
   or asks why a goal does not fit.
 ---
 
@@ -55,6 +56,7 @@ usually how far they will go for ore (the radius, in meters).
 | I'll go about a kilometer | `fac state radius 1000 --json` |
 | I'm using that iron node | `fac state claim <id> --json` (the id from `fac nodes` or a plan) |
 | I unlocked Pure Iron Ingot | `fac state unlock pure iron ingot --json` (alternates only) |
+| I built that plan (5 RIP a minute) | `fac state built rip 5 --json` (section 4) |
 | scratch that | `fac state undo --json` |
 
 Each call echoes the canonical `event` it logged; read it back in plain
@@ -171,7 +173,63 @@ So: "two Miner Mk.1 on the normal coal nodes at -99,604 / -146,823 (563
 m) and -102,630 / -140,320 (627 m), both at 75%; 38 machines in all;
 241 MW at most of your 300." Offer to claim the nodes they will use.
 
-## 4. The log is the playthrough's memory
+## 4. Burn it down: build, log it as built, then what's next
+
+The playthrough is a loop: plan a goal, the player builds it, log it as
+built, then plan what's next on top of what stands. Logging is what makes
+the next plan honest: without it, fac plans from zero and spends the same
+power and nodes twice.
+
+1. **Plan** the goal (section 2) and give the build list (section 3).
+2. **Build.** The player builds it in game. Ask them to say when it runs.
+3. **Log it as built**, with the goals and rates they planned:
+   `fac state built rip 5 --json` (or several: `rip 5 rotor 4`). fac
+   plans it again under the state as it stands and logs what that plan
+   spends: its power, rounded up, and the nodes it picked. Read the line
+   back: "logged: 5 Reinforced Iron Plate a minute, up to 41.5 MW, on the
+   pure iron node at 681.66 m".
+
+<!-- golden: state-built -->
+```text
+$ fac state built rip 5
+Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; power 41.5; nodes BP_ResourceNode123_5084
+```
+
+4. **What's next.** Plan the next goal. Every plan now gets what is left:
+   the power limit is the budget less the built lines', and their nodes
+   are taken. A goal that fit before may not now, and that is the point:
+   the player learns "I can't do this yet" before they build it.
+
+<!-- golden: state-built-plan-power -->
+```text
+$ fac plan "smart plating" 2
+  binds  power: needs up to 54.0375 MW, 18.5 MW left of the 60 MW budget after 41.5 MW built
+  fits   Iron Ore: needs 46.5 items per minute, 600 in reach with Miner Mk.1, not counting 1 built-on node
+    fac state power 95.5375
+```
+
+Before the Reinforced Iron Plate line was logged, the same plan fit at
+54.0375 MW of 60. Now the choices are the usual ones (section 2): more
+power (95.5375 MW keeps 2 a minute; the suggestion counts the built
+line's 41.5), or plan less. A plan that needs ore picks other nodes:
+
+<!-- golden: state-built-plan-node -->
+```text
+  pure  120  -47,085 / -141,055  841.21 m    BP_ResourceNode55_1215
+```
+
+What a built line makes is spoken for: it feeds what the player built it
+for, so a later plan never uses it and makes everything it needs anew.
+
+`fac state show` lists the built lines, the power they draw and what is
+left, and the nodes they stand on; `fac state undo` takes the last one
+back. `fac state built` logs nothing, exit 1, when the line does not fit
+(`infeasible`: log the power or reach they added first) or when the state
+sets no origin and radius, so the plan picks no nodes (set them, or claim
+the nodes the line stands on). It takes rates, not `max`: plan `max`
+first, then log the rate it gave.
+
+## 5. The log is the playthrough's memory
 
 - `fac state log --json` lists every event, numbered, with its undos;
   `fac state show --at <n> --json` shows the state after event n ("what
@@ -185,7 +243,7 @@ m) and -102,630 / -140,320 (627 m), both at 75%; 38 machines in all;
 - A log line fac cannot read fails every state command with its line
   number; the log is plain text, so fix that line with the player.
 
-## 5. Gaps to tell the player
+## 6. Gaps to tell the player
 
 Say these when they matter, every time, not once per session:
 
@@ -198,6 +256,8 @@ Say these when they matter, every time, not once per session:
   Underclocked machines draw less in game.
 - **Extraction uses the slowest extractor**: Miner Mk.1 rates, so a
   player with Mk.2 or Mk.3 miners needs fewer, or can underclock.
+- Built lines' outputs are never used as supply by a later plan, and
+  belts are not counted as spent (a belt Mk is a tier, not a capacity).
 - Alternates the player unlocked are listed (`unlocked_alternates`), never
   used. Resource Well pressurizer power is not counted (a plan note says
   so). Unlocks are never suggested.
@@ -215,6 +275,7 @@ fac plan computer 1 --json              # exit 0: check its machines' tiers
 fac plan acu 1 --json                   # exit 1: power binds, 706.0125 MW
 fac plan acu max                        # the most that fits, as text
 fac plan rip 5 rotor 4 --json           # a milestone's parts, as one plan
+fac state built rip 5 rotor 4 --json    # once they are built: spent from now on
 ```
 
 <!-- golden: play-acu-max -->

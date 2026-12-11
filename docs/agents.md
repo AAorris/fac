@@ -83,9 +83,10 @@ thing that was found for `not_raw` and `not_alternate` (`fac state unlock`
 given a standard recipe). `failed` is anything else: a log fac cannot read
 or write, nothing left to undo, `--at` past the end, or a number past what
 fac computes exactly. Retry with a candidate's `key` rather than guessing a new
-spelling. `infeasible` comes only from `fac plan`, and adds three fields:
-`limits`, the binding ones; `suggestions`, what makes the plan fit; and
-`plan`, the whole plan (see Planning a goal).
+spelling. `infeasible` from `fac plan` adds three fields: `limits`, the
+binding ones; `suggestions`, what makes the plan fit; and `plan`, the whole
+plan (see Planning a goal). From `fac state built` it adds `limits` only:
+the line does not fit, so nothing was logged (see Built lines).
 
 ## Commands and their JSON
 
@@ -106,8 +107,8 @@ an item, recipe, or machine.
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
-| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state undo` | `path, logged, number, event, undoes, undone_event` |
-| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked` |
+| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state built <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event` |
+| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes}], built_power_mw, power_left_mw, built_nodes` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
 
 Numbers:
@@ -173,6 +174,7 @@ $ fac state radius 500 --json                     # how far nodes may be, m
 $ fac state claim BP_ResourceNode632 --json       # a node id from fac nodes
 $ fac state unlock pure iron ingot --json         # alternates only
 $ fac state tier 3 --json                         # also power <MW>, belt <Mk>, pipe <Mk>
+$ fac state built rip 5 --json                    # a line they built, as planned
 $ fac state undo --json                           # cancels the latest event
 $ fac state show --json
 ```
@@ -201,6 +203,55 @@ $ fac state show --json
   UTF-16 LE), and appends to such a log in its own encoding.
 - fac does not yet check the state against tier unlocks, or claims against
   the radius (ROADMAP.md, step 4).
+
+### Built lines
+
+A playthrough goes plan, build, then "what's next?" on top of what stands.
+`fac state built <item> <rate> ...` records a line the player built and
+keeps: fac plans its goals under the state as it is now, exactly as `fac
+plan` would, and logs what that plan spends. Every later plan counts it as
+spent:
+
+- **Power.** The power limit's `available` is the budget less what built
+  lines draw, never below 0, and its `message` says so ("power: needs up
+  to 54.0375 MW, 18.5 MW left of the 60 MW budget after 41.5 MW built").
+  `suggestions.power_mw` is the budget to set: the plan's power plus the
+  built lines'.
+- **Nodes.** No extractor goes on a node a built line stands on, in reach
+  or on the map, and no suggestion counts or names one. A supply limit's
+  `message` ends "not counting 1 built-on node".
+- **Outputs are spoken for.** What a built line makes feeds what the player
+  built it for, so a plan never uses it as supply: it makes everything it
+  needs anew. A plan note says so.
+
+The plan's `state` adds `built` (how many lines), `built_power_mw`, and
+`built_nodes` (how many nodes they stand on). Goals work as in `fac plan`:
+several in one event (`fac state built rip 5 rotor 4`), or one line per
+event; an item named twice is one goal. `max` is not a rate here (exit 2):
+plan with `max` first, then log the rate it gave.
+
+The event records facts, not a recipe to plan again: the goals, the power
+rounded up to 6 decimals, and the node ids the plan picked, so the state
+keeps its meaning when the map or game data changes:
+
+```
+built Desc_IronPlateReinforced_C 5; power 41.5; nodes BP_ResourceNode123_5084
+```
+
+Nothing is logged, exit 1, when:
+
+- the line does not fit the state (`infeasible`, with the binding
+  `limits`): log what changed first, such as more power, then the line;
+- the plan picks no nodes for a resource because the state sets no origin
+  and radius (`failed`): set them, or claim the nodes the line stands on.
+
+`state show` lists `built: [{goals: [{item, unit, per_minute}], power_mw,
+nodes: [id]}]` in log order, `built_power_mw` (0 with none),
+`power_left_mw` (the budget less it, below 0 when the lines draw more;
+`null` without a budget), and `built_nodes`, the nodes they stand on, as
+`claimed` rows. `undo` gives a line's power and nodes back, as for any
+event. Belts are not spent: a belt's Mk is a tier the player has, not a
+capacity a line uses up.
 
 ## Worked example: Heavy Modular Frame, Computer, Adaptive Control Unit
 
@@ -278,13 +329,14 @@ Fields, from real runs:
   `goals: [{item, unit, per_minute}]`: every goal, in the order asked (one
   entry for a plan of one). `state`: what the plan read
   (`path, exists, events, power_mw, belt, pipe, origin, radius_m, claimed,
-  unlocked`). `power_mw`, `belt`, `pipe`, `origin`, and `radius_m` are
-  `null` when the player has not set them; `claimed` and `unlocked` are
-  counts.
+  unlocked, built, built_power_mw, built_nodes`). `power_mw`, `belt`,
+  `pipe`, `origin`, and `radius_m` are `null` when the player has not set
+  them; `claimed`, `unlocked`, `built`, and `built_nodes` are counts (see
+  Built lines).
 - `fits`: true when no limit binds. `limits: [{kind, resource, unit, scope,
   needed, available, binding, message}]`, every limit the state sets, fitting
   or not. `kind` is `power` (`needed` is the plan's power, `available` the
-  budget, both MW) or `supply` (a raw resource per minute; `scope` is `reach`,
+  budget less what built lines draw, both MW) or `supply` (a raw resource per minute; `scope` is `reach`,
   the nodes within the radius of the origin plus claimed ones, or `map`, the
   whole map, when no origin and radius are set). Water is never a limit.
   A binding limit's `message` rounds `needed` up to 6 places, so it never

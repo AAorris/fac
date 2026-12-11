@@ -6,7 +6,7 @@ $ fac state show
 exit: 1
 --- stdout
 --- stderr
-fac: fac.state:3: unknown event 'warp'; events are tier, power, belt, pipe, origin, radius, claim, unlock, and undo
+fac: fac.state:3: unknown event 'warp'; events are tier, power, belt, pipe, origin, radius, claim, unlock, built, and undo
 --- file fac.state
 tier 3
 

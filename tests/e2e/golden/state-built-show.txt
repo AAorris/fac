@@ -1,0 +1,35 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5
+# setup: fac state built 'iron plate' 30
+$ fac state show
+exit: 0
+--- stdout
+fac.state: 5 events.
+
+Tier    not set
+Power   60 MW, up to 55.375 MW built, 4.625 MW left
+Belt    not set
+Pipe    not set
+Origin  -104,000 / -203,000
+Radius  1000 m
+
+Claimed nodes: none.
+
+Built lines (2), up to 55.375 MW in all; what they make is spoken for:
+  5 Reinforced Iron Plate per minute  up to 41.5 MW    1 node
+  30 Iron Plate per minute            up to 13.875 MW  1 node
+
+Nodes built on, which no plan uses (2), with meters from the origin:
+  Iron Ore  pure  node  -110,588 / -135,153  681.66  BP_ResourceNode123_5084
+  Iron Ore  pure  node  -47,085 / -141,055   841.21  BP_ResourceNode55_1215
+
+Unlocked alternate recipes: none.
+--- stderr
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5; power 41.5; nodes BP_ResourceNode123_5084
+built Desc_IronPlate_C 30; power 13.875; nodes BP_ResourceNode55_1215

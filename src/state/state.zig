@@ -9,6 +9,13 @@
 //! cancels the one before that, and so on back to the start. Undos are
 //! never undone (there is no redo), and an undo with nothing left to cancel
 //! changes nothing.
+//!
+//! A `built` event records a line the player built and keeps: its goals,
+//! the power it draws at most, and the nodes its extractors stand on, as
+//! the plan picked them when it was logged. Every later plan treats that
+//! power and those nodes as spent. The event holds the facts rather than
+//! the goals alone, so the state keeps its meaning when the map or the
+//! game data changes, and replay stays a pure function of the events.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -33,7 +40,58 @@ pub const max_power_mw = 10_000_000;
 /// The largest radius accepted, in meters: wider than the whole map.
 pub const max_radius_m = 20_000;
 
-pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, undo };
+/// The largest rate a goal takes, per minute: far beyond any factory.
+pub const max_rate = 1_000_000;
+/// The largest denominator a rate may have once reduced, so the exact
+/// arithmetic of a whole chain stays far from overflow.
+pub const max_rate_den = 1_000_000;
+
+/// Reads a rate per minute as typed, or as the log writes it: a decimal
+/// (`2.5`) or a fraction of two decimals (`10/3`). Null unless it is above
+/// 0 and at most `max_rate`, with a denominator of at most `max_rate_den`.
+pub fn parseRate(text: []const u8) ?Rational {
+    if (text.len == 0 or text.len > 32) return null;
+    const slash = std.mem.findScalar(u8, text, '/');
+    const top = parseUnsigned(text[0 .. slash orelse text.len]) orelse return null;
+    const bottom = if (slash) |at| parseUnsigned(text[at + 1 ..]) orelse return null else Rational.one;
+    const rate = top.div(bottom) catch return null;
+    if (!rate.isPositive() or rate.order(.int(max_rate)) == .gt or rate.den > max_rate_den) return null;
+    return rate;
+}
+
+fn parseUnsigned(text: []const u8) ?Rational {
+    if (text.len == 0 or text[0] == '-' or text[0] == '+') return null;
+    return Rational.parseDecimal(text) catch null;
+}
+
+pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, built, undo };
+
+/// An item made at a rate per minute.
+pub const Goal = struct {
+    item: catalog.ItemIndex,
+    /// Above 0, as `parseRate` reads it.
+    per_minute: Rational,
+};
+
+/// A line the player built and keeps, as fac planned it when it was
+/// logged.
+pub const Built = struct {
+    /// What the line makes, each item once, in the order asked; at least
+    /// one.
+    goals: []const Goal,
+    /// What it draws at most, in MW: the plan's upper bound, rounded up to
+    /// 6 decimals, so the log writes it exactly.
+    power: Rational,
+    /// The nodes and well satellites its extractors stand on, in the
+    /// order the plan picked them.
+    nodes: []const NodeIndex,
+
+    pub fn eql(a: Built, b: Built) bool {
+        if (a.goals.len != b.goals.len or !a.power.eql(b.power)) return false;
+        for (a.goals, b.goals) |x, y| if (x.item != y.item or !x.per_minute.eql(y.per_minute)) return false;
+        return std.mem.eql(NodeIndex, a.nodes, b.nodes);
+    }
+};
 
 pub const Event = union(Kind) {
     /// The highest milestone tier unlocked, 0 to `max_tier`.
@@ -54,16 +112,34 @@ pub const Event = union(Kind) {
     claim: NodeIndex,
     /// An alternate recipe the player has unlocked.
     unlock: catalog.RecipeIndex,
+    /// A line the player built: its power and nodes are spent.
+    built: Built,
     /// Cancels the latest event still in effect.
     undo,
+
+    /// Whether two events are the same, a built line's lists compared
+    /// item by item.
+    pub fn eql(a: Event, b: Event) bool {
+        if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
+        return switch (a) {
+            .built => |line| line.eql(b.built),
+            else => std.meta.eql(a, b),
+        };
+    }
 };
 
-/// What events refer to: the recipes (sorted by key) and the map's nodes
-/// (sorted by id). Events hold indexes into these; the log holds keys and
-/// ids, so it replays the same after the data changes.
+/// What events refer to: the items and recipes (sorted by key) and the
+/// map's nodes (sorted by id). Events hold indexes into these; the log
+/// holds keys and ids, so it replays the same after the data changes.
 pub const World = struct {
+    items: []const catalog.Item,
     recipes: []const catalog.Recipe,
     nodes: []const catalog.Node,
+
+    /// The item whose key is exactly `key`.
+    pub fn itemByKey(world: World, key: []const u8) ?catalog.ItemIndex {
+        return catalog.indexOfKey(catalog.Item, world.items, key);
+    }
 
     /// The node whose id is exactly `id`.
     pub fn nodeById(world: World, id: []const u8) ?NodeIndex {
@@ -83,7 +159,7 @@ pub const World = struct {
 };
 
 /// Reads the value of a `kind` event that refers to nothing in the world
-/// (all but claim, unlock, and undo), as typed or as the log writes it.
+/// (all but claim, unlock, built, and undo), as typed or as the log writes it.
 /// Null when `text` is not one; `expected` says what is.
 pub fn parseValue(kind: Kind, text: []const u8) ?Event {
     return switch (kind) {
@@ -93,7 +169,7 @@ pub fn parseValue(kind: Kind, text: []const u8) ?Event {
         .power => .{ .power = parsePower(text) orelse return null },
         .origin => .{ .origin = MapPoint.parse(text) orelse return null },
         .radius => .{ .radius = map_point.parseMeters(text, max_radius_m) orelse return null },
-        .claim, .unlock, .undo => null,
+        .claim, .unlock, .built, .undo => null,
     };
 }
 
@@ -108,6 +184,7 @@ pub fn expected(kind: Kind) []const u8 {
         .radius => std.fmt.comptimePrint("a distance in meters from 0 to {d}", .{max_radius_m}),
         .claim => "a map node id, as 'fac nodes' lists them",
         .unlock => "an alternate recipe",
+        .built => "what you built, as you planned it: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'",
         .undo => "empty",
     };
 }
@@ -124,7 +201,9 @@ fn parseSmall(text: []const u8, min: u8, max: u8) ?u8 {
     return @intCast(value);
 }
 
-fn parsePower(text: []const u8) ?Rational {
+/// A power figure in MW: from 0 to `max_power_mw`, with at most 6
+/// decimals.
+pub fn parsePower(text: []const u8) ?Rational {
     const mw = Rational.parseDecimal(text) catch return null;
     if (mw.num < 0 or mw.order(Rational.int(max_power_mw)) == .gt) return null;
     // At most 6 decimals: then `Rational.format` writes it exactly.
@@ -146,8 +225,30 @@ pub const State = struct {
     radius: ?u32 = null,
     claimed: []const NodeIndex = &.{},
     unlocked: []const catalog.RecipeIndex = &.{},
+    /// The lines built and still in effect, in log order.
+    built: []const Built = &.{},
+    /// The nodes the built lines stand on, sorted: no plan uses them.
+    occupied: []const NodeIndex = &.{},
+
+    /// What the built lines draw at most, in MW: the sum of their power.
+    pub fn builtPower(s: State) Rational.Error!Rational {
+        var sum = Rational.zero;
+        for (s.built) |line| sum = try sum.add(line.power);
+        return sum;
+    }
+
+    /// Whether a built line stands on the node at `index`.
+    pub fn isOccupied(s: State, index: NodeIndex) bool {
+        return std.sort.binarySearch(NodeIndex, s.occupied, index, struct {
+            fn order(wanted: NodeIndex, item: NodeIndex) std.math.Order {
+                return std.math.order(wanted, item);
+            }
+        }.order) != null;
+    }
 
     pub fn eql(a: State, b: State) bool {
+        if (a.built.len != b.built.len) return false;
+        for (a.built, b.built) |x, y| if (!x.eql(y)) return false;
         return std.meta.eql(a.tier, b.tier) and
             std.meta.eql(a.power, b.power) and
             std.meta.eql(a.belt, b.belt) and
@@ -155,7 +256,8 @@ pub const State = struct {
             std.meta.eql(a.origin, b.origin) and
             std.meta.eql(a.radius, b.radius) and
             std.mem.eql(NodeIndex, a.claimed, b.claimed) and
-            std.mem.eql(catalog.RecipeIndex, a.unlocked, b.unlocked);
+            std.mem.eql(catalog.RecipeIndex, a.unlocked, b.unlocked) and
+            std.mem.eql(NodeIndex, a.occupied, b.occupied);
     }
 };
 
@@ -186,6 +288,8 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
     var state: State = .{};
     var claimed: std.ArrayList(NodeIndex) = .empty;
     var unlocked: std.ArrayList(catalog.RecipeIndex) = .empty;
+    var built: std.ArrayList(Built) = .empty;
+    var occupied: std.ArrayList(NodeIndex) = .empty;
     for (events, cancelled) |event, skip| {
         if (skip) continue;
         switch (event) {
@@ -197,11 +301,17 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
             .radius => |cm| state.radius = cm,
             .claim => |node| try insertSorted(NodeIndex, arena, &claimed, node),
             .unlock => |recipe| try insertSorted(catalog.RecipeIndex, arena, &unlocked, recipe),
+            .built => |line| {
+                try built.append(arena, line);
+                for (line.nodes) |node| try insertSorted(NodeIndex, arena, &occupied, node);
+            },
             .undo => {},
         }
     }
     state.claimed = claimed.items;
     state.unlocked = unlocked.items;
+    state.built = built.items;
+    state.occupied = occupied.items;
     return state;
 }
 
@@ -217,8 +327,12 @@ fn insertSorted(comptime T: type, arena: Allocator, list: *std.ArrayList(T), val
 
 const testing = std.testing;
 
-/// A world of three recipes (one alternate) and three nodes.
+/// A world of two items, three recipes (one alternate), and three nodes.
 pub const test_world: World = .{
+    .items = &.{
+        .{ .key = "Desc_IronIngot_C", .name = "Iron Ingot", .description = "", .form = .solid, .raw = false, .sink_points = null },
+        .{ .key = "Desc_IronPlate_C", .name = "Iron Plate", .description = "", .form = .solid, .raw = false, .sink_points = null },
+    },
     .recipes = &.{
         testRecipe("Recipe_Alternate_PureIronIngot_C", "Pure Iron Ingot", true),
         testRecipe("Recipe_IngotIron_C", "Iron Ingot", false),
@@ -312,8 +426,70 @@ pub fn randomEvent(random: std.Random) Event {
         .radius => .{ .radius = random.uintAtMost(u32, max_radius_m * map_point.cm_per_meter) },
         .claim => .{ .claim = random.uintLessThan(NodeIndex, test_world.nodes.len) },
         .unlock => .{ .unlock = 0 }, // the world's one alternate recipe
+        .built => .{ .built = test_built[random.uintLessThan(usize, test_built.len)] },
         .undo => .undo,
     };
+}
+
+/// Built lines in `test_world`: one goal or two, rates that the log writes
+/// as decimals and as fractions, with nodes and without.
+pub const test_built = [_]Built{
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .int(44), .nodes = &.{1} },
+    .{ .goals = &.{ .{ .item = 1, .per_minute = .{ .num = 10, .den = 3 } }, .{ .item = 0, .per_minute = .{ .num = 5, .den = 2 } } }, .power = .{ .num = 1000001, .den = 1000000 }, .nodes = &.{ 2, 0 } },
+    .{ .goals = &.{.{ .item = 0, .per_minute = .{ .num = 1, .den = 7 } }}, .power = .zero, .nodes = &.{} },
+};
+
+test "a built line spends its nodes and power until it is undone" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const two = try replay(a, &.{ .{ .built = test_built[0] }, .{ .claim = 1 }, .{ .built = test_built[1] } });
+    try testing.expectEqual(@as(usize, 2), two.built.len);
+    // Sorted, each node once; a claimed node can be built on too.
+    try testing.expectEqualSlices(NodeIndex, &.{ 0, 1, 2 }, two.occupied);
+    try testing.expectEqualSlices(NodeIndex, &.{1}, two.claimed);
+    try testing.expect(two.isOccupied(2) and two.isOccupied(0));
+    try testing.expectEqual(try Rational.init(45000001, 1000000), try two.builtPower());
+    // Undoing the second releases its nodes and power, and only those.
+    const one = try replay(a, &.{ .{ .built = test_built[0] }, .{ .claim = 1 }, .{ .built = test_built[1] }, .undo });
+    try testing.expectEqualSlices(NodeIndex, &.{1}, one.occupied);
+    try testing.expectEqual(Rational.int(44), try one.builtPower());
+    try testing.expect(!one.isOccupied(2));
+    try testing.expect(!one.eql(two));
+    try testing.expectEqual(Rational.zero, try (State{}).builtPower());
+    // Equal lines compare by value, not by where their lists live.
+    const copy: Built = .{ .goals = try a.dupe(Goal, test_built[1].goals), .power = test_built[1].power, .nodes = try a.dupe(NodeIndex, test_built[1].nodes) };
+    try testing.expect((Event{ .built = copy }).eql(.{ .built = test_built[1] }));
+    try testing.expect(!(Event{ .built = test_built[0] }).eql(.{ .built = test_built[1] }));
+    try testing.expect(!(Event{ .tier = 1 }).eql(.undo));
+}
+
+test "rates read as decimals or fractions, within bounds" {
+    try testing.expectEqual(Rational.one, parseRate("1").?);
+    try testing.expectEqual(try Rational.init(5, 2), parseRate("2.5").?);
+    try testing.expectEqual(try Rational.init(10, 3), parseRate("10/3").?);
+    try testing.expectEqual(try Rational.init(1, 2), parseRate(".5").?);
+    try testing.expectEqual(try Rational.init(5, 3), parseRate("2.5/1.5").?);
+    try testing.expectEqual(Rational.int(max_rate), parseRate("1000000").?);
+    for ([_][]const u8{
+        "",          "0",          "-1",      "+1", "1/0", "0/5", "1000000.5", "1e3", "x", "1/", "/2", "1/2/3", " 1",
+        "1/1000001", "0.00000001", "2,000/1", "1 ", "--1", "/",   "1.2.3",
+    }) |bad| {
+        try testing.expectEqual(@as(?Rational, null), parseRate(bad));
+    }
+}
+
+test "property: parseRate never crashes and only returns rates in bounds" {
+    var prng: std.Random.DefaultPrng = .init(0x9A7E_0001);
+    const random = prng.random();
+    const alphabet = "0123456789./-+e ";
+    var buffer: [40]u8 = undefined;
+    for (0..20000) |_| {
+        const len = random.uintAtMost(usize, buffer.len);
+        for (buffer[0..len]) |*char| char.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        const rate = parseRate(buffer[0..len]) orelse continue;
+        try testing.expect(rate.isPositive() and rate.order(.int(max_rate)) != .gt and rate.den <= max_rate_den);
+    }
 }
 
 test "property: an event followed by an undo changes nothing" {

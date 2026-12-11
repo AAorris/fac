@@ -1,6 +1,7 @@
 //! The state log's text format: one event per line, a keyword and
 //! its value, such as `tier 3`, `power 300`, `origin -249,899 / -190,381`,
 //! `claim BP_ResourceNode555`, `unlock Recipe_Alternate_PureIronIngot_C`,
+//! `built Desc_IronPlateReinforced_C 5; power 44; nodes BP_ResourceNode462`,
 //! or `undo`. Blank lines and lines starting with `#` are skipped, so the
 //! file is easy to read and edit by hand. Claims and unlocks name exact ids
 //! and keys, which fac writes after resolving the player's loose names, so
@@ -18,6 +19,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
+const Rational = @import("../core/rational.zig").Rational;
 const state = @import("state.zig");
 const map_point = @import("../core/map_point.zig");
 const Event = state.Event;
@@ -183,6 +185,7 @@ fn decodeLine(arena: Allocator, line: []const u8, text_name: []const u8, world: 
                 return refuse(arena, detail, "claim '{f}' is not the id of a map node", .{shown(value)});
             return .{ .claim = node };
         },
+        .built => return .{ .built = try decodeBuilt(arena, value, world, detail) },
         .unlock => {
             const recipe = world.recipeByKey(value) orelse
                 return refuse(arena, detail, "unlock '{f}' is not the key of a recipe", .{shown(value)});
@@ -194,6 +197,57 @@ fn decodeLine(arena: Allocator, line: []const u8, text_name: []const u8, world: 
             return refuse(arena, detail, "{t} '{f}' is not {s}", .{ kind, shown(value), state.expected(kind) }),
     }
 }
+
+/// A built line's value: its goals, each an item key and its rate, then
+/// `; power <MW>`, then, when its extractors stand on any,
+/// `; nodes <id> ...`.
+fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]const u8) DecodeError!state.Built {
+    var parts = std.mem.splitScalar(u8, value, ';');
+    var goals: std.ArrayList(state.Goal) = .empty;
+    var words = std.mem.tokenizeAny(u8, parts.first(), " \t");
+    while (words.next()) |key| {
+        const item = world.itemByKey(key) orelse
+            return refuse(arena, detail, "built: '{f}' is not the key of an item", .{shown(key)});
+        const rate_text = words.next() orelse
+            return refuse(arena, detail, "built: {s} needs a rate per minute after it", .{key});
+        const rate = state.parseRate(rate_text) orelse
+            return refuse(arena, detail, "built: {s} at '{f}' is not a rate per minute above 0", .{ key, shown(rate_text) });
+        for (goals.items) |goal| if (goal.item == item)
+            return refuse(arena, detail, "built: {s} is named twice; name it once, at the sum of its rates", .{key});
+        try goals.append(arena, .{ .item = item, .per_minute = rate });
+    }
+    if (goals.items.len == 0) return refuse(arena, detail, "built needs what it makes, each an item key and its rate: {s}", .{built_example});
+    var power: ?Rational = null;
+    var nodes: ?[]const state.NodeIndex = null;
+    while (parts.next()) |raw| {
+        const part = std.mem.trim(u8, raw, " \t");
+        const space = std.mem.findAny(u8, part, " \t") orelse part.len;
+        const name = part[0..space];
+        const rest = std.mem.trim(u8, part[space..], " \t");
+        if (std.mem.eql(u8, name, "power")) {
+            if (power != null) return refuse(arena, detail, "built: power is given twice", .{});
+            power = state.parsePower(rest) orelse
+                return refuse(arena, detail, "built: power '{f}' is not {s}", .{ shown(rest), state.expected(.power) });
+        } else if (std.mem.eql(u8, name, "nodes")) {
+            if (nodes != null) return refuse(arena, detail, "built: nodes are given twice", .{});
+            var list: std.ArrayList(state.NodeIndex) = .empty;
+            var ids = std.mem.tokenizeAny(u8, rest, " \t");
+            while (ids.next()) |id| {
+                try list.append(arena, world.nodeById(id) orelse
+                    return refuse(arena, detail, "built: node '{f}' is not the id of a map node", .{shown(id)}));
+            }
+            if (list.items.len == 0) return refuse(arena, detail, "built: nodes needs at least one node id", .{});
+            nodes = list.items;
+        } else return refuse(arena, detail, "built: '{f}' is not 'power <MW>' or 'nodes <ids>': {s}", .{ shown(part), built_example });
+    }
+    return .{
+        .goals = goals.items,
+        .power = power orelse return refuse(arena, detail, "built needs the power it draws: {s}", .{built_example}),
+        .nodes = nodes orelse &.{},
+    };
+}
+
+const built_example = "'built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2'";
 
 /// The keywords, for messages: "tier, power, ..., and undo".
 const keywords = blk: {
@@ -246,8 +300,24 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
         .radius => |cm| try writer.print(" {f}", .{map_point.cmToMeters(cm) catch unreachable}), // cm / 100 is in range
         .claim => |node| try writer.print(" {s}", .{world.nodes[node].id}),
         .unlock => |recipe| try writer.print(" {s}", .{world.recipes[recipe].key}),
+        .built => |line| {
+            for (line.goals) |goal| {
+                try writer.print(" {s} ", .{world.items[goal.item].key});
+                try writeRate(writer, goal.per_minute);
+            }
+            try writer.print("; power {f}", .{line.power});
+            if (line.nodes.len > 0) try writer.writeAll("; nodes");
+            for (line.nodes) |node| try writer.print(" {s}", .{world.nodes[node].id});
+        },
         .undo => {},
     }
+}
+
+/// A rate as a decimal when it has at most 6 decimals (`2.5`), else as a
+/// fraction (`10/3`): exact either way, as `state.parseRate` reads it.
+fn writeRate(writer: *Writer, rate: Rational) Writer.Error!void {
+    const decimal = if (rate.mul(.int(1_000_000))) |scaled| scaled.den == 1 else |_| false;
+    if (decimal) try writer.print("{f}", .{rate}) else try writer.print("{f}", .{rate.exact()});
 }
 
 const testing = std.testing;
@@ -336,7 +406,7 @@ test "UTF-16 a log cannot decode is refused with its line" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     // A UTF-16 file that decodes is still a log: a bad event keeps its line.
-    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, and undo");
+    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, built, and undo");
     // A comment may hold a lone surrogate, as a UTF-8 comment may hold bad bytes.
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "\xFF\xFE#\x00\x00\xD8\n\x00t\x00i\x00e\x00r\x00 \x003\x00"));
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "#\xff\ntier 3"));
@@ -359,8 +429,54 @@ test "an appended event follows the log's encoding and its last newline" {
     }
 }
 
+/// Events compared by value, a built line's lists item by item.
+fn expectEvents(expected_events: []const Event, actual: []const Event) !void {
+    try testing.expectEqual(expected_events.len, actual.len);
+    for (expected_events, actual) |want, got| try testing.expect(want.eql(got));
+}
+
+test "a built line reads its goals, power, and nodes, and writes back the same" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const events = try decodeForTest(a,
+        \\built Desc_IronPlate_C 5; power 44; nodes BP_ResourceNode2
+        \\built  Desc_IronPlate_C 10/3  Desc_IronIngot_C 2.5 ;nodes BP_ResourceNode3 BP_FrackingSatellite1;  power 1.000001
+        \\built Desc_IronIngot_C 1/7; power 0
+    );
+    try expectEvents(&.{
+        .{ .built = state.test_built[0] },
+        .{ .built = .{ .goals = state.test_built[1].goals, .power = state.test_built[1].power, .nodes = &.{ 2, 0 } } },
+        .{ .built = state.test_built[2] },
+    }, events);
+    // fac writes one canonical form: goals, power, then nodes.
+    var text: std.Io.Writer.Allocating = .init(a);
+    try writeEvent(&text.writer, events[1], test_world);
+    try testing.expectEqualStrings("built Desc_IronPlate_C 10/3 Desc_IronIngot_C 2.5; power 1.000001; nodes BP_ResourceNode3 BP_FrackingSatellite1", text.written());
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, events[2], test_world);
+    try testing.expectEqualStrings("built Desc_IronIngot_C 1/7; power 0", text.written());
+}
+
+test "a built line that does not read is refused with why" {
+    const example = "'built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2'";
+    try expectRefused("built", 1, "built needs what it makes, each an item key and its rate: " ++ example);
+    try expectRefused("built ; power 4", 1, "built needs what it makes, each an item key and its rate: " ++ example);
+    try expectRefused("built Desc_IronPlate_C 5", 1, "built needs the power it draws: " ++ example);
+    try expectRefused("built iron plate 5; power 4", 1, "built: 'iron' is not the key of an item");
+    try expectRefused("built Desc_IronPlate_C; power 4", 1, "built: Desc_IronPlate_C needs a rate per minute after it");
+    try expectRefused("built Desc_IronPlate_C 5 Desc_IronPlate_C 3; power 4", 1, "built: Desc_IronPlate_C is named twice; name it once, at the sum of its rates");
+    try expectRefused("built Desc_IronPlate_C 0; power 4", 1, "built: Desc_IronPlate_C at '0' is not a rate per minute above 0");
+    try expectRefused("built Desc_IronPlate_C 5; power -4", 1, "built: power '-4' is not a power budget in MW from 0 to 10000000, with at most 6 decimals");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; power 5", 1, "built: power is given twice");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode9", 1, "built: node 'BP_ResourceNode9' is not the id of a map node");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; nodes", 1, "built: nodes needs at least one node id");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2; nodes BP_ResourceNode3", 1, "built: nodes are given twice");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>' or 'nodes <ids>': " ++ example);
+}
+
 test "a bad line is refused with its number and why" {
-    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, and undo");
+    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, built, and undo");
     try expectRefused("tier 12", 1, "tier '12' is not a tier from 0 to 9");
     try expectRefused("tier", 1, "tier '' is not a tier from 0 to 9");
     try expectRefused("\n\nbelt mk2", 3, "belt 'mk2' is not a belt Mk from 1 to 6");
@@ -395,7 +511,7 @@ test "property: every event writes a line that reads back as itself" {
         }
         const encoding = std.enums.values(Encoding)[random.uintLessThan(usize, 4)];
         const file = try fileForTest(arena.allocator(), text.written(), encoding);
-        try testing.expectEqualSlices(Event, events[0..len], try decodeForTest(arena.allocator(), file));
+        try expectEvents(events[0..len], try decodeForTest(arena.allocator(), file));
     }
 }
 
@@ -413,6 +529,7 @@ test "property: random bytes and mutated logs never crash the decoder" {
         \\radius 500.25
         \\claim BP_ResourceNode2
         \\unlock Recipe_Alternate_PureIronIngot_C
+        \\built Desc_IronPlate_C 10/3 Desc_IronIngot_C 2.5; power 44.25; nodes BP_ResourceNode2 BP_ResourceNode3
         \\undo
         \\
     ;
@@ -442,6 +559,11 @@ test "property: random bytes and mutated logs never crash the decoder" {
             const replayed = try state.replay(arena.allocator(), events);
             for (replayed.claimed) |node| try testing.expect(node < test_world.nodes.len);
             for (replayed.unlocked) |recipe| try testing.expect(test_world.recipes[recipe].alternate);
+            for (replayed.occupied) |node| try testing.expect(node < test_world.nodes.len);
+            for (replayed.built) |line| {
+                try testing.expect(line.goals.len > 0);
+                for (line.goals) |goal| try testing.expect(goal.item < test_world.items.len and goal.per_minute.isPositive());
+            }
         } else |err| switch (err) {
             error.OutOfMemory => return err,
             // Every refusal has its line, but a UTF-32 log's, which is the whole file.

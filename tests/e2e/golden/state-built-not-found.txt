@@ -1,0 +1,5 @@
+$ fac state built zzz 5
+exit: 1
+--- stdout
+--- stderr
+fac: no item matches 'zzz'

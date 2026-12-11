@@ -56,7 +56,7 @@ cases, and its properties are tested.
 | 2 | **Node positions.** Each node's position as the map shows it (the game's units, `-249,899 / -190,381`); `fac nodes --near "<x> / <y>" --within <meters>` finds the nodes in reach and what they yield. | Done |
 | 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, unpackaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. `fac item` names the default, `fac recipe` the role. | Done |
 | 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | |
-| 5 | **State as an event log.** `fac state tier/power/belt/pipe/origin/radius/claim/unlock/undo` append events to a text log, `fac state show` replays it (`--at <n>` replays a prefix), `fac state log` lists it, and `--state <path>` picks the file; replay is a pure function. | Done |
+| 5 | **State as an event log.** `fac state tier/power/belt/pipe/origin/radius/claim/unlock/built/undo` append events to a text log, `fac state show` replays it (`--at <n>` replays a prefix), `fac state log` lists it, and `--state <path>` picks the file; replay is a pure function. | Done |
 | 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; tiers and unlocks wait for step 4 |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, and power; unlocks wait for step 4 |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
@@ -145,6 +145,13 @@ format; the CLI reads and appends the file.
   not Alternate: Steel Rotor). Concurrent state commands lock the log
   while they append, so each keeps its event. Claims are not checked against the radius: the state records
   facts, and the planner decides what is in reach.
+- **Built lines** (`fac state built rip 5`, one goal or several) record
+  what the player built and keeps, as fac planned it when logged: the
+  goals, the power rounded up to 6 decimals, and the node ids the plan
+  picked. The event holds these facts rather than the goals alone, so
+  replay stays pure (the state module cannot plan) and a map or game
+  update does not change what was built. Nothing is logged when the line
+  does not fit, or when the plan picks no nodes (no origin and radius).
 - **Not yet:** releasing one claim or lock other than by undoing back to it,
   redo, and import from a save file (the importer will emit these same
   events).
@@ -201,6 +208,10 @@ render the same snapshot.
   could replace, never used; choosing among them is step 8. Tiers are not
   checked at all yet: the plan may use recipes and machines the player has
   not unlocked, and says so.
+- **What is built is spent.** The power limit is the budget less what
+  built lines draw, no extractor or suggestion uses a node one stands on,
+  and the power suggested adds theirs back. Their outputs are spoken for,
+  never supply for a new plan. Belts are not spent: a belt Mk is a tier.
 - **Several goals are one plan.** `fac plan rip 5 rotor 4` resolves
   every goal at once, so what two goals need is made by one step, from
   one extraction, under one set of limits; planned one by one, their

@@ -1,0 +1,45 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 5
+# setup: fac state undo
+$ fac plan 'iron plate' 30
+exit: 0
+--- stdout
+Plan: 30 Iron Plate per minute.
+State: fac.state, 5 events: power 60 MW, origin -104,000 / -203,000, radius 1000 m.
+
+Fits, up to 129.729729 Iron Plate per minute.
+  fits  power: needs up to 13.875 MW, budget 60 MW
+  fits  Iron Ore: needs 45 items per minute, 720 in reach with Miner Mk.1
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item          Made by          Clock  Line
+30          Iron Plate    2 x Constructor  75%    belt Mk 1
+45            Iron Ingot  2 x Smelter      75%    belt Mk 1
+45              Iron Ore  1 x Miner Mk.1   37.5%  belt Mk 1
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Iron Ore: 45 items per minute, 1 x Miner Mk.1 at 37.5%, on nodes in reach (720 per minute there).
+  pure  120  -110,588 / -135,153  681.66 m    BP_ResourceNode123_5084
+
+Totals:
+  Raw input per minute  Iron Ore 45
+  Surplus per minute    none
+  Machines              5, all whole
+                        2 x Constructor
+                        1 x Miner Mk.1
+                        2 x Smelter
+  Power                 up to 13.875 MW
+  Fastest line          belt Mk 1, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+--- stderr
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 5; power 41.5; nodes BP_ResourceNode123_5084
+undo

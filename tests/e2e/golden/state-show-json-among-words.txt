@@ -15,6 +15,12 @@ exit: 0
   "radius_m": null,
   "radius_m_fraction": null,
   "claimed": [],
-  "unlocked": []
+  "unlocked": [],
+  "built": [],
+  "built_power_mw": 0,
+  "built_power_mw_fraction": "0",
+  "power_left_mw": null,
+  "power_left_mw_fraction": null,
+  "built_nodes": []
 }
 --- stderr

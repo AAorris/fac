@@ -108,6 +108,24 @@
     .{ .name = "state-bad-log", .files = .{.{ .name = "fac.state", .data = "tier 3\n\nwarp 9\n" }}, .args = .{ "state", "show" } },
     .{ .name = "state-bad-log-refuses-append", .files = .{.{ .name = "fac.state", .data = "unlock Recipe_IronPlate_C\n" }}, .args = .{ "state", "tier", "4" } },
     .{ .name = "state-cannot-open", .args = .{ "state", "tier", "3", "--state", "no-such-dir/fac.state" } },
+    // Built lines: the playthrough's loop of plan, build, log it as
+    // built, then what's next. A Reinforced Iron Plate line takes 41.5 MW
+    // of 60 and the pure iron node at 681.66 m; the next plan gets what
+    // is left, and an undo gives them back.
+    .{ .name = "state-built", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "state", "built", "rip", "5" } },
+    .{ .name = "state-built-json", .setup = .{ .{ "state", "power", "200" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "state", "built", "rip", "5", "rotor", "4", "--json" } },
+    .{ .name = "state-built-plan-power", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5" } }, .args = .{ "plan", "smart plating", "2" } },
+    .{ .name = "state-built-plan-node", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5" } }, .args = .{ "plan", "iron plate", "30" } },
+    .{ .name = "state-built-show", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5" }, .{ "state", "built", "iron plate", "30" } }, .args = .{ "state", "show" } },
+    .{ .name = "state-built-show-json", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5" } }, .args = .{ "state", "show", "--json" } },
+    .{ .name = "state-built-undo", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5" } }, .args = .{ "state", "undo" } },
+    .{ .name = "state-built-undone-plan", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5" }, .{ "state", "undo" } }, .args = .{ "plan", "iron plate", "30" } },
+    .{ .name = "state-built-not-fit", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5" } }, .args = .{ "state", "built", "smart plating", "2" } },
+    .{ .name = "state-built-not-fit-json", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5" } }, .args = .{ "state", "built", "smart plating", "2", "--json" } },
+    .{ .name = "state-built-no-reach", .args = .{ "state", "built", "iron plate", "30" } },
+    .{ .name = "state-built-not-found", .args = .{ "state", "built", "zzz", "5" } },
+    .{ .name = "state-built-bad-log", .files = .{.{ .name = "fac.state", .data = "power 60\nbuilt Desc_IronPlate_C 30; nodes BP_ResourceNode123_5084\n" }}, .args = .{ "state", "show" } },
+    .{ .name = "error-state-built-max", .args = .{ "state", "built", "rip", "max" } },
     .{ .name = "error-state-no-subcommand", .args = .{"state"} },
     .{ .name = "error-state-unknown-subcommand", .args = .{ "state", "teir", "3" } },
     .{ .name = "error-state-missing-value", .args = .{ "state", "tier" } },

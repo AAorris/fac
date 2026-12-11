@@ -24,6 +24,8 @@ Claimed nodes (2), with meters from the origin:
   Nitrogen Gas  normal  well  -249,899 / -190,381  0      BP_FrackingSatellite25
   Nitrogen Gas  pure    well  -249,449 / -188,216  22.11  BP_FrackingSatellite26
 
+Built lines: none.
+
 Unlocked alternate recipes (1):
   Alternate: Pure Iron Ingot  Recipe_Alternate_PureIronIngot_C
 --- stderr

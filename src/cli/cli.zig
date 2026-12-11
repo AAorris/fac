@@ -114,7 +114,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .resource => session.showResource(parsed.query),
         .nodes => session.listNodes(parsed),
         .plan => session.showPlan(parsed),
-        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_undo => session.logEvent(parsed),
+        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_undo => session.logEvent(parsed),
         .state_show => session.showState(parsed),
         .state_log => session.listEvents(parsed),
     };
@@ -145,6 +145,7 @@ const Command = enum {
     state_radius,
     state_claim,
     state_unlock,
+    state_built,
     state_undo,
     state_show,
     state_log,
@@ -152,7 +153,7 @@ const Command = enum {
     /// The kind of event a `state` command logs, if it logs one.
     fn eventKind(command: Command) ?state.Kind {
         return switch (command) {
-            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
+            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
             else => null,
         };
     }
@@ -246,6 +247,7 @@ const specs = [_]Spec{
     .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --state example.state --json" },
     .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
     .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
+    .{ .command = .state_built, .usage = "state built <item> <rate>", .summary = "Log a line you built, as planned: its power and nodes are spent", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state }, .example = "fac state built rip 5 --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
@@ -333,6 +335,8 @@ const help_notes =
     \\share made once. Your state is an event log: a text file, fac.state
     \\in the current directory unless --state names another. Each 'state' command
     \\that changes something appends one line; 'state show' replays them in order.
+    \\'state built rip 5' logs a line you built, as fac plans it now: later plans
+    \\count its power and nodes as spent, and never use what it makes.
 ;
 
 const help_text = blk: {
@@ -375,7 +379,8 @@ const HelpSnapshot = struct {
             "{error, message, exit_code, query, candidates}. error is one of " ++ reasons ++
             ". candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous " ++
             "(pick one by key), the nearest commands or flags when usage, the one thing found when not_raw or not_alternate. " ++
-            "infeasible (a plan that does not fit your state) adds limits, the binding ones; suggestions, what makes it fit; and plan, the whole plan.";
+            "infeasible (a plan that does not fit your state) adds limits, the binding ones; suggestions, what makes it fit; and plan, the whole plan. " ++
+            "From 'state built', infeasible adds limits only: the line does not fit, so nothing was logged.";
     },
 
     fn text(_: HelpSnapshot, out: *Output) Error!void {
@@ -662,8 +667,8 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         return error.Usage;
     }
     parsed.query = words.items;
-    if (spec.command == .plan) {
-        parsed.goals = parseGoals(arena, parsed.query, usage_error) catch |err| switch (err) {
+    if (spec.command == .plan or spec.command == .state_built) {
+        parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
                 usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
                 return error.Usage;
@@ -673,7 +678,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         if (parsed.goals.len == 1) parsed.query = parsed.goals[0].query;
     }
     if (spec.command.eventKind()) |kind| switch (kind) {
-        .claim, .unlock => {}, // looked up in the data
+        .claim, .unlock, .built => {}, // looked up in the data
         .undo => parsed.event = .undo,
         else => parsed.event = state.parseValue(kind, parsed.query) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = command_name, .value = parsed.query, .expected = state.expected(kind) } };
@@ -714,8 +719,10 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
 /// ends the last goal when it is `max` or holds any digit, so `iron
 /// ingot x5` names a bad rate, not a longer name. MissingRate when words
 /// are left with no rate after them; a usage error when a rate does not
-/// read or `max` comes with other goals.
-fn parseGoals(arena: Allocator, words: []const u8, usage_error: *UsageError) (Allocator.Error || error{ Usage, MissingRate })![]const GoalWords {
+/// read or `max` comes with other goals. For `state built`, `max` is
+/// never a rate: a built line is built at a rate.
+fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error: *UsageError) (Allocator.Error || error{ Usage, MissingRate })![]const GoalWords {
+    const label = if (command == .state_built) "state built rate" else "plan rate";
     const isMax = struct {
         fn f(word: []const u8) bool {
             return std.ascii.eqlIgnoreCase(word, "max");
@@ -754,20 +761,27 @@ fn parseGoals(arena: Allocator, words: []const u8, usage_error: *UsageError) (Al
     const result = try arena.alloc(GoalWords, goals.items.len);
     for (goals.items, result) |goal, *out| {
         if (isMax(goal.rate)) {
+            if (command == .state_built) {
+                usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = built_rate } };
+                return error.Usage;
+            }
             if (goals.items.len > 1) {
-                usage_error.* = .{ .invalid_value = .{ .flag = "plan rate", .value = goal.rate, .expected = several_goals_rate } };
+                usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = several_goals_rate } };
                 return error.Usage;
             }
             out.* = .{ .query = goal.name, .rate = null };
             continue;
         }
         out.* = .{ .query = goal.name, .rate = plan.parseRate(goal.rate) orelse {
-            usage_error.* = .{ .invalid_value = .{ .flag = "plan rate", .value = goal.rate, .expected = plan.expected_rate } };
+            usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = if (command == .state_built) built_rate else plan.expected_rate } };
             return error.Usage;
         } };
     }
     return result;
 }
+
+/// What a built line's rate must be, to finish "... is not <built_rate>".
+const built_rate = "the rate you built per minute, such as 5, 2.5, or 10/3: plan with max first, then log the rate it gave";
 
 /// What a rate must look like beside other goals, to finish "... is not
 /// <several_goals_rate>".
@@ -1408,6 +1422,26 @@ const StateSnapshot = struct {
     claimed: []const ClaimedNode,
     /// In name order.
     unlocked: []const Ref,
+    /// The lines built and still in effect, in log order. Plans count
+    /// their power and nodes as spent.
+    built: []const BuiltLine,
+    /// What the built lines draw at most, in MW; 0 with none.
+    built_power_mw: Rational,
+    /// The budget less `built_power_mw`: below 0 when they draw more.
+    /// Null without a budget.
+    power_left_mw: ?Rational,
+    /// The nodes the built lines stand on, in id order: no plan uses them.
+    built_nodes: []const ClaimedNode,
+
+    const BuiltLine = struct {
+        /// What it makes, in the order logged.
+        goals: []const ItemFlow,
+        /// What it draws at most, in MW.
+        power_mw: Rational,
+        /// The ids of the nodes its extractors stand on, in the order the
+        /// plan picked them.
+        nodes: []const []const u8,
+    };
 
     const ClaimedNode = struct {
         id: []const u8,
@@ -1431,29 +1465,34 @@ const StateSnapshot = struct {
         }
         const not_set = "not set";
         var limits = try out.table(&.{ "Tier", if (s.tier) |t| try out.int(t) else not_set });
-        try limits.row(&.{ "Power", if (s.power_mw) |p| try out.arena.print("{f} MW", .{p}) else not_set });
+        const power = if (s.power_mw) |p| try out.arena.print("{f} MW", .{p}) else not_set;
+        try limits.row(&.{ "Power", if (s.built.len == 0) power else if (s.power_left_mw) |left| switch (left.order(.zero)) {
+            .lt => try out.arena.print("{s}, up to {f} MW built, {f} MW over", .{ power, s.built_power_mw, try left.neg() }),
+            else => try out.arena.print("{s}, up to {f} MW built, {f} MW left", .{ power, s.built_power_mw, left }),
+        } else try out.arena.print("{s}, up to {f} MW built", .{ power, s.built_power_mw }) });
         try limits.row(&.{ "Belt", if (s.belt) |mk| try out.arena.print("Mk {d}", .{mk}) else not_set });
         try limits.row(&.{ "Pipe", if (s.pipe) |mk| try out.arena.print("Mk {d}", .{mk}) else not_set });
         try limits.row(&.{ "Origin", if (s.origin) |p| try out.arena.print("{f}", .{p}) else not_set });
         try limits.row(&.{ "Radius", if (s.radius_m) |r| try out.arena.print("{f} m", .{r}) else not_set });
         try limits.finish();
 
-        if (s.claimed.len == 0) {
-            try out.w.writeAll("\nClaimed nodes: none.\n");
+        try nodesText(out, "Claimed nodes", s.claimed, s.origin != null);
+        if (s.built.len == 0) {
+            try out.w.writeAll("\nBuilt lines: none.\n");
         } else {
-            try out.w.print("\nClaimed nodes ({d}){s}:\n", .{ s.claimed.len, if (s.origin != null) ", with meters from the origin" else "" });
+            try out.w.print("\nBuilt lines ({d}), up to {f} MW in all; what they make is spoken for:\n", .{ s.built.len, s.built_power_mw });
             var table = try out.table(null);
-            for (s.claimed) |node| {
+            for (s.built) |line| {
+                const goals = try out.arena.alloc([]const u8, line.goals.len);
+                for (line.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
                 try table.row(&.{
-                    node.resource.name,
-                    @tagName(node.purity),
-                    @tagName(node.site),
-                    try out.arena.print("{f}", .{MapPoint{ .x = node.position.x, .y = node.position.y }}),
-                    if (node.distance_m) |d| try out.number(d) else "",
-                    node.id,
+                    try out.arena.print("{s} per minute", .{try PlanSnapshot.listText(out, goals)}),
+                    try out.arena.print("up to {f} MW", .{line.power_mw}),
+                    try out.arena.print("{f}", .{count(line.nodes.len, "node")}),
                 });
             }
             try table.finish();
+            try nodesText(out, "Nodes built on, which no plan uses", s.built_nodes, s.origin != null);
         }
         if (s.unlocked.len == 0) {
             try out.w.writeAll("\nUnlocked alternate recipes: none.\n");
@@ -1465,6 +1504,28 @@ const StateSnapshot = struct {
         }
     }
 };
+
+/// A list of nodes under `title`, with meters from the origin when there
+/// is one, or "none".
+fn nodesText(out: *Output, title: []const u8, nodes: []const StateSnapshot.ClaimedNode, origin: bool) Error!void {
+    if (nodes.len == 0) {
+        try out.w.print("\n{s}: none.\n", .{title});
+        return;
+    }
+    try out.w.print("\n{s} ({d}){s}:\n", .{ title, nodes.len, if (origin) ", with meters from the origin" else "" });
+    var table = try out.table(null);
+    for (nodes) |node| {
+        try table.row(&.{
+            node.resource.name,
+            @tagName(node.purity),
+            @tagName(node.site),
+            try out.arena.print("{f}", .{MapPoint{ .x = node.position.x, .y = node.position.y }}),
+            if (node.distance_m) |d| try out.number(d) else "",
+            node.id,
+        });
+    }
+    try table.finish();
+}
 
 /// What a `state` command that logs an event did.
 const LoggedSnapshot = struct {
@@ -1610,6 +1671,12 @@ const PlanSnapshot = struct {
         radius_m: ?Rational,
         claimed: usize,
         unlocked: usize,
+        /// Built lines in effect: their power and nodes are spent, so the
+        /// power limit is the budget less `built_power_mw`, and no
+        /// extractor goes on one of their `built_nodes` nodes.
+        built: usize,
+        built_power_mw: Rational,
+        built_nodes: usize,
     };
 
     const LimitRow = struct {
@@ -1808,6 +1875,7 @@ const PlanSnapshot = struct {
             if (st.radius_m) |r| try parts.append(out.arena, try out.arena.print("radius {f} m", .{r}));
             if (st.claimed > 0) try parts.append(out.arena, try out.arena.print("{f}", .{count(st.claimed, "claimed node")}));
             if (st.unlocked > 0) try parts.append(out.arena, try out.arena.print("{f}", .{count(st.unlocked, "unlocked alternate")}));
+            if (st.built > 0) try parts.append(out.arena, try out.arena.print("{f} (up to {f} MW, {f})", .{ count(st.built, "built line"), st.built_power_mw, count(st.built_nodes, "node") }));
             try w.print(", {f}: {s}.\n", .{ count(st.events, "event"), if (parts.items.len == 0) "nothing that limits a plan" else try std.mem.join(out.arena, ", ", parts.items) });
         }
 
@@ -2536,7 +2604,7 @@ const Session = struct {
     // ------------------------------------------------------- state
 
     fn world(session: Session) state.World {
-        return .{ .recipes = session.data.recipes, .nodes = session.map.nodes };
+        return .{ .items = session.data.items, .recipes = session.data.recipes, .nodes = session.map.nodes };
     }
 
     /// Reads and decodes the log at `path`, or explains on stderr why not
@@ -2600,11 +2668,18 @@ const Session = struct {
     }
 
     /// `fac state tier 3` and the like: appends one event to the log,
-    /// unless it would change nothing.
+    /// unless it would change nothing. `fac state built` plans its goals
+    /// under the log as it stands, read under the log's lock, and logs
+    /// the line as planned.
     fn logEvent(session: Session, parsed: Parsed) Error!u8 {
         const ctx = session.ctx;
-        const event: state.Event = parsed.event orelse switch (parsed.command.eventKind().?) {
-            .claim => .{ .claim = session.world().nodeById(parsed.query) orelse {
+        const kind = parsed.command.eventKind().?;
+        const goals: ?Goals = if (kind == .built) switch (try session.lookupGoals(parsed)) {
+            .goals => |goals| goals,
+            .exit => |code| return code,
+        } else null;
+        const given: ?state.Event = if (parsed.event) |event| event else switch (kind) {
+            .claim => state.Event{ .claim = session.world().nodeById(parsed.query) orelse {
                 var id: Writer.Allocating = .init(ctx.arena);
                 try writeSafe(&id.writer, parsed.query);
                 return session.fail(.{
@@ -2614,7 +2689,8 @@ const Session = struct {
                     .query = parsed.query,
                 });
             } },
-            .unlock => .{ .unlock = try session.findAlternate(parsed.query) orelse return exit_failed },
+            .unlock => state.Event{ .unlock = try session.findAlternate(parsed.query) orelse return exit_failed },
+            .built => null, // planned once the log is read
             else => unreachable, // parse reads every other value
         };
         const path = parsed.state_file orelse default_state_path;
@@ -2631,6 +2707,7 @@ const Session = struct {
         defer if (opened) |file| file.close(ctx.io);
         const bytes = if (opened) |file| try session.readAll(file, path) orelse return exit_failed else "";
         const log = try session.decodeLog(path, bytes) orelse return exit_failed;
+        const event = given orelse try session.builtEvent(log.events, goals.?, parsed.query) orelse return exit_failed;
 
         const events = try std.mem.concat(ctx.arena, state.Event, &.{ log.events, &.{event} });
         const targets = try state.undoTargets(ctx.arena, events);
@@ -2702,6 +2779,88 @@ const Session = struct {
         });
     }
 
+    /// The line `goals` make, as fac plans it under `events`: what
+    /// `fac state built` logs. Null after explaining why it is not logged:
+    /// the plan does not fit, or its extractors stand on nodes it did not
+    /// pick, since the state sets no origin and radius.
+    fn builtEvent(session: Session, events: []const state.Event, goals: Goals, query: []const u8) Error!?state.Event {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        const now = try state.replay(arena, events);
+        const defaults = try session.defaultRule() orelse return null;
+        const rated = try arena.alloc(resolve.ItemRate, goals.targets.len);
+        for (goals.targets, goals.rates, rated) |item, rate, *goal| goal.* = .{ .item = item, .per_minute = rate.? }; // parse refuses max here
+        const too_big: Failure = .{
+            .@"error" = .failed,
+            .message = "nothing was logged: the line's numbers grow past what fac computes exactly",
+            .exit_code = exit_failed,
+            .query = query,
+        };
+        const p = plan.planGoals(arena, c, defaults, session.map, now, rated) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.NotPositive => unreachable, // every rate parsed is positive
+            error.Overflow, error.DivisionByZero => {
+                _ = try session.fail(too_big);
+                return null;
+            },
+        };
+        const limits = session.limitRows(p, now) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => {
+                _ = try session.fail(too_big);
+                return null;
+            },
+            else => |e| return e,
+        };
+        if (!p.fits()) {
+            var binding: std.ArrayList(PlanSnapshot.LimitRow) = .empty;
+            var messages: std.ArrayList([]const u8) = .empty;
+            for (limits) |limit| {
+                if (!limit.binding) continue;
+                try binding.append(arena, limit);
+                try messages.append(arena, limit.message);
+            }
+            _ = try session.fail(.{
+                .@"error" = .infeasible,
+                .message = try arena.print("nothing was logged: the line does not fit your state: {s}; log what changed first, such as more power or reach, then the line", .{try std.mem.join(arena, "; ", messages.items)}),
+                .exit_code = exit_failed,
+                .query = query,
+                .limits = binding.items,
+            });
+            return null;
+        }
+        var nodes: std.ArrayList(state.NodeIndex) = .empty;
+        for (p.extraction) |e| {
+            if (e.assumed.total() > 0) {
+                _ = try session.fail(.{
+                    .@"error" = .failed,
+                    .message = try arena.print("nothing was logged: the plan does not pick the {s} nodes, since your state sets no origin and radius; " ++
+                        "set them ('fac state origin', 'fac state radius') or claim the nodes you built on ('fac state claim'), then log the line", .{c.items[e.resource].name}),
+                    .exit_code = exit_failed,
+                    .query = query,
+                });
+                return null;
+            }
+            for (e.nodes) |used| try nodes.append(arena, used.node);
+        }
+        // Recorded as an upper bound with 6 decimals, as a budget is.
+        const power = plan.ceilScaled(p.power) catch {
+            _ = try session.fail(too_big);
+            return null;
+        };
+        if (power.order(.int(state.max_power_mw)) == .gt) {
+            _ = try session.fail(.{
+                .@"error" = .failed,
+                .message = try arena.print("nothing was logged: the line draws up to {f} MW, more than the {d} MW a state takes", .{ power, state.max_power_mw }),
+                .exit_code = exit_failed,
+                .query = query,
+            });
+            return null;
+        }
+        const built_goals = try arena.alloc(state.Goal, p.goals.len);
+        for (p.goals, built_goals) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        return .{ .built = .{ .goals = built_goals, .power = power, .nodes = nodes.items } };
+    }
+
     /// The alternate recipe `query` names. "pure iron ingot" finds
     /// "Alternate: Pure Iron Ingot". Null after explaining why not.
     fn findAlternate(session: Session, query: []const u8) Error!?catalog.RecipeIndex {
@@ -2770,18 +2929,19 @@ const Session = struct {
         }
         const now = try state.replay(arena, log.events[0..replayed]);
         const origin: ?catalog.Position = if (now.origin) |p| .{ .x = p.x, .y = p.y, .z = 0 } else null;
-        const claimed = try arena.alloc(StateSnapshot.ClaimedNode, now.claimed.len);
-        for (now.claimed, claimed) |index, *row| {
-            const node = session.map.nodes[index];
-            row.* = .{
-                .id = node.id,
-                .resource = .of(session.data.items[node.resource]),
-                .purity = node.purity,
-                .site = node.site(),
-                .position = Point.of(node.position),
-                .distance_m = if (origin) |o| try cmToMeters(@intCast(std.math.sqrt(node.position.horizontalDistanceSquared(o)))) else null,
-            };
+        const claimed = try session.stateNodes(now.claimed, origin);
+        const built = try arena.alloc(StateSnapshot.BuiltLine, now.built.len);
+        for (now.built, built) |line, *row| {
+            const goals = try arena.alloc(ItemFlow, line.goals.len);
+            for (line.goals, goals) |goal, *flow| {
+                const item = session.data.items[goal.item];
+                flow.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = goal.per_minute };
+            }
+            const ids = try arena.alloc([]const u8, line.nodes.len);
+            for (line.nodes, ids) |index, *id| id.* = session.map.nodes[index].id;
+            row.* = .{ .goals = goals, .power_mw = line.power, .nodes = ids };
         }
+        const built_power = try now.builtPower();
         const unlocked = try arena.dupe(catalog.RecipeIndex, now.unlocked);
         std.mem.sort(catalog.RecipeIndex, unlocked, session.data.recipes, lessRecipeByName);
         const unlocked_refs = try arena.alloc(Ref, unlocked.len);
@@ -2799,7 +2959,28 @@ const Session = struct {
             .radius_m = if (now.radius) |cm| try cmToMeters(cm) else null,
             .claimed = claimed,
             .unlocked = unlocked_refs,
+            .built = built,
+            .built_power_mw = built_power,
+            .power_left_mw = if (now.power) |budget| try budget.sub(built_power) else null,
+            .built_nodes = try session.stateNodes(now.occupied, origin),
         });
+    }
+
+    /// The nodes at `indexes`, as `fac state show` lists them.
+    fn stateNodes(session: Session, indexes: []const state.NodeIndex, origin: ?catalog.Position) Error![]const StateSnapshot.ClaimedNode {
+        const rows = try session.ctx.arena.alloc(StateSnapshot.ClaimedNode, indexes.len);
+        for (indexes, rows) |index, *row| {
+            const node = session.map.nodes[index];
+            row.* = .{
+                .id = node.id,
+                .resource = .of(session.data.items[node.resource]),
+                .purity = node.purity,
+                .site = node.site(),
+                .position = Point.of(node.position),
+                .distance_m = if (origin) |o| try cmToMeters(@intCast(std.math.sqrt(node.position.horizontalDistanceSquared(o)))) else null,
+            };
+        }
+        return rows;
     }
 
     fn listEvents(session: Session, parsed: Parsed) Error!u8 {
@@ -2827,26 +3008,12 @@ const Session = struct {
     /// prints one failure object that holds the limits and the whole plan.
     fn showPlan(session: Session, parsed: Parsed) Error!u8 {
         const arena = session.ctx.arena;
-        // An item named twice is one goal, at the sum of its rates, which
-        // stays within what fac plans. Only one goal takes `max`.
-        var targets: std.ArrayList(catalog.ItemIndex) = .empty;
-        var rates: std.ArrayList(?Rational) = .empty;
-        for (parsed.goals) |goal| {
-            const target = try session.lookup(catalog.Item, "item", "items", session.data.items, goal.query) orelse return exit_failed;
-            const earlier = std.mem.findScalar(catalog.ItemIndex, targets.items, target) orelse {
-                try targets.append(arena, target);
-                try rates.append(arena, goal.rate);
-                continue;
-            };
-            const sum = try rates.items[earlier].?.add(goal.rate.?);
-            if (sum.order(.int(plan.max_rate)) == .gt) return session.fail(.{
-                .@"error" = .usage,
-                .message = try arena.print("plan rates of {s}, named more than once, add up to {f}, past the most fac plans, {d}", .{ session.data.items[target].name, sum, plan.max_rate }),
-                .exit_code = exit_usage,
-                .query = goal.query,
-            });
-            rates.items[earlier] = sum;
-        }
+        const looked = switch (try session.lookupGoals(parsed)) {
+            .goals => |goals| goals,
+            .exit => |code| return code,
+        };
+        const targets = looked.targets;
+        const rates = looked.rates;
         const path = parsed.state_file orelse default_state_path;
         const log = try session.readLog(path) orelse return exit_failed;
         const now = try state.replay(arena, log.events);
@@ -2857,7 +3024,7 @@ const Session = struct {
             .exit_code = exit_failed,
             .query = parsed.query,
         };
-        const planned = session.planAndSuggest(defaults, now, targets.items, rates.items) catch |err| switch (err) {
+        const planned = session.planAndSuggest(defaults, now, targets, rates) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.NotPositive => unreachable, // parseRate refuses it, and maxRate gives none
             error.Overflow, error.DivisionByZero => return session.fail(too_big),
@@ -2892,6 +3059,46 @@ const Session = struct {
             .plan = snapshot,
         });
     }
+
+    /// `fac plan` and `fac state built`: the items of `parsed.goals`, with
+    /// their rates, null for `max`. An item named twice is one goal, at
+    /// the sum of its rates, which stays within what fac plans. Only one
+    /// goal takes `max`. Null after explaining.
+    fn lookupGoals(session: Session, parsed: Parsed) Error!union(enum) { goals: Goals, exit: u8 } {
+        const arena = session.ctx.arena;
+        var targets: std.ArrayList(catalog.ItemIndex) = .empty;
+        var rates: std.ArrayList(?Rational) = .empty;
+        for (parsed.goals) |goal| {
+            const target = try session.lookup(catalog.Item, "item", "items", session.data.items, goal.query) orelse return .{ .exit = exit_failed };
+            const earlier = std.mem.findScalar(catalog.ItemIndex, targets.items, target) orelse {
+                try targets.append(arena, target);
+                try rates.append(arena, goal.rate);
+                continue;
+            };
+            const sum = try rates.items[earlier].?.add(goal.rate.?);
+            const label = if (parsed.command == .state_built) "state built" else "plan";
+            if (sum.order(.int(plan.max_rate)) == .gt) return .{ .exit = try session.fail(.{
+                .@"error" = .usage,
+                .message = try arena.print("{s} rates of {s}, named more than once, add up to {f}, past the most fac plans, {d}", .{ label, session.data.items[target].name, sum, plan.max_rate }),
+                .exit_code = exit_usage,
+                .query = goal.query,
+            }) };
+            // A sum is a rate too: its denominator stays as small as a
+            // typed rate's, so a built line's log reads it back.
+            if (sum.den > plan.max_rate_den) return .{ .exit = try session.fail(.{
+                .@"error" = .usage,
+                .message = try arena.print("{s} rates of {s}, named more than once, add up to {f}, finer than a rate fac takes, with a denominator of at most {d}", .{ label, session.data.items[target].name, sum.exact(), plan.max_rate_den }),
+                .exit_code = exit_usage,
+                .query = goal.query,
+            }) };
+            rates.items[earlier] = sum;
+        }
+        return .{ .goals = .{ .targets = targets.items, .rates = rates.items } };
+    }
+
+    /// Goals as `lookupGoals` reads them: items, each once, and their
+    /// rates, null for `max`.
+    const Goals = struct { targets: []const catalog.ItemIndex, rates: []const ?Rational };
 
     /// The plan of `targets`, each at its rate, and its suggestions.
     /// Without a rate (`fac plan <item> max`, one goal only), the plan at
@@ -2969,34 +3176,7 @@ const Session = struct {
             if (e.assumed.total() > 0) assumed = true;
         }
 
-        const limits = try arena.alloc(PlanSnapshot.LimitRow, p.limits.len);
-        for (p.limits, limits) |limit, *row| {
-            // A limit that binds never reads as needing what is available:
-            // its need is rounded up, not to the nearest.
-            const needed = if (limit.binding()) try plan.ceilScaled(limit.needed) else limit.needed;
-            row.* = .{
-                .kind = limit.kind,
-                .resource = if (limit.resource) |r| Ref.of(c.items[r]) else null,
-                .unit = if (limit.resource) |r| c.items[r].form.unit() else "MW",
-                .scope = limit.scope,
-                .needed = limit.needed,
-                .available = limit.available,
-                .binding = limit.binding(),
-                .message = switch (limit.kind) {
-                    .power => try arena.print("power: needs up to {f} MW, budget {f} MW", .{ needed, limit.available }),
-                    .supply => blk: {
-                        const resource = c.items[limit.resource.?];
-                        const extractor = for (p.extraction) |e| {
-                            if (e.resource == limit.resource.?) break c.machines[e.machine].name;
-                        } else unreachable; // every supply limit is an extraction's
-                        const where = if (limit.scope.? == .reach) "in reach" else "on the whole map";
-                        break :blk try arena.print("{s}: needs {f} {s} per minute, {f} {s} with {s}", .{
-                            resource.name, needed, resource.form.unit(), limit.available, where, extractor,
-                        });
-                    },
-                },
-            };
-        }
+        const limits = try session.limitRows(p, now);
 
         const supply = try arena.alloc(PlanSnapshot.SupplyRow, lift.supply.len);
         for (lift.supply, supply) |lifted, *row| {
@@ -3063,6 +3243,11 @@ const Session = struct {
         if (wells) try notes.append(arena, "Resource Well Extractors draw 0 MW in the game data; " ++
             "the Resource Well Pressurizer each well needs is not counted in power yet.");
         if (p.taken_in.len > 0) try notes.append(arena, "No recipe fac knows makes what is taken in: gather it, or bring it in.");
+        if (now.built.len > 0) try notes.append(arena, try arena.print(
+            "Your built lines ({d}) keep their power, up to {f} MW, and their {f}: this plan gets what is left. " ++
+                "What they make is spoken for, so this plan makes everything it needs anew.",
+            .{ now.built.len, try now.builtPower(), count(now.occupied.len, "node") },
+        ));
         if (several_lines) try notes.append(arena, "Some flows need more than one line of your fastest belt or pipe; the Line column says how many.");
 
         const goals = try arena.alloc(PlanSnapshot.GoalRow, p.goals.len);
@@ -3103,6 +3288,9 @@ const Session = struct {
                 .radius_m = if (now.radius) |cm| try cmToMeters(cm) else null,
                 .claimed = now.claimed.len,
                 .unlocked = now.unlocked.len,
+                .built = now.built.len,
+                .built_power_mw = try now.builtPower(),
+                .built_nodes = now.occupied.len,
             },
             .fits = p.fits(),
             .limits = limits,
@@ -3128,6 +3316,56 @@ const Session = struct {
             },
             .notes = notes.items,
         };
+    }
+
+    /// Every limit of `p`, planned under `now`, as a plan shows it.
+    fn limitRows(session: Session, p: plan.Plan, now: state.State) Error![]const PlanSnapshot.LimitRow {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        const built_power = try now.builtPower();
+        const limits = try arena.alloc(PlanSnapshot.LimitRow, p.limits.len);
+        for (p.limits, limits) |limit, *row| {
+            // A limit that binds never reads as needing what is available:
+            // its need is rounded up, not to the nearest.
+            const needed = if (limit.binding()) try plan.ceilScaled(limit.needed) else limit.needed;
+            row.* = .{
+                .kind = limit.kind,
+                .resource = if (limit.resource) |r| Ref.of(c.items[r]) else null,
+                .unit = if (limit.resource) |r| c.items[r].form.unit() else "MW",
+                .scope = limit.scope,
+                .needed = limit.needed,
+                .available = limit.available,
+                .binding = limit.binding(),
+                .message = switch (limit.kind) {
+                    .power => if (now.built.len == 0)
+                        try arena.print("power: needs up to {f} MW, budget {f} MW", .{ needed, limit.available })
+                    else
+                        try arena.print("power: needs up to {f} MW, {f} MW left of the {f} MW budget after {f} MW built", .{ needed, limit.available, now.power.?, built_power }),
+                    .supply => blk: {
+                        const resource = c.items[limit.resource.?];
+                        const e = for (p.extraction) |e| {
+                            if (e.resource == limit.resource.?) break e;
+                        } else unreachable; // every supply limit is an extraction's
+                        const where = if (limit.scope.? == .reach) "in reach" else "on the whole map";
+                        // The built-on nodes the scope would hold: in reach,
+                        // the claimed ones and those within the radius.
+                        var built_on: usize = 0;
+                        for (now.occupied) |index| {
+                            const node = session.map.nodes[index];
+                            if (node.resource != e.resource or node.site() != e.site) continue;
+                            if (limit.scope.? == .reach and !plan.isClaimed(now, index) and
+                                !node.position.within(.{ .x = now.origin.?.x, .y = now.origin.?.y, .z = 0 }, now.radius.?)) continue;
+                            built_on += 1;
+                        }
+                        const besides = if (built_on == 0) "" else try arena.print(", not counting {f}", .{count(built_on, "built-on node")});
+                        break :blk try arena.print("{s}: needs {f} {s} per minute, {f} {s} with {s}{s}", .{
+                            resource.name, needed, resource.form.unit(), limit.available, where, c.machines[e.machine].name, besides,
+                        });
+                    },
+                },
+            };
+        }
+        return limits;
     }
 
     fn nodeRows(session: Session, used: []const plan.UsedNode, origin: ?catalog.Position) Error![]const PlanSnapshot.NodeRow {
@@ -3604,6 +3842,83 @@ test "state commands append events that show replays" {
     }
 }
 
+test "state built logs a line as planned, and later plans count its power and nodes as spent" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = tmp.dir;
+
+    // Without an origin and a radius the plan picks no nodes, so there is
+    // nothing to record: nothing is logged.
+    const unpicked = try runInDir(a, dir, &.{ "state", "built", "iron ingot", "45" });
+    try testing.expectEqual(exit_failed, unpicked.code);
+    try testing.expect(std.mem.startsWith(u8, unpicked.stderr, "fac: nothing was logged: the plan does not pick the Iron Ore nodes"));
+    try testing.expectError(error.FileNotFound, dir.access(testing.io, default_state_path, .{}));
+
+    for ([_][]const [:0]const u8{
+        &.{ "state", "power", "10" },
+        &.{ "state", "origin", "0 / 0" },
+        &.{ "state", "radius", "1000" },
+    }) |args| try testing.expectEqual(exit_ok, (try runInDir(a, dir, args)).code);
+    // The near pure node first; the far one is left.
+    const before = try runInDir(a, dir, &.{ "plan", "iron ingot", "45", "--json" });
+    try testing.expectEqual(exit_ok, before.code);
+    const logged = try runInDir(a, dir, &.{ "state", "built", "iron ingot", "45", "--json" });
+    try testing.expectEqual(exit_ok, logged.code);
+    const event = (try std.json.parseFromSliceLeaky(std.json.Value, a, logged.stdout, .{})).object.get("event").?.string;
+    try testing.expect(std.mem.startsWith(u8, event, "built Desc_IronIngot_C 45; power "));
+    try testing.expect(std.mem.endsWith(u8, event, "; nodes Level.BP_ResourceNode2"));
+
+    // The next plan takes the other node, under what power is left.
+    const after = try runInDir(a, dir, &.{ "plan", "iron ingot", "45", "--json" });
+    const plan_before = try std.json.parseFromSliceLeaky(std.json.Value, a, before.stdout, .{});
+    const plan_after = try std.json.parseFromSliceLeaky(std.json.Value, a, if (after.code == exit_ok) after.stdout else after.stderr, .{});
+    const whole = if (after.code == exit_ok) plan_after.object else plan_after.object.get("plan").?.object;
+    const node_id = whole.get("extraction").?.array.items[0].object.get("nodes").?.array.items[0].object.get("id").?.string;
+    try testing.expectEqualStrings("Level.BP_ResourceNode3", node_id);
+    const power_before = plan_before.object.get("limits").?.array.items[0].object.get("available_fraction").?.string;
+    const power_after = whole.get("limits").?.array.items[0].object.get("available_fraction").?.string;
+    try testing.expectEqualStrings("10", power_before);
+    try testing.expect(!std.mem.eql(u8, power_before, power_after));
+    try testing.expectEqual(@as(i64, 1), whole.get("state").?.object.get("built").?.integer);
+
+    // Show lists the line, its power, and its node; the budget less it is left.
+    const shown = try std.json.parseFromSliceLeaky(std.json.Value, a, (try runInDir(a, dir, &.{ "state", "show", "--json" })).stdout, .{});
+    try testing.expectEqual(@as(usize, 1), shown.object.get("built").?.array.items.len);
+    try testing.expectEqualStrings("Level.BP_ResourceNode2", shown.object.get("built_nodes").?.array.items[0].object.get("id").?.string);
+    try testing.expectEqualStrings(power_after, shown.object.get("power_left_mw_fraction").?.string);
+
+    // A line past what is left is not logged, and the log is unchanged.
+    const log_before = try dir.readFileAlloc(testing.io, default_state_path, a, .limited(4096));
+    const over = try runInDir(a, dir, &.{ "state", "built", "iron ingot", "200", "--json" });
+    try testing.expectEqual(exit_failed, over.code);
+    const refusal = try std.json.parseFromSliceLeaky(std.json.Value, a, over.stderr, .{});
+    try testing.expectEqualStrings("infeasible", refusal.object.get("error").?.string);
+    try testing.expect(refusal.object.get("limits").?.array.items.len > 0);
+    try testing.expectEqualStrings(log_before, try dir.readFileAlloc(testing.io, default_state_path, a, .limited(4096)));
+    // A built line takes a rate, not max.
+    try testing.expectEqual(exit_usage, (try runInDir(a, dir, &.{ "state", "built", "iron ingot", "max" })).code);
+
+    // Undo releases the node and the power: the plan is the first again.
+    try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "undo" })).code);
+    const undone = try std.json.parseFromSliceLeaky(std.json.Value, a, (try runInDir(a, dir, &.{ "plan", "iron ingot", "45", "--json" })).stdout, .{});
+    try testing.expectEqualStrings("Level.BP_ResourceNode2", undone.object.get("extraction").?.array.items[0].object.get("nodes").?.array.items[0].object.get("id").?.string);
+    try testing.expectEqualStrings("10", undone.object.get("limits").?.array.items[0].object.get("available_fraction").?.string);
+
+    // A supply limit names built-on nodes only where its scope would hold
+    // them: with the reach moved away from the line's node, it does not.
+    try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "built", "iron ingot", "45" })).code);
+    const near = try runInDir(a, dir, &.{ "plan", "iron ingot", "45" });
+    try testing.expect(std.mem.find(u8, near.stdout, "not counting 1 built-on node") != null);
+    try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "origin", "51,000 / 2,000" })).code);
+    try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "radius", "100" })).code);
+    const moved = try runInDir(a, dir, &.{ "plan", "iron ingot", "1" });
+    try testing.expect(std.mem.find(u8, moved.stdout, "in reach with") != null);
+    try testing.expect(std.mem.find(u8, moved.stdout, "built-on") == null);
+}
+
 test "state commands that race to create a log keep every event" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -3702,7 +4017,7 @@ test "state commands refuse bad values, lookups, and logs" {
     defer tmp.cleanup();
     const dir = tmp.dir;
     const usage = [_]struct { args: []const [:0]const u8, message: []const u8 }{
-        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, undo, show, log" },
+        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, built, undo, show, log" },
         .{ .args = &.{ "state", "teir", "3" }, .message = "unknown command 'state teir'" },
         .{ .args = &.{ "state", "tier" }, .message = "'state tier' needs a tier from 0 to 9" },
         .{ .args = &.{ "state", "tier", "10" }, .message = "state tier '10' is not a tier from 0 to 9" },
@@ -3710,6 +4025,14 @@ test "state commands refuse bad values, lookups, and logs" {
         .{ .args = &.{ "state", "undo", "2" }, .message = "'state undo' takes no arguments, but got '2'" },
         .{ .args = &.{ "state", "undo", "--at", "1" }, .message = "'state undo' does not take --at" },
         .{ .args = &.{ "state", "show", "--at", "-1" }, .message = "--at '-1' is not a number of events" },
+        .{ .args = &.{ "state", "built" }, .message = "'state built' needs what you built, as you planned it: an item and its rate per minute" },
+        .{ .args = &.{ "state", "built", "iron ingot" }, .message = "'state built' needs what you built" },
+        .{ .args = &.{ "state", "built", "iron ingot", "max" }, .message = "state built rate 'max' is not the rate you built per minute" },
+        .{ .args = &.{ "state", "built", "iron ingot", "x5" }, .message = "state built rate 'x5' is not the rate you built per minute" },
+        .{ .args = &.{ "state", "built", "iron ingot", "5", "iron ore", "max" }, .message = "state built rate 'max' is not the rate you built" },
+        // A sum of rates is held to a rate's bounds, so the log reads it back.
+        .{ .args = &.{ "state", "built", "iron ingot", "1/999983", "iron ingot", "1/999979" }, .message = "state built rates of Iron Ingot, named more than once, add up to 1999962/999962000357, finer than a rate fac takes" },
+        .{ .args = &.{ "state", "built", "iron ingot", "600000", "iron ingot", "600000" }, .message = "state built rates of Iron Ingot, named more than once, add up to 1200000, past the most fac plans" },
     };
     for (usage) |case| {
         const result = try runInDir(a, dir, case.args);
@@ -4113,7 +4436,7 @@ test "plan reads several goals, each a name and then its rate" {
         // Spaces inside one argument split words the same way.
         .{ "iron  plate 30  rip 5", &.{ "iron  plate", "rip" }, &.{ .int(30), .int(5) } },
     }) |case| {
-        const goals = try parseGoals(a, case[0], &usage_error);
+        const goals = try parseGoals(a, case[0], .plan, &usage_error);
         try testing.expectEqual(case[1].len, goals.len);
         for (case[1], case[2], goals) |name, rate, goal| {
             try testing.expectEqualStrings(name, goal.query);
@@ -4122,11 +4445,11 @@ test "plan reads several goals, each a name and then its rate" {
     }
     // A name with no rate after it, or a rate with no name before it.
     for ([_][]const u8{ "rip", "rip 5 rotor", "max", "5", "rip 5 6 7 rotor" }) |words| {
-        try testing.expectError(error.MissingRate, parseGoals(a, words, &usage_error));
+        try testing.expectError(error.MissingRate, parseGoals(a, words, .plan, &usage_error));
     }
     // A rate that does not read, wherever it is, and max beside other goals.
     for ([_][]const u8{ "rip 0 rotor 4", "rip 5 rotor 1/0", "rip 5 rotor x5", "rip max rotor 4", "rip 5 rotor 4 max" }) |words| {
-        try testing.expectError(error.Usage, parseGoals(a, words, &usage_error));
+        try testing.expectError(error.Usage, parseGoals(a, words, .plan, &usage_error));
         try testing.expectEqualStrings("plan rate", usage_error.invalid_value.flag);
     }
 }
@@ -4151,7 +4474,7 @@ test "property: reading goals never crashes, and every goal has a name and a rat
             }
         } else for (0..random.intRangeAtMost(usize, 1, 48)) |_| try typed.append(a, alphabet[random.uintLessThan(usize, alphabet.len)]);
         var usage_error: UsageError = undefined;
-        const goals = parseGoals(a, typed.items, &usage_error) catch continue;
+        const goals = parseGoals(a, typed.items, .plan, &usage_error) catch continue;
         read += 1;
         for (goals) |goal| {
             try testing.expect(std.mem.trim(u8, goal.query, " ").len > 0);
@@ -4228,7 +4551,7 @@ fn snapshotForTest(per_minute: Rational, total: Rational, fits: bool, given: Pla
         .unit = "items",
         .per_minute = per_minute,
         .goals = &flow.goals,
-        .state = .{ .path = "fac.state", .exists = false, .events = 0, .power_mw = null, .belt = null, .pipe = null, .origin = null, .radius_m = null, .claimed = 0, .unlocked = 0 },
+        .state = .{ .path = "fac.state", .exists = false, .events = 0, .power_mw = null, .belt = null, .pipe = null, .origin = null, .radius_m = null, .claimed = 0, .unlocked = 0, .built = 0, .built_power_mw = .zero, .built_nodes = 0 },
         .fits = fits,
         .limits = &.{},
         .suggestions = suggestions,

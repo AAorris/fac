@@ -66,7 +66,13 @@ exit: 0
       "key": "Recipe_Alternate_PureIronIngot_C",
       "name": "Alternate: Pure Iron Ingot"
     }
-  ]
+  ],
+  "built": [],
+  "built_power_mw": 0,
+  "built_power_mw_fraction": "0",
+  "power_left_mw": 300,
+  "power_left_mw_fraction": "300",
+  "built_nodes": []
 }
 --- stderr
 --- file fac.state

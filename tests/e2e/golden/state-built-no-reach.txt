@@ -1,0 +1,5 @@
+$ fac state built 'iron plate' 30
+exit: 1
+--- stdout
+--- stderr
+fac: nothing was logged: the plan does not pick the Iron Ore nodes, since your state sets no origin and radius; set them ('fac state origin', 'fac state radius') or claim the nodes you built on ('fac state claim'), then log the line

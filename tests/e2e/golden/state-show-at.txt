@@ -22,6 +22,8 @@ Radius  not set
 
 Claimed nodes: none.
 
+Built lines: none.
+
 Unlocked alternate recipes: none.
 --- stderr
 --- file fac.state
