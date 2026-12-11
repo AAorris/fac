@@ -2,6 +2,7 @@ $ fac resources --json
 exit: 0
 --- stdout
 {
+  "map_version": "1796743281",
   "resources": [
     {
       "key": "Desc_OreBauxite_C",
@@ -30,7 +31,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 5,
+        "normal": 6,
+        "pure": 6
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 4920
     },
     {
       "key": "Desc_OreGold_C",
@@ -59,7 +72,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 0,
+        "normal": 9,
+        "pure": 8
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 6000
     },
     {
       "key": "Desc_Coal_C",
@@ -88,7 +113,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 15,
+        "normal": 31,
+        "pure": 16
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 16920
     },
     {
       "key": "Desc_OreCopper_C",
@@ -117,7 +154,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 13,
+        "normal": 29,
+        "pure": 13
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 14760
     },
     {
       "key": "Desc_LiquidOil_C",
@@ -139,7 +188,19 @@ exit: 0
           },
           "per_minute": 60
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 10,
+        "normal": 12,
+        "pure": 8
+      },
+      "well_satellites": {
+        "impure": 8,
+        "normal": 6,
+        "pure": 4
+      },
+      "wells": 3,
+      "map_max_per_minute": 5040
     },
     {
       "key": "Desc_OreIron_C",
@@ -168,7 +229,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 39,
+        "normal": 42,
+        "pure": 46
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 36840
     },
     {
       "key": "Desc_Stone_C",
@@ -197,7 +270,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 15,
+        "normal": 50,
+        "pure": 29
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 27720
     },
     {
       "key": "Desc_NitrogenGas_C",
@@ -212,7 +297,19 @@ exit: 0
           },
           "per_minute": 60
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "well_satellites": {
+        "impure": 2,
+        "normal": 7,
+        "pure": 36
+      },
+      "wells": 6,
+      "map_max_per_minute": 4800
     },
     {
       "key": "Desc_RawQuartz_C",
@@ -241,7 +338,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 3,
+        "normal": 7,
+        "pure": 7
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 5400
     },
     {
       "key": "Desc_SAM_C",
@@ -270,7 +379,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 10,
+        "normal": 6,
+        "pure": 3
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 4080
     },
     {
       "key": "Desc_Sulfur_C",
@@ -299,7 +420,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 6,
+        "normal": 5,
+        "pure": 5
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 4320
     },
     {
       "key": "Desc_OreUranium_C",
@@ -328,7 +461,19 @@ exit: 0
           },
           "per_minute": 240
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 3,
+        "normal": 2,
+        "pure": 0
+      },
+      "well_satellites": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "wells": 0,
+      "map_max_per_minute": 840
     },
     {
       "key": "Desc_Water_C",
@@ -350,7 +495,19 @@ exit: 0
           },
           "per_minute": 120
         }
-      ]
+      ],
+      "nodes": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 0
+      },
+      "well_satellites": {
+        "impure": 7,
+        "normal": 12,
+        "pure": 36
+      },
+      "wells": 8,
+      "map_max_per_minute": null
     }
   ]
 }

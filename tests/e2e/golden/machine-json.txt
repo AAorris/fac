@@ -55,7 +55,8 @@ exit: 0
         "key": "Desc_OreUranium_C",
         "name": "Uranium"
       }
-    ]
+    ],
+    "site": "node"
   }
 }
 --- stderr

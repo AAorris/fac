@@ -43,8 +43,10 @@ zig build run -- recipe iron plate
 | Path | Owns | May import |
 |---|---|---|
 | `src/core/rational.zig` | Exact rational arithmetic; every quantity in fac | `std` |
-| `src/catalog/` | The typed model: items, recipes, machines, lookup | `std`, `core` |
+| `src/core/json_reader.zig` | The streaming JSON reader every decoder uses | `std` |
+| `src/catalog/` | The typed model: items, recipes, machines, lookup; and in `map.zig`, the map's nodes, wells, purities, and capacities | `std`, `core` |
 | `src/docs/` | Decoding docs.json (UTF-16, JSON, Unreal property text) into a catalog | `std`, `core`, `catalog` |
+| `src/mapdata/` | Decoding mapdata.json's resource nodes and well satellites into a map | `std`, `core`, `catalog` |
 | `src/cli/` | Arguments, commands, snapshots, text and JSON output | all of the above |
 | `src/fac.zig` | Library front door and the embedded dataset | |
 | `src/main.zig` | Wiring only: process, streams, exit code | `fac` |
@@ -64,14 +66,15 @@ commit it.
 | File | Source | Used by |
 |---|---|---|
 | `bootstrap/docs.json` | The game's `CommunityResources/Docs/en-US.json`, unchanged (UTF-16 LE with a byte order mark). On this machine: `C:\Program Files (x86)\Steam\steamapps\common\Satisfactory\CommunityResources\Docs\en-US.json` | The build: `fac-docs` turns it into the dataset fac embeds |
-| `bootstrap/mapdata.json` | Resource node map data from satisfactory-calculator.com | Nothing yet; planned for L4 world resource limits and L5 node purity |
+| `bootstrap/mapdata.json` | Resource node map data from satisfactory-calculator.com, UTF-8 | The build embeds it as is; `fac resources` and `fac resource` decode it for node counts by purity and map limits |
 
-The build needs `bootstrap/docs.json`; in a fresh checkout it fails with
-`file_open FileNotFound ...\bootstrap\docs.json` until the file is copied in.
-Because fac embeds the processed dataset, the built `fac` needs no
-files at run time. To update the game data: copy the new file in, run `zig
-build verify`, and read every failure in `src/dataset_test.zig` and the
-golden diffs before updating them.
+The build needs both files; in a fresh checkout it fails with
+`file_open FileNotFound ...\bootstrap\<file>` until they are copied in.
+Because fac embeds them, the built `fac` needs no files at run time. To
+update either: copy the new file in, run `zig build verify`, and read every
+failure in `src/dataset_test.zig` and the golden diffs before updating them.
+Counts there are pinned to docs.json's game data and to mapdata.json's
+`version`.
 
 ## Zig conventions
 

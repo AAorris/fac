@@ -7,6 +7,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Rational = @import("../core/rational.zig").Rational;
+const JsonReader = @import("../core/json_reader.zig").JsonReader;
 const catalog = @import("../catalog/catalog.zig");
 const ue_text = @import("ue_text.zig");
 
@@ -81,7 +82,10 @@ const Group = enum {
     recipe,
     manufacturer,
     variable_manufacturer,
-    extractor,
+    /// Extractors, by where they stand: their docs.json class says it.
+    node_extractor,
+    well_extractor,
+    water_extractor,
 
     fn of(native_class: []const u8) ?Group {
         const table = [_]struct { []const u8, Group }{
@@ -99,9 +103,9 @@ const Group = enum {
             .{ "FGRecipe", .recipe },
             .{ "FGBuildableManufacturer", .manufacturer },
             .{ "FGBuildableManufacturerVariablePower", .variable_manufacturer },
-            .{ "FGBuildableResourceExtractor", .extractor },
-            .{ "FGBuildableWaterPump", .extractor },
-            .{ "FGBuildableFrackingExtractor", .extractor },
+            .{ "FGBuildableResourceExtractor", .node_extractor },
+            .{ "FGBuildableFrackingExtractor", .well_extractor },
+            .{ "FGBuildableWaterPump", .water_extractor },
         };
         for (table) |entry| if (std.mem.eql(u8, entry[0], native_class)) return entry[1];
         return null;
@@ -134,14 +138,9 @@ const Groups = std.EnumArray(Group, []const Record);
 
 fn readGroups(arena: Allocator, text: []const u8, diagnostic: *Diagnostic) DecodeError!Groups {
     var lists: std.EnumArray(Group, std.ArrayList(Record)) = .initFill(.empty);
-    var reader: JsonReader = .{ .scanner = .initCompleteInput(arena, text), .arena = arena };
+    var reader: JsonReader = .init(arena, text);
     try reader.expect(.array_begin);
-    while (true) {
-        switch (try reader.token()) {
-            .array_end => break,
-            .object_begin => {},
-            else => return error.UnexpectedShape,
-        }
+    while (try reader.nextObject()) {
         var group: ?Group = null;
         var native_seen = false;
         while (try reader.objectKey()) |key| {
@@ -154,7 +153,7 @@ fn readGroups(arena: Allocator, text: []const u8, diagnostic: *Diagnostic) Decod
                     return error.UnexpectedShape;
                 }
                 if (group) |known| {
-                    try reader.readClasses(lists.getPtr(known));
+                    try readClasses(&reader, lists.getPtr(known));
                 } else {
                     try reader.skip();
                 }
@@ -169,70 +168,22 @@ fn readGroups(arena: Allocator, text: []const u8, diagnostic: *Diagnostic) Decod
     return groups;
 }
 
-const JsonReader = struct {
-    scanner: std.json.Scanner,
-    arena: Allocator,
-
-    fn token(r: *JsonReader) DecodeError!std.json.Token {
-        return r.scanner.nextAlloc(r.arena, .alloc_if_needed) catch |err| switch (err) {
-            error.OutOfMemory => error.OutOfMemory,
-            else => error.InvalidJson,
-        };
-    }
-
-    fn expect(r: *JsonReader, comptime tag: std.meta.Tag(std.json.Token)) DecodeError!void {
-        const next = try r.token();
-        if (next != tag) return error.UnexpectedShape;
-    }
-
-    fn string(r: *JsonReader) DecodeError![]const u8 {
-        return switch (try r.token()) {
-            .string => |s| s,
-            .allocated_string => |s| s,
-            else => error.UnexpectedShape,
-        };
-    }
-
-    /// The next key of the current object, or null at its end.
-    fn objectKey(r: *JsonReader) DecodeError!?[]const u8 {
-        return switch (try r.token()) {
-            .object_end => null,
-            .string => |s| s,
-            .allocated_string => |s| s,
-            else => error.UnexpectedShape,
-        };
-    }
-
-    fn skip(r: *JsonReader) DecodeError!void {
-        r.scanner.skipValue() catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return error.InvalidJson,
-        };
-    }
-
-    /// Reads an array of class objects. Fields whose values are not strings
-    /// are skipped: docs.json writes every property as a string.
-    fn readClasses(r: *JsonReader, out: *std.ArrayList(Record)) DecodeError!void {
-        try r.expect(.array_begin);
-        while (true) {
-            switch (try r.token()) {
-                .array_end => return,
-                .object_begin => {},
-                else => return error.UnexpectedShape,
+/// Reads an array of class objects. Fields whose values are not strings are
+/// skipped: docs.json writes every property fac reads as a string.
+fn readClasses(r: *JsonReader, out: *std.ArrayList(Record)) DecodeError!void {
+    try r.expect(.array_begin);
+    while (try r.nextObject()) {
+        var fields: std.ArrayList(Record.Field) = .empty;
+        while (try r.objectKey()) |key| {
+            if (try r.peek() != .string) {
+                try r.skip();
+                continue;
             }
-            var fields: std.ArrayList(Record.Field) = .empty;
-            while (try r.objectKey()) |key| {
-                const kind = r.scanner.peekNextTokenType() catch return error.InvalidJson;
-                if (kind != .string) {
-                    try r.skip();
-                    continue;
-                }
-                try fields.append(r.arena, .{ .key = key, .value = try r.string() });
-            }
-            try out.append(r.arena, .{ .fields = try fields.toOwnedSlice(r.arena) });
+            try fields.append(r.arena, .{ .key = key, .value = try r.string() });
         }
+        try out.append(r.arena, .{ .fields = try fields.toOwnedSlice(r.arena) });
     }
-};
+}
 
 fn lessByKey(comptime T: type) fn (void, T, T) bool {
     return struct {
@@ -254,16 +205,7 @@ fn sortUnique(comptime T: type, list: []T, diagnostic: *Diagnostic) DecodeError!
     }
 }
 
-/// The index of `key` in a list sorted by key.
-fn indexOf(comptime T: type, list: []const T, key: []const u8) ?u16 {
-    const Compare = struct {
-        fn compare(wanted: []const u8, entry: T) std.math.Order {
-            return std.mem.order(u8, wanted, entry.key);
-        }
-    };
-    const index = std.sort.binarySearch(T, list, key, Compare.compare) orelse return null;
-    return @intCast(index);
-}
+const indexOf = catalog.indexOfKey;
 
 fn buildItems(arena: Allocator, groups: Groups, diagnostic: *Diagnostic) DecodeError![]const Item {
     var items: std.ArrayList(Item) = .empty;
@@ -360,21 +302,34 @@ fn buildMachines(arena: Allocator, groups: Groups, items: []const Item, diagnost
             });
         }
     }
-    for (groups.get(.extractor)) |record| {
-        try machines.append(arena, .{
-            .key = try record.require("ClassName", diagnostic),
-            .name = try record.require("mDisplayName", diagnostic),
-            .description = try normalizeNewlines(arena, try record.require("mDescription", diagnostic)),
-            .power = try parseRational(try record.require("mPowerConsumption", diagnostic)),
-            .kind = .{ .extractor = try buildExtractor(arena, record, items, diagnostic) },
-        });
+    const extractor_groups = [_]struct { Group, catalog.Site }{
+        .{ .node_extractor, .node },
+        .{ .well_extractor, .well },
+        .{ .water_extractor, .water },
+    };
+    for (extractor_groups) |entry| {
+        for (groups.get(entry[0])) |record| {
+            try machines.append(arena, .{
+                .key = try record.require("ClassName", diagnostic),
+                .name = try record.require("mDisplayName", diagnostic),
+                .description = try normalizeNewlines(arena, try record.require("mDescription", diagnostic)),
+                .power = try parseRational(try record.require("mPowerConsumption", diagnostic)),
+                .kind = .{ .extractor = try buildExtractor(arena, record, entry[1], items, diagnostic) },
+            });
+        }
     }
     if (machines.items.len > std.math.maxInt(catalog.MachineIndex)) return error.UnexpectedShape;
     try sortUnique(Machine, machines.items, diagnostic);
     return machines.items;
 }
 
-fn buildExtractor(arena: Allocator, record: Record, items: []const Item, diagnostic: *Diagnostic) DecodeError!catalog.Extractor {
+fn buildExtractor(
+    arena: Allocator,
+    record: Record,
+    site: catalog.Site,
+    items: []const Item,
+    diagnostic: *Diagnostic,
+) DecodeError!catalog.Extractor {
     const cycle = try parseRational(try record.require("mExtractCycleTime", diagnostic));
     if (!cycle.isPositive()) return error.InvalidValue;
     const per_cycle = try parseRational(try record.require("mItemsPerCycle", diagnostic));
@@ -405,6 +360,7 @@ fn buildExtractor(arena: Allocator, record: Record, items: []const Item, diagnos
         }
     }
     return .{
+        .site = site,
         .cycle = cycle,
         .per_cycle = if (fluid) try checked(per_cycle.div(Rational.int(1000))) else per_cycle,
         .resources = resources.items,

@@ -66,7 +66,7 @@ builds ReleaseSafe whatever `-Doptimize` says, times each case 15 times after
 | A bug fix | A test that fails before the fix (Q5.1). Run it before fixing to see it fail. |
 | Arithmetic, a solver, any algebra | Property tests of its laws with a fixed seed and thousands of cases, like `src/core/rational.zig` (Q5.2). |
 | A decoder of outside bytes | A property test over random bytes and over mutated real input, like `src/docs/docs.zig`. Errors return with a `Diagnostic`, never a panic (Q1.2). |
-| What fac reads from docs.json | An invariant in `src/dataset_test.zig` that checks it across the whole real dataset (Q1.3). |
+| What fac reads from docs.json or mapdata.json | An invariant in `src/dataset_test.zig` that checks it across the whole real file (Q1.3), and checks the two files agree where they meet, as every map node needing an extractor that stands on it does. |
 | A command, flag, JSON field, or error | A row in `specs` in `src/cli/cli.zig`, its help line, and a golden case in `tests/e2e/cases.zon` for success and each failure (Q2.3). Text and JSON render the same snapshot (Q2.2). |
 | A hot path | A benchmark case in `bench/bench.zig` with a budget. |
 
@@ -107,8 +107,9 @@ End with a short report:
 - docs.json is UTF-16 LE with a byte order mark. Python reads it with
   `open(path, 'rb').read().decode('utf-16')`. Run Python with `-I`.
 - Counts in `src/dataset_test.zig` are pinned to the current
-  `bootstrap/docs.json`. After replacing it, expect them to fail; update them
-  only after reading what changed in the game data.
+  `bootstrap/docs.json` and to `bootstrap/mapdata.json`'s `version`. After
+  replacing either, expect them to fail; update them only after reading what
+  changed in the game or on the map.
 - `bootstrap/` is gitignored, so a fresh checkout cannot build until
   `bootstrap/docs.json` is copied in (CLAUDE.md, Data). Never commit it.
 - In this environment, backslash escapes inside shell heredocs can be

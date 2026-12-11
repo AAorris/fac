@@ -107,6 +107,8 @@ fn facModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
         .optimize = optimize,
     });
     module.addAnonymousImport("dataset", .{ .root_source_file = dataset });
+    // The map is embedded as is. L0 step 2 will compact it with the dataset.
+    module.addAnonymousImport("mapdata", .{ .root_source_file = b.path("bootstrap/mapdata.json") });
     return module;
 }
 

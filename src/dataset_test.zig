@@ -16,6 +16,102 @@ fn decodeDataset(arena: std.mem.Allocator) !fac.catalog.Catalog {
     };
 }
 
+fn decodeMap(arena: std.mem.Allocator, c: fac.catalog.Catalog) !fac.catalog.Map {
+    var diagnostic: fac.mapdata.Diagnostic = .{};
+    return fac.mapdata.decode(arena, fac.map_dataset, c.items, &diagnostic) catch |err| {
+        std.debug.print("map failed to decode: {t}{f}\n", .{ err, diagnostic });
+        return err;
+    };
+}
+
+fn itemIndex(c: fac.catalog.Catalog, key: []const u8) !fac.catalog.ItemIndex {
+    return fac.catalog.indexOfKey(fac.catalog.Item, c.items, key) orelse error.TestUnexpectedResult;
+}
+
+test "the map has every node of bootstrap/mapdata.json, by resource and purity" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try decodeDataset(arena.allocator());
+    const map = try decodeMap(arena.allocator(), c);
+    // Counts for mapdata.json version 1796743281. Change them only together
+    // with that file, after reading what changed on the map.
+    try testing.expectEqualStrings("1796743281", map.version);
+    try testing.expectEqual(@as(usize, 459 + 118), map.nodes.len);
+    try testing.expectEqual(@as(usize, 17), map.wells.len);
+    const Expected = struct { []const u8, fac.catalog.Site, fac.catalog.PurityCounts };
+    const expected = [_]Expected{
+        .{ "Desc_OreIron_C", .node, .{ .impure = 39, .normal = 42, .pure = 46 } },
+        .{ "Desc_OreCopper_C", .node, .{ .impure = 13, .normal = 29, .pure = 13 } },
+        .{ "Desc_Stone_C", .node, .{ .impure = 15, .normal = 50, .pure = 29 } },
+        .{ "Desc_Coal_C", .node, .{ .impure = 15, .normal = 31, .pure = 16 } },
+        .{ "Desc_OreGold_C", .node, .{ .impure = 0, .normal = 9, .pure = 8 } },
+        .{ "Desc_LiquidOil_C", .node, .{ .impure = 10, .normal = 12, .pure = 8 } },
+        .{ "Desc_Sulfur_C", .node, .{ .impure = 6, .normal = 5, .pure = 5 } },
+        .{ "Desc_OreBauxite_C", .node, .{ .impure = 5, .normal = 6, .pure = 6 } },
+        .{ "Desc_RawQuartz_C", .node, .{ .impure = 3, .normal = 7, .pure = 7 } },
+        .{ "Desc_OreUranium_C", .node, .{ .impure = 3, .normal = 2, .pure = 0 } },
+        .{ "Desc_SAM_C", .node, .{ .impure = 10, .normal = 6, .pure = 3 } },
+        .{ "Desc_NitrogenGas_C", .well, .{ .impure = 2, .normal = 7, .pure = 36 } },
+        .{ "Desc_LiquidOil_C", .well, .{ .impure = 8, .normal = 6, .pure = 4 } },
+        .{ "Desc_Water_C", .well, .{ .impure = 7, .normal = 12, .pure = 36 } },
+    };
+    var total: usize = 0;
+    for (expected) |entry| {
+        try testing.expectEqual(entry[2], map.count(try itemIndex(c, entry[0]), entry[1]));
+        total += entry[2].total();
+    }
+    // The table above covers every node.
+    try testing.expectEqual(map.nodes.len, total);
+}
+
+test "every node can be worked by an extractor that stands on it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try decodeDataset(arena.allocator());
+    const map = try decodeMap(arena.allocator(), c);
+    for (map.nodes) |node| {
+        try testing.expect(c.items[node.resource].raw);
+        const workable = for (c.machines) |machine| {
+            if (machine.kind != .extractor) continue;
+            const extractor = machine.kind.extractor;
+            if (extractor.site == node.site() and std.mem.findScalar(fac.catalog.ItemIndex, extractor.resources, node.resource) != null) break true;
+        } else false;
+        if (!workable) {
+            std.debug.print("no extractor works {s}\n", .{node.id});
+            return error.TestUnexpectedResult;
+        }
+    }
+}
+
+test "map capacities match the counts worked by hand" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const map = try decodeMap(a, c);
+    const Case = struct { []const u8, []const u8, i64 };
+    const cases = [_]Case{
+        // 120 per impure, 240 per normal, 480 per pure node: 39, 42, 46.
+        .{ "Build_MinerMk3_C", "Desc_OreIron_C", 39 * 120 + 42 * 240 + 46 * 480 },
+        .{ "Build_MinerMk1_C", "Desc_OreUranium_C", 3 * 30 + 2 * 60 },
+        // 60, 120, 240 m3 per oil node: 10, 12, 8.
+        .{ "Build_OilPump_C", "Desc_LiquidOil_C", 10 * 60 + 12 * 120 + 8 * 240 },
+        // Well satellites: 30, 60, 120 m3 each: 2, 7, 36 nitrogen.
+        .{ "Build_FrackingExtractor_C", "Desc_NitrogenGas_C", 2 * 30 + 7 * 60 + 36 * 120 },
+        // A miner cannot work a well, and an oil extractor cannot mine iron.
+        .{ "Build_OilPump_C", "Desc_OreIron_C", 0 },
+    };
+    for (cases) |case| {
+        const machine = c.machines[fac.catalog.indexOfKey(fac.catalog.Machine, c.machines, case[0]).?];
+        const capacity = (try map.capacity(machine.kind.extractor, try itemIndex(c, case[1]))).?;
+        try testing.expectEqual(Rational.int(case[2]), capacity);
+    }
+    // Water extractors stand on any deep water: no node limits them.
+    const pump = c.machines[fac.catalog.indexOfKey(fac.catalog.Machine, c.machines, "Build_WaterPump_C").?];
+    try testing.expectEqual(fac.catalog.Site.water, pump.kind.extractor.site);
+    try testing.expectEqual(@as(?Rational, null), try map.capacity(pump.kind.extractor, try itemIndex(c, "Desc_Water_C")));
+}
+
 test "the dataset decodes to the expected size" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

@@ -10,6 +10,13 @@ pub const ItemIndex = u16;
 pub const RecipeIndex = u16;
 pub const MachineIndex = u16;
 
+/// The map's resource nodes and wells: what the world holds, where the
+/// catalog holds what the game defines.
+pub const Map = @import("map.zig").Map;
+pub const Node = @import("map.zig").Node;
+pub const PurityCounts = @import("map.zig").PurityCounts;
+pub const WellIndex = @import("map.zig").WellIndex;
+
 pub const Form = enum {
     solid,
     liquid,
@@ -76,7 +83,36 @@ pub const Recipe = struct {
     }
 };
 
+/// Where an extractor stands, which decides what limits it.
+pub const Site = enum {
+    /// On a resource node (miners, oil extractors).
+    node,
+    /// On a resource well satellite (resource well extractors).
+    well,
+    /// On any deep water, so no node limits it.
+    water,
+};
+
+/// How rich a resource node is. Every extractor on a node runs at its
+/// purity's multiple of its base rate.
+pub const Purity = enum {
+    impure,
+    normal,
+    pure,
+
+    /// The game's fixed multipliers. docs.json does not hold them, so fac
+    /// owns them here, in one place.
+    pub fn multiplier(purity: Purity) Rational {
+        return switch (purity) {
+            .impure => .{ .num = 1, .den = 2 },
+            .normal => .one,
+            .pure => .int(2),
+        };
+    }
+};
+
 pub const Extractor = struct {
+    site: Site,
     /// Seconds per cycle at 100% clock speed. Always positive.
     cycle: Rational,
     /// The amount extracted per cycle from a normal-purity node, in the
@@ -169,6 +205,18 @@ pub const Catalog = struct {
         return find(Machine, catalog.machines, arena, query);
     }
 };
+
+/// The index of exactly `key` in `list`, which must be sorted by key, as
+/// every catalog list is. For loose lookup by name, use `find`.
+pub fn indexOfKey(comptime T: type, list: []const T, key: []const u8) ?u16 {
+    const Compare = struct {
+        fn compare(wanted: []const u8, entry: T) std.math.Order {
+            return std.mem.order(u8, wanted, entry.key);
+        }
+    };
+    const index = std.sort.binarySearch(T, list, key, Compare.compare) orelse return null;
+    return @intCast(index);
+}
 
 /// The result of looking something up by key or name.
 pub const Match = union(enum) {

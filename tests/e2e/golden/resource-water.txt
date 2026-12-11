@@ -1,0 +1,17 @@
+$ fac resource Desc_Water_C
+exit: 0
+--- stdout
+Water (Desc_Water_C)
+Form: liquid   Unit: m3
+
+On the map (map data version 1796743281):
+  Resource nodes   0
+  Well satellites  55  (7 impure, 12 normal, 36 pure)  in 8 wells
+
+Extraction at 100% clock speed (m3 per minute):
+  Extractor                Stands on        Each (impure / normal / pure)  Whole map
+  Resource Well Extractor  well satellites  30 / 60 / 120                  5250
+  Water Extractor          any deep water   120                            unlimited
+
+Map maximum: unlimited, since water extractors stand on any deep water.
+--- stderr

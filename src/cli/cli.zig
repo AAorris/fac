@@ -9,6 +9,7 @@ const Writer = std.Io.Writer;
 const Rational = @import("../core/rational.zig").Rational;
 const catalog = @import("../catalog/catalog.zig");
 const docs = @import("../docs/docs.zig");
+const mapdata = @import("../mapdata/mapdata.zig");
 
 const Catalog = catalog.Catalog;
 
@@ -25,6 +26,8 @@ pub const Context = struct {
     stderr: *Writer,
     /// The docs.json bytes to decode when a command needs data.
     dataset: []const u8,
+    /// The mapdata.json bytes to decode when a command needs the map.
+    map_dataset: []const u8,
 };
 
 pub const Error = Writer.Error || Allocator.Error || Rational.Error;
@@ -69,12 +72,13 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
         .machines => session.listMachines(),
         .machine => session.showMachine(parsed.query),
         .resources => session.listResources(),
+        .resource => session.showResource(parsed.query),
     };
 }
 
 // ------------------------------------------------------------- arguments
 
-const Command = enum { help, version, items, item, recipes, recipe, machines, machine, resources };
+const Command = enum { help, version, items, item, recipes, recipe, machines, machine, resources, resource };
 
 const Flag = enum {
     json,
@@ -114,7 +118,8 @@ const specs = [_]Spec{
     .{ .command = .recipe, .usage = "recipe <name or key>", .summary = "Describe a recipe and its rates", .takes_query = true, .flags = &.{.json} },
     .{ .command = .machines, .usage = "machines", .summary = "List manufacturers and extractors", .flags = &.{.json} },
     .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine", .takes_query = true, .flags = &.{.json} },
-    .{ .command = .resources, .usage = "resources", .summary = "List raw resources and what extracts them", .flags = &.{.json} },
+    .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json} },
+    .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json} },
     .{ .command = .help, .usage = "help", .summary = "Show this help" },
     .{ .command = .version, .usage = "version", .summary = "Show fac's version" },
 };
@@ -337,7 +342,11 @@ const ItemSnapshot = struct {
         });
         try out.paragraph(s.description);
         if (s.extracted_by.len > 0) {
-            try out.w.print("\nExtracted by {f} ({s} per minute, normal node):\n", .{ count(s.extracted_by.len, "machine"), s.unit });
+            try out.w.print("\nExtracted by {f} ({s} per minute each at normal purity; 'fac resource {s}' has the map):\n", .{
+                count(s.extracted_by.len, "machine"),
+                s.unit,
+                s.key,
+            });
             var table = try out.table(null);
             for (s.extracted_by) |rate| try table.row(&.{ rate.machine.name, try out.number(rate.per_minute) });
             try table.finish();
@@ -466,8 +475,10 @@ const MachineSnapshot = struct {
         cycle_seconds: Rational,
         unit: []const u8,
         per_cycle: Rational,
+        /// On a normal node or satellite, or on water.
         per_minute: Rational,
         resources: []const Ref,
+        site: catalog.Site,
     };
 
     fn text(s: MachineSnapshot, out: *Output) Error!void {
@@ -478,7 +489,12 @@ const MachineSnapshot = struct {
             try out.w.print("{s}. Power: {f} MW.\n", .{ if (s.kind == .manufacturer) "Manufacturer" else "Extractor", s.power_mw });
         }
         if (s.extractor) |e| {
-            try out.w.print("Extracts {f} {s} per minute from a normal node ({f} per {f} s cycle).\n", .{ e.per_minute, e.unit, e.per_cycle, e.cycle_seconds });
+            const from = switch (e.site) {
+                .node => "a normal resource node",
+                .well => "a normal well satellite",
+                .water => "any deep water",
+            };
+            try out.w.print("Extracts {f} {s} per minute from {s} ({f} per {f} s cycle).\n", .{ e.per_minute, e.unit, from, e.per_cycle, e.cycle_seconds });
         }
         try out.paragraph(s.description);
         if (s.extractor) |e| {
@@ -496,6 +512,7 @@ const MachineSnapshot = struct {
 };
 
 const ResourcesSnapshot = struct {
+    map_version: []const u8,
     resources: []const Row,
 
     const Row = struct {
@@ -503,20 +520,100 @@ const ResourcesSnapshot = struct {
         name: []const u8,
         form: catalog.Form,
         unit: []const u8,
+        /// Each extractor's rate on a normal node or satellite.
         extracted_by: []const ExtractorRate,
+        nodes: catalog.PurityCounts,
+        well_satellites: catalog.PurityCounts,
+        wells: usize,
+        /// See `ResourceSnapshot.map_max_per_minute`.
+        map_max_per_minute: ?Rational,
     };
 
     fn text(s: ResourcesSnapshot, out: *Output) Error!void {
-        var table = try out.table(&.{ "Name", "Form", "Extracted by (per minute, normal node)", "Key" });
+        try out.w.print("Map data version {s}. Purity counts are impure/normal/pure; rates are at 100% clock.\n\n", .{s.map_version});
+        var table = try out.table(&.{ "Name", "Form", "Nodes", "Well satellites", "Map max per minute", "Key" });
         for (s.resources) |row| {
-            var by: std.Io.Writer.Allocating = .init(out.arena);
-            for (row.extracted_by, 0..) |rate, index| {
-                if (index > 0) try by.writer.writeAll(", ");
-                try by.writer.print("{s} {f}", .{ rate.machine.name, rate.per_minute });
-            }
-            try table.row(&.{ row.name, @tagName(row.form), by.written(), row.key });
+            try table.row(&.{
+                row.name,
+                @tagName(row.form),
+                try out.purityCounts(row.nodes),
+                try out.purityCounts(row.well_satellites),
+                try out.limit(row.map_max_per_minute),
+                row.key,
+            });
         }
         try table.finish();
+    }
+};
+
+/// Per extractor at 100% clock, on a node or satellite of each purity.
+const PurityRates = struct {
+    impure: Rational,
+    normal: Rational,
+    pure: Rational,
+};
+
+const ResourceSnapshot = struct {
+    key: []const u8,
+    name: []const u8,
+    form: catalog.Form,
+    unit: []const u8,
+    map_version: []const u8,
+    nodes: catalog.PurityCounts,
+    well_satellites: catalog.PurityCounts,
+    /// Wells with at least one satellite of this resource.
+    wells: usize,
+    extraction: []const Extraction,
+    /// Per minute at 100% clock, with the fastest extractor on every node and
+    /// every satellite. Null when water extractors make it unlimited.
+    map_max_per_minute: ?Rational,
+
+    const Extraction = struct {
+        machine: Ref,
+        site: catalog.Site,
+        /// On a normal node or satellite, or on water.
+        per_minute: Rational,
+        /// Null on water, which has no purity.
+        per_minute_by_purity: ?PurityRates,
+        /// With this extractor on every node or satellite it can stand on.
+        /// Null when nothing limits it (water).
+        map_per_minute: ?Rational,
+    };
+
+    fn text(s: ResourceSnapshot, out: *Output) Error!void {
+        try out.heading(s.name, s.key);
+        try out.w.print("Form: {s}   Unit: {s}\n", .{ @tagName(s.form), s.unit });
+        try out.w.print("\nOn the map (map data version {s}):\n", .{s.map_version});
+        var places = try out.table(null);
+        try places.row(&.{ "Resource nodes", try out.int(s.nodes.total()), try out.purityWords(s.nodes), "" });
+        try places.row(&.{
+            "Well satellites",
+            try out.int(s.well_satellites.total()),
+            try out.purityWords(s.well_satellites),
+            if (s.wells > 0) try out.arena.print("in {f}", .{count(s.wells, "well")}) else "",
+        });
+        try places.finish();
+
+        try out.w.print("\nExtraction at 100% clock speed ({s} per minute):\n", .{s.unit});
+        var table = try out.table(&.{ "  Extractor", "Stands on", "Each (impure / normal / pure)", "Whole map" });
+        for (s.extraction) |e| {
+            const each = if (e.per_minute_by_purity) |r|
+                try out.arena.print("{f} / {f} / {f}", .{ r.impure, r.normal, r.pure })
+            else
+                try out.number(e.per_minute);
+            const site = switch (e.site) {
+                .node => "resource nodes",
+                .well => "well satellites",
+                .water => "any deep water",
+            };
+            try table.row(&.{ try out.arena.print("  {s}", .{e.machine.name}), site, each, try out.limit(e.map_per_minute) });
+        }
+        try table.finish();
+        if (s.map_max_per_minute) |max| {
+            try out.w.print("\nMap maximum: {f} {s} per minute, with the fastest extractor on every node and satellite.\n", .{ max, s.unit });
+        } else {
+            try out.w.print("\nMap maximum: unlimited, since water extractors stand on any deep water.\n", .{});
+        }
     }
 };
 
@@ -694,6 +791,7 @@ const Session = struct {
                     .per_cycle = extractor.per_cycle,
                     .per_minute = try extractor.perMinute(),
                     .resources = resources.items,
+                    .site = extractor.site,
                 };
             },
         }
@@ -711,21 +809,87 @@ const Session = struct {
 
     fn listResources(session: Session) Error!u8 {
         const arena = session.ctx.arena;
-        const machine_order = try byName(catalog.Machine, arena, session.data.machines);
+        const map = try session.loadMap() orelse return exit_failed;
         var rows: std.ArrayList(ResourcesSnapshot.Row) = .empty;
         for (try byName(catalog.Item, arena, session.data.items)) |index| {
             const it = session.data.items[index];
             if (!it.raw) continue;
-            var by: std.ArrayList(ExtractorRate) = .empty;
-            for (machine_order) |machine_index| {
-                const m = session.data.machines[machine_index];
-                if (m.kind != .extractor) continue;
-                if (std.mem.findScalar(catalog.ItemIndex, m.kind.extractor.resources, index) == null) continue;
-                try by.append(arena, .{ .machine = .of(m), .per_minute = try m.kind.extractor.perMinute() });
-            }
-            try rows.append(arena, .{ .key = it.key, .name = it.name, .form = it.form, .unit = it.form.unit(), .extracted_by = by.items });
+            const extraction = try session.extractionOf(map, index);
+            const by = try arena.alloc(ExtractorRate, extraction.len);
+            for (extraction, by) |e, *rate| rate.* = .{ .machine = e.machine, .per_minute = e.per_minute };
+            try rows.append(arena, .{
+                .key = it.key,
+                .name = it.name,
+                .form = it.form,
+                .unit = it.form.unit(),
+                .extracted_by = by,
+                .nodes = map.count(index, .node),
+                .well_satellites = map.count(index, .well),
+                .wells = map.wellCount(index),
+                .map_max_per_minute = try mapMaximum(extraction),
+            });
         }
-        return session.emit(ResourcesSnapshot{ .resources = rows.items });
+        return session.emit(ResourcesSnapshot{ .map_version = map.version, .resources = rows.items });
+    }
+
+    fn showResource(session: Session, query: []const u8) Error!u8 {
+        const index = try session.lookup(catalog.Item, "resource", "items", session.data.items, query) orelse return exit_failed;
+        const found = session.data.items[index];
+        if (!found.raw) {
+            try session.ctx.stderr.print("fac: {s} ({s}) is not a raw resource; see 'fac item {s}'\n", .{ found.name, found.key, found.key });
+            return exit_failed;
+        }
+        const map = try session.loadMap() orelse return exit_failed;
+        const extraction = try session.extractionOf(map, index);
+        return session.emit(ResourceSnapshot{
+            .key = found.key,
+            .name = found.name,
+            .form = found.form,
+            .unit = found.form.unit(),
+            .map_version = map.version,
+            .nodes = map.count(index, .node),
+            .well_satellites = map.count(index, .well),
+            .wells = map.wellCount(index),
+            .extraction = extraction,
+            .map_max_per_minute = try mapMaximum(extraction),
+        });
+    }
+
+    /// Decodes the embedded map, or explains on stderr why not (exit 1).
+    fn loadMap(session: Session) Error!?catalog.Map {
+        var diagnostic: mapdata.Diagnostic = .{};
+        return mapdata.decode(session.ctx.arena, session.ctx.map_dataset, session.data.items, &diagnostic) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                try session.ctx.stderr.print("fac: the embedded map data is invalid: {t}{f}\n", .{ err, diagnostic });
+                return null;
+            },
+        };
+    }
+
+    /// Every extractor of `resource`, in name order, with its rates on the map.
+    fn extractionOf(session: Session, map: catalog.Map, resource: catalog.ItemIndex) Error![]const ResourceSnapshot.Extraction {
+        const arena = session.ctx.arena;
+        var list: std.ArrayList(ResourceSnapshot.Extraction) = .empty;
+        for (try byName(catalog.Machine, arena, session.data.machines)) |machine_index| {
+            const m = session.data.machines[machine_index];
+            if (m.kind != .extractor) continue;
+            const extractor = m.kind.extractor;
+            if (std.mem.findScalar(catalog.ItemIndex, extractor.resources, resource) == null) continue;
+            const base = try extractor.perMinute();
+            try list.append(arena, .{
+                .machine = .of(m),
+                .site = extractor.site,
+                .per_minute = base,
+                .per_minute_by_purity = if (extractor.site == .water) null else .{
+                    .impure = try base.mul(catalog.Purity.impure.multiplier()),
+                    .normal = try base.mul(catalog.Purity.normal.multiplier()),
+                    .pure = try base.mul(catalog.Purity.pure.multiplier()),
+                },
+                .map_per_minute = try map.capacity(extractor, resource),
+            });
+        }
+        return list.items;
     }
 
     /// Finds one entry or explains on stderr why not (exit 1).
@@ -769,6 +933,20 @@ fn variablePower(machine: catalog.Machine) bool {
         .manufacturer => |m| m.variable_power,
         .extractor => false,
     };
+}
+
+/// The most a resource yields across the map at 100% clock: on each kind of
+/// site, the fastest extractor on every node there, summed over sites. Null
+/// when an extractor stands on water, which nothing limits.
+fn mapMaximum(extraction: []const ResourceSnapshot.Extraction) Rational.Error!?Rational {
+    var best: std.EnumArray(catalog.Site, Rational) = .initFill(.zero);
+    for (extraction) |e| {
+        const limit = e.map_per_minute orelse return null;
+        if (limit.order(best.get(e.site)) == .gt) best.set(e.site, limit);
+    }
+    var total = Rational.zero;
+    for (best.values) |site_best| total = try total.add(site_best);
+    return total;
 }
 
 fn hasItem(amounts: []const catalog.Amount, item: catalog.ItemIndex) bool {
@@ -846,6 +1024,27 @@ const Output = struct {
         return if (value) |v| out.arena.print("{d}", .{v}) else "-";
     }
 
+    fn int(out: *Output, value: usize) Error![]const u8 {
+        return out.arena.print("{d}", .{value});
+    }
+
+    /// `39/42/46` (impure/normal/pure), or "-" when there are none.
+    fn purityCounts(out: *Output, counts: catalog.PurityCounts) Error![]const u8 {
+        if (counts.total() == 0) return "-";
+        return out.arena.print("{d}/{d}/{d}", .{ counts.impure, counts.normal, counts.pure });
+    }
+
+    /// `(39 impure, 42 normal, 46 pure)`, or nothing when there are none.
+    fn purityWords(out: *Output, counts: catalog.PurityCounts) Error![]const u8 {
+        if (counts.total() == 0) return "";
+        return out.arena.print("({d} impure, {d} normal, {d} pure)", .{ counts.impure, counts.normal, counts.pure });
+    }
+
+    /// A rate, or "unlimited" when nothing limits it.
+    fn limit(out: *Output, value: ?Rational) Error![]const u8 {
+        return if (value) |v| out.number(v) else "unlimited";
+    }
+
     fn table(out: *Output, header: ?[]const []const u8) Error!Table {
         var t: Table = .{ .out = out };
         if (header) |cells| try t.row(cells);
@@ -915,6 +1114,10 @@ const testing = std.testing;
 const RunResult = struct { code: u8, stdout: []const u8, stderr: []const u8 };
 
 fn runForTest(arena: Allocator, args: []const [:0]const u8) !RunResult {
+    return runWithMap(arena, mapdata.minimal_mapdata, args);
+}
+
+fn runWithMap(arena: Allocator, map_dataset: []const u8, args: []const [:0]const u8) !RunResult {
     var stdout: std.Io.Writer.Allocating = .init(arena);
     var stderr: std.Io.Writer.Allocating = .init(arena);
     const code = try run(.{
@@ -922,8 +1125,43 @@ fn runForTest(arena: Allocator, args: []const [:0]const u8) !RunResult {
         .stdout = &stdout.writer,
         .stderr = &stderr.writer,
         .dataset = docs.minimal_docs,
+        .map_dataset = map_dataset,
     }, args);
     return .{ .code = code, .stdout = stdout.written(), .stderr = stderr.written() };
+}
+
+test "a resource counts its nodes by purity and its map limits" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // One impure and two pure iron nodes; a 60 per minute miner.
+    const iron = try runForTest(a, &.{ "resource", "--json", "iron", "ore" });
+    try testing.expectEqual(exit_ok, iron.code);
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, iron.stdout, .{});
+    const nodes = parsed.object.get("nodes").?.object;
+    try testing.expectEqual(@as(i64, 1), nodes.get("impure").?.integer);
+    try testing.expectEqual(@as(i64, 2), nodes.get("pure").?.integer);
+    try testing.expectEqual(@as(i64, 30 + 2 * 120), parsed.object.get("map_max_per_minute").?.integer);
+
+    // Water extractors make water unlimited, wells or not.
+    const water = try runForTest(a, &.{ "resource", "water" });
+    try testing.expectEqual(exit_ok, water.code);
+    try testing.expect(std.mem.find(u8, water.stdout, "Map maximum: unlimited") != null);
+    try testing.expect(std.mem.find(u8, water.stdout, "(0 impure, 1 normal, 1 pure)") != null);
+
+    const ingot = try runForTest(a, &.{ "resource", "iron", "ingot" });
+    try testing.expectEqual(exit_failed, ingot.code);
+    try testing.expectEqualStrings("fac: Iron Ingot (Desc_IronIngot_C) is not a raw resource; see 'fac item Desc_IronIngot_C'\n", ingot.stderr);
+}
+
+test "a broken map fails only the commands that read it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const resources = try runWithMap(a, "{\"options\": []}", &.{"resources"});
+    try testing.expectEqual(exit_failed, resources.code);
+    try testing.expectEqualStrings("fac: the embedded map data is invalid: MissingField in resource_nodes: the tab is missing\n", resources.stderr);
+    try testing.expectEqual(exit_ok, (try runWithMap(a, "not json", &.{ "recipe", "iron", "ingot" })).code);
 }
 
 test "help lists every command and flag in the spec table" {
@@ -960,7 +1198,7 @@ test "help and version answer without decoding the dataset" {
     const a = arena.allocator();
     var stdout: std.Io.Writer.Allocating = .init(a);
     var stderr: std.Io.Writer.Allocating = .init(a);
-    const broken: Context = .{ .arena = a, .stdout = &stdout.writer, .stderr = &stderr.writer, .dataset = "not json" };
+    const broken: Context = .{ .arena = a, .stdout = &stdout.writer, .stderr = &stderr.writer, .dataset = "not json", .map_dataset = "not json" };
     for ([_][]const [:0]const u8{ &.{}, &.{"help"}, &.{ "items", "--help" }, &.{"-h"} }) |args| {
         try testing.expectEqual(exit_ok, try run(broken, args));
     }
@@ -1020,7 +1258,7 @@ test "property: random arguments never crash the CLI" {
     const words = [_][:0]const u8{
         "items",       "item",      "recipes",    "recipe",     "machines",    "machine",  "resources", "help",     "version",
         "--json",      "--machine", "--produces", "--consumes", "--alternate", "--help",   "iron",      "Iron Ore", "Desc_Water_C",
-        "--machine=x", "",          "-",          "--",         "smelter",     "\x1b[31m", "water",
+        "--machine=x", "",          "-",          "--",         "smelter",     "\x1b[31m", "water",     "resource", "ore",
     };
     for (0..2000) |_| {
         _ = arena.reset(.retain_capacity);

@@ -3,7 +3,7 @@ exit: 0
 --- stdout
 Water Extractor (Build_WaterPump_C)
 Extractor. Power: 20 MW.
-Extracts 120 m3 per minute from a normal node (2 per 1 s cycle).
+Extracts 120 m3 per minute from any deep water (2 per 1 s cycle).
 
 Extracts water from the body of water it is built on.
 Note: the water needs to be sufficiently deep, and rivers are generally not deep enough.

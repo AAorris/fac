@@ -1,0 +1,9 @@
+$ fac resource ore
+exit: 1
+--- stdout
+--- stderr
+fac: no resource matches 'ore'
+Did you mean:
+  Copper Ore (Desc_OreCopper_C)
+  Caterium Ore (Desc_OreGold_C)
+  Iron Ore (Desc_OreIron_C)

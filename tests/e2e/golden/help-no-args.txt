@@ -12,7 +12,8 @@ Commands:
   recipe <name or key>       Describe a recipe and its rates
   machines                   List manufacturers and extractors
   machine <name or key>      Describe a machine
-  resources                  List raw resources and what extracts them
+  resources                  List raw resources, their map nodes, and map limits
+  resource <name or key>     Describe a raw resource: nodes by purity, extraction
   help                       Show this help
   version                    Show fac's version
 

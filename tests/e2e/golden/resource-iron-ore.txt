@@ -1,0 +1,18 @@
+$ fac resource iron ore
+exit: 0
+--- stdout
+Iron Ore (Desc_OreIron_C)
+Form: solid   Unit: items
+
+On the map (map data version 1796743281):
+  Resource nodes   127  (39 impure, 42 normal, 46 pure)
+  Well satellites  0
+
+Extraction at 100% clock speed (items per minute):
+  Extractor   Stands on       Each (impure / normal / pure)  Whole map
+  Miner Mk.1  resource nodes  30 / 60 / 120                  9210
+  Miner Mk.2  resource nodes  60 / 120 / 240                 18420
+  Miner Mk.3  resource nodes  120 / 240 / 480                36840
+
+Map maximum: 36840 items per minute, with the fastest extractor on every node and satellite.
+--- stderr

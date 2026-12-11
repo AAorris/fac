@@ -1,0 +1,39 @@
+$ fac resource nitrogen-gas --json
+exit: 0
+--- stdout
+{
+  "key": "Desc_NitrogenGas_C",
+  "name": "Nitrogen Gas",
+  "form": "gas",
+  "unit": "m3",
+  "map_version": "1796743281",
+  "nodes": {
+    "impure": 0,
+    "normal": 0,
+    "pure": 0
+  },
+  "well_satellites": {
+    "impure": 2,
+    "normal": 7,
+    "pure": 36
+  },
+  "wells": 6,
+  "extraction": [
+    {
+      "machine": {
+        "key": "Build_FrackingExtractor_C",
+        "name": "Resource Well Extractor"
+      },
+      "site": "well",
+      "per_minute": 60,
+      "per_minute_by_purity": {
+        "impure": 30,
+        "normal": 60,
+        "pure": 120
+      },
+      "map_per_minute": 4800
+    }
+  ],
+  "map_max_per_minute": 4800
+}
+--- stderr

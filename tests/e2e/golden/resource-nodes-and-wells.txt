@@ -1,0 +1,17 @@
+$ fac resource 'Crude Oil'
+exit: 0
+--- stdout
+Crude Oil (Desc_LiquidOil_C)
+Form: liquid   Unit: m3
+
+On the map (map data version 1796743281):
+  Resource nodes   30  (10 impure, 12 normal, 8 pure)
+  Well satellites  18  (8 impure, 6 normal, 4 pure)    in 3 wells
+
+Extraction at 100% clock speed (m3 per minute):
+  Extractor                Stands on        Each (impure / normal / pure)  Whole map
+  Oil Extractor            resource nodes   60 / 120 / 240                 3960
+  Resource Well Extractor  well satellites  30 / 60 / 120                  1080
+
+Map maximum: 5040 m3 per minute, with the fastest extractor on every node and satellite.
+--- stderr

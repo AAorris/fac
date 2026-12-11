@@ -30,7 +30,7 @@ end-to-end tests, and its properties are tested.
 | Level | Primitive | Status |
 |---|---|---|
 | L0 | **Data ingest.** The docs processor turns `bootstrap/docs.json` into the dataset fac embeds. | Step 1 (no-op pass-through) done |
-| L1 | **Primitives.** Items, raw resources, recipes, machines, and their per-minute rates, described by `fac`. | Step 1 done |
+| L1 | **Primitives.** Items, raw resources, recipes, machines, and their per-minute rates; the map's resource nodes and wells by purity, and what each extractor yields from them. Described by `fac`. | Step 1 done; map data done |
 | L2 | **Relations.** The recipe graph: producers and consumers of each item, reachability from raw resources, tiers, loops. | Next |
 | L3 | **One chain.** A target rate with one fixed recipe per item gives machine counts, raw inputs, power, and byproducts, exactly. | |
 | L4 | **Best mix.** An exact rational linear program over all recipes, with objectives (raw use, power, machine count) and constraints (resource caps, banned or locked recipes). | |
@@ -59,6 +59,21 @@ before the level named.
 - **Alternates are marked two inconsistent ways** in docs.json (key prefix
   and display name). fac counts either (`isAlternate` in `src/docs/docs.zig`).
   Which alternates a player has unlocked is a later input, not data.
+
+And of mapdata.json, found when fac learned the map:
+
+- **Purity multipliers are not in either file.** fac owns the game's rule,
+  impure ×½, normal ×1, pure ×2, in one place (`Purity.multiplier` in
+  `src/catalog/catalog.zig`).
+- **Map limits are at 100% clock, without belts or pipes.** Overclocking and
+  the conveyor and pipe throughput that caps a fast miner belong with L5 and
+  L6; until then "map maximum" is the 100% figure.
+- **A well needs a pressurizer per core** to run any of its satellites. fac
+  counts wells (17) but not their power. Needed with the 0 MW gap above.
+- **Geysers are skipped.** They sit among the wells with no resource and
+  belong to geothermal power, with L5.
+- **The `obstructed` flag is ignored.** Every node that has it says false;
+  fac counts every node as usable.
 
 ## Quality bar
 
@@ -100,9 +115,10 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 
 ### Q4 Architecture
 
-- **Q4.1** Dependencies point one way: `core` ← `catalog` ← `docs` ← `cli` ←
-  `main.zig`. `catalog` never parses bytes; `docs` never prints; `cli` never
-  reads `docs.json`'s format.
+- **Q4.1** Dependencies point one way: `core` ← `catalog` ← `docs` and
+  `mapdata` ← `cli` ← `main.zig`. `catalog` never parses bytes; decoders
+  never print and never import each other; `cli` never reads either file's
+  format.
 - **Q4.2** `src/main.zig` only wires. Feature logic lives in the module that
   owns it.
 - **Q4.3** The docs processor (`src/docs_processor/`) imports only `std`. It

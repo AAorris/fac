@@ -37,6 +37,14 @@
     .{ .name = "resources", .args = .{"resources"} },
     .{ .name = "resources-json", .args = .{ "resources", "--json" } },
 
+    // One resource on the map: nodes and wells by purity, and map limits.
+    .{ .name = "resource-iron-ore", .args = .{ "resource", "iron", "ore" } },
+    .{ .name = "resource-nodes-and-wells", .args = .{ "resource", "Crude Oil" } },
+    .{ .name = "resource-water", .args = .{ "resource", "Desc_Water_C" } },
+    .{ .name = "resource-json", .args = .{ "resource", "nitrogen-gas", "--json" } },
+    .{ .name = "resource-not-raw", .args = .{ "resource", "iron", "plate" } },
+    .{ .name = "resource-not-found", .args = .{ "resource", "ore" } },
+
     // Usage errors exit 2 and print nothing on stdout.
     .{ .name = "error-unknown-command", .args = .{"plan"} },
     .{ .name = "error-unknown-flag", .args = .{ "items", "--all" } },

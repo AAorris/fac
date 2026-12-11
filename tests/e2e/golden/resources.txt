@@ -1,18 +1,20 @@
 $ fac resources
 exit: 0
 --- stdout
-Name          Form    Extracted by (per minute, normal node)           Key
-Bauxite       solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreBauxite_C
-Caterium Ore  solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreGold_C
-Coal          solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_Coal_C
-Copper Ore    solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreCopper_C
-Crude Oil     liquid  Oil Extractor 120, Resource Well Extractor 60    Desc_LiquidOil_C
-Iron Ore      solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreIron_C
-Limestone     solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_Stone_C
-Nitrogen Gas  gas     Resource Well Extractor 60                       Desc_NitrogenGas_C
-Raw Quartz    solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_RawQuartz_C
-SAM           solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_SAM_C
-Sulfur        solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_Sulfur_C
-Uranium       solid   Miner Mk.1 60, Miner Mk.2 120, Miner Mk.3 240    Desc_OreUranium_C
-Water         liquid  Resource Well Extractor 60, Water Extractor 120  Desc_Water_C
+Map data version 1796743281. Purity counts are impure/normal/pure; rates are at 100% clock.
+
+Name          Form    Nodes     Well satellites  Map max per minute  Key
+Bauxite       solid   5/6/6     -                4920                Desc_OreBauxite_C
+Caterium Ore  solid   0/9/8     -                6000                Desc_OreGold_C
+Coal          solid   15/31/16  -                16920               Desc_Coal_C
+Copper Ore    solid   13/29/13  -                14760               Desc_OreCopper_C
+Crude Oil     liquid  10/12/8   8/6/4            5040                Desc_LiquidOil_C
+Iron Ore      solid   39/42/46  -                36840               Desc_OreIron_C
+Limestone     solid   15/50/29  -                27720               Desc_Stone_C
+Nitrogen Gas  gas     -         2/7/36           4800                Desc_NitrogenGas_C
+Raw Quartz    solid   3/7/7     -                5400                Desc_RawQuartz_C
+SAM           solid   10/6/3    -                4080                Desc_SAM_C
+Sulfur        solid   6/5/5     -                4320                Desc_Sulfur_C
+Uranium       solid   3/2/0     -                840                 Desc_OreUranium_C
+Water         liquid  -         7/12/36          unlimited           Desc_Water_C
 --- stderr

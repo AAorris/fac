@@ -8,8 +8,10 @@ const fac = @import("fac");
 /// Budgets in milliseconds, read from budgets.zon.
 const Budgets = struct {
     decode_ms: f64,
+    map_decode_ms: f64,
     help_cold_ms: f64,
     recipe_cold_ms: f64,
+    resources_cold_ms: f64,
 };
 
 const warmup_runs = 2;
@@ -41,10 +43,18 @@ pub fn main(init: std.process.Init) !u8 {
         return err;
     };
 
+    // The map decodes against a catalog, so decode one first, untimed.
+    var catalog_arena: std.heap.ArenaAllocator = .init(init.gpa);
+    defer catalog_arena.deinit();
+    var docs_diagnostic: fac.docs.Diagnostic = .{};
+    const catalog = try fac.docs.decode(catalog_arena.allocator(), fac.dataset, &docs_diagnostic);
+
     const results = [_]Result{
         try measure(io, "decode dataset (in process)", budgets.decode_ms, decodeOnce, .{init.gpa}),
+        try measure(io, "decode map (in process)", budgets.map_decode_ms, decodeMapOnce, .{ init.gpa, &catalog }),
         try measure(io, "fac help (cold process)", budgets.help_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{"help"} }),
         try measure(io, "fac recipe (cold process)", budgets.recipe_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "recipe", "iron-plate" } }),
+        try measure(io, "fac resources (cold process)", budgets.resources_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{"resources"} }),
     };
 
     try out.print("{s: <30}{s: >11}{s: >11}{s: >11}  result\n", .{ "benchmark", "median", "min", "budget" });
@@ -78,6 +88,14 @@ fn measure(io: std.Io, name: []const u8, budget_ms: f64, comptime func: anytype,
     }
     std.mem.sort(f64, &samples, {}, std.sort.asc(f64));
     return .{ .name = name, .median_ms = samples[measured_runs / 2], .min_ms = samples[0], .budget_ms = budget_ms };
+}
+
+fn decodeMapOnce(gpa: std.mem.Allocator, catalog: *const fac.catalog.Catalog) !void {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    var diagnostic: fac.mapdata.Diagnostic = .{};
+    const map = try fac.mapdata.decode(arena.allocator(), fac.map_dataset, catalog.items, &diagnostic);
+    std.mem.doNotOptimizeAway(map.nodes.len);
 }
 
 fn decodeOnce(gpa: std.mem.Allocator) !void {
