@@ -192,7 +192,7 @@ const Flag = enum {
             .resource => "only nodes of this resource",
             .near => "only those near this map position, nearest first",
             .within => "the radius for --near (default 300)",
-            .state => "the log to read and append (default " ++ default_state_path ++ ")",
+            .state => "the log to use (default " ++ default_state_path ++ ")",
             .at => "replay only the first n events",
         };
     }
@@ -222,17 +222,17 @@ const specs = [_]Spec{
     .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json}, .example = "fac resources --json" },
     .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json}, .example = "fac resource iron ore --json" },
     .{ .command = .nodes, .usage = "nodes", .summary = "List map nodes and wells with their positions", .flags = &.{ .json, .resource, .near, .within }, .example = "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json" },
-    .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --json" },
-    .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --json" },
-    .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --json" },
-    .{ .command = .state_pipe, .usage = "state pipe <Mk>", .summary = "Log the fastest pipeline you have unlocked", .takes_query = true, .operand = state.expected(.pipe), .flags = &.{ .json, .state }, .example = "fac state pipe 1 --json" },
-    .{ .command = .state_origin, .usage = "state origin \"<x> / <y>\"", .summary = "Log where you build, as the map shows it", .takes_query = true, .operand = state.expected(.origin), .flags = &.{ .json, .state }, .example = "fac state origin \"-104,000 / -203,000\" --json" },
-    .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --json" },
-    .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --json" },
-    .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --json" },
-    .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --json" },
-    .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state", .flags = &.{ .json, .state, .at }, .example = "fac state show --json" },
-    .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --json" },
+    .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
+    .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
+    .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
+    .{ .command = .state_pipe, .usage = "state pipe <Mk>", .summary = "Log the fastest pipeline you have unlocked", .takes_query = true, .operand = state.expected(.pipe), .flags = &.{ .json, .state }, .example = "fac state pipe 1 --state example.state --json" },
+    .{ .command = .state_origin, .usage = "state origin \"<x> / <y>\"", .summary = "Log where you build, as the map shows it", .takes_query = true, .operand = state.expected(.origin), .flags = &.{ .json, .state }, .example = "fac state origin \"-104,000 / -203,000\" --state example.state --json" },
+    .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --state example.state --json" },
+    .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
+    .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
+    .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
+    .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
+    .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
     .{ .command = .help, .usage = "help", .summary = "Show this help", .flags = &.{.json}, .example = "fac help --json" },
     .{ .command = .version, .usage = "version", .summary = "Show fac's version", .flags = &.{.json}, .example = "fac version --json" },
 };
@@ -261,7 +261,11 @@ fn flagLine(comptime flag: Flag) []const u8 {
         const commands = commandsTaking(flag);
         if (commands.len == specs.len) return flag.help();
         const group = std.mem.cutScalar(u8, @tagName(commands[0]), '_') orelse .{ "", "" };
-        const grouped = commands.len > 1 and group[0].len > 0 and for (commands) |command| {
+        var in_group = 0;
+        for (specs) |spec| {
+            if (std.mem.startsWith(u8, @tagName(spec.command), group[0] ++ "_")) in_group += 1;
+        }
+        const grouped = commands.len > 1 and group[0].len > 0 and commands.len == in_group and for (commands) |command| {
             if (!std.mem.startsWith(u8, @tagName(command), group[0] ++ "_")) break false;
         } else true;
         if (grouped) return group[0] ++ ": " ++ flag.help();
@@ -363,7 +367,9 @@ const HelpSnapshot = struct {
                 .usage = spec.usage,
                 .summary = spec.summary,
                 // The usage after the command's name: `<name or key>`.
-                .query = if (spec.takes_query) spec.usage[commandName(spec.command).len + 1 ..] else null,
+                // The usage after the command's name, without shell quotes:
+                // `<name or key>`, `<x> / <y>`.
+                .query = if (spec.takes_query) std.mem.trim(u8, spec.usage[commandName(spec.command).len + 1 ..], "\"") else null,
                 .flags = flags,
                 .example = spec.example,
             }};
@@ -470,7 +476,7 @@ const UsageError = union(enum) {
             .missing_value => |name| try writer.print("{s} needs a value", .{name}),
             .repeated_flag => |name| try writer.print("{s} is given twice", .{name}),
             .missing_query => |e| try writer.print("'{s}' needs {s}", .{ e.command, e.operand }),
-            .missing_subcommand => |name| try writer.print("'{s}' needs a subcommand: {s}", .{ name, state_subcommands }),
+            .missing_subcommand => |name| try writer.print("'{s}' needs a subcommand right after it: {s}", .{ name, state_subcommands }),
             .unexpected_argument => |e| try writer.print("'{s}' takes no arguments, but got '{s}'", .{ e.command, e.argument }),
         }
     }
@@ -1246,7 +1252,7 @@ const StateSnapshot = struct {
     };
 
     fn text(s: StateSnapshot, out: *Output) Error!void {
-        try out.safe(s.path);
+        try writeSafe(out.w, s.path);
         if (!s.exists) {
             try out.w.writeAll(" does not exist yet, so nothing is set.\n\n");
         } else if (s.replayed == s.events) {
@@ -1300,20 +1306,20 @@ const LoggedSnapshot = struct {
     number: ?usize,
     /// As the log writes it.
     event: []const u8,
-    /// For an undo, the event it cancels.
-    cancels: ?Cancelled,
-
-    const Cancelled = struct { number: usize, event: []const u8 };
+    /// For an undo, the number of the event it cancels, as `state log`
+    /// gives it, and that event's log line.
+    undoes: ?usize,
+    undone_event: ?[]const u8,
 
     fn text(s: LoggedSnapshot, out: *Output) Error!void {
         if (s.number) |number| {
             try out.w.print("Logged event {d} to ", .{number});
-            try out.safe(s.path);
+            try writeSafe(out.w, s.path);
             try out.w.print(": {s}", .{s.event});
-            if (s.cancels) |c| try out.w.print(", which cancels event {d}: {s}", .{ c.number, c.event });
+            if (s.undoes) |n| try out.w.print(", which cancels event {d}: {s}", .{ n, s.undone_event.? });
         } else {
             try out.w.writeAll("No change, so nothing was logged: ");
-            try out.safe(s.path);
+            try writeSafe(out.w, s.path);
             try out.w.print(" already says {s}.", .{s.event});
         }
         try out.w.writeByte('\n');
@@ -1338,7 +1344,7 @@ const EventsSnapshot = struct {
     };
 
     fn text(s: EventsSnapshot, out: *Output) Error!void {
-        try out.safe(s.path);
+        try writeSafe(out.w, s.path);
         if (!s.exists) {
             try out.w.writeAll(" does not exist yet: no events.\n");
             return;
@@ -1907,7 +1913,7 @@ const Session = struct {
                 return exit_failed;
             };
         } else if ((try state.replay(ctx.arena, log.events)).eql(try state.replay(ctx.arena, events))) {
-            return session.emit(LoggedSnapshot{ .path = path, .logged = false, .number = null, .event = line.written(), .cancels = null });
+            return session.emit(LoggedSnapshot{ .path = path, .logged = false, .number = null, .event = line.written(), .undoes = null, .undone_event = null });
         }
         const separator = if (bytes.len > 0 and bytes[bytes.len - 1] != '\n') "\n" else "";
         const appended = try std.mem.concat(ctx.arena, u8, &.{ separator, line.written(), "\n" });
@@ -1931,13 +1937,20 @@ const Session = struct {
             try session.cannot("write", path, err);
             return exit_failed;
         };
-        var cancelled: ?LoggedSnapshot.Cancelled = null;
+        var undone_event: ?[]const u8 = null;
         if (cancels) |target| {
             var text: Writer.Allocating = .init(ctx.arena);
             try state.log.writeEvent(&text.writer, events[target], session.world());
-            cancelled = .{ .number = target + 1, .event = text.written() };
+            undone_event = text.written();
         }
-        return session.emit(LoggedSnapshot{ .path = path, .logged = true, .number = events.len, .event = line.written(), .cancels = cancelled });
+        return session.emit(LoggedSnapshot{
+            .path = path,
+            .logged = true,
+            .number = events.len,
+            .event = line.written(),
+            .undoes = if (cancels) |target| target + 1 else null,
+            .undone_event = undone_event,
+        });
     }
 
     /// The alternate recipe `query` names. "pure iron ingot" finds
@@ -2067,8 +2080,8 @@ const Log = struct {
     events: []const state.Event,
 };
 
-/// Writes text from outside fac, such as a path, with control characters
-/// dropped, as `Output.safe` does.
+/// Writes text from outside fac, such as a path, on one line: every control
+/// character, newlines included, is dropped.
 fn writeSafe(writer: *Writer, text: []const u8) Writer.Error!void {
     for (text) |char| {
         if (char >= 0x20 and char != 0x7F) try writer.writeByte(char);
@@ -2415,6 +2428,17 @@ test "state commands append events that show replays" {
     const nothing = try runInDir(a, dir, &.{ "state", "undo" });
     try testing.expectEqual(exit_failed, nothing.code);
     try testing.expectEqualStrings("fac: nothing to undo in fac.state\n", nothing.stderr);
+
+    // A path with a newline in it stays on one line of text output.
+    for ([_][]const [:0]const u8{
+        &.{ "state", "tier", "1", "--state", "two\nlines" },
+        &.{ "state", "show", "--state", "two\nlines" },
+        &.{ "state", "log", "--state", "two\nlines" },
+    }) |args| {
+        const result = try runInDir(a, dir, args);
+        try testing.expectEqual(exit_ok, result.code);
+        try testing.expect(std.mem.find(u8, result.stdout, "twolines") != null);
+    }
 }
 
 test "state commands refuse bad values, lookups, and logs" {
@@ -2425,7 +2449,7 @@ test "state commands refuse bad values, lookups, and logs" {
     defer tmp.cleanup();
     const dir = tmp.dir;
     const usage = [_]struct { args: []const [:0]const u8, message: []const u8 }{
-        .{ .args = &.{"state"}, .message = "'state' needs a subcommand: tier, power, belt, pipe, origin, radius, claim, unlock, undo, show, log" },
+        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, undo, show, log" },
         .{ .args = &.{ "state", "teir", "3" }, .message = "unknown command 'state teir'" },
         .{ .args = &.{ "state", "tier" }, .message = "'state tier' needs a tier from 0 to 9" },
         .{ .args = &.{ "state", "tier", "10" }, .message = "state tier '10' is not a tier from 0 to 9" },

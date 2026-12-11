@@ -41,7 +41,9 @@ pub fn decode(arena: Allocator, bytes: []const u8, world: World, diagnostic: *Di
         return error.InvalidLog;
     }
     var events: std.ArrayList(Event) = .empty;
-    var lines = std.mem.splitScalar(u8, bytes, '\n');
+    // Some Windows editors start a UTF-8 file with a byte order mark.
+    const text = if (std.mem.startsWith(u8, bytes, "\xEF\xBB\xBF")) bytes[3..] else bytes;
+    var lines = std.mem.splitScalar(u8, text, '\n');
     var number: usize = 0;
     while (lines.next()) |raw| {
         number += 1;
@@ -188,6 +190,7 @@ test "a log reads one event per line, skipping blanks and comments" {
         .{ .tier = 4 },
     }, events);
     try testing.expectEqual(@as(usize, 0), (try decodeForTest(arena.allocator(), "")).len);
+    try testing.expectEqualSlices(Event, &.{.{ .tier = 1 }}, try decodeForTest(arena.allocator(), "\xEF\xBB\xBFtier 1\n"));
 }
 
 test "a bad line is refused with its number and why" {

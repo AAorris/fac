@@ -8,10 +8,8 @@ exit: 0
   "logged": true,
   "number": 3,
   "event": "undo",
-  "cancels": {
-    "number": 2,
-    "event": "tier 4"
-  }
+  "undoes": 2,
+  "undone_event": "tier 4"
 }
 --- stderr
 --- file fac.state

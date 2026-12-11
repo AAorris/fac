@@ -6,7 +6,8 @@ exit: 0
   "logged": true,
   "number": 1,
   "event": "tier 3",
-  "cancels": null
+  "undoes": null,
+  "undone_event": null
 }
 --- stderr
 --- file fac.state

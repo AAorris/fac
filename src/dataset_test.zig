@@ -418,7 +418,7 @@ test "every example in 'fac help --json' runs on the real data" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    // State examples log to fac.state here, in order: unlock, then undo.
+    // State examples log to example.state here, in order, so undo has an event to cancel.
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
     const help = try runFac(a, &.{ "help", "--json" });

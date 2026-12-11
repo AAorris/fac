@@ -112,7 +112,7 @@ exit: 0
         "--json",
         "--state"
       ],
-      "example": "fac state tier 3 --json"
+      "example": "fac state tier 3 --state example.state --json"
     },
     {
       "name": "state power",
@@ -123,7 +123,7 @@ exit: 0
         "--json",
         "--state"
       ],
-      "example": "fac state power 300 --json"
+      "example": "fac state power 300 --state example.state --json"
     },
     {
       "name": "state belt",
@@ -134,7 +134,7 @@ exit: 0
         "--json",
         "--state"
       ],
-      "example": "fac state belt 2 --json"
+      "example": "fac state belt 2 --state example.state --json"
     },
     {
       "name": "state pipe",
@@ -145,18 +145,18 @@ exit: 0
         "--json",
         "--state"
       ],
-      "example": "fac state pipe 1 --json"
+      "example": "fac state pipe 1 --state example.state --json"
     },
     {
       "name": "state origin",
       "usage": "state origin \"<x> / <y>\"",
       "summary": "Log where you build, as the map shows it",
-      "query": "\"<x> / <y>\"",
+      "query": "<x> / <y>",
       "flags": [
         "--json",
         "--state"
       ],
-      "example": "fac state origin \"-104,000 / -203,000\" --json"
+      "example": "fac state origin \"-104,000 / -203,000\" --state example.state --json"
     },
     {
       "name": "state radius",
@@ -167,7 +167,7 @@ exit: 0
         "--json",
         "--state"
       ],
-      "example": "fac state radius 500 --json"
+      "example": "fac state radius 500 --state example.state --json"
     },
     {
       "name": "state claim",
@@ -178,7 +178,7 @@ exit: 0
         "--json",
         "--state"
       ],
-      "example": "fac state claim BP_ResourceNode632 --json"
+      "example": "fac state claim BP_ResourceNode632 --state example.state --json"
     },
     {
       "name": "state unlock",
@@ -189,7 +189,7 @@ exit: 0
         "--json",
         "--state"
       ],
-      "example": "fac state unlock pure iron ingot --json"
+      "example": "fac state unlock pure iron ingot --state example.state --json"
     },
     {
       "name": "state undo",
@@ -200,7 +200,7 @@ exit: 0
         "--json",
         "--state"
       ],
-      "example": "fac state undo --json"
+      "example": "fac state undo --state example.state --json"
     },
     {
       "name": "state show",
@@ -212,7 +212,7 @@ exit: 0
         "--state",
         "--at"
       ],
-      "example": "fac state show --json"
+      "example": "fac state show --state example.state --json"
     },
     {
       "name": "state log",
@@ -223,7 +223,7 @@ exit: 0
         "--json",
         "--state"
       ],
-      "example": "fac state log --json"
+      "example": "fac state log --state example.state --json"
     },
     {
       "name": "help",
@@ -335,7 +335,7 @@ exit: 0
     {
       "name": "--state",
       "value": "<path>",
-      "help": "the log to read and append (default fac.state)",
+      "help": "the log to use (default fac.state)",
       "commands": [
         "state tier",
         "state power",

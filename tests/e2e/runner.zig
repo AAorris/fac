@@ -126,8 +126,9 @@ pub fn main(init: std.process.Init) !u8 {
 fn runCase(arena: std.mem.Allocator, io: std.Io, work: std.Io.Dir, fac_path: []const u8, case: Case) ![]const u8 {
     try work.deleteTree(io, case.name);
     var dir = try work.createDirPathOpen(io, case.name, .{ .open_options = .{ .iterate = true } });
-    defer dir.close(io);
+    // Deferred in this order, the directory is closed before it is deleted.
     defer work.deleteTree(io, case.name) catch {}; // a leftover is cleared by the next run
+    defer dir.close(io);
 
     var transcript: std.Io.Writer.Allocating = .init(arena);
     const w = &transcript.writer;

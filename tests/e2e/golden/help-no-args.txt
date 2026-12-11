@@ -38,7 +38,7 @@ Flags:
   --resource <name or key>   nodes: only nodes of this resource
   --near "<x> / <y>"         nodes: only those near this map position, nearest first
   --within <meters>          nodes: the radius for --near (default 300)
-  --state <path>             state: the log to read and append (default fac.state)
+  --state <path>             state: the log to use (default fac.state)
   --at <n>                   state show: replay only the first n events
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
