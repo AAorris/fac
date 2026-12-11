@@ -55,6 +55,7 @@ zig build ir-check              # fail if src/data/fac.zon is stale (needs boots
 | `src/mapdata/` | Decoding mapdata.json's resource nodes and well satellites into a map | `std`, `core`, `catalog` |
 | `src/resolve/` | Recipe roles, the default recipe rule, and the unconstrained resolver (ROADMAP.md step 3) | `std`, `core`, `catalog` |
 | `src/state/` | The player's state as an event log: events, the pure `replay`, and the log's text format (ROADMAP.md step 5) | `std`, `core`, `catalog` |
+| `src/plan/` | The plan: whole machines, power, extraction on nodes in reach, belts and pipes, and the state's limits, on top of the resolver (ROADMAP.md step 6) | `std`, `core`, `catalog`, `resolve`, `state` |
 | `src/cli/` | Arguments, commands, snapshots, text and JSON output; reading and appending the state log | all of the above |
 | `src/fac.zig` | Library front door | |
 | `src/main.zig` | Wiring only: process, streams, exit code | `fac`, `dataset` |

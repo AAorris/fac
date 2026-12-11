@@ -16,6 +16,7 @@ const MapPoint = map_point.MapPoint;
 const MapNumber = map_point.MapNumber;
 const cmToMeters = map_point.cmToMeters;
 const state = @import("../state/state.zig");
+const plan = @import("../plan/plan.zig");
 
 const Catalog = catalog.Catalog;
 
@@ -100,6 +101,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .resources => session.listResources(),
         .resource => session.showResource(parsed.query),
         .nodes => session.listNodes(parsed),
+        .plan => session.showPlan(parsed),
         .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_undo => session.logEvent(parsed),
         .state_show => session.showState(parsed),
         .state_log => session.listEvents(parsed),
@@ -113,6 +115,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
 const Command = enum {
     help,
     version,
+    plan,
     items,
     item,
     recipes,
@@ -213,6 +216,7 @@ const Spec = struct {
 };
 
 const specs = [_]Spec{
+    .{ .command = .plan, .usage = "plan <item> <rate>", .summary = "Plan making an item at a rate per minute under your state", .takes_query = true, .operand = "an item and a rate per minute, such as 'heavy modular frame 1'", .flags = &.{ .json, .state }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
     .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json}, .example = "fac items --json" },
     .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
     .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
@@ -318,7 +322,7 @@ const HelpSnapshot = struct {
     flags: []const FlagHelp,
     exit_codes: []const ExitCodeHelp = &.{
         .{ .code = exit_ok, .meaning = "success: the result is on stdout" },
-        .{ .code = exit_failed, .meaning = "the query failed (not found, ambiguous, or the wrong kind of thing); why is on stderr" },
+        .{ .code = exit_failed, .meaning = "the query failed (not found, ambiguous, the wrong kind of thing, or a plan that does not fit); why is on stderr" },
         .{ .code = exit_usage, .meaning = "usage error: the arguments are wrong; why is on stderr" },
     },
     notes: []const u8,
@@ -329,7 +333,8 @@ const HelpSnapshot = struct {
         break :blk "With --json, a failure prints nothing on stdout and one JSON object on stderr: " ++
             "{error, message, exit_code, query, candidates}. error is one of " ++ reasons ++
             ". candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous " ++
-            "(pick one by key), the nearest commands or flags when usage, the one thing found when not_raw.";
+            "(pick one by key), the nearest commands or flags when usage, the one thing found when not_raw. " ++
+            "infeasible (a plan that does not fit your state) adds limits, the binding ones, and plan, the whole plan.";
     },
 
     fn text(_: HelpSnapshot, out: *Output) Error!void {
@@ -410,6 +415,9 @@ const Parsed = struct {
     /// For `state` commands that log a value: the event, read from `query`.
     /// Claims and unlocks are looked up later, since they need the data.
     event: ?state.Event = null,
+    /// For `plan`: the rate per minute, the query's last word; `query` is
+    /// then the item.
+    rate: ?Rational = null,
 };
 
 /// The log `fac state` reads and appends when `--state` is not given.
@@ -606,6 +614,21 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         return error.Usage;
     }
     parsed.query = words.items;
+    if (spec.command == .plan) {
+        // The rate is the last word; a last word with no digit is part of
+        // the item's name, so the rate is missing.
+        const cut = std.mem.findScalarLast(u8, parsed.query, ' ');
+        const text = parsed.query[if (cut) |at| at + 1 else 0..];
+        if (cut == null or std.mem.findAny(u8, text, "0123456789") == null) {
+            usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
+            return error.Usage;
+        }
+        parsed.rate = plan.parseRate(text) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "plan rate", .value = text, .expected = plan.expected_rate } };
+            return error.Usage;
+        };
+        parsed.query = parsed.query[0..cut.?];
+    }
     if (spec.command.eventKind()) |kind| switch (kind) {
         .claim, .unlock => {}, // looked up in the data
         .undo => parsed.event = .undo,
@@ -706,6 +729,10 @@ const Failure = struct {
     /// match, any of whose keys picks one. `usage`: the nearest commands or
     /// flags to an unknown one. `not_raw`: the one thing the query found.
     candidates: []const Ref = &.{},
+    /// `infeasible` only: the limits that bind, and the whole plan, as
+    /// `fac plan` prints it when the plan fits. Left out of other failures.
+    limits: ?[]const PlanSnapshot.LimitRow = null,
+    plan: ?*const PlanSnapshot = null,
 
     const Reason = enum {
         /// The arguments are wrong (exit 2).
@@ -716,6 +743,8 @@ const Failure = struct {
         ambiguous,
         /// The thing exists but is not a raw resource.
         not_raw,
+        /// A plan does not fit the limits in the player's state.
+        infeasible,
         /// Any other failure; the message says why.
         failed,
     };
@@ -736,6 +765,20 @@ const Failure = struct {
         return .{ .@"error" = if (code == exit_usage) .usage else .failed, .message = message.items, .exit_code = code };
     }
 
+    /// The JSON object: every field, but `limits` and `plan` only when set.
+    pub fn jsonStringify(f: Failure, jw: anytype) !void {
+        try jw.beginObject();
+        inline for (comptime std.meta.fieldNames(Failure)) |name| {
+            const value = @field(f, name);
+            const optional = comptime std.mem.eql(u8, name, "limits") or std.mem.eql(u8, name, "plan");
+            if (!optional or value != null) {
+                try jw.objectField(name);
+                try jw.write(value);
+            }
+        }
+        try jw.endObject();
+    }
+
     /// Writes the failure to `w`, as JSON or text, and returns its exit code.
     fn write(f: Failure, w: *Writer, json: bool) Error!u8 {
         if (json) {
@@ -750,8 +793,8 @@ const Failure = struct {
                 try w.writeAll("Did you mean:\n");
                 break :blk f.candidates;
             } else f.candidates,
-            // The message names the one thing found.
-            .not_raw, .failed => &.{},
+            // The message names the one thing found, or every limit.
+            .not_raw, .infeasible, .failed => &.{},
         };
         for (listed) |ref| {
             if (std.mem.eql(u8, ref.key, ref.name)) {
@@ -763,7 +806,7 @@ const Failure = struct {
         switch (f.@"error") {
             .ambiguous => try w.writeAll("Use a key to pick one.\n"),
             .usage => try w.writeAll("Run 'fac help' for usage.\n"),
-            .not_found, .not_raw, .failed => {},
+            .not_found, .not_raw, .infeasible, .failed => {},
         }
         return f.exit_code;
     }
@@ -1374,6 +1417,329 @@ const EventsSnapshot = struct {
             try table.row(&.{ try out.int(row.number), row.event, note });
         }
         try table.finish();
+    }
+};
+
+/// An item and a rate per minute, in its unit.
+const ItemFlow = struct {
+    item: Ref,
+    unit: []const u8,
+    per_minute: Rational,
+};
+
+/// A plan (`fac plan`, ROADMAP.md step 6): the flow tree, the steps and
+/// extraction behind it, every limit the state sets, and the totals. When
+/// it does not fit, `--json` puts this whole object in the failure's
+/// `plan`.
+const PlanSnapshot = struct {
+    item: Ref,
+    unit: []const u8,
+    per_minute: Rational,
+    /// The state the plan was made under.
+    state: PlanState,
+    /// Whether no limit binds. When one does, fac exits 1.
+    fits: bool,
+    /// Every limit the state sets, binding or not: power first, then each
+    /// extracted resource, in key order.
+    limits: []const LimitRow,
+    /// The flow tree, top down: the goal at depth 0, and below each item
+    /// the items its step uses, at depth + 1.
+    flow: []const FlowRow,
+    /// Each default recipe that runs, in resolution order: a step comes
+    /// before the steps that feed it. `flow` rows point here by index.
+    steps: []const StepRow,
+    /// Each raw resource, in key order. `flow` rows point here by index.
+    extraction: []const ExtractionRow,
+    /// Items no recipe fac knows makes, in key order.
+    taken_in: []const ItemFlow,
+    /// Made beyond what the plan uses, such as byproducts, in key order.
+    surplus: []const ItemFlow,
+    totals: Totals,
+    /// What the plan assumes or leaves out, in words.
+    notes: []const []const u8,
+
+    const PlanState = struct {
+        path: []const u8,
+        exists: bool,
+        events: usize,
+        power_mw: ?Rational,
+        belt: ?u8,
+        pipe: ?u8,
+        origin: ?MapPoint,
+        radius_m: ?Rational,
+        claimed: usize,
+        unlocked: usize,
+    };
+
+    const LimitRow = struct {
+        kind: @FieldType(plan.Limit, "kind"),
+        /// For supply: the raw resource.
+        resource: ?Ref,
+        /// `MW` for power; the resource's unit, per minute, for supply.
+        unit: []const u8,
+        /// For supply: `reach` (nodes within the radius, and claimed ones)
+        /// or `map` (no reach is set: every node on the map).
+        scope: ?plan.Scope,
+        needed: Rational,
+        available: Rational,
+        binding: bool,
+        message: []const u8,
+    };
+
+    const FlowRow = struct {
+        depth: u32,
+        item: Ref,
+        unit: []const u8,
+        /// On the edge to the row above, at depth - 1; for the goal, out.
+        per_minute: Rational,
+        /// What the whole plan uses of the item.
+        total_per_minute: Rational,
+        /// The item's first row. Only a first row has its inputs below it.
+        first: bool,
+        source: plan.Source,
+        /// Index into `steps`, for `recipe`.
+        step: ?u32,
+        /// Whether this row shows its step, with the step's inputs below.
+        shows_step: bool,
+        /// Index into `extraction`, for `extracted`.
+        extraction: ?u32,
+        /// Made by steps other than the item's default.
+        byproduct_per_minute: Rational,
+        /// The belt or pipe this edge takes.
+        line: plan.Line,
+    };
+
+    const StepRow = struct {
+        recipe: Ref,
+        machine: Ref,
+        /// The items this step is the default recipe for.
+        makes: []const Ref,
+        /// Whole machines, all at `clock_percent`.
+        machines: u64,
+        clock_percent: Rational,
+        /// Machines at 100% clock, exactly.
+        machines_exact: Rational,
+        /// At most: `machines_exact` at the machine's 100% draw.
+        power_mw: Rational,
+        inputs: []const ItemFlow,
+        outputs: []const ItemFlow,
+        /// Alternates in the state that also make what this step makes.
+        /// Not used: plans use default recipes.
+        unlocked_alternates: []const Ref,
+    };
+
+    const ExtractionRow = struct {
+        resource: Ref,
+        unit: []const u8,
+        per_minute: Rational,
+        /// The slowest extractor that works the resource.
+        machine: Ref,
+        site: catalog.Site,
+        /// One per node, all at `clock_percent`.
+        machines: u64,
+        clock_percent: Rational,
+        machines_exact: Rational,
+        power_mw: Rational,
+        /// `unlimited` (water), `map`, or `reach`.
+        scope: plan.Scope,
+        /// What the scope gives at 100% clock; null when unlimited.
+        available_per_minute: ?Rational,
+        /// The nodes picked: richest first, then claimed, then nearest.
+        nodes: []const NodeRow,
+        /// Without a reach, extractors counted on the map's other nodes
+        /// by purity, richest first, for the player to pick.
+        assumed_nodes: catalog.PurityCounts,
+    };
+
+    const NodeRow = struct {
+        id: []const u8,
+        purity: catalog.Purity,
+        claimed: bool,
+        position: Point,
+        /// From the origin, rounded down to the centimeter; null without
+        /// an origin.
+        distance_m: ?Rational,
+        /// What the extractor yields here at 100% clock.
+        per_minute: Rational,
+    };
+
+    const Totals = struct {
+        /// At most: every step and extractor.
+        power_mw: Rational,
+        /// Each raw resource extracted.
+        raw: []const ItemFlow,
+        /// Whole machines by kind, in name order.
+        machines: []const MachineTotal,
+        /// The fastest belt and pipe Mk any edge takes; null when none.
+        belt_mk: ?u8,
+        pipe_mk: ?u8,
+    };
+
+    const MachineTotal = struct { machine: Ref, count: u64 };
+
+    fn text(s: PlanSnapshot, out: *Output) Error!void {
+        const w = out.w;
+        try w.print("Plan: {s} per minute.\n", .{try amountText(out, s.per_minute, s.unit, s.item.name)});
+        try w.writeAll("State: ");
+        try writeSafe(w, s.state.path);
+        if (!s.state.exists) {
+            try w.writeAll(" does not exist yet, so only the map limits the plan.\n");
+        } else {
+            var parts: std.ArrayList([]const u8) = .empty;
+            const st = s.state;
+            if (st.power_mw) |p| try parts.append(out.arena, try out.arena.print("power {f} MW", .{p}));
+            if (st.belt) |mk| try parts.append(out.arena, try out.arena.print("belt Mk {d}", .{mk}));
+            if (st.pipe) |mk| try parts.append(out.arena, try out.arena.print("pipe Mk {d}", .{mk}));
+            if (st.origin) |o| try parts.append(out.arena, try out.arena.print("origin {f}", .{o}));
+            if (st.radius_m) |r| try parts.append(out.arena, try out.arena.print("radius {f} m", .{r}));
+            if (st.claimed > 0) try parts.append(out.arena, try out.arena.print("{f}", .{count(st.claimed, "claimed node")}));
+            if (st.unlocked > 0) try parts.append(out.arena, try out.arena.print("{f}", .{count(st.unlocked, "unlocked alternate")}));
+            try w.print(", {f}: {s}.\n", .{ count(st.events, "event"), if (parts.items.len == 0) "nothing that limits a plan" else try std.mem.join(out.arena, ", ", parts.items) });
+        }
+
+        try w.writeAll(if (s.fits) "\nFits.\n" else "\nDoes not fit.\n");
+        if (s.limits.len > 0) {
+            var limits = try out.table(null);
+            for (s.limits) |limit| try limits.row(&.{ if (limit.binding) "binds" else "fits", limit.message });
+            try limits.finish();
+        }
+
+        try w.writeAll("\nFlow, per minute. An item's later rows refer to its first; \"of\" is its total.\n");
+        var flow = try out.table(&.{ "Per minute", "Item", "Made by", "Clock", "Line" });
+        for (s.flow) |row| {
+            const rate = if (row.first and !row.per_minute.eql(row.total_per_minute))
+                try out.arena.print("{f} of {f}", .{ row.per_minute, row.total_per_minute })
+            else
+                try out.number(row.per_minute);
+            var item: Writer.Allocating = .init(out.arena);
+            try item.writer.splatByteAll(' ', 2 * row.depth);
+            try item.writer.writeAll(row.item.name);
+            var made: []const u8 = "";
+            var clock: []const u8 = "";
+            if (!row.first) {
+                made = "(above)";
+            } else switch (row.source) {
+                .recipe => if (row.shows_step) {
+                    const step = s.steps[row.step.?];
+                    made = try out.arena.print("{d} x {s}", .{ step.machines, step.machine.name });
+                    clock = try out.arena.print("{f}%", .{step.clock_percent});
+                } else {
+                    made = try out.arena.print("with {s}", .{s.steps[row.step.?].recipe.name});
+                },
+                .extracted => {
+                    const e = s.extraction[row.extraction.?];
+                    made = try out.arena.print("{d} x {s}", .{ e.machines, e.machine.name });
+                    if (e.machines > 0) clock = try out.arena.print("{f}%", .{e.clock_percent});
+                },
+                .taken_in => made = "taken in",
+                .byproduct => made = "byproduct",
+            }
+            if (row.first and row.source != .byproduct and row.byproduct_per_minute.isPositive()) {
+                made = try out.arena.print("{s}, + {f} byproduct", .{ made, row.byproduct_per_minute });
+            }
+            try flow.row(&.{ rate, item.written(), made, clock, try lineText(out, row.line) });
+        }
+        try flow.finish();
+
+        if (s.extraction.len > 0) {
+            try w.writeAll("\nExtraction. Node rates are at 100% clock; every extractor runs at the clock shown.\n");
+            for (s.extraction) |e| {
+                try w.print("{s}: {s} per minute, {d} x {s}", .{ e.resource.name, try amountText(out, e.per_minute, e.unit, ""), e.machines, e.machine.name });
+                if (e.machines > 0) try w.print(" at {f}%", .{e.clock_percent});
+                switch (e.scope) {
+                    .unlimited => try w.writeAll(", on any water.\n"),
+                    .reach => try w.print(", on nodes in reach ({f} per minute there).\n", .{e.available_per_minute.?}),
+                    .map => {
+                        if (e.nodes.len > 0) {
+                            try w.writeAll(", on claimed nodes");
+                        } else if (e.assumed_nodes.total() == 0) {
+                            try w.writeAll(", on no nodes");
+                        } else try w.writeAll(",");
+                        if (e.assumed_nodes.total() > 0) {
+                            try w.writeAll(if (e.nodes.len > 0) " and on" else " on");
+                            var first = true;
+                            for ([_]catalog.Purity{ .pure, .normal, .impure }) |purity| {
+                                const n = e.assumed_nodes.get(purity);
+                                if (n == 0) continue;
+                                const noun = try out.arena.print("{t} node", .{purity});
+                                try w.print("{s} {f}", .{ if (first) "" else ",", count(n, noun) });
+                                first = false;
+                            }
+                            try w.writeAll(" of your choice");
+                        }
+                        try w.print(" (the whole map gives {f}).\n", .{e.available_per_minute.?});
+                    },
+                }
+                if (e.nodes.len == 0) continue;
+                var nodes = try out.table(null);
+                for (e.nodes) |node| {
+                    try nodes.row(&.{
+                        @tagName(node.purity),
+                        try out.number(node.per_minute),
+                        try out.arena.print("{f}", .{MapPoint{ .x = node.position.x, .y = node.position.y }}),
+                        if (node.distance_m) |d| try out.arena.print("{f} m", .{d}) else "",
+                        if (node.claimed) "claimed" else "",
+                        node.id,
+                    });
+                }
+                try nodes.finish();
+            }
+        }
+
+        var alternates = false;
+        for (s.steps) |step| {
+            if (step.unlocked_alternates.len == 0) continue;
+            if (!alternates) try w.writeAll("\nUnlocked alternates that also make these, not used (plans use default recipes):\n");
+            alternates = true;
+            var names: std.ArrayList([]const u8) = .empty;
+            for (step.makes) |ref| try names.append(out.arena, ref.name);
+            var alternate_names: std.ArrayList([]const u8) = .empty;
+            for (step.unlocked_alternates) |ref| try alternate_names.append(out.arena, ref.name);
+            try w.print("  {s}: {s}\n", .{ try std.mem.join(out.arena, ", ", names.items), try std.mem.join(out.arena, ", ", alternate_names.items) });
+        }
+
+        try w.writeAll("\nTotals:\n");
+        var totals = try out.table(null);
+        try totals.row(&.{ "Raw input per minute", try flowList(out, s.totals.raw) });
+        if (s.taken_in.len > 0) try totals.row(&.{ "Taken in per minute", try flowList(out, s.taken_in) });
+        try totals.row(&.{ "Surplus per minute", try flowList(out, s.surplus) });
+        var machines: usize = 0;
+        for (s.totals.machines) |m| machines += @intCast(m.count);
+        try totals.row(&.{ "Machines", try out.arena.print("{d}, all whole", .{machines}) });
+        for (s.totals.machines) |m| try totals.row(&.{ "", try out.arena.print("{d} x {s}", .{ m.count, m.machine.name }) });
+        try totals.row(&.{ "Power", try out.arena.print("up to {f} MW", .{s.totals.power_mw}) });
+        const belt = if (s.totals.belt_mk) |mk| try out.arena.print("belt Mk {d}", .{mk}) else "no belt";
+        const pipe = if (s.totals.pipe_mk) |mk| try out.arena.print("pipe Mk {d}", .{mk}) else "no pipe";
+        try totals.row(&.{ "Fastest line", try out.arena.print("{s}, {s}", .{ belt, pipe }) });
+        try totals.finish();
+
+        try w.writeAll("\nNotes:\n");
+        for (s.notes) |note| try w.print("- {s}\n", .{note});
+    }
+
+    /// `1 Heavy Modular Frame`, `30 m3 of Water`; without a name, `255
+    /// items` or `30 m3`.
+    fn amountText(out: *Output, rate: Rational, unit: []const u8, name: []const u8) Error![]const u8 {
+        const fluid = std.mem.eql(u8, unit, catalog.Form.liquid.unit());
+        if (name.len == 0) return if (fluid) out.arena.print("{f} m3", .{rate}) else out.arena.print("{f} items", .{rate});
+        return if (fluid) out.arena.print("{f} m3 of {s}", .{ rate, name }) else out.arena.print("{f} {s}", .{ rate, name });
+    }
+
+    /// `Iron Ore 255, Water 30 m3`, or `none`.
+    fn flowList(out: *Output, list: []const ItemFlow) Error![]const u8 {
+        if (list.len == 0) return "none";
+        var parts: std.ArrayList([]const u8) = .empty;
+        for (list) |f| {
+            const fluid = std.mem.eql(u8, f.unit, catalog.Form.liquid.unit());
+            try parts.append(out.arena, try out.arena.print("{s} {f}{s}", .{ f.item.name, f.per_minute, if (fluid) " m3" else "" }));
+        }
+        return std.mem.join(out.arena, ", ", parts.items);
+    }
+
+    /// `belt Mk 2`, `3 x belt Mk 6`, `pipe Mk 1`.
+    fn lineText(out: *Output, line: plan.Line) Error![]const u8 {
+        if (line.count == 1) return out.arena.print("{t} Mk {d}", .{ line.carrier, line.mk });
+        return out.arena.print("{d} x {t} Mk {d}", .{ line.count, line.carrier, line.mk });
     }
 };
 
@@ -2046,6 +2412,241 @@ const Session = struct {
         return session.emit(EventsSnapshot{ .path = path, .exists = log.exists, .events = rows });
     }
 
+    // ------------------------------------------------------- plan
+
+    /// `fac plan <item> <rate>`: the plan under the state. A plan that
+    /// does not fit is a failure (exit 1): text prints the plan and then
+    /// the binding limits on stderr; `--json` prints one failure object
+    /// that holds the limits and the whole plan.
+    fn showPlan(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const target = try session.lookup(catalog.Item, "item", "items", session.data.items, parsed.query) orelse return exit_failed;
+        const path = parsed.state_file orelse default_state_path;
+        const log = try session.readLog(path) orelse return exit_failed;
+        const now = try state.replay(arena, log.events);
+        const defaults = try session.defaultRule() orelse return exit_failed;
+        const too_big: Failure = .{
+            .@"error" = .failed,
+            .message = "the plan's numbers grow past what fac computes exactly; try a simpler rate",
+            .exit_code = exit_failed,
+            .query = parsed.query,
+        };
+        const p = plan.plan(arena, session.data, defaults, session.map, now, target, parsed.rate.?) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.NotPositive => unreachable, // parseRate refuses it
+            error.Overflow, error.DivisionByZero => return session.fail(too_big),
+        };
+        const snapshot = try arena.create(PlanSnapshot);
+        snapshot.* = session.planSnapshot(p, defaults, now, path, log) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return session.fail(too_big),
+            else => |e| return e,
+        };
+        if (snapshot.fits) return session.emit(snapshot.*);
+
+        var binding: std.ArrayList(PlanSnapshot.LimitRow) = .empty;
+        var messages: std.ArrayList([]const u8) = .empty;
+        for (snapshot.limits) |limit| {
+            if (!limit.binding) continue;
+            try binding.append(arena, limit);
+            try messages.append(arena, limit.message);
+        }
+        if (!session.json) _ = try session.emit(snapshot.*);
+        return session.fail(.{
+            .@"error" = .infeasible,
+            .message = try arena.print("the plan does not fit: {s}", .{try std.mem.join(arena, "; ", messages.items)}),
+            .exit_code = exit_failed,
+            .query = parsed.query,
+            .limits = binding.items,
+            .plan = snapshot,
+        });
+    }
+
+    fn planSnapshot(session: Session, p: plan.Plan, d: resolve.Defaults, now: state.State, path: []const u8, log: Log) Error!PlanSnapshot {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        const hundred = Rational.int(100);
+
+        const steps = try arena.alloc(PlanSnapshot.StepRow, p.steps.len);
+        for (p.steps, steps) |step, *row| {
+            const recipe = c.recipes[step.recipe];
+            const makes = try arena.alloc(Ref, step.makes.len);
+            for (step.makes, makes) |item, *ref| ref.* = .of(c.items[item]);
+            const alternates = try arena.alloc(Ref, step.alternates.len);
+            for (step.alternates, alternates) |index, *ref| ref.* = .of(c.recipes[index]);
+            row.* = .{
+                .recipe = .of(recipe),
+                .machine = .of(c.machines[recipe.machine]),
+                .makes = makes,
+                .machines = step.whole.count,
+                .clock_percent = try step.whole.clock.mul(hundred),
+                .machines_exact = step.exact,
+                .power_mw = step.power,
+                .inputs = try session.itemFlows(try plan.flows(arena, c, step, .inputs)),
+                .outputs = try session.itemFlows(try plan.flows(arena, c, step, .outputs)),
+                .unlocked_alternates = alternates,
+            };
+        }
+
+        const origin: ?catalog.Position = if (now.origin) |o| .{ .x = o.x, .y = o.y, .z = 0 } else null;
+        const extraction = try arena.alloc(PlanSnapshot.ExtractionRow, p.extraction.len);
+        const raw = try arena.alloc(ItemFlow, p.extraction.len);
+        var wells = false;
+        var assumed = false;
+        for (p.extraction, extraction, raw) |e, *row, *total| {
+            const resource = c.items[e.resource];
+            const nodes = try arena.alloc(PlanSnapshot.NodeRow, e.nodes.len);
+            for (e.nodes, nodes) |used, *node_row| {
+                const node = session.map.nodes[used.node];
+                node_row.* = .{
+                    .id = node.id,
+                    .purity = node.purity,
+                    .claimed = used.claimed,
+                    .position = Point.of(node.position),
+                    .distance_m = if (origin) |o| try cmToMeters(@intCast(std.math.sqrt(node.position.horizontalDistanceSquared(o)))) else null,
+                    .per_minute = used.per_minute,
+                };
+            }
+            row.* = .{
+                .resource = .of(resource),
+                .unit = resource.form.unit(),
+                .per_minute = e.per_minute,
+                .machine = .of(c.machines[e.machine]),
+                .site = e.site,
+                .machines = e.whole.count,
+                .clock_percent = try e.whole.clock.mul(hundred),
+                .machines_exact = e.exact,
+                .power_mw = e.power,
+                .scope = e.scope,
+                .available_per_minute = e.available,
+                .nodes = nodes,
+                .assumed_nodes = e.assumed,
+            };
+            total.* = .{ .item = .of(resource), .unit = resource.form.unit(), .per_minute = e.per_minute };
+            if (e.site == .well) wells = true;
+            if (e.assumed.total() > 0) assumed = true;
+        }
+
+        const limits = try arena.alloc(PlanSnapshot.LimitRow, p.limits.len);
+        for (p.limits, limits) |limit, *row| {
+            row.* = .{
+                .kind = limit.kind,
+                .resource = if (limit.resource) |r| Ref.of(c.items[r]) else null,
+                .unit = if (limit.resource) |r| c.items[r].form.unit() else "MW",
+                .scope = limit.scope,
+                .needed = limit.needed,
+                .available = limit.available,
+                .binding = limit.binding(),
+                .message = switch (limit.kind) {
+                    .power => try arena.print("power: needs up to {f} MW, budget {f} MW", .{ limit.needed, limit.available }),
+                    .supply => blk: {
+                        const resource = c.items[limit.resource.?];
+                        const extractor = for (p.extraction) |e| {
+                            if (e.resource == limit.resource.?) break c.machines[e.machine].name;
+                        } else unreachable; // every supply limit is an extraction's
+                        const where = if (limit.scope.? == .reach) "in reach" else "on the whole map";
+                        break :blk try arena.print("{s}: needs {f} {s} per minute, {f} {s} with {s}", .{
+                            resource.name, limit.needed, resource.form.unit(), limit.available, where, extractor,
+                        });
+                    },
+                },
+            };
+        }
+
+        const rows = try plan.flow(arena, c, d, p);
+        const flow = try arena.alloc(PlanSnapshot.FlowRow, rows.len);
+        var belt_mk: ?u8 = null;
+        var pipe_mk: ?u8 = null;
+        var several_lines = false;
+        for (rows, flow) |row, *out| {
+            const it = c.items[row.item];
+            out.* = .{
+                .depth = row.depth,
+                .item = .of(it),
+                .unit = it.form.unit(),
+                .per_minute = row.per_minute,
+                .total_per_minute = row.total,
+                .first = row.first,
+                .source = row.source,
+                .step = row.step,
+                .shows_step = row.shows_step,
+                .extraction = row.extraction,
+                .byproduct_per_minute = row.byproduct,
+                .line = row.line,
+            };
+            const fastest = if (row.line.carrier == .belt) &belt_mk else &pipe_mk;
+            fastest.* = @max(fastest.* orelse 0, row.line.mk);
+            if (row.line.count > 1) several_lines = true;
+        }
+
+        const counts = try plan.machineCounts(arena, c, p);
+        const machines = try arena.alloc(PlanSnapshot.MachineTotal, counts.len);
+        std.mem.sort(plan.MachineCount, counts, c.machines, struct {
+            fn less(list: []const catalog.Machine, a: plan.MachineCount, b: plan.MachineCount) bool {
+                return lessByName(list[a.machine], list[b.machine]);
+            }
+        }.less);
+        for (counts, machines) |m, *row| row.* = .{ .machine = .of(c.machines[m.machine]), .count = m.count };
+
+        var notes: std.ArrayList([]const u8) = .empty;
+        try notes.append(arena, "Power is an upper bound: each machine's draw at 100% clock, times the work it does. " ++
+            "Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).");
+        try notes.append(arena, "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, " ++
+            "and extracts with the slowest extractor of each kind.");
+        if (now.origin != null and now.radius == null) {
+            try notes.append(arena, "Your state sets an origin but no radius, so nodes are not limited to a reach.");
+        } else if (now.origin == null and now.radius != null) {
+            try notes.append(arena, "Your state sets a radius but no origin, so nodes are not limited to a reach.");
+        }
+        if (assumed) try notes.append(arena, "Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; " ++
+            "'fac state origin' and 'fac state radius' plan on the real nodes near you.");
+        if (wells) try notes.append(arena, "Resource Well Extractors draw 0 MW in the game data; " ++
+            "the Resource Well Pressurizer each well needs is not counted in power yet.");
+        if (p.taken_in.len > 0) try notes.append(arena, "No recipe fac knows makes what is taken in: gather it, or bring it in.");
+        if (several_lines) try notes.append(arena, "Some flows need more than one line of your fastest belt or pipe; the Line column says how many.");
+
+        return .{
+            .item = .of(c.items[p.target]),
+            .unit = c.items[p.target].form.unit(),
+            .per_minute = p.per_minute,
+            .state = .{
+                .path = path,
+                .exists = log.exists,
+                .events = log.events.len,
+                .power_mw = now.power,
+                .belt = now.belt,
+                .pipe = now.pipe,
+                .origin = now.origin,
+                .radius_m = if (now.radius) |cm| try cmToMeters(cm) else null,
+                .claimed = now.claimed.len,
+                .unlocked = now.unlocked.len,
+            },
+            .fits = p.fits(),
+            .limits = limits,
+            .flow = flow,
+            .steps = steps,
+            .extraction = extraction,
+            .taken_in = try session.itemFlows(p.taken_in),
+            .surplus = try session.itemFlows(p.resolution.surplus),
+            .totals = .{
+                .power_mw = p.power,
+                .raw = raw,
+                .machines = machines,
+                .belt_mk = belt_mk,
+                .pipe_mk = pipe_mk,
+            },
+            .notes = notes.items,
+        };
+    }
+
+    fn itemFlows(session: Session, rates: []const resolve.ItemRate) Allocator.Error![]const ItemFlow {
+        const list = try session.ctx.arena.alloc(ItemFlow, rates.len);
+        for (rates, list) |rate, *f| {
+            const it = session.data.items[rate.item];
+            f.* = .{ .item = .of(it), .unit = it.form.unit(), .per_minute = rate.per_minute };
+        }
+        return list;
+    }
+
     /// Finds one entry or explains on stderr why not (exit 1).
     fn lookup(
         session: Session,
@@ -2690,6 +3291,87 @@ test "with --json, a failure is one JSON object on stderr" {
     try testing.expectEqualStrings("--machine needs a value", failure.message);
 }
 
+test "a plan gives the same numbers as text and as JSON" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    // 45 ingots a minute at 30 a Smelter: 2 Smelters at 75%, on 45 ore.
+    const text = try runInDir(a, tmp.dir, &.{ "plan", "iron ingot", "45" });
+    try testing.expectEqual(exit_ok, text.code);
+    try testing.expectEqualStrings("", text.stderr);
+    try testing.expect(std.mem.find(u8, text.stdout, "2 x Smelter") != null);
+    try testing.expect(std.mem.find(u8, text.stdout, "75%") != null);
+    const json = try runInDir(a, tmp.dir, &.{ "plan", "iron ingot", "45", "--json" });
+    try testing.expectEqual(exit_ok, json.code);
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, json.stdout, .{});
+    try testing.expect(parsed.object.get("fits").?.bool);
+    const step = parsed.object.get("steps").?.array.items[0].object;
+    try testing.expectEqual(@as(i64, 2), step.get("machines").?.integer);
+    try testing.expectEqual(@as(i64, 75), step.get("clock_percent").?.integer);
+    const extraction = parsed.object.get("extraction").?.array.items[0].object;
+    try testing.expectEqual(@as(i64, 45), extraction.get("per_minute").?.integer);
+    // Fractions are exact: 10/3 a minute is 1/9 of a Smelter.
+    const third = try runInDir(a, tmp.dir, &.{ "plan", "iron ingot", "10/3", "--json" });
+    try testing.expect(std.mem.find(u8, third.stdout, "\"machines_exact\": 0.111111,") != null);
+}
+
+test "a plan that does not fit prints it, says why, and exits 1" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try testing.expectEqual(exit_ok, (try runInDir(a, tmp.dir, &.{ "state", "power", "1" })).code);
+    const text = try runInDir(a, tmp.dir, &.{ "plan", "iron ingot", "45" });
+    try testing.expectEqual(exit_failed, text.code);
+    try testing.expect(std.mem.startsWith(u8, text.stdout, "Plan: 45 Iron Ingot per minute."));
+    try testing.expect(std.mem.startsWith(u8, text.stderr, "fac: the plan does not fit: power: needs up to "));
+    // As JSON, nothing on stdout; the failure carries the binding limits and the whole plan.
+    const json = try runInDir(a, tmp.dir, &.{ "plan", "iron ingot", "45", "--json" });
+    try testing.expectEqual(exit_failed, json.code);
+    try testing.expectEqualStrings("", json.stdout);
+    const failure = try std.json.parseFromSliceLeaky(std.json.Value, a, json.stderr, .{});
+    try testing.expectEqualStrings("infeasible", failure.object.get("error").?.string);
+    const limits = failure.object.get("limits").?.array.items;
+    try testing.expectEqual(@as(usize, 1), limits.len);
+    try testing.expectEqualStrings("power", limits[0].object.get("kind").?.string);
+    const whole = failure.object.get("plan").?.object;
+    try testing.expect(!whole.get("fits").?.bool);
+    try testing.expectEqual(@as(i64, 45), whole.get("per_minute").?.integer);
+    // Past the map's 270 ore a minute, supply binds too.
+    const big = try runInDir(a, tmp.dir, &.{ "plan", "iron ingot", "300", "--json" });
+    const too_much = try std.json.parseFromSliceLeaky(std.json.Value, a, big.stderr, .{});
+    const binding = too_much.object.get("limits").?.array.items;
+    try testing.expectEqual(@as(usize, 2), binding.len);
+    try testing.expectEqualStrings("supply", binding[1].object.get("kind").?.string);
+    try testing.expectEqualStrings("map", binding[1].object.get("scope").?.string);
+    // Other failures carry neither field.
+    const missing = try runInDir(a, tmp.dir, &.{ "plan", "nothing", "1", "--json" });
+    try testing.expectEqual(exit_failed, missing.code);
+    try testing.expect(std.mem.find(u8, missing.stderr, "\"not_found\"") != null);
+    try testing.expect(std.mem.find(u8, missing.stderr, "\"limits\"") == null);
+    try testing.expect(std.mem.find(u8, missing.stderr, "\"plan\"") == null);
+}
+
+test "a plan's rate is parsed with bounds" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][:0]const u8{ "0", "-1", "1/0", "1000001", "1e3", "0x10", "1/", "2,5", "1/3/2" }) |rate| {
+        const result = try runForTest(a, &.{ "plan", "iron ingot", rate });
+        try testing.expectEqual(exit_usage, result.code);
+        try testing.expect(std.mem.find(u8, result.stderr, "is not a rate per minute") != null);
+    }
+    // No rate, after a name of one word or several: the rate is missing.
+    for ([_][]const [:0]const u8{ &.{ "plan", "ingot" }, &.{ "plan", "iron", "ingot" }, &.{ "plan", "iron ingot", "many" } }) |args| {
+        const missing = try runForTest(a, args);
+        try testing.expectEqual(exit_usage, missing.code);
+        try testing.expect(std.mem.find(u8, missing.stderr, "'plan' needs an item and a rate per minute") != null);
+    }
+}
+
 test "unknown commands and flags suggest the nearest ones" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -2707,8 +3389,8 @@ test "unknown commands and flags suggest the nearest ones" {
     const typo_first = try runForTest(a, &.{ "--json", "--jsonn" });
     try testing.expect(std.mem.find(u8, typo_first.stderr, "\"message\": \"unknown flag '--jsonn'\"") != null);
     // Nothing near: no suggestion at all.
-    const none = try runForTest(a, &.{"plan"});
-    try testing.expectEqualStrings("fac: unknown command 'plan'\nRun 'fac help' for usage.\n", none.stderr);
+    const none = try runForTest(a, &.{"launch"});
+    try testing.expectEqualStrings("fac: unknown command 'launch'\nRun 'fac help' for usage.\n", none.stderr);
 }
 
 test "property: random arguments never crash the CLI" {
@@ -2722,7 +3404,8 @@ test "property: random arguments never crash the CLI" {
         "--machine=x", "",          "-",          "--",         "smelter",     "\x1b[31m", "water",      "resource", "ore",
         "nodes",       "--near",    "0 / 0",      "1,2 / 3",    "--within",    "50",       "--resource", "state",    "tier",
         "3",           "undo",      "show",       "log",        "claim",       "unlock",   "--state",    "--at",     "origin",
-        "power",       "radius",    "belt",       "pipe",
+        "power",       "radius",    "belt",       "pipe",       "plan",        "2.5",      "10/3",       "0",        "computer",
+        "plastic",
     };
     // State commands write their logs here.
     var tmp = testing.tmpDir(.{});
@@ -2742,8 +3425,9 @@ test "property: random arguments never crash the CLI" {
         } else false;
         if (json and result.code != exit_ok) {
             try testing.expectEqualStrings("", result.stdout);
-            const failure = try std.json.parseFromSliceLeaky(Failure, arena.allocator(), result.stderr, .{});
-            try testing.expectEqual(result.code, failure.exit_code);
+            const failure = try std.json.parseFromSliceLeaky(std.json.Value, arena.allocator(), result.stderr, .{});
+            try testing.expectEqual(@as(i64, result.code), failure.object.get("exit_code").?.integer);
+            try testing.expect(failure.object.get("message").? == .string);
         }
     }
 }

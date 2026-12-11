@@ -414,6 +414,94 @@ fn expectRuns(c: fac.catalog.Catalog, r: resolve.Resolution, expected: []const s
     for (expected) |entry| try expectRun(c, r, entry[0], entry[1]);
 }
 
+test "every item in the game plans at 1 a minute with no state, and fits the map" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    for (0..c.items.len) |index| {
+        const item: fac.catalog.ItemIndex = @intCast(index);
+        const p = fac.plan.plan(a, c, d, dataset.map, .{}, item, .one) catch |err| {
+            std.debug.print("planning {s}: {t}\n", .{ c.items[index].key, err });
+            return err;
+        };
+        // One a minute of anything fits the whole map.
+        if (!p.fits()) {
+            std.debug.print("{s} does not fit the map\n", .{c.items[index].key});
+            return error.TestUnexpectedResult;
+        }
+        for (p.steps) |step| {
+            try testing.expectEqual(step.exact, try Rational.int(@intCast(step.whole.count)).mul(step.whole.clock));
+            try testing.expect(step.whole.clock.isPositive() and step.whole.clock.order(.one) != .gt);
+        }
+        _ = try fac.plan.flow(a, c, d, p);
+    }
+}
+
+test "the plan for a Heavy Modular Frame matches the chain worked by hand" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    // 1 a minute: a Manufacturer makes 2 at 100%; 5 Modular Frames at 2 a
+    // minute each; 150 Iron Ingots at 30 each; 240 Iron Ore on Miner Mk.1s,
+    // with no position on the map's richest nodes: 2 pure ones at 120.
+    const p = try fac.plan.plan(a, c, d, dataset.map, .{}, try itemIndex(c, "Desc_ModularFrameHeavy_C"), .one);
+    const expected = [_]struct { []const u8, u64, Rational }{
+        .{ "Recipe_ModularFrameHeavy_C", 1, try .init(1, 2) },
+        .{ "Recipe_ModularFrame_C", 3, try .init(5, 6) },
+        .{ "Recipe_IronPlateReinforced_C", 2, try .init(3, 4) },
+        .{ "Recipe_IronPlate_C", 3, try .init(3, 4) },
+        .{ "Recipe_IngotIron_C", 5, .one },
+        .{ "Recipe_Screw_C", 6, try .init(7, 8) },
+        .{ "Recipe_IronRod_C", 6, try .init(11, 12) },
+        .{ "Recipe_SteelPipe_C", 1, .one },
+        .{ "Recipe_IngotSteel_C", 2, .one },
+        .{ "Recipe_EncasedIndustrialBeam_C", 1, try .init(5, 6) },
+        .{ "Recipe_SteelBeam_C", 1, .one },
+        .{ "Recipe_Concrete_C", 2, .one },
+    };
+    try testing.expectEqual(expected.len, p.steps.len);
+    for (expected) |entry| {
+        const recipe = try recipeIndex(c, entry[0]);
+        const step = for (p.steps) |step| {
+            if (step.recipe == recipe) break step;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqual(entry[1], step.whole.count);
+        try testing.expectEqual(entry[2], step.whole.clock);
+    }
+    const ore = for (p.extraction) |e| {
+        if (std.mem.eql(u8, c.items[e.resource].key, "Desc_OreIron_C")) break e;
+    } else return error.TestUnexpectedResult;
+    try testing.expectEqual(Rational.int(240), ore.per_minute);
+    try testing.expectEqual(fac.catalog.PurityCounts{ .pure = 2 }, ore.assumed);
+    try testing.expectEqual(@as(u64, 2), ore.whole.count);
+    // Every step and extractor at full draw for its exact work, summed:
+    // 220 MW of production, 10 + 3.75 + 3.75 MW of Miner Mk.1s.
+    try testing.expectEqual(try Rational.init(475, 2), p.power);
+}
+
+test "a plan lists unlocked alternates, but not the one its default rule picked" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    // Only alternates make Compacted Coal on purpose, so its default is one.
+    const compacted = try recipeIndex(c, "Recipe_Alternate_EnrichedCoal_C");
+    const pure_iron = try recipeIndex(c, "Recipe_Alternate_PureIronIngot_C");
+    var unlocked = [_]fac.catalog.RecipeIndex{ compacted, pure_iron };
+    std.mem.sort(fac.catalog.RecipeIndex, &unlocked, {}, std.sort.asc(fac.catalog.RecipeIndex));
+    const p = try fac.plan.plan(a, c, d, dataset.map, .{ .unlocked = &unlocked }, try itemIndex(c, "Desc_CompactedCoal_C"), .int(5));
+    for (p.steps) |step| {
+        if (step.recipe == compacted) try testing.expectEqual(@as(usize, 0), step.alternates.len);
+    }
+    const iron = try fac.plan.plan(a, c, d, dataset.map, .{ .unlocked = &unlocked }, try itemIndex(c, "Desc_IronIngot_C"), .int(30));
+    try testing.expectEqualSlices(fac.catalog.RecipeIndex, &.{pure_iron}, iron.steps[0].alternates);
+}
+
 test "every example in 'fac help --json' runs on the real data" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

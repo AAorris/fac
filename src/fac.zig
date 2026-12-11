@@ -10,6 +10,7 @@ pub const docs = @import("docs/docs.zig");
 pub const mapdata = @import("mapdata/mapdata.zig");
 pub const resolve = @import("resolve/resolve.zig");
 pub const state = @import("state/state.zig");
+pub const plan = @import("plan/plan.zig");
 pub const cli = @import("cli/cli.zig");
 
 test {
@@ -24,5 +25,6 @@ test {
     _ = @import("resolve/resolve.zig");
     _ = @import("state/state.zig");
     _ = @import("state/log.zig");
+    _ = @import("plan/plan.zig");
     _ = @import("cli/cli.zig");
 }

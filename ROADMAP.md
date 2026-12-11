@@ -57,7 +57,7 @@ cases, and its properties are tested.
 | 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, unpackaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. `fac item` names the default, `fac recipe` the role. | Done |
 | 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | |
 | 5 | **State as an event log.** `fac state tier/power/belt/pipe/origin/radius/claim/unlock/undo` append events to a text log, `fac state show` replays it (`--at <n>` replays a prefix), `fac state log` lists it, and `--state <path>` picks the file; replay is a pure function. | Done |
-| 6 | **The plan.** `fac plan <item> <rate>` under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | |
+| 6 | **The plan.** `fac plan <item> <rate>` under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; tiers and unlocks wait for step 4 |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
 | 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | |
@@ -144,6 +144,61 @@ format; the CLI reads and appends the file.
   redo, and import from a save file (the importer will emit these same
   events).
 
+### How step 6 settled the plan
+
+`src/plan/plan.zig` builds a plan on the step 3 resolution and the step 5
+state; the CLI renders it. Every number is an exact rational; text and JSON
+render the same snapshot.
+
+- **The rate** follows the item: `1`, `2.5`, or `10/3` per minute, above 0
+  and at most 1,000,000, with a denominator of at most 1,000,000 once
+  reduced. Anything else is a usage error (exit 2).
+- **Whole machines at one clock:** each recipe the resolution runs needs
+  `exact` machines; the plan builds `n = ceil(exact)` and runs all of them at
+  `exact / n`. So `n * clock == exact`, `0 < clock <= 1`, and `n` is the
+  fewest that can do the work. A property test holds all three.
+- **Power** is each machine's draw at 100% clock times its exact machine
+  count, summed, and labeled an upper bound. The game scales draw by
+  `clock^1.321928`, which is at most `clock`, so `n` machines at `exact / n`
+  never draw more; the curve itself is step 9. Variable-power machines count
+  their average. Resource Well Extractors draw 0 MW in the data, and the
+  pressurizer each well needs is not counted; the plan says so in a note
+  rather than invent a number.
+- **Extraction** uses the slowest extractor of each kind (Miner Mk.1, not
+  Mk.3), since tiers are not checked yet (step 4); the plan says so. Water is
+  pumped anywhere, unlimited. Other resources go on nodes, or on wells when
+  the map has no nodes of them. With both an origin and a radius set, the
+  nodes in reach are the claimed ones, wherever they are, and every node
+  within the radius of the origin; the plan takes the fewest of them that
+  cover the demand, best purity first, claimed before unclaimed, then
+  nearest, and runs every extractor at one shared clock. Without both, the
+  plan has no position to pick nodes by: it uses the claimed nodes, then
+  counts extractors on the map's other nodes by purity alone, richest first
+  and never more than the map has, for the player to pick, and checks the
+  demand against the whole map's capacity at 100%. The plan names which of
+  the two it did.
+- **Limits:** the power budget when the state sets one (`power: needs up
+  to X MW, budget Y MW`), and always each resource's supply other than
+  water: in reach when the state sets an origin and a radius, else on the
+  whole map. Every limit is listed, fitting or binding, and
+  the plan reports every binding one, not only the first. A plan that does
+  not fit still prints on stdout; the reason goes to stderr and fac exits 1.
+  With `--json`, stdout is empty and stderr holds one failure object with
+  `error: "infeasible"`, the binding `limits`, and the whole `plan`, so an
+  agent reads one shape whether or not it fits.
+- **Belts and pipes:** until step 4 reads them from docs.json, fac owns the
+  game's speeds, belts 60, 120, 270, 480, 780, 1200 and pipes 300, 600 per
+  minute (`src/catalog/catalog.zig`). Each edge of the flow tree gets the
+  slowest tier that carries it in one line, up to the state's belt or pipe;
+  past that, as many lines of the state's tier as it takes. That is a note,
+  not a limit: more lines always fit.
+- **Alternates** the player has unlocked are listed beside the step they
+  could replace, never used; choosing among them is step 8. Tiers are not
+  checked at all yet: the plan may use recipes and machines the player has
+  not unlocked, and says so.
+- **Not yet:** tier and unlock checks (step 4), suggestions for an
+  infeasible plan (step 7), the power curve and overclocking (step 9).
+
 ### Known gaps in the data
 
 These are true of docs.json as fac reads it today. Each must be handled
@@ -151,7 +206,8 @@ before the level named.
 
 - **Resource Well Extractor draws 0 MW** in docs.json. Its power comes from
   the Resource Well Pressurizer (`FGBuildableFrackingActivator`), which fac
-  does not read yet. Needed for the plan's power totals (step 6).
+  does not read yet. The plan's power totals leave it out and say so in a
+  note (step 6); reading the pressurizer closes the gap.
 - **Power plants are not modeled.** Uranium Waste and Plutonium Waste are
   recipe inputs that only power plants make (`src/dataset_test.zig` pins
   this). Generators and fuels belong with step 9.
@@ -164,9 +220,10 @@ And of mapdata.json, found when fac learned the map:
 - **Purity multipliers are not in either file.** fac owns the game's rule,
   impure ×½, normal ×1, pure ×2, in one place (`Purity.multiplier` in
   `src/catalog/catalog.zig`).
-- **Map limits are at 100% clock, without belts or pipes.** Overclocking and
-  the conveyor and pipe throughput that caps a fast miner arrive in steps 4
-  and 9; until then "map maximum" is the 100% figure.
+- **Map limits are at 100% clock, without belts or pipes.** Overclocking
+  arrives in step 9, and belt and pipe throughput from docs.json in step 4;
+  until then "map maximum" is the 100% figure, and the plan uses belt and
+  pipe speeds fac owns (step 6).
 - **A well needs a pressurizer per core** to run any of its satellites. fac
   counts wells (17) but not their power. Needed with the 0 MW gap above.
 - **Geysers are skipped.** They sit among the wells with no resource and
@@ -217,10 +274,10 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 ### Q4 Architecture
 
 - **Q4.1** Dependencies point one way: `core` ← `catalog` ← `docs`,
-  `mapdata`, `resolve`, and `state` ← `cli` ← `main.zig`. `catalog` never
-  parses bytes; decoders never print and never import each other; `cli`
-  never decodes a file's format itself: it reads and appends the state log's
-  bytes, and `state` decodes them.
+  `mapdata`, `resolve`, and `state` ← `plan` ← `cli` ← `main.zig`.
+  `catalog` never parses bytes; decoders never print and never import each
+  other; `cli` never decodes a file's format itself: it reads and appends
+  the state log's bytes, and `state` decodes them.
 - **Q4.2** `src/main.zig` only wires. Feature logic lives in the module that
   owns it.
 - **Q4.3** fac reads no game or map bytes at run time: their decoders run

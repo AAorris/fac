@@ -1,6 +1,6 @@
-$ fac plan
+$ fac launch
 exit: 2
 --- stdout
 --- stderr
-fac: unknown command 'plan'
+fac: unknown command 'launch'
 Run 'fac help' for usage.

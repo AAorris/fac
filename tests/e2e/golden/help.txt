@@ -6,6 +6,7 @@ fac: an exact planner for Satisfactory factories
 Usage: fac <command> [<name or key>] [flags]
 
 Commands:
+  plan <item> <rate>         Plan making an item at a rate per minute under your state
   items                      List every item
   item <name or key>         Describe an item and the recipes that make and use it
   recipes                    List production recipes
@@ -38,7 +39,7 @@ Flags:
   --resource <name or key>   nodes: only nodes of this resource
   --near "<x> / <y>"         nodes: only those near this map position, nearest first
   --within <meters>          nodes: the radius for --near (default 300)
-  --state <path>             state: the log to use (default fac.state)
+  --state <path>             plan, state tier, state power, state belt, state pipe, state origin, state radius, state claim, state unlock, state undo, state show, state log: the log to use (default fac.state)
   --at <n>                   state show: replay only the first n events
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find

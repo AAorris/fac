@@ -12,6 +12,9 @@ const Budgets = struct {
     help_cold_ms: f64,
     recipe_cold_ms: f64,
     resources_cold_ms: f64,
+    plan_every_item_ms: f64,
+    plan_hmf_cold_ms: f64,
+    plan_acu_cold_ms: f64,
 };
 
 const warmup_runs = 2;
@@ -48,6 +51,10 @@ pub fn main(init: std.process.Init) !u8 {
         try measure(io, "fac help (cold process)", budgets.help_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{"help"} }),
         try measure(io, "fac recipe (cold process)", budgets.recipe_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "recipe", "iron-plate" } }),
         try measure(io, "fac resources (cold process)", budgets.resources_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{"resources"} }),
+        try measure(io, "plan every item (in process)", budgets.plan_every_item_ms, planEveryItem, .{init.gpa}),
+        // No log at this path, so the plan runs under an empty state.
+        try measure(io, "fac plan HMF (cold process)", budgets.plan_hmf_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "heavy modular frame", "1", "--json", "--state", "bench-no-such.state" } }),
+        try measure(io, "fac plan ACU (cold process)", budgets.plan_acu_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "adaptive control unit", "1", "--json", "--state", "bench-no-such.state" } }),
     };
 
     try out.print("{s: <30}{s: >11}{s: >11}{s: >11}  result\n", .{ "benchmark", "median", "min", "budget" });
@@ -89,6 +96,22 @@ fn catalogOnce(gpa: std.mem.Allocator) !void {
     defer arena.deinit();
     const catalog = try fac.catalog.Catalog.init(arena.allocator(), dataset.items, dataset.recipes, dataset.machines);
     std.mem.doNotOptimizeAway(catalog.producers.len);
+}
+
+/// Plans every item in the game at 1 a minute on the whole map, from the IR
+/// up: the catalog, the default recipe rule, then one plan and its flow tree
+/// per item.
+fn planEveryItem(gpa: std.mem.Allocator) !void {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
+    const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
+    for (0..c.items.len) |index| {
+        const p = try fac.plan.plan(a, c, d, dataset.map, .{}, @intCast(index), .one);
+        std.mem.doNotOptimizeAway((try fac.plan.flow(a, c, d, p)).len);
+    }
 }
 
 fn runFac(gpa: std.mem.Allocator, io: std.Io, fac_path: []const u8, args: []const []const u8) !void {

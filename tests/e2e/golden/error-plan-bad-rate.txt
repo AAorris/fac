@@ -1,0 +1,6 @@
+$ fac plan computer 0
+exit: 2
+--- stdout
+--- stderr
+fac: plan rate '0' is not a rate per minute after the item, such as 1, 2.5, or 10/3, above 0 and at most 1000000
+Run 'fac help' for usage.

@@ -1,0 +1,5 @@
+$ fac plan nothing 1
+exit: 1
+--- stdout
+--- stderr
+fac: no item matches 'nothing'

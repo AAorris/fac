@@ -132,6 +132,12 @@ pub const Rational = struct {
         return @intCast(@divTrunc(twice, 2 * @as(i128, self.den)));
     }
 
+    /// The least integer not below the value. Always fits: it is at most
+    /// |num| in magnitude, or 1 for a value in (0, 1).
+    pub fn ceil(self: Rational) i64 {
+        return @intCast(-@divFloor(-@as(i128, self.num), self.den));
+    }
+
     /// Writes the value as a JSON number, the same digits `format` prints.
     pub fn jsonStringify(self: Rational, jw: anytype) !void {
         try jw.print("{f}", .{self});
@@ -238,6 +244,31 @@ test "round takes the nearest integer, halves away from zero" {
         .{ Rational.int(std.math.minInt(i64)), std.math.minInt(i64) },
     };
     for (cases) |case| try testing.expectEqual(case[1], case[0].round());
+}
+
+test "ceil takes the least integer not below the value" {
+    const cases = [_]struct { Rational, i64 }{
+        .{ try Rational.init(12, 5), 3 },
+        .{ Rational.int(3), 3 },
+        .{ try Rational.init(1, 1000), 1 },
+        .{ Rational.zero, 0 },
+        .{ try Rational.init(-12, 5), -2 },
+        .{ Rational.int(std.math.maxInt(i64)), std.math.maxInt(i64) },
+        .{ Rational.int(std.math.minInt(i64)), std.math.minInt(i64) },
+        .{ try Rational.init(std.math.maxInt(i64), 2), @divFloor(std.math.maxInt(i64), 2) + 1 },
+    };
+    for (cases) |case| try testing.expectEqual(case[1], case[0].ceil());
+}
+
+test "property: ceil is the least integer at or above the value" {
+    var prng: std.Random.DefaultPrng = .init(0xCE_11);
+    const random = prng.random();
+    for (0..5000) |_| {
+        const value = randomRational(random, 1 << 30);
+        const c = Rational.int(value.ceil());
+        try testing.expect(c.order(value) != .lt);
+        try testing.expect((try c.sub(Rational.one)).order(value) == .lt);
+    }
 }
 
 test "property: round is within half of the value" {

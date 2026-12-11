@@ -1,0 +1,27 @@
+$ fac plan water 10
+exit: 0
+--- stdout
+Plan: 10 m3 of Water per minute.
+State: fac.state does not exist yet, so only the map limits the plan.
+
+Fits.
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item   Made by              Clock      Line
+10          Water  1 x Water Extractor  8.333333%  pipe Mk 1
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Water: 10 m3 per minute, 1 x Water Extractor at 8.333333%, on any water.
+
+Totals:
+  Raw input per minute  Water 10 m3
+  Surplus per minute    none
+  Machines              1, all whole
+                        1 x Water Extractor
+  Power                 up to 1.666667 MW
+  Fastest line          no belt, pipe Mk 1
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+--- stderr

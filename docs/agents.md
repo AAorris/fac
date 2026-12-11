@@ -12,7 +12,7 @@ exist today. Every command below runs on the current build.
   may change.
 - `--json` may go anywhere, also before the command: `fac --json item water`.
 - Exit codes: 0 success, 1 the query failed (not found, ambiguous, not a raw
-  resource), 2 usage error. Results go to stdout; diagnostics to stderr.
+  resource, a plan that does not fit the state), 2 usage error. Results go to stdout; diagnostics to stderr.
 - With `--json`, a failure prints nothing on stdout and one JSON object on
   stderr (below). Read stderr whenever the exit code is not 0.
 - `fac help --json` describes every command, flag, exit code, and the
@@ -58,11 +58,13 @@ $ fac item computr --json          # exit 1, stdout empty, stderr:
 }
 ```
 
-`error` is one of `usage`, `not_found`, `ambiguous`, `not_raw`, `failed`.
-`candidates` are the nearest names (typos allowed) for `not_found`, every
-match for `ambiguous`, the nearest commands or flags for `usage` (`fac
-recipies` suggests `recipes`), and the thing that was found for `not_raw`.
-Retry with a candidate's `key` rather than guessing a new spelling.
+`error` is one of `usage`, `not_found`, `ambiguous`, `not_raw`,
+`infeasible`, `failed`. `candidates` are the nearest names (typos allowed)
+for `not_found`, every match for `ambiguous`, the nearest commands or flags
+for `usage` (`fac recipies` suggests `recipes`), and the thing that was found
+for `not_raw`. Retry with a candidate's `key` rather than guessing a new
+spelling. `infeasible` comes only from `fac plan`, and adds two fields:
+`limits`, the binding ones, and `plan`, the whole plan (see Planning a goal).
 
 ## Commands and their JSON
 
@@ -79,6 +81,7 @@ an item, recipe, or machine.
 | `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor` |
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
+| `plan <item> <rate>` | `item, unit, per_minute, state, fits, limits, flow, steps, extraction, taken_in, surplus, totals, notes` |
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, errors` |
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
@@ -219,17 +222,138 @@ Other questions, and the call that answers each:
 | Which nodes are near the player's base | `fac nodes --near "<x> / <y>" --within 400 --json` |
 | What a Manufacturer makes, and its power | `fac machine manufacturer --json` |
 
-fac computes machine counts for a target rate in its resolver, but no
-command exposes that yet: to size a chain today, scale each recipe's rate
-yourself, with exact fractions (see Numbers).
+To size a chain for a rate, do not scale recipes yourself: `fac plan` does
+it, exactly (next section).
+
+## Planning a goal
+
+`fac plan <item> <rate> --json` plans making an item at a rate per minute
+under the player's state: default recipes, whole machines, the nodes it
+extracts from, belts and pipes, power, and every limit the state sets. The
+rate comes last, after the item's name: `1`, `2.5`, or `10/3`, above 0 and
+at most 1000000. Without a `fac.state` it plans on the whole map.
+
+```
+$ fac plan heavy modular frame 1 --json
+```
+
+Fields, from real runs:
+
+- `item`, `unit`, `per_minute`: the goal. `state`: what the plan read
+  (`path, exists, events, power_mw, belt, pipe, origin, radius_m, claimed,
+  unlocked`). `power_mw`, `belt`, `pipe`, `origin`, and `radius_m` are
+  `null` when the player has not set them; `claimed` and `unlocked` are
+  counts.
+- `fits`: true when no limit binds. `limits: [{kind, resource, unit, scope,
+  needed, available, binding, message}]`, every limit the state sets, fitting
+  or not. `kind` is `power` (`needed` is the plan's power, `available` the
+  budget, both MW) or `supply` (a raw resource per minute; `scope` is `reach`,
+  the nodes within the radius of the origin plus claimed ones, or `map`, the
+  whole map, when no origin and radius are set). Water is never a limit.
+- `steps: [{recipe, machine, makes, machines, clock_percent, machines_exact,
+  power_mw, inputs, outputs, unlocked_alternates}]`: each default recipe the
+  plan runs. `machines` whole machines all run at `clock_percent`;
+  `machines_exact` is the work in machines at 100%, so `machines *
+  clock_percent / 100 == machines_exact`. `inputs` and `outputs` are
+  `{item, unit, per_minute}` for the whole step. `unlocked_alternates` are
+  alternates the player unlocked that make the same item; the plan lists
+  them and does not use them.
+- `extraction: [{resource, unit, per_minute, machine, site, machines,
+  clock_percent, machines_exact, power_mw, scope, available_per_minute,
+  nodes, assumed_nodes}]`: each raw resource, with the slowest
+  extractor that works it (tiers are not checked yet). `site` is `water`,
+  `node`, or `well`. `nodes: [{id, purity, claimed, position, distance_m,
+  per_minute}]` are the real nodes the plan stands on, richest first, then
+  claimed, then nearest. With no reach to pick from (no origin and radius),
+  `assumed_nodes: {impure, normal, pure}` counts the extractors placed on
+  the map's other nodes, richest first and never more than the map has,
+  for the player to pick.
+  When the supply is short, every extractor runs at 100% and the shortfall
+  is in `limits`.
+- `flow: [{depth, item, unit, per_minute, total_per_minute, first, source,
+  step, shows_step, extraction, byproduct_per_minute, line}]`: the tree,
+  depth first from the goal. `source` is `recipe`, `extracted`, `taken_in`,
+  or `byproduct`; `step` and `extraction` index the arrays above. An item
+  that appears twice has `first: true` once; `total_per_minute` is its sum.
+  `line` is `{carrier, mk, count}`: the slowest belt or pipe that carries the
+  edge in one line, up to the player's `belt` or `pipe`, else `count` lines
+  of it.
+- `taken_in` and `surplus`: `{item, unit, per_minute}` that no recipe makes
+  (gathered) and byproducts left over.
+- `totals: {power_mw, raw, machines: [{machine, count}], belt_mk, pipe_mk}`.
+  `power_mw` is an upper bound: each machine's draw at 100% clock times its
+  exact work. Underclocked machines draw less in the game.
+- `notes`: what the plan assumed, in words, for the player.
+
+A plan that does not fit exits 1. As text it still prints the plan on
+stdout, with the reason on stderr. With `--json`, stdout is empty and
+stderr holds the failure object, with `error: "infeasible"`, `message`
+naming every binding limit, `limits` holding the binding ones, and `plan`
+the same object a fitting plan prints. So read `plan` from stderr when the
+exit code is 1 and `error` is `infeasible`.
+
+## Worked example: an Adaptive Control Unit from the player's base
+
+The player builds at `-104,000 / -203,000`, will walk 1 km for ore, and
+has 600 MW:
+
+```
+$ fac state power 600 --json
+$ fac state origin "-104,000 / -203,000" --json
+$ fac state radius 1000 --json
+$ fac plan adaptive control unit 1 --json      # exit 1, stdout empty, stderr:
+{
+  "error": "infeasible",
+  "message": "the plan does not fit: power: needs up to 706.0125 MW, budget 600 MW",
+  "exit_code": 1,
+  "query": "adaptive control unit",
+  "candidates": [],
+  "limits": [
+    {
+      "kind": "power",
+      "resource": null,
+      "unit": "MW",
+      "scope": null,
+      "needed": 706.0125,
+      "available": 600,
+      "binding": true,
+      "message": "power: needs up to 706.0125 MW, budget 600 MW"
+    }
+  ],
+  "plan": { ... }
+}
+```
+
+Only power binds. `plan.limits` also lists the five resources, each fitting
+in reach: Coal needs 112.5 a minute and the 1 km circle gives 240 on Miner
+Mk.1s; Iron Ore needs 262.5 of 720. `plan.extraction` puts the Coal on two
+normal nodes, `BP_ResourceNode122` at 563.48 m and `BP_ResourceNode7_380`
+at 626.94 m, with 2 Miner Mk.1 at 93.75%. `plan.totals.machines` is 82
+machines (37 Constructors, 12 Smelters, 11 Assemblers, 9 Miner Mk.1, ...),
+`belt_mk` 3 and `pipe_mk` 1.
+
+Tell the player the plan needs up to 706 MW and that the figure is an upper
+bound. If they add power:
+
+```
+$ fac state power 800 --json
+$ fac plan adaptive control unit 1 --json      # exit 0, the plan on stdout
+```
+
+`fits` is true and every limit has `binding: false`. Had the radius been
+500 m, every resource would bind too: within 500 m there is no Coal,
+Limestone, Copper Ore, or Crude Oil, and only 90 Iron Ore a minute. Claiming two coal nodes (`fac state claim BP_ResourceNode122`,
+`fac state claim BP_ResourceNode7_380`) puts them in reach wherever they
+are, and Coal then fits with 120 a minute.
 
 ## Not built yet
 
 These are on the roadmap (ROADMAP.md, The ladder) and are not commands
-yet. Do not call them; `fac help --json` lists what exists.
+yet. `fac help --json` lists what exists.
 
-- `fac plan <item> <rate>` (step 6): the supply chain for a goal under that
-  state, with machine counts, belts, power, and the binding limit when it
-  does not fit.
-- Unlocks by tier and belt and pipe limits (step 4), suggestions (step 7),
-  and optimization over alternates (step 8).
+- Unlocks by tier, and belt and pipe speeds from the game data (step 4).
+  Until then the plan may use recipes and machines the player has not
+  unlocked, and uses belt and pipe speeds fac owns.
+- Suggestions that make a plan fit (step 7), and optimization over
+  alternates (step 8). The plan lists unlocked alternates but does not use
+  them.

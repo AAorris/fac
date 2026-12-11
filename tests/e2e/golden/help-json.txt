@@ -7,6 +7,17 @@ exit: 0
   "usage": "fac <command> [<name or key>] [flags]",
   "commands": [
     {
+      "name": "plan",
+      "usage": "plan <item> <rate>",
+      "summary": "Plan making an item at a rate per minute under your state",
+      "query": "<item> <rate>",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac plan heavy modular frame 1 --state example.state --json"
+    },
+    {
       "name": "items",
       "usage": "items",
       "summary": "List every item",
@@ -252,6 +263,7 @@ exit: 0
       "value": null,
       "help": "Print JSON instead of text",
       "commands": [
+        "plan",
         "items",
         "item",
         "recipes",
@@ -337,6 +349,7 @@ exit: 0
       "value": "<path>",
       "help": "the log to use (default fac.state)",
       "commands": [
+        "plan",
         "state tier",
         "state power",
         "state belt",
@@ -366,7 +379,7 @@ exit: 0
     },
     {
       "code": 1,
-      "meaning": "the query failed (not found, ambiguous, or the wrong kind of thing); why is on stderr"
+      "meaning": "the query failed (not found, ambiguous, the wrong kind of thing, or a plan that does not fit); why is on stderr"
     },
     {
       "code": 2,
@@ -374,6 +387,6 @@ exit: 0
     }
   ],
   "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3). Your state is an event log: a text file, fac.state in the current directory unless --state names another. Each 'state' command that changes something appends one line; 'state show' replays them in order.",
-  "errors": "With --json, a failure prints nothing on stdout and one JSON object on stderr: {error, message, exit_code, query, candidates}. error is one of usage, not_found, ambiguous, not_raw, failed. candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous (pick one by key), the nearest commands or flags when usage, the one thing found when not_raw."
+  "errors": "With --json, a failure prints nothing on stdout and one JSON object on stderr: {error, message, exit_code, query, candidates}. error is one of usage, not_found, ambiguous, not_raw, infeasible, failed. candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous (pick one by key), the nearest commands or flags when usage, the one thing found when not_raw. infeasible (a plan that does not fit your state) adds limits, the binding ones, and plan, the whole plan."
 }
 --- stderr

@@ -112,8 +112,33 @@
     .{ .name = "error-state-flag-not-allowed", .args = .{ "state", "undo", "--at", "1" } },
     .{ .name = "error-state-bad-at", .args = .{ "state", "show", "--at", "x" } },
 
+    // The plan. Without fac.state only the map limits it; a state's power
+    // budget, origin and radius, and claims bind it, and a plan that does
+    // not fit still prints on stdout and exits 1.
+    .{ .name = "plan-hmf", .args = .{ "plan", "heavy", "modular", "frame", "1" } },
+    .{ .name = "plan-hmf-power", .setup = .{.{ "state", "power", "30" }}, .args = .{ "plan", "heavy modular frame", "2" } },
+    .{ .name = "plan-hmf-reach", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "500" }, .{ "state", "belt", "2" } }, .args = .{ "plan", "heavy modular frame", "1" } },
+    .{ .name = "plan-computer", .args = .{ "plan", "computer", "10/3" } },
+    .{ .name = "plan-computer-power", .setup = .{ .{ "state", "power", "100" }, .{ "state", "belt", "1" } }, .args = .{ "plan", "computer", "2.5" } },
+    .{ .name = "plan-acu", .args = .{ "plan", "adaptive control unit", "1" } },
+    .{ .name = "plan-acu-state", .setup = .{ .{ "state", "power", "600" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "adaptive control unit", "1" } },
+    .{ .name = "plan-acu-state-json", .setup = .{ .{ "state", "power", "600" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "adaptive control unit", "1", "--json" } },
+    .{ .name = "plan-acu-fits-json", .setup = .{ .{ "state", "power", "800" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "adaptive control unit", "1", "--json" } },
+    .{ .name = "plan-acu-claims", .setup = .{ .{ "state", "power", "2000" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "500" }, .{ "state", "claim", "BP_ResourceNode122" }, .{ "state", "claim", "BP_ResourceNode7_380" } }, .args = .{ "plan", "adaptive control unit", "1" } },
+    .{ .name = "plan-fluid", .args = .{ "plan", "plastic", "20" } },
+    .{ .name = "plan-fluid-json", .args = .{ "plan", "plastic", "20", "--json" } },
+    .{ .name = "plan-well", .args = .{ "plan", "nitrogen gas", "30" } },
+    .{ .name = "plan-water", .args = .{ "plan", "water", "10" } },
+    .{ .name = "plan-alternates", .setup = .{ .{ "state", "unlock", "pure iron ingot" }, .{ "state", "unlock", "cast screws" }, .{ "state", "belt", "1" } }, .args = .{ "plan", "reinforced iron plate", "10" } },
+    .{ .name = "plan-state-file", .setup = .{.{ "state", "power", "10", "--state", "mine.state" }}, .args = .{ "plan", "iron plate", "30", "--state=mine.state" } },
+    .{ .name = "error-plan-bad-rate", .args = .{ "plan", "computer", "0" } },
+    .{ .name = "error-plan-missing-rate", .args = .{ "plan", "computer" } },
+    .{ .name = "error-plan-missing-rate-long", .args = .{ "plan", "heavy", "modular", "frame" } },
+    .{ .name = "error-plan-unknown-item", .args = .{ "plan", "nothing", "1" } },
+    .{ .name = "error-plan-json-bad-rate", .args = .{ "plan", "computer", "1/0", "--json" } },
+
     // Usage errors exit 2 and print nothing on stdout.
-    .{ .name = "error-unknown-command", .args = .{"plan"} },
+    .{ .name = "error-unknown-command", .args = .{"launch"} },
     .{ .name = "error-unknown-flag", .args = .{ "items", "--all" } },
     .{ .name = "error-flag-not-allowed", .args = .{ "item", "water", "--machine", "x" } },
     .{ .name = "error-missing-value", .args = .{ "recipes", "--produces" } },

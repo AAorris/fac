@@ -1,0 +1,1020 @@
+//! The plan (ROADMAP.md step 6): what it takes to make one item at a rate
+//! under the player's state, with default recipes, whole machines, the
+//! nodes it extracts from, belts and pipes, and every limit the state sets,
+//! checked exactly.
+//!
+//! It builds on `resolve`, which balances the default chain with exact
+//! machine counts, and adds what a player builds:
+//!
+//! - **Whole machines at one clock.** A step that needs 2.4 machines gets 3,
+//!   all at 80%: the fewest whole machines, sharing one clock (`Whole`).
+//! - **Power, as an upper bound.** A step's power is its exact machine
+//!   count times the machine's draw at 100% (a variable-power recipe's
+//!   average). The game's power curve makes an underclocked machine draw
+//!   less than its share of that, but the curve is not rational and
+//!   belongs to step 9, so fac reports the bound and never less.
+//! - **Extraction on real nodes.** Each raw resource has one extractor: the
+//!   slowest that works it (Miner Mk.1, say), since fac does not know the
+//!   player's tier until step 4. Water comes from Water Extractors, which
+//!   nothing limits. Other resources come from nodes, or for Nitrogen Gas
+//!   well satellites. With an origin and a radius, the nodes in reach are
+//!   those within the radius and those the player claimed, wherever they
+//!   are; extractors go on the richest first, then claimed, then nearest,
+//!   so the plan needs the fewest. Without both, claimed nodes are used
+//!   first and the rest of the need is counted on the map's other nodes,
+//!   richest first and by purity only, checked against the whole map.
+//! - **Limits.** Power against the budget, and each resource against what
+//!   its nodes give at 100%. A limit binds when the plan needs more than it
+//!   allows. Tiers are not checked: what a tier unlocks is step 4.
+//! - **Belts and pipes.** Every edge of the flow gets the slowest belt or
+//!   pipe that carries it in one line, up to the player's fastest; past
+//!   that, as many lines of their fastest as it takes. That is a note for
+//!   the player, never a binding limit.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Rational = @import("../core/rational.zig").Rational;
+const catalog = @import("../catalog/catalog.zig");
+const resolve = @import("../resolve/resolve.zig");
+const state = @import("../state/state.zig");
+
+const Catalog = catalog.Catalog;
+const ItemIndex = catalog.ItemIndex;
+const RecipeIndex = catalog.RecipeIndex;
+const MachineIndex = catalog.MachineIndex;
+const ItemRate = resolve.ItemRate;
+
+pub const Error = Rational.Error || Allocator.Error;
+
+/// The largest rate a plan takes, per minute: far beyond any factory.
+pub const max_rate = 1_000_000;
+/// The largest denominator a rate may have once reduced, so the exact
+/// arithmetic of a whole chain stays far from overflow.
+const max_rate_den = 1_000_000;
+
+/// What a rate must look like, to finish "... is not <expected_rate>".
+pub const expected_rate = std.fmt.comptimePrint(
+    "a rate per minute after the item, such as 1, 2.5, or 10/3, above 0 and at most {d}",
+    .{max_rate},
+);
+
+/// Reads a rate per minute as typed: a decimal (`2.5`) or a fraction of
+/// two decimals (`10/3`). Null unless it is above 0 and at most `max_rate`.
+pub fn parseRate(text: []const u8) ?Rational {
+    if (text.len == 0 or text.len > 32) return null;
+    const slash = std.mem.findScalar(u8, text, '/');
+    const top = parseUnsigned(text[0 .. slash orelse text.len]) orelse return null;
+    const bottom = if (slash) |at| parseUnsigned(text[at + 1 ..]) orelse return null else Rational.one;
+    const rate = top.div(bottom) catch return null;
+    if (!rate.isPositive() or rate.order(.int(max_rate)) == .gt or rate.den > max_rate_den) return null;
+    return rate;
+}
+
+fn parseUnsigned(text: []const u8) ?Rational {
+    if (text.len == 0 or text[0] == '-' or text[0] == '+') return null;
+    return Rational.parseDecimal(text) catch null;
+}
+
+/// Whole machines sharing one clock speed: 2.4 machines' work is 3 at 80%.
+pub const Whole = struct {
+    /// The fewest machines that do the work at 100% clock or less.
+    count: u64,
+    /// The clock they share, as a fraction: in (0, 1], or 0 with no
+    /// machines.
+    clock: Rational,
+
+    /// The whole machines for `exact` machines' work at 100%, which must
+    /// not be negative.
+    pub fn of(exact: Rational) Rational.Error!Whole {
+        const count = exact.ceil();
+        if (count <= 0) return .{ .count = 0, .clock = .zero };
+        return .{ .count = @intCast(count), .clock = try exact.div(.int(count)) };
+    }
+};
+
+pub const Carrier = enum { belt, pipe };
+
+/// How an edge's flow is carried: `count` lines of a belt or pipe Mk.
+pub const Line = struct {
+    carrier: Carrier,
+    mk: u8,
+    count: u64,
+
+    /// The slowest Mk up to `cap` (the player's fastest, or the game's
+    /// when null) that carries `per_minute` of an item of `form` in one
+    /// line; past `cap`, the lines of `cap` it takes.
+    pub fn of(form: catalog.Form, per_minute: Rational, cap: ?u8) Rational.Error!Line {
+        const carrier: Carrier = if (form.isFluid()) .pipe else .belt;
+        const speeds: []const i64 = if (carrier == .pipe) &catalog.pipe_per_minute else &catalog.belt_per_minute;
+        const top: usize = if (cap) |mk| std.math.clamp(mk, 1, speeds.len) else speeds.len;
+        for (speeds[0..top], 1..) |speed, mk| {
+            if (per_minute.order(.int(speed)) != .gt) return .{ .carrier = carrier, .mk = @intCast(mk), .count = 1 };
+        }
+        const lines = (try per_minute.div(.int(speeds[top - 1]))).ceil();
+        return .{ .carrier = carrier, .mk = @intCast(top), .count = @intCast(lines) };
+    }
+};
+
+/// One default recipe running in the plan.
+pub const Step = struct {
+    recipe: RecipeIndex,
+    /// Machines at 100% clock, exactly.
+    exact: Rational,
+    whole: Whole,
+    /// MW, at most: `exact` machines at 100% clock.
+    power: Rational,
+    /// The items this recipe is the default for, in item order.
+    makes: []const ItemIndex,
+    /// Alternates the player unlocked that also make one of `makes`, in
+    /// recipe order. The plan does not use them (that is step 8).
+    alternates: []const RecipeIndex,
+};
+
+/// What limits a resource's extraction.
+pub const Scope = enum {
+    /// Water Extractors stand on any water.
+    unlimited,
+    /// No reach is set: the whole map's nodes.
+    map,
+    /// The nodes within the radius of the origin, and the claimed ones.
+    reach,
+};
+
+/// A node an extractor stands on.
+pub const UsedNode = struct {
+    node: state.NodeIndex,
+    claimed: bool,
+    /// Horizontal, from the origin, in cm²; null without an origin.
+    distance_squared: ?u128,
+    /// What the extractor yields here at 100% clock.
+    per_minute: Rational,
+};
+
+/// How one raw resource is extracted.
+pub const Extraction = struct {
+    resource: ItemIndex,
+    per_minute: Rational,
+    machine: MachineIndex,
+    site: catalog.Site,
+    /// The nodes or satellites extractors stand on, in the order picked.
+    /// Empty on water.
+    nodes: []const UsedNode,
+    /// Without a reach, extractors counted on the map's other nodes, by
+    /// purity, after `nodes`: the richest first, and never more than the
+    /// map has. fac knows no position to pick them by, so the player does.
+    assumed: catalog.PurityCounts,
+    /// The extractors' work in machines at 100% clock.
+    exact: Rational,
+    /// On nodes, `count` is one extractor per node, and every one runs at
+    /// the shared clock, whatever its purity.
+    whole: Whole,
+    /// MW, at most.
+    power: Rational,
+    scope: Scope,
+    /// What the scope gives at 100% clock; null when unlimited.
+    available: ?Rational,
+};
+
+pub const Limit = struct {
+    kind: enum { power, supply },
+    /// For supply: the resource, and whether the reach or the map limits it.
+    resource: ?ItemIndex = null,
+    scope: ?Scope = null,
+    /// In MW for power, per minute for supply.
+    needed: Rational,
+    available: Rational,
+
+    pub fn binding(limit: Limit) bool {
+        return limit.needed.order(limit.available) == .gt;
+    }
+};
+
+pub const Plan = struct {
+    target: ItemIndex,
+    per_minute: Rational,
+    resolution: resolve.Resolution,
+    /// In resolution order: a step comes before the steps that feed it.
+    steps: []const Step,
+    /// By resource index.
+    extraction: []const Extraction,
+    /// Items no recipe fac knows makes, by item index.
+    taken_in: []const ItemRate,
+    /// MW, at most: every step and extractor.
+    power: Rational,
+    /// Every limit the state sets, binding or not: power first, then
+    /// supply by resource index.
+    limits: []const Limit,
+    /// The player's fastest belt and pipe, when the state says.
+    belt: ?u8,
+    pipe: ?u8,
+
+    pub fn fits(p: Plan) bool {
+        for (p.limits) |limit| if (limit.binding()) return false;
+        return true;
+    }
+};
+
+/// Plans `per_minute` of `target` under the state `s`. `per_minute` must
+/// be positive. Everything is allocated with `arena`.
+pub fn plan(
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    target: ItemIndex,
+    per_minute: Rational,
+) (Error || error{NotPositive})!Plan {
+    const resolution = try resolve.resolve(arena, c, d, target, per_minute);
+    var power = Rational.zero;
+
+    const steps = try arena.alloc(Step, resolution.runs.len);
+    for (resolution.runs, steps) |run, *step| {
+        const recipe = c.recipes[run.recipe];
+        const draw = if (recipe.power) |range| try range.average() else c.machines[recipe.machine].power;
+        const makes = try d.defaultFor(arena, run.recipe);
+        var alternates: std.ArrayList(RecipeIndex) = .empty;
+        for (s.unlocked) |unlocked| {
+            // The default rule may itself pick an alternate; one the plan
+            // runs is used, not listed.
+            const runs = for (resolution.runs) |other| {
+                if (other.recipe == unlocked) break true;
+            } else false;
+            // An alternate counts when its main product is one this step makes.
+            const outputs = c.recipes[unlocked].outputs;
+            if (runs or outputs.len == 0) continue;
+            if (std.mem.findScalar(ItemIndex, makes, outputs[0].item) != null) try alternates.append(arena, unlocked);
+        }
+        step.* = .{
+            .recipe = run.recipe,
+            .exact = run.machines,
+            .whole = try .of(run.machines),
+            .power = try run.machines.mul(draw),
+            .makes = makes,
+            .alternates = alternates.items,
+        };
+        power = try power.add(step.power);
+    }
+
+    const reach: ?Reach = if (s.origin != null and s.radius != null) .{
+        .origin = .{ .x = s.origin.?.x, .y = s.origin.?.y, .z = 0 },
+        .radius_cm = s.radius.?,
+    } else null;
+    const origin: ?catalog.Position = if (s.origin) |o| .{ .x = o.x, .y = o.y, .z = 0 } else null;
+    var extraction: std.ArrayList(Extraction) = .empty;
+    var taken_in: std.ArrayList(ItemRate) = .empty;
+    var limits: std.ArrayList(Limit) = .empty;
+    for (resolution.imports) |import| {
+        const choice = if (c.items[import.item].raw) extractorFor(c, map, import.item) else null;
+        const how = choice orelse {
+            try taken_in.append(arena, import);
+            continue;
+        };
+        const e = try extract(arena, c, map, s, reach, origin, import, how);
+        power = try power.add(e.power);
+        try extraction.append(arena, e);
+        if (e.available) |available| try limits.append(arena, .{
+            .kind = .supply,
+            .resource = e.resource,
+            .scope = e.scope,
+            .needed = e.per_minute,
+            .available = available,
+        });
+    }
+    if (s.power) |budget| try limits.insert(arena, 0, .{ .kind = .power, .needed = power, .available = budget });
+
+    return .{
+        .target = target,
+        .per_minute = per_minute,
+        .resolution = resolution,
+        .steps = steps,
+        .extraction = extraction.items,
+        .taken_in = taken_in.items,
+        .power = power,
+        .limits = limits.items,
+        .belt = s.belt,
+        .pipe = s.pipe,
+    };
+}
+
+const Reach = struct { origin: catalog.Position, radius_cm: u32 };
+const Choice = struct { machine: MachineIndex, site: catalog.Site };
+
+/// The extractor and site for `resource`: water when a Water Extractor
+/// works it, since nothing limits water; else its nodes, else its well
+/// satellites, wherever the map has some; else wherever an extractor
+/// stands, though the map has none. Null when nothing extracts it.
+pub fn extractorFor(c: Catalog, map: catalog.Map, resource: ItemIndex) ?Choice {
+    if (slowestExtractor(c, resource, .water)) |machine| return .{ .machine = machine, .site = .water };
+    for ([_]catalog.Site{ .node, .well }) |site| {
+        if (map.count(resource, site).total() == 0) continue;
+        if (slowestExtractor(c, resource, site)) |machine| return .{ .machine = machine, .site = site };
+    }
+    for ([_]catalog.Site{ .node, .well }) |site| {
+        if (slowestExtractor(c, resource, site)) |machine| return .{ .machine = machine, .site = site };
+    }
+    return null;
+}
+
+/// The extractor with the lowest rate that stands on `site` and works
+/// `resource`; ties go to the name, then the key, that sorts first.
+fn slowestExtractor(c: Catalog, resource: ItemIndex, site: catalog.Site) ?MachineIndex {
+    var best: ?MachineIndex = null;
+    var best_rate: Rational = .zero;
+    for (c.machines, 0..) |machine, index| {
+        if (machine.kind != .extractor) continue;
+        const extractor = machine.kind.extractor;
+        if (extractor.site != site) continue;
+        if (std.mem.findScalar(ItemIndex, extractor.resources, resource) == null) continue;
+        const rate = extractor.perMinute() catch continue; // a rate that overflows is never the slowest
+        if (best) |b| {
+            switch (rate.order(best_rate)) {
+                .gt => continue,
+                .eq => {
+                    const other = c.machines[b];
+                    const by_name = std.mem.order(u8, machine.name, other.name);
+                    if (by_name == .gt or (by_name == .eq and std.mem.order(u8, machine.key, other.key) != .lt)) continue;
+                },
+                .lt => {},
+            }
+        }
+        best = @intCast(index);
+        best_rate = rate;
+    }
+    return best;
+}
+
+fn extract(
+    arena: Allocator,
+    c: Catalog,
+    map: catalog.Map,
+    s: state.State,
+    reach: ?Reach,
+    origin: ?catalog.Position,
+    import: ItemRate,
+    choice: Choice,
+) Error!Extraction {
+    const machine = c.machines[choice.machine];
+    const extractor = machine.kind.extractor;
+    const base = try extractor.perMinute();
+    const demand = import.per_minute;
+    var e: Extraction = .{
+        .resource = import.item,
+        .per_minute = demand,
+        .machine = choice.machine,
+        .site = choice.site,
+        .nodes = &.{},
+        .assumed = .{},
+        .exact = undefined,
+        .whole = undefined,
+        .power = undefined,
+        .scope = .unlimited,
+        .available = null,
+    };
+    if (choice.site == .water) {
+        e.exact = try demand.div(base);
+        e.whole = try .of(e.exact);
+        e.power = try e.exact.mul(machine.power);
+        return e;
+    }
+
+    // The nodes in reach: claimed ones, and with a reach those within it.
+    var candidates: std.ArrayList(UsedNode) = .empty;
+    var in_reach = Rational.zero;
+    var others: catalog.PurityCounts = .{};
+    for (map.nodes, 0..) |node, index| {
+        if (node.resource != import.item or node.site() != choice.site) continue;
+        const claimed = std.sort.binarySearch(state.NodeIndex, s.claimed, @as(state.NodeIndex, @intCast(index)), struct {
+            fn order(wanted: state.NodeIndex, item: state.NodeIndex) std.math.Order {
+                return std.math.order(wanted, item);
+            }
+        }.order) != null;
+        const near = if (reach) |r| node.position.within(r.origin, r.radius_cm) else false;
+        if (!claimed and !near) {
+            others.add(node.purity);
+            continue;
+        }
+        const rate = try base.mul(node.purity.multiplier());
+        in_reach = try in_reach.add(rate);
+        try candidates.append(arena, .{
+            .node = @intCast(index),
+            .claimed = claimed,
+            .distance_squared = if (origin) |o| node.position.horizontalDistanceSquared(o) else null,
+            .per_minute = rate,
+        });
+    }
+    std.mem.sort(UsedNode, candidates.items, map, lessUsed);
+
+    // The fewest of them, richest first, that cover the demand.
+    var picked: usize = 0;
+    var capacity = Rational.zero;
+    while (picked < candidates.items.len and capacity.order(demand) == .lt) : (picked += 1) {
+        capacity = try capacity.add(candidates.items[picked].per_minute);
+    }
+    e.nodes = candidates.items[0..picked];
+    if (reach != null) {
+        e.scope = .reach;
+        e.available = in_reach;
+    } else {
+        e.scope = .map;
+        e.available = try map.capacity(extractor, import.item);
+        for ([_]catalog.Purity{ .pure, .normal, .impure }) |purity| {
+            if (capacity.order(demand) != .lt) break;
+            const rate = try base.mul(purity.multiplier());
+            const wanted = (try (try demand.sub(capacity)).div(rate)).ceil();
+            const taken: u32 = @intCast(@min(wanted, others.get(purity)));
+            switch (purity) {
+                .impure => e.assumed.impure = taken,
+                .normal => e.assumed.normal = taken,
+                .pure => e.assumed.pure = taken,
+            }
+            capacity = try capacity.add(try rate.mul(.int(taken)));
+        }
+    }
+    const count: u64 = e.nodes.len + e.assumed.total();
+    // Every extractor shares one clock; short of nodes, all run at 100%.
+    const clock: Rational = if (count == 0) .zero else if (capacity.order(demand) == .lt) .one else try demand.div(capacity);
+    e.whole = .{ .count = count, .clock = clock };
+    e.exact = try clock.mul(.int(@intCast(count)));
+    e.power = try e.exact.mul(machine.power);
+    return e;
+}
+
+/// Richest first, then claimed, then nearest, then by id.
+fn lessUsed(map: catalog.Map, a: UsedNode, b: UsedNode) bool {
+    const purity_a = map.nodes[a.node].purity;
+    const purity_b = map.nodes[b.node].purity;
+    if (purity_a != purity_b) return @backingInt(purity_a) > @backingInt(purity_b);
+    if (a.claimed != b.claimed) return a.claimed;
+    if (a.distance_squared != null and b.distance_squared != null and a.distance_squared.? != b.distance_squared.?) {
+        return a.distance_squared.? < b.distance_squared.?;
+    }
+    return a.node < b.node;
+}
+
+/// What one step uses or makes per minute, an item listed twice counted
+/// once, in the recipe's order.
+pub fn flows(arena: Allocator, c: Catalog, step: Step, side: enum { inputs, outputs }) Error![]const ItemRate {
+    const recipe = c.recipes[step.recipe];
+    const amounts = if (side == .inputs) recipe.inputs else recipe.outputs;
+    var list: std.ArrayList(ItemRate) = .empty;
+    for (amounts) |amount| {
+        const rate = try step.exact.mul(try recipe.perMinute(amount.amount));
+        for (list.items) |*existing| {
+            if (existing.item == amount.item) {
+                existing.per_minute = try existing.per_minute.add(rate);
+                break;
+            }
+        } else try list.append(arena, .{ .item = amount.item, .per_minute = rate });
+    }
+    return list.items;
+}
+
+/// Where a row's item comes from in the plan.
+pub const Source = enum {
+    /// Its default recipe runs.
+    recipe,
+    /// Extracted from the world.
+    extracted,
+    /// No recipe fac knows makes it.
+    taken_in,
+    /// Only other recipes make it, as a byproduct.
+    byproduct,
+};
+
+/// One line of the flow tree: an item, and the edge that carries it to
+/// the row above it at depth - 1 (for the goal, out of the factory).
+pub const FlowRow = struct {
+    depth: u32,
+    item: ItemIndex,
+    /// On this edge.
+    per_minute: Rational,
+    /// What the whole plan uses of the item, the goal included.
+    total: Rational,
+    /// Whether this is the item's first row. Only a first row has the rows
+    /// that feed it below it; later rows refer back to it.
+    first: bool,
+    source: Source,
+    /// The step that makes it, for `recipe`.
+    step: ?u32,
+    /// Whether this row's step is shown here first, with its inputs below.
+    /// False on a later row, and on an item whose step another item showed
+    /// first (a step that is the default for two items).
+    shows_step: bool,
+    /// The extraction, for `extracted`.
+    extraction: ?u32,
+    /// Per minute made of it by steps other than its default.
+    byproduct: Rational,
+    line: Line,
+};
+
+/// The plan as a tree: the goal on top, each item's inputs below it, an
+/// item that feeds several others shown in full once and referred back to
+/// after, so the tree grows with the plan's edges, never with its paths.
+pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]const FlowRow {
+    const n = c.items.len;
+    const step_of = try arena.alloc(?u32, n);
+    const extraction_of = try arena.alloc(?u32, n);
+    const total = try arena.alloc(Rational, n);
+    const byproduct = try arena.alloc(Rational, n);
+    const taken = try arena.alloc(bool, n);
+    @memset(step_of, null);
+    @memset(extraction_of, null);
+    @memset(total, .zero);
+    @memset(byproduct, .zero);
+    @memset(taken, false);
+    total[p.target] = p.per_minute;
+    const inputs = try arena.alloc([]const ItemRate, p.steps.len);
+    for (p.steps, inputs, 0..) |step, *list, index| {
+        for (step.makes) |item| step_of[item] = @intCast(index);
+        list.* = try flows(arena, c, step, .inputs);
+        for (list.*) |input| total[input.item] = try total[input.item].add(input.per_minute);
+        for (try flows(arena, c, step, .outputs)) |output| {
+            const default = d.sources[output.item];
+            if (default == .recipe and default.recipe == step.recipe) continue;
+            byproduct[output.item] = try byproduct[output.item].add(output.per_minute);
+        }
+    }
+    for (p.extraction, 0..) |e, index| extraction_of[e.resource] = @intCast(index);
+    for (p.taken_in) |t| taken[t.item] = true;
+
+    var walk: Walk = .{
+        .arena = arena,
+        .c = c,
+        .p = p,
+        .step_of = step_of,
+        .extraction_of = extraction_of,
+        .total = total,
+        .byproduct = byproduct,
+        .taken = taken,
+        .inputs = inputs,
+        .seen = try std.bit_set.Dynamic.initEmpty(arena, n),
+        .shown = try std.bit_set.Dynamic.initEmpty(arena, p.steps.len),
+    };
+    try walk.visit(p.target, p.per_minute, 0);
+    return walk.rows.items;
+}
+
+const Walk = struct {
+    arena: Allocator,
+    c: Catalog,
+    p: Plan,
+    step_of: []const ?u32,
+    extraction_of: []const ?u32,
+    total: []const Rational,
+    byproduct: []const Rational,
+    taken: []const bool,
+    inputs: []const []const ItemRate,
+    seen: std.bit_set.Dynamic,
+    shown: std.bit_set.Dynamic,
+    rows: std.ArrayList(FlowRow) = .empty,
+
+    /// Depth is bounded by the number of steps: default recipes never
+    /// loop (`resolve.Defaults` refuses a loop).
+    fn visit(w: *Walk, item: ItemIndex, per_minute: Rational, depth: u32) Error!void {
+        const first = !w.seen.isSet(item);
+        w.seen.set(item);
+        const step = w.step_of[item];
+        const shows_step = first and step != null and !w.shown.isSet(step.?);
+        const source: Source = if (w.extraction_of[item] != null)
+            .extracted
+        else if (w.taken[item])
+            .taken_in
+        else if (step != null)
+            .recipe
+        else
+            .byproduct;
+        try w.rows.append(w.arena, .{
+            .depth = depth,
+            .item = item,
+            .per_minute = per_minute,
+            .total = w.total[item],
+            .first = first,
+            .source = source,
+            .step = if (source == .recipe) step else null,
+            .shows_step = shows_step and source == .recipe,
+            .extraction = w.extraction_of[item],
+            .byproduct = w.byproduct[item],
+            .line = try .of(w.c.items[item].form, per_minute, if (w.c.items[item].form.isFluid()) w.p.pipe else w.p.belt),
+        });
+        if (!shows_step or source != .recipe) return;
+        w.shown.set(step.?);
+        for (w.inputs[step.?]) |input| try w.visit(input.item, input.per_minute, depth + 1);
+    }
+};
+
+/// Whole machines in the plan, by machine index, every step and
+/// extractor counted; machines the plan does not use are left out.
+pub const MachineCount = struct { machine: MachineIndex, count: u64 };
+
+pub fn machineCounts(arena: Allocator, c: Catalog, p: Plan) Allocator.Error![]MachineCount {
+    const counts = try arena.alloc(u64, c.machines.len);
+    @memset(counts, 0);
+    for (p.steps) |step| counts[c.recipes[step.recipe].machine] += step.whole.count;
+    for (p.extraction) |e| counts[e.machine] += e.whole.count;
+    var list: std.ArrayList(MachineCount) = .empty;
+    for (counts, 0..) |count, machine| {
+        if (count > 0) try list.append(arena, .{ .machine = @intCast(machine), .count = count });
+    }
+    return list.items;
+}
+
+const testing = std.testing;
+
+test "whole machines: 2.4 Constructors are 3 at 80%" {
+    const w = try Whole.of(try .init(12, 5));
+    try testing.expectEqual(@as(u64, 3), w.count);
+    try testing.expectEqual(try Rational.init(4, 5), w.clock);
+    try testing.expectEqual(Whole{ .count = 2, .clock = .one }, try Whole.of(.int(2)));
+    try testing.expectEqual(Whole{ .count = 1, .clock = try .init(1, 1000) }, try Whole.of(try .init(1, 1000)));
+    try testing.expectEqual(Whole{ .count = 0, .clock = .zero }, try Whole.of(.zero));
+}
+
+test "property: whole machines do exactly the work, at most 100%, and are the fewest" {
+    var prng: std.Random.DefaultPrng = .init(0x91A4_0001);
+    const random = prng.random();
+    for (0..10000) |_| {
+        const exact = try Rational.init(random.intRangeAtMost(i64, 1, 1 << 30), random.intRangeAtMost(i64, 1, 1 << 20));
+        const w = try Whole.of(exact);
+        const count = Rational.int(@intCast(w.count));
+        // n * clock == exact, 0 < clock <= 1.
+        try testing.expect((try count.mul(w.clock)).eql(exact));
+        try testing.expect(w.clock.isPositive() and w.clock.order(.one) != .gt);
+        // One machine fewer would need more than 100%.
+        try testing.expect((try count.sub(.one)).order(exact) == .lt);
+    }
+}
+
+test "rates read as decimals or fractions, within bounds" {
+    try testing.expectEqual(Rational.one, parseRate("1").?);
+    try testing.expectEqual(try Rational.init(5, 2), parseRate("2.5").?);
+    try testing.expectEqual(try Rational.init(10, 3), parseRate("10/3").?);
+    try testing.expectEqual(try Rational.init(1, 2), parseRate(".5").?);
+    try testing.expectEqual(try Rational.init(5, 3), parseRate("2.5/1.5").?);
+    try testing.expectEqual(Rational.int(max_rate), parseRate("1000000").?);
+    for ([_][]const u8{
+        "",          "0",          "-1",      "+1", "1/0", "0/5", "1000000.5", "1e3", "x", "1/", "/2", "1/2/3", " 1",
+        "1/1000001", "0.00000001", "2,000/1", "1 ", "--1", "/",   "1.2.3",
+    }) |bad| {
+        try testing.expectEqual(@as(?Rational, null), parseRate(bad));
+    }
+}
+
+test "property: parseRate never crashes and only returns rates in bounds" {
+    var prng: std.Random.DefaultPrng = .init(0x9A7E_0001);
+    const random = prng.random();
+    const alphabet = "0123456789./-+e ";
+    var buffer: [40]u8 = undefined;
+    for (0..20000) |_| {
+        const len = random.uintAtMost(usize, buffer.len);
+        for (buffer[0..len]) |*char| char.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        const rate = parseRate(buffer[0..len]) orelse continue;
+        try testing.expect(rate.isPositive() and rate.order(.int(max_rate)) != .gt and rate.den <= max_rate_den);
+    }
+}
+
+test "lines: the slowest belt or pipe that carries a flow, or lines of the fastest allowed" {
+    try testing.expectEqual(Line{ .carrier = .belt, .mk = 1, .count = 1 }, try Line.of(.solid, .int(60), null));
+    try testing.expectEqual(Line{ .carrier = .belt, .mk = 3, .count = 1 }, try Line.of(.solid, .int(121), null));
+    try testing.expectEqual(Line{ .carrier = .belt, .mk = 6, .count = 2 }, try Line.of(.solid, .int(1201), null));
+    // The player's fastest is Mk 2: 270 takes three lines of it.
+    try testing.expectEqual(Line{ .carrier = .belt, .mk = 2, .count = 3 }, try Line.of(.solid, .int(270), 2));
+    try testing.expectEqual(Line{ .carrier = .belt, .mk = 1, .count = 1 }, try Line.of(.solid, try .init(1, 3), 2));
+    try testing.expectEqual(Line{ .carrier = .pipe, .mk = 2, .count = 1 }, try Line.of(.liquid, .int(301), null));
+    try testing.expectEqual(Line{ .carrier = .pipe, .mk = 1, .count = 2 }, try Line.of(.gas, .int(301), 1));
+}
+
+test "property: a line carries its flow, and one fewer would not" {
+    var prng: std.Random.DefaultPrng = .init(0x11E_0001);
+    const random = prng.random();
+    for (0..5000) |_| {
+        const rate = try Rational.init(random.intRangeAtMost(i64, 1, 5000 * 7), 7);
+        const fluid = random.boolean();
+        const speeds: []const i64 = if (fluid) &catalog.pipe_per_minute else &catalog.belt_per_minute;
+        const cap: ?u8 = if (random.boolean()) null else random.intRangeAtMost(u8, 1, @intCast(speeds.len));
+        const line = try Line.of(if (fluid) .liquid else .solid, rate, cap);
+        const speed = Rational.int(speeds[line.mk - 1]);
+        try testing.expect((try speed.mul(.int(@intCast(line.count)))).order(rate) != .lt);
+        try testing.expect((try speed.mul(.int(@intCast(line.count - 1)))).order(rate) == .lt);
+        try testing.expect(line.mk <= cap orelse speeds.len);
+        // One line of a slower Mk would not carry it.
+        if (line.count == 1 and line.mk > 1) try testing.expect(Rational.int(speeds[line.mk - 2]).order(rate) == .lt);
+    }
+}
+
+/// A small world: ore mined on nodes, water pumped, ingots, rods, and
+/// plates from both, and a gift no recipe makes. Every cycle is 60 s, so
+/// per cycle is per minute.
+const Fixture = struct {
+    const ingot = 0;
+    const ore = 1;
+    const plate = 2;
+    const rod = 3;
+    const water = 4;
+    const gift = 5;
+    const ornament = 6;
+    const gas = 7;
+
+    fn item(key: []const u8, name: []const u8, form: catalog.Form, raw: bool) catalog.Item {
+        return .{ .key = key, .name = name, .description = "", .form = form, .raw = raw, .sink_points = null };
+    }
+
+    /// Sorted by key, as every catalog list is.
+    const items = [_]catalog.Item{
+        item("Desc_AIngot_C", "Ingot", .solid, false),       item("Desc_BOre_C", "Ore", .solid, true),
+        item("Desc_CPlate_C", "Plate", .solid, false),       item("Desc_DRod_C", "Rod", .solid, false),
+        item("Desc_EWater_C", "Water", .liquid, true),       item("Desc_FGift_C", "Gift", .solid, false),
+        item("Desc_GOrnament_C", "Ornament", .solid, false), item("Desc_HGas_C", "Gas", .gas, true),
+    };
+
+    fn amount(i: ItemIndex, n: i64) catalog.Amount {
+        return .{ .item = i, .amount = .int(n) };
+    }
+
+    fn recipe(key: []const u8, machine: MachineIndex, inputs: []const catalog.Amount, outputs: []const catalog.Amount) catalog.Recipe {
+        return .{ .key = key, .name = key[7 .. key.len - 2], .machine = machine, .duration = .int(60), .inputs = inputs, .outputs = outputs, .alternate = std.mem.startsWith(u8, key, "Recipe_Alternate_"), .power = null };
+    }
+
+    const recipes = [_]catalog.Recipe{
+        recipe("Recipe_Alternate_Rod_C", 1, &.{amount(ore, 2)}, &.{amount(rod, 1)}),
+        recipe("Recipe_Ingot_C", 0, &.{amount(ore, 30)}, &.{amount(ingot, 30)}),
+        recipe("Recipe_Ornament_C", 1, &.{amount(gift, 1)}, &.{amount(ornament, 1)}),
+        recipe("Recipe_Plate_C", 1, &.{ amount(ingot, 15), amount(rod, 5), amount(water, 60) }, &.{amount(plate, 10)}),
+        recipe("Recipe_Rod_C", 1, &.{amount(ingot, 15)}, &.{amount(rod, 15)}),
+    };
+
+    const machines = [_]catalog.Machine{
+        .{ .key = "Build_A_Smelter_C", .name = "Smelter", .description = "", .power = .int(4), .kind = .{ .manufacturer = .{ .variable_power = false } } },
+        .{ .key = "Build_B_Constructor_C", .name = "Constructor", .description = "", .power = .int(4), .kind = .{ .manufacturer = .{ .variable_power = false } } },
+        // 60 ore a minute on a normal node.
+        .{ .key = "Build_C_Miner_C", .name = "Miner", .description = "", .power = .int(5), .kind = .{ .extractor = .{ .site = .node, .cycle = .one, .per_cycle = .one, .resources = &.{ore} } } },
+        // Faster, so never the one a plan picks.
+        .{ .key = "Build_D_MinerMk2_C", .name = "Miner Mk2", .description = "", .power = .int(15), .kind = .{ .extractor = .{ .site = .node, .cycle = .one, .per_cycle = .int(2), .resources = &.{ore} } } },
+        .{ .key = "Build_E_Pump_C", .name = "Pump", .description = "", .power = .int(20), .kind = .{ .extractor = .{ .site = .water, .cycle = .one, .per_cycle = .int(2), .resources = &.{water} } } },
+        .{ .key = "Build_F_Well_C", .name = "Well", .description = "", .power = .zero, .kind = .{ .extractor = .{ .site = .well, .cycle = .one, .per_cycle = .one, .resources = &.{gas} } } },
+    };
+
+    fn node(id: []const u8, resource: ItemIndex, purity: catalog.Purity, x_m: i32, well: ?catalog.WellIndex) catalog.Node {
+        return .{ .id = id, .resource = resource, .purity = purity, .well = well, .position = .{ .x = x_m * 100, .y = 0, .z = 0 } };
+    }
+
+    /// Ore: an impure node 100 m east, a normal one 200 m, and a pure one
+    /// 1000 m; gas on two satellites of one well.
+    const map: catalog.Map = .{
+        .nodes = &.{
+            node("A", ore, .impure, 100, null),
+            node("B", ore, .normal, 200, null),
+            node("C", ore, .pure, 1000, null),
+            node("D", gas, .normal, 300, 0),
+            node("E", gas, .pure, 310, 0),
+        },
+        .wells = &.{"core"},
+        .version = "test",
+    };
+
+    const World = struct { c: Catalog, d: resolve.Defaults };
+
+    fn world(arena: Allocator) !World {
+        const c: Catalog = try .init(arena, &items, &recipes, &machines);
+        var diagnostic: resolve.Defaults.Diagnostic = .{};
+        return .{ .c = c, .d = try resolve.Defaults.init(arena, c, &diagnostic) };
+    }
+
+    fn planned(arena: Allocator, s: state.State, target: ItemIndex, rate: Rational) !Plan {
+        const w = try world(arena);
+        return plan(arena, w.c, w.d, map, s, target, rate);
+    }
+};
+
+test "a plan with no state: whole machines, the richest nodes, water, power" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // 10 plates: 1 Constructor; 5 rods: 1/3 Constructor; 15 + 5 ingots:
+    // 2/3 Smelter; 20 ore: a sixth of the pure node; 60 water: half a pump.
+    const p = try F.planned(a, .{}, F.plate, .int(10));
+    try testing.expectEqual(@as(usize, 3), p.steps.len);
+    const Expected = struct { []const u8, u64, Rational };
+    for ([_]Expected{
+        .{ "Recipe_Plate_C", 1, .one },
+        .{ "Recipe_Rod_C", 1, try .init(1, 3) },
+        .{ "Recipe_Ingot_C", 1, try .init(2, 3) },
+    }, p.steps) |want, step| {
+        try testing.expectEqualStrings(want[0], F.recipes[step.recipe].key);
+        try testing.expectEqual(want[1], step.whole.count);
+        try testing.expectEqual(want[2], step.whole.clock);
+    }
+    try testing.expectEqual(@as(usize, 2), p.extraction.len);
+    const ore = p.extraction[0];
+    try testing.expectEqual(catalog.Site.node, ore.site);
+    try testing.expectEqualStrings("Miner", F.machines[ore.machine].name);
+    try testing.expectEqual(Scope.map, ore.scope);
+    try testing.expectEqual(@as(usize, 0), ore.nodes.len);
+    // 20 ore a minute on the one pure node, the richest: 120 at 1/6.
+    try testing.expectEqual(catalog.PurityCounts{ .pure = 1 }, ore.assumed);
+    try testing.expectEqual(Whole{ .count = 1, .clock = try .init(1, 6) }, ore.whole);
+    // The whole map: 30 + 60 + 120 with the slowest miner.
+    try testing.expectEqual(Rational.int(210), ore.available.?);
+    const water = p.extraction[1];
+    try testing.expectEqual(Scope.unlimited, water.scope);
+    try testing.expectEqual(Whole{ .count = 1, .clock = try .init(1, 2) }, water.whole);
+    // Power: 4 * (1 + 1/3 + 2/3) + 5/6 + 20/2.
+    try testing.expectEqual(try Rational.init(113, 6), p.power);
+    // No budget, so only the map's ore limit, and it fits.
+    try testing.expectEqual(@as(usize, 1), p.limits.len);
+    try testing.expect(p.fits());
+}
+
+test "a power budget binds exactly when the plan needs more" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const tight = try F.planned(a, .{ .power = .int(18) }, F.plate, .int(10));
+    try testing.expect(!tight.fits());
+    try testing.expectEqual(tight.limits[0].kind, .power);
+    try testing.expectEqual(try Rational.init(113, 6), tight.limits[0].needed);
+    try testing.expectEqual(Rational.int(18), tight.limits[0].available);
+    // Exactly the need fits.
+    try testing.expect((try F.planned(a, .{ .power = try .init(113, 6) }, F.plate, .int(10))).fits());
+}
+
+test "nodes in reach: richest first, then claimed, then nearest; short of ore binds" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // 250 m of the origin reaches the impure and normal nodes: 90 ore.
+    const near: state.State = .{ .origin = .{ .x = 0, .y = 0 }, .radius = 25000 };
+    const small = try F.planned(a, near, F.ore, .int(50));
+    const e = small.extraction[0];
+    try testing.expectEqual(Scope.reach, e.scope);
+    try testing.expectEqual(Rational.int(90), e.available.?);
+    // The normal node alone covers 50, at 5/6 clock.
+    try testing.expectEqual(@as(usize, 1), e.nodes.len);
+    try testing.expectEqualStrings("B", F.map.nodes[e.nodes[0].node].id);
+    try testing.expectEqual(@as(?u128, 20000 * 20000), e.nodes[0].distance_squared);
+    try testing.expectEqual(Whole{ .count = 1, .clock = try .init(5, 6) }, e.whole);
+    try testing.expect(small.fits());
+
+    // 80 takes both, at 8/9.
+    const both = try F.planned(a, near, F.ore, .int(80));
+    try testing.expectEqual(@as(usize, 2), both.extraction[0].nodes.len);
+    try testing.expectEqual(try Rational.init(8, 9), both.extraction[0].whole.clock);
+
+    // 100 is more than the reach gives: every node at 100%, and it binds.
+    const short = try F.planned(a, near, F.ore, .int(100));
+    try testing.expect(!short.fits());
+    try testing.expectEqual(Whole{ .count = 2, .clock = .one }, short.extraction[0].whole);
+    const limit = short.limits[0];
+    try testing.expectEqual(F.ore, limit.resource.?);
+    try testing.expectEqual(Rational.int(100), limit.needed);
+    try testing.expectEqual(Rational.int(90), limit.available);
+
+    // Claiming the far pure node brings it into reach; it goes first.
+    const claimed: state.State = .{ .origin = .{ .x = 0, .y = 0 }, .radius = 25000, .claimed = &.{2} };
+    const far = try F.planned(a, claimed, F.ore, .int(100));
+    try testing.expect(far.fits());
+    try testing.expectEqual(@as(usize, 1), far.extraction[0].nodes.len);
+    try testing.expect(far.extraction[0].nodes[0].claimed);
+    try testing.expectEqual(Rational.int(210), far.extraction[0].available.?);
+
+    // No reach: the claimed node first, then the map's other nodes,
+    // richest first, only as many as it has.
+    const assumed = try F.planned(a, .{ .claimed = &.{0} }, F.ore, .int(100));
+    const x = assumed.extraction[0];
+    try testing.expectEqual(@as(usize, 1), x.nodes.len);
+    try testing.expectEqual(catalog.PurityCounts{ .pure = 1 }, x.assumed);
+    // 30 + 120 = 150 at 100: a 2/3 clock on two miners.
+    try testing.expectEqual(Whole{ .count = 2, .clock = try .init(2, 3) }, x.whole);
+    try testing.expectEqual(try Rational.init(4, 3), x.exact);
+    // 200: the one pure node, then the one normal node, then the impure.
+    const all = (try F.planned(a, .{}, F.ore, .int(200))).extraction[0];
+    try testing.expectEqual(catalog.PurityCounts{ .impure = 1, .normal = 1, .pure = 1 }, all.assumed);
+    try testing.expectEqual(Whole{ .count = 3, .clock = try .init(20, 21) }, all.whole);
+
+    // More than the whole map gives binds, with the map as its scope.
+    const huge = try F.planned(a, .{}, F.ore, .int(300));
+    try testing.expect(!huge.fits());
+    try testing.expectEqual(Scope.map, huge.limits[0].scope.?);
+    // Every node, and no more: 3 miners at 100%.
+    try testing.expectEqual(Whole{ .count = 3, .clock = .one }, huge.extraction[0].whole);
+
+    // An origin with nothing in reach: no extractors, and it binds.
+    const none = try F.planned(a, .{ .origin = .{ .x = -500000, .y = 0 }, .radius = 100 }, F.ore, .int(1));
+    try testing.expectEqual(Whole{ .count = 0, .clock = .zero }, none.extraction[0].whole);
+    try testing.expectEqual(Rational.zero, none.limits[0].available);
+    try testing.expect(!none.fits());
+}
+
+test "a gas from well satellites, and an item no recipe makes" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const gas = try F.planned(a, .{ .origin = .{ .x = 0, .y = 0 }, .radius = 50000 }, F.gas, .int(150));
+    const e = gas.extraction[0];
+    try testing.expectEqual(catalog.Site.well, e.site);
+    // The pure satellite (120) and the normal one (60), at 5/6.
+    try testing.expectEqual(@as(usize, 2), e.nodes.len);
+    try testing.expectEqualStrings("E", F.map.nodes[e.nodes[0].node].id);
+    try testing.expectEqual(Rational.zero, gas.power);
+
+    const gift = try F.planned(a, .{}, F.ornament, .int(2));
+    try testing.expectEqual(@as(usize, 0), gift.extraction.len);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.gift, .per_minute = .int(2) }}, gift.taken_in);
+}
+
+test "the flow tree shows each item's inputs once and refers back after" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const w = try F.world(a);
+    const p = try plan(a, w.c, w.d, F.map, .{ .belt = 1 }, F.plate, .int(10));
+    const rows = try flow(a, w.c, w.d, p);
+    const Expected = struct { u32, ItemIndex, Rational, bool, Source };
+    const expected = [_]Expected{
+        .{ 0, F.plate, .int(10), true, .recipe },
+        .{ 1, F.ingot, .int(15), true, .recipe },
+        .{ 2, F.ore, .int(20), true, .extracted },
+        .{ 1, F.rod, .int(5), true, .recipe },
+        // Rods' ingots: the ingot row above holds the ingot step.
+        .{ 2, F.ingot, .int(5), false, .recipe },
+        .{ 1, F.water, .int(60), true, .extracted },
+    };
+    try testing.expectEqual(expected.len, rows.len);
+    for (expected, rows) |want, row| {
+        try testing.expectEqual(want[0], row.depth);
+        try testing.expectEqual(want[1], row.item);
+        try testing.expectEqual(want[2], row.per_minute);
+        try testing.expectEqual(want[3], row.first);
+        try testing.expectEqual(want[4], row.source);
+    }
+    // The ingot row says what the whole plan uses: 15 + 5.
+    try testing.expectEqual(Rational.int(20), rows[1].total);
+    try testing.expect(rows[1].shows_step and !rows[4].shows_step);
+    // Water goes by pipe; a belt of the player's Mk 1 carries the rest.
+    try testing.expectEqual(Line{ .carrier = .pipe, .mk = 1, .count = 1 }, rows[5].line);
+    try testing.expectEqual(Line{ .carrier = .belt, .mk = 1, .count = 1 }, rows[0].line);
+
+    const counts = try machineCounts(a, w.c, p);
+    try testing.expectEqualSlices(MachineCount, &.{
+        .{ .machine = 0, .count = 1 }, .{ .machine = 1, .count = 2 },
+        .{ .machine = 2, .count = 1 }, .{ .machine = 4, .count = 1 },
+    }, counts);
+}
+
+test "unlocked alternates that also make a step's item are listed, not used" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const p = try F.planned(a, .{ .unlocked = &.{0} }, F.rod, .int(15));
+    try testing.expectEqual(@as(usize, 2), p.steps.len);
+    try testing.expectEqualStrings("Recipe_Rod_C", F.recipes[p.steps[0].recipe].key);
+    try testing.expectEqualSlices(RecipeIndex, &.{0}, p.steps[0].alternates);
+    try testing.expectEqual(@as(usize, 0), p.steps[1].alternates.len);
+}
+
+test "property: random targets and rates plan without error, and machines cover the work" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0x91A4_0002);
+    const random = prng.random();
+    const F = Fixture;
+    for (0..2000) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        const w = try F.world(a);
+        const target = random.uintLessThan(ItemIndex, F.items.len);
+        const rate = try Rational.init(random.intRangeAtMost(i64, 1, 3000), random.intRangeAtMost(i64, 1, 60));
+        var s: state.State = .{};
+        if (random.boolean()) s = .{ .origin = .{ .x = random.intRangeAtMost(i32, -50000, 50000), .y = 0 }, .radius = random.uintAtMost(u32, 200000) };
+        const p = try plan(a, w.c, w.d, F.map, s, target, rate);
+        for (p.steps) |step| {
+            try testing.expect((try Rational.int(@intCast(step.whole.count)).mul(step.whole.clock)).eql(step.exact));
+        }
+        for (p.extraction) |e| {
+            try testing.expect(e.whole.clock.order(.one) != .gt);
+            const base = try w.c.machines[e.machine].kind.extractor.perMinute();
+            var capacity = Rational.zero;
+            for ([_]catalog.Purity{ .impure, .normal, .pure }) |purity| {
+                const assumed: i64 = e.assumed.get(purity);
+                capacity = try capacity.add(try (try base.mul(purity.multiplier())).mul(.int(assumed)));
+            }
+            for (e.nodes) |used| capacity = try capacity.add(used.per_minute);
+            // The extractors at their clock yield the demand, or all they can.
+            if (e.site != .water and e.whole.count > 0) {
+                const yield = try capacity.mul(e.whole.clock);
+                if (e.whole.clock.eql(.one)) {
+                    try testing.expect(yield.order(e.per_minute) != .gt);
+                } else {
+                    try testing.expect(yield.eql(e.per_minute));
+                }
+            }
+        }
+        _ = try flow(a, w.c, w.d, p);
+    }
+}

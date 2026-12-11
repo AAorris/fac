@@ -23,10 +23,11 @@ pub const log = @import("log.zig");
 pub const NodeIndex = u32;
 
 /// The limits fac owns until step 4 brings tiers, belts, and pipes in from
-/// docs.json: milestone tiers 0 to 9, belts Mk 1 to 6, pipes Mk 1 and 2.
+/// docs.json: milestone tiers 0 to 9, and belts and pipes up to the fastest
+/// Mk in `catalog.belt_per_minute` and `catalog.pipe_per_minute`.
 pub const max_tier = 9;
-pub const max_belt = 6;
-pub const max_pipe = 2;
+pub const max_belt = catalog.belt_per_minute.len;
+pub const max_pipe = catalog.pipe_per_minute.len;
 /// The largest power budget accepted, in MW: far above any factory.
 pub const max_power_mw = 10_000_000;
 /// The largest radius accepted, in meters: wider than the whole map.

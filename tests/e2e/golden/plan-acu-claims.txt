@@ -1,0 +1,96 @@
+# setup: fac state power 2000
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 500
+# setup: fac state claim BP_ResourceNode122
+# setup: fac state claim BP_ResourceNode7_380
+$ fac plan 'adaptive control unit' 1
+exit: 1
+--- stdout
+Plan: 1 Adaptive Control Unit per minute.
+State: fac.state, 5 events: power 2000 MW, origin -104,000 / -203,000, radius 500 m, 2 claimed nodes.
+
+Does not fit.
+  fits   power: needs up to 633.575 MW, budget 2000 MW
+  fits   Coal: needs 112.5 items per minute, 120 in reach with Miner Mk.1
+  binds  Crude Oil: needs 126 m3 per minute, 0 in reach with Oil Extractor
+  binds  Copper Ore: needs 188 items per minute, 0 in reach with Miner Mk.1
+  binds  Iron Ore: needs 262.5 items per minute, 90 in reach with Miner Mk.1
+  binds  Limestone: needs 90 items per minute, 0 in reach with Miner Mk.1
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute      Item                         Made by            Clock       Line
+1               Adaptive Control Unit        1 x Manufacturer   100%        belt Mk 1
+5                 Automated Wiring           2 x Assembler      100%        belt Mk 1
+5                   Stator                   1 x Assembler      100%        belt Mk 1
+15 of 35              Steel Pipe             2 x Constructor    87.5%       belt Mk 1
+52.5 of 112.5           Steel Ingot          3 x Foundry        83.333333%  belt Mk 1
+112.5 of 262.5            Iron Ore           2 x Miner Mk.1     100%        belt Mk 2
+112.5                     Coal               2 x Miner Mk.1     93.75%      belt Mk 2
+40 of 272             Wire                   10 x Constructor   90.666667%  belt Mk 1
+136 of 188              Copper Ingot         7 x Smelter        89.52381%   belt Mk 3
+188                       Copper Ore         0 x Miner Mk.1                 belt Mk 3
+100 of 116          Cable                    4 x Constructor    96.666667%  belt Mk 2
+232                   Wire                   (above)                        belt Mk 3
+5 of 13           Circuit Board              2 x Assembler      86.666667%  belt Mk 1
+26                  Copper Sheet             3 x Constructor    86.666667%  belt Mk 1
+52                    Copper Ingot           (above)                        belt Mk 1
+52 of 84            Plastic                  5 x Refinery       84%         belt Mk 1
+126                   Crude Oil              0 x Oil Extractor              pipe Mk 1
+1                 Heavy Modular Frame        1 x Manufacturer   50%         belt Mk 1
+5                   Modular Frame            3 x Assembler      83.333333%  belt Mk 1
+7.5                   Reinforced Iron Plate  2 x Assembler      75%         belt Mk 1
+45                      Iron Plate           3 x Constructor    75%         belt Mk 1
+67.5 of 150               Iron Ingot         5 x Smelter        100%        belt Mk 2
+150                         Iron Ore         (above)                        belt Mk 3
+90 of 210               Screws               6 x Constructor    87.5%       belt Mk 2
+52.5 of 82.5              Iron Rod           6 x Constructor    91.666667%  belt Mk 1
+82.5                        Iron Ingot       (above)                        belt Mk 2
+30                    Iron Rod               (above)                        belt Mk 1
+20                  Steel Pipe               (above)                        belt Mk 1
+5                   Encased Industrial Beam  1 x Assembler      83.333333%  belt Mk 1
+15                    Steel Beam             1 x Constructor    100%        belt Mk 1
+60                      Steel Ingot          (above)                        belt Mk 1
+30                    Concrete               2 x Constructor    100%        belt Mk 1
+90                      Limestone            0 x Miner Mk.1                 belt Mk 2
+120                 Screws                   (above)                        belt Mk 2
+2                 Computer                   1 x Manufacturer   80%         belt Mk 1
+8                   Circuit Board            (above)                        belt Mk 1
+16                  Cable                    (above)                        belt Mk 1
+32                  Plastic                  (above)                        belt Mk 1
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Coal: 112.5 items per minute, 2 x Miner Mk.1 at 93.75%, on nodes in reach (120 per minute there).
+  normal  60  -99,604 / -146,823   563.48 m  claimed  BP_ResourceNode122
+  normal  60  -102,630 / -140,320  626.94 m  claimed  BP_ResourceNode7_380
+Crude Oil: 126 m3 per minute, 0 x Oil Extractor, on nodes in reach (0 per minute there).
+Copper Ore: 188 items per minute, 0 x Miner Mk.1, on nodes in reach (0 per minute there).
+Iron Ore: 262.5 items per minute, 2 x Miner Mk.1 at 100%, on nodes in reach (90 per minute there).
+  normal  60  -58,996 / -224,575  499.08 m    BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169
+  impure  30  -64,963 / -201,169  390.79 m    BP_ResourceNode462_UAID_40B076DF2F7907E201_1624182051
+Limestone: 90 items per minute, 0 x Miner Mk.1, on nodes in reach (0 per minute there).
+
+Totals:
+  Raw input per minute  Coal 112.5, Crude Oil 126 m3, Copper Ore 188, Iron Ore 262.5, Limestone 90
+  Surplus per minute    Heavy Oil Residue 42 m3
+  Machines              75, all whole
+                        11 x Assembler
+                        37 x Constructor
+                        3 x Foundry
+                        3 x Manufacturer
+                        4 x Miner Mk.1
+                        5 x Refinery
+                        12 x Smelter
+  Power                 up to 633.575 MW
+  Fastest line          belt Mk 3, pipe Mk 1
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+--- stderr
+fac: the plan does not fit: Crude Oil: needs 126 m3 per minute, 0 in reach with Oil Extractor; Copper Ore: needs 188 items per minute, 0 in reach with Miner Mk.1; Iron Ore: needs 262.5 items per minute, 90 in reach with Miner Mk.1; Limestone: needs 90 items per minute, 0 in reach with Miner Mk.1
+--- file fac.state
+power 2000
+origin -104,000 / -203,000
+radius 500
+claim BP_ResourceNode122
+claim BP_ResourceNode7_380

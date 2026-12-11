@@ -1,0 +1,209 @@
+$ fac plan plastic 20 --json
+exit: 0
+--- stdout
+{
+  "item": {
+    "key": "Desc_Plastic_C",
+    "name": "Plastic"
+  },
+  "unit": "items",
+  "per_minute": 20,
+  "state": {
+    "path": "fac.state",
+    "exists": false,
+    "events": 0,
+    "power_mw": null,
+    "belt": null,
+    "pipe": null,
+    "origin": null,
+    "radius_m": null,
+    "claimed": 0,
+    "unlocked": 0
+  },
+  "fits": true,
+  "limits": [
+    {
+      "kind": "supply",
+      "resource": {
+        "key": "Desc_LiquidOil_C",
+        "name": "Crude Oil"
+      },
+      "unit": "m3",
+      "scope": "map",
+      "needed": 30,
+      "available": 3960,
+      "binding": false,
+      "message": "Crude Oil: needs 30 m3 per minute, 3960 on the whole map with Oil Extractor"
+    }
+  ],
+  "flow": [
+    {
+      "depth": 0,
+      "item": {
+        "key": "Desc_Plastic_C",
+        "name": "Plastic"
+      },
+      "unit": "items",
+      "per_minute": 20,
+      "total_per_minute": 20,
+      "first": true,
+      "source": "recipe",
+      "step": 0,
+      "shows_step": true,
+      "extraction": null,
+      "byproduct_per_minute": 0,
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      }
+    },
+    {
+      "depth": 1,
+      "item": {
+        "key": "Desc_LiquidOil_C",
+        "name": "Crude Oil"
+      },
+      "unit": "m3",
+      "per_minute": 30,
+      "total_per_minute": 30,
+      "first": true,
+      "source": "extracted",
+      "step": null,
+      "shows_step": false,
+      "extraction": 0,
+      "byproduct_per_minute": 0,
+      "line": {
+        "carrier": "pipe",
+        "mk": 1,
+        "count": 1
+      }
+    }
+  ],
+  "steps": [
+    {
+      "recipe": {
+        "key": "Recipe_Plastic_C",
+        "name": "Plastic"
+      },
+      "machine": {
+        "key": "Build_OilRefinery_C",
+        "name": "Refinery"
+      },
+      "makes": [
+        {
+          "key": "Desc_Plastic_C",
+          "name": "Plastic"
+        }
+      ],
+      "machines": 1,
+      "clock_percent": 100,
+      "machines_exact": 1,
+      "power_mw": 30,
+      "inputs": [
+        {
+          "item": {
+            "key": "Desc_LiquidOil_C",
+            "name": "Crude Oil"
+          },
+          "unit": "m3",
+          "per_minute": 30
+        }
+      ],
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_Plastic_C",
+            "name": "Plastic"
+          },
+          "unit": "items",
+          "per_minute": 20
+        },
+        {
+          "item": {
+            "key": "Desc_HeavyOilResidue_C",
+            "name": "Heavy Oil Residue"
+          },
+          "unit": "m3",
+          "per_minute": 10
+        }
+      ],
+      "unlocked_alternates": []
+    }
+  ],
+  "extraction": [
+    {
+      "resource": {
+        "key": "Desc_LiquidOil_C",
+        "name": "Crude Oil"
+      },
+      "unit": "m3",
+      "per_minute": 30,
+      "machine": {
+        "key": "Build_OilPump_C",
+        "name": "Oil Extractor"
+      },
+      "site": "node",
+      "machines": 1,
+      "clock_percent": 12.5,
+      "machines_exact": 0.125,
+      "power_mw": 5,
+      "scope": "map",
+      "available_per_minute": 3960,
+      "nodes": [],
+      "assumed_nodes": {
+        "impure": 0,
+        "normal": 0,
+        "pure": 1
+      }
+    }
+  ],
+  "taken_in": [],
+  "surplus": [
+    {
+      "item": {
+        "key": "Desc_HeavyOilResidue_C",
+        "name": "Heavy Oil Residue"
+      },
+      "unit": "m3",
+      "per_minute": 10
+    }
+  ],
+  "totals": {
+    "power_mw": 35,
+    "raw": [
+      {
+        "item": {
+          "key": "Desc_LiquidOil_C",
+          "name": "Crude Oil"
+        },
+        "unit": "m3",
+        "per_minute": 30
+      }
+    ],
+    "machines": [
+      {
+        "machine": {
+          "key": "Build_OilPump_C",
+          "name": "Oil Extractor"
+        },
+        "count": 1
+      },
+      {
+        "machine": {
+          "key": "Build_OilRefinery_C",
+          "name": "Refinery"
+        },
+        "count": 1
+      }
+    ],
+    "belt_mk": 1,
+    "pipe_mk": 1
+  },
+  "notes": [
+    "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
+    "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.",
+    "Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; 'fac state origin' and 'fac state radius' plan on the real nodes near you."
+  ]
+}
+--- stderr

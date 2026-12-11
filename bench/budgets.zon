@@ -8,9 +8,20 @@
 // 55.6, spent decoding 15 MB of JSON. After: every command 12.9 to 14.5,
 // which is Windows process start alone, and indexing the catalog 0.03.
 // `catalog_init_ms` allows for timer resolution at that size.
+//
+// The plan budgets were added 2026-12-11 for ROADMAP.md step 6, measured on
+// Linux (x86_64, ReleaseSafe), not on the Windows machine: planning every
+// item in process 3.44 to 3.56 ms; `fac plan` cold 0.66 to 0.74 ms, against
+// 0.54 for `fac recipe` on the same machine. The plan adds about 0.2 ms of
+// its own work to a cold command, well inside the 30% margin, so the cold
+// plan budgets match the other Windows cold commands. Tighten them when they
+// are measured on Windows.
 .{
     .catalog_init_ms = 0.1,
     .help_cold_ms = 18,
     .recipe_cold_ms = 19,
     .resources_cold_ms = 19,
+    .plan_every_item_ms = 4.5,
+    .plan_hmf_cold_ms = 19,
+    .plan_acu_cold_ms = 19,
 }

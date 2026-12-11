@@ -112,6 +112,14 @@ pub const Purity = enum {
     }
 };
 
+/// What one line of conveyor belt or pipeline carries per minute, by Mk,
+/// Mk 1 first: belts in items (Mk 1 to 6), pipes in cubic meters (Mk 1
+/// and 2), as in Satisfactory 1.0. The IR does not hold them yet, so fac
+/// owns them here, in one place, until step 4 reads them from docs.json
+/// (ROADMAP.md, Known gaps).
+pub const belt_per_minute = [_]i64{ 60, 120, 270, 480, 780, 1200 };
+pub const pipe_per_minute = [_]i64{ 300, 600 };
+
 pub const Extractor = struct {
     site: Site,
     /// Seconds per cycle at 100% clock speed. Always positive.
@@ -506,6 +514,11 @@ test "shortKey strips one prefix and the class suffix" {
     try testing.expectEqualStrings("Alternate_Turbofuel", shortKey("Recipe_Alternate_Turbofuel_C"));
     try testing.expectEqualStrings("EquipmentDescriptorRifle", shortKey("BP_EquipmentDescriptorRifle_C"));
     try testing.expectEqualStrings("Plain", shortKey("Plain"));
+}
+
+test "belt and pipe speeds are the game's, fastest last" {
+    try testing.expectEqualSlices(i64, &.{ 60, 120, 270, 480, 780, 1200 }, &belt_per_minute);
+    try testing.expectEqualSlices(i64, &.{ 300, 600 }, &pipe_per_minute);
 }
 
 test "rates and indexes on a two-recipe catalog" {

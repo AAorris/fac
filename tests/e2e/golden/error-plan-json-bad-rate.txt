@@ -1,0 +1,11 @@
+$ fac plan computer 1/0 --json
+exit: 2
+--- stdout
+--- stderr
+{
+  "error": "usage",
+  "message": "plan rate '1/0' is not a rate per minute after the item, such as 1, 2.5, or 10/3, above 0 and at most 1000000",
+  "exit_code": 2,
+  "query": null,
+  "candidates": []
+}

@@ -1,0 +1,67 @@
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 500
+# setup: fac state belt 2
+$ fac plan 'heavy modular frame' 1
+exit: 1
+--- stdout
+Plan: 1 Heavy Modular Frame per minute.
+State: fac.state, 3 events: belt Mk 2, origin -104,000 / -203,000, radius 500 m.
+
+Does not fit.
+  binds  Coal: needs 90 items per minute, 0 in reach with Miner Mk.1
+  binds  Iron Ore: needs 240 items per minute, 90 in reach with Miner Mk.1
+  binds  Limestone: needs 90 items per minute, 0 in reach with Miner Mk.1
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute    Item                       Made by           Clock       Line
+1             Heavy Modular Frame        1 x Manufacturer  50%         belt Mk 1
+5               Modular Frame            3 x Assembler     83.333333%  belt Mk 1
+7.5               Reinforced Iron Plate  2 x Assembler     75%         belt Mk 1
+45                  Iron Plate           3 x Constructor   75%         belt Mk 1
+67.5 of 150           Iron Ingot         5 x Smelter       100%        belt Mk 2
+150 of 240              Iron Ore         2 x Miner Mk.1    100%        2 x belt Mk 2
+90 of 210           Screws               6 x Constructor   87.5%       belt Mk 2
+52.5 of 82.5          Iron Rod           6 x Constructor   91.666667%  belt Mk 1
+82.5                    Iron Ingot       (above)                       belt Mk 2
+30                Iron Rod               (above)                       belt Mk 1
+20              Steel Pipe               1 x Constructor   100%        belt Mk 1
+30 of 90          Steel Ingot            2 x Foundry       100%        belt Mk 1
+90                  Iron Ore             (above)                       belt Mk 2
+90                  Coal                 0 x Miner Mk.1                belt Mk 2
+5               Encased Industrial Beam  1 x Assembler     83.333333%  belt Mk 1
+15                Steel Beam             1 x Constructor   100%        belt Mk 1
+60                  Steel Ingot          (above)                       belt Mk 1
+30                Concrete               2 x Constructor   100%        belt Mk 1
+90                  Limestone            0 x Miner Mk.1                belt Mk 2
+120             Screws                   (above)                       belt Mk 2
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Coal: 90 items per minute, 0 x Miner Mk.1, on nodes in reach (0 per minute there).
+Iron Ore: 240 items per minute, 2 x Miner Mk.1 at 100%, on nodes in reach (90 per minute there).
+  normal  60  -58,996 / -224,575  499.08 m    BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169
+  impure  30  -64,963 / -201,169  390.79 m    BP_ResourceNode462_UAID_40B076DF2F7907E201_1624182051
+Limestone: 90 items per minute, 0 x Miner Mk.1, on nodes in reach (0 per minute there).
+
+Totals:
+  Raw input per minute  Coal 90, Iron Ore 240, Limestone 90
+  Surplus per minute    none
+  Machines              35, all whole
+                        6 x Assembler
+                        19 x Constructor
+                        2 x Foundry
+                        1 x Manufacturer
+                        2 x Miner Mk.1
+                        5 x Smelter
+  Power                 up to 230 MW
+  Fastest line          belt Mk 2, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+- Some flows need more than one line of your fastest belt or pipe; the Line column says how many.
+--- stderr
+fac: the plan does not fit: Coal: needs 90 items per minute, 0 in reach with Miner Mk.1; Iron Ore: needs 240 items per minute, 90 in reach with Miner Mk.1; Limestone: needs 90 items per minute, 0 in reach with Miner Mk.1
+--- file fac.state
+origin -104,000 / -203,000
+radius 500
+belt 2
