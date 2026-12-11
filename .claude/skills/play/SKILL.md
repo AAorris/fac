@@ -115,6 +115,30 @@ player the real choices, smallest first, in their words:
 Then log what the player decides and plan again. The player's state
 changes only when they say so.
 
+### Several parts at once: milestones and the Space Elevator
+
+A milestone or an elevator phase asks for several parts together. Plan
+them in one call, never one by one: `fac plan <item> <rate> <item>
+<rate> ...` makes what they share once, from one extraction, under one
+power budget, and says whether the whole set fits. Pick rates that
+finish the delivery in the time the player wants (500 Reinforced Iron
+Plate in 100 minutes is 5 a minute).
+
+<!-- golden: plan-goals-infeasible -->
+```text
+$ fac plan 'heavy modular frame' 1 computer 2 'smart plating' 2
+Plan: 1 Heavy Modular Frame, 2 Computer, and 2 Smart Plating per minute.
+  binds  power: needs up to 504.4875 MW, budget 300 MW
+  Plan at most 0.594662 Heavy Modular Frame, 1.189325 Computer, and 1.189325 Smart Plating per minute, together: fac plan Heavy Modular Frame 8000/13453 Computer 16000/13453 Smart Plating 16000/13453
+```
+
+The most that fits scales every part together, so the ratio the
+milestone asks for holds: `suggestions.goals[].max_rate` is each part's
+rate, and the `To fit:` command plans them. `max` plans one item only;
+beside other goals it is a usage error. Tell the player how long the
+delivery takes at those rates, or what power or reach keeps the rates
+they chose.
+
 ## 3. Explain a plan as a build list
 
 Players build machines, belts, and miners, not JSON. From a plan, give:
@@ -190,6 +214,7 @@ fac plan heavy modular frame 1 --json   # exit 0: fits, 241.25 MW of 300
 fac plan computer 1 --json              # exit 0: check its machines' tiers
 fac plan acu 1 --json                   # exit 1: power binds, 706.0125 MW
 fac plan acu max                        # the most that fits, as text
+fac plan rip 5 rotor 4 --json           # a milestone's parts, as one plan
 ```
 
 <!-- golden: play-acu-max -->

@@ -37,6 +37,11 @@
 // uses: plan every item 3.86 to 3.95 ms before, 3.10 to 3.16 after;
 // suggest each item 5.87 to 5.96 before, 4.74 to 4.77 after. Both
 // budgets sit about 30% above the new medians.
+//
+// `plan_goals_cold_ms` was added 2026-12-11 with several goals in one plan,
+// on the same Linux machine: three goals (Heavy Modular Frame, Computer,
+// Smart Plating) 0.87 ms cold, against 0.86 for ACU alone. Like the other
+// cold budgets it is set for Windows process start, not this machine.
 .{
     .catalog_init_ms = 0.1,
     .help_cold_ms = 18,
@@ -46,4 +51,5 @@
     .suggest_every_item_ms = 6.2,
     .plan_hmf_cold_ms = 19,
     .plan_acu_cold_ms = 19,
+    .plan_goals_cold_ms = 19,
 }

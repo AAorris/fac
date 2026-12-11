@@ -57,7 +57,7 @@ cases, and its properties are tested.
 | 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, unpackaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. `fac item` names the default, `fac recipe` the role. | Done |
 | 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | |
 | 5 | **State as an event log.** `fac state tier/power/belt/pipe/origin/radius/claim/unlock/undo` append events to a text log, `fac state show` replays it (`--at <n>` replays a prefix), `fac state log` lists it, and `--state <path>` picks the file; replay is a pure function. | Done |
-| 6 | **The plan.** `fac plan <item> <rate>` under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; tiers and unlocks wait for step 4 |
+| 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; tiers and unlocks wait for step 4 |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, and power; unlocks wait for step 4 |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
 | 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | |
@@ -201,6 +201,12 @@ render the same snapshot.
   could replace, never used; choosing among them is step 8. Tiers are not
   checked at all yet: the plan may use recipes and machines the player has
   not unlocked, and says so.
+- **Several goals are one plan.** `fac plan rip 5 rotor 4` resolves
+  every goal at once, so what two goals need is made by one step, from
+  one extraction, under one set of limits; planned one by one, their
+  shared ore and power would count twice. The most that fits scales the
+  goals together, keeping their ratio as a milestone does; `max` plans
+  one goal alone.
 - **Not yet:** tier and unlock checks (step 4), the power curve and
   overclocking (step 9). Suggestions for a plan that does not fit came
   with step 7, below.

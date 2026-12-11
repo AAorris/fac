@@ -3,7 +3,10 @@
 //!
 //! - **The most that fits.** Every limit a plan checks grows with the
 //!   rate: the resolver scales every step linearly, so steps' power and
-//!   raw demand are linear in the rate. Extraction power is not: it is the
+//!   raw demand are linear in the rate. A plan of several goals scales
+//!   them together, keeping their ratio, as a milestone asks for its
+//!   parts: the walk below runs on that one scale, and each goal's most
+//!   is its rate times the largest scale that fits. Extraction power is not: it is the
 //!   work of the extractors the plan takes, `k * demand / capacity(k)` for
 //!   the fewest `k` from the front of the scope's rungs that cover the
 //!   demand. That is linear between the demands where one more extractor
@@ -45,11 +48,11 @@ const Error = plan_.Error;
 const scale: i64 = 1_000_000;
 
 pub const Suggestions = struct {
-    /// The most of the target per minute that fits the state, as `fac
-    /// plan` takes a rate: exactly when its denominator is at most
-    /// 1,000,000 (`2/3`), else rounded down to 6 decimals; at most
-    /// `plan.max_rate`. Null when no such rate fits.
-    max_per_minute: ?Rational,
+    /// The most of each goal per minute that fits the state together, in
+    /// goal order, each as `fac plan` takes a rate: exactly when its
+    /// denominator is at most 1,000,000 (`2/3`), else rounded down to 6
+    /// decimals; at most `plan.max_rate`. Null when no such rates fit.
+    max_rates: ?[]const Rational,
     /// Each supply limit that binds, in limit order.
     supply: []const Supply,
     /// The smallest radius, in cm, that puts enough nodes in reach for
@@ -119,7 +122,7 @@ pub fn suggest(
     if (radius) |r| {
         var wider = s;
         wider.radius = r;
-        if (plan_.plan(arena, c, d, map, wider, p.target, p.per_minute)) |at_radius| {
+        if (plan_.planGoals(arena, c, d, map, wider, p.goals)) |at_radius| {
             needed = at_radius.power;
         } else |err| switch (err) {
             error.Overflow => radius = null,
@@ -131,7 +134,7 @@ pub fn suggest(
         if (needed.order(budget) == .gt) power = try ceilScaled(needed);
     }
     return .{
-        .max_per_minute = try maxRate(arena, c, p),
+        .max_rates = try maxRates(arena, c, p),
         .supply = supply.items,
         .radius = radius,
         .power = power,
@@ -255,7 +258,7 @@ fn ceilSqrt(n: u128) u128 {
 /// is what the first k + 1 yield at 100% clock. `N` is `Small` or `Wide`.
 fn Ladder(comptime N: type) type {
     return struct {
-        /// Demand per unit of the target's rate.
+        /// Demand per unit of the goals' scale.
         per_rate: N,
         /// MW per extractor at 100% clock.
         draw: N,
@@ -279,12 +282,19 @@ fn Ladder(comptime N: type) type {
     };
 }
 
-/// The most of `p`'s target per minute that fits the state `p` was
-/// planned under, as `fac plan` takes a rate: exactly when it can, else
-/// rounded down to 6 decimals; at most `plan.max_rate`. Null when no
-/// such rate fits, which includes a most below 0.000001, the least rate
-/// `fac plan` takes.
+/// The most of `p`'s first goal per minute that fits the state `p` was
+/// planned under, as `maxRates` gives it: for a plan of one goal, the
+/// most of it that fits.
 pub fn maxRate(arena: Allocator, c: Catalog, p: Plan) Error!?Rational {
+    return if (try maxRates(arena, c, p)) |most| most[0] else null;
+}
+
+/// The most of each of `p`'s goals per minute that fits the state `p` was
+/// planned under, scaling every goal together, in goal order: each as
+/// `fac plan` takes a rate, exactly when it can, else rounded down to 6
+/// decimals; each at most `plan.max_rate`. Null when no such rates fit,
+/// which includes a most below 0.000001, the least rate `fac plan` takes.
+pub fn maxRates(arena: Allocator, c: Catalog, p: Plan) Error!?[]const Rational {
     // In i64 first; the rare plan whose walk passes it walks again,
     // exactly, on big integers.
     return mostThatFits(Small, arena, c, p) catch |err| switch (err) {
@@ -293,22 +303,40 @@ pub fn maxRate(arena: Allocator, c: Catalog, p: Plan) Error!?Rational {
     };
 }
 
-fn mostThatFits(comptime N: type, arena: Allocator, c: Catalog, p: Plan) !?Rational {
-    const rate = try N.of(arena, p.per_minute);
+/// Each goal's rate at the scale `at` (of the goals as planned), as `fac plan`
+/// takes it, when every one is above its rate at `floor`; else null.
+/// Rounding each down keeps the set inside the piece the walk found, so
+/// it fits: every extractor count stays, and every limit only shrinks.
+fn typeables(comptime N: type, arena: Allocator, goals: []const resolve.ItemRate, at: N, floor: N) !?[]const Rational {
+    const rates = try arena.alloc(Rational, goals.len);
+    for (goals, rates) |goal, *rate| {
+        const r = try N.of(arena, goal.per_minute);
+        rate.* = try N.typeable(try r.mul(at), try r.mul(floor)) orelse return null;
+    }
+    return rates;
+}
+
+fn mostThatFits(comptime N: type, arena: Allocator, c: Catalog, p: Plan) !?[]const Rational {
+    // The walk's unknown is the scale of the goals as planned: 1 is `p`.
     const zero = try N.of(arena, .zero);
-    const cap = try N.of(arena, .int(plan_.max_rate));
-    // The supply limits: needed grows with the rate, available does not.
+    // No goal past `plan.max_rate`.
+    var cap: ?N = null;
+    for (p.goals) |goal| {
+        const most = try (try N.of(arena, .int(plan_.max_rate))).div(try N.of(arena, goal.per_minute));
+        if (cap == null or try most.order(cap.?) == .lt) cap = most;
+    }
+    // The supply limits: needed grows with the scale, available does not.
     var top: ?N = null;
     for (p.limits) |limit| {
         if (limit.kind != .supply) continue;
-        const most = try (try (try N.of(arena, limit.available)).mul(rate)).div(try N.of(arena, limit.needed));
+        const most = try (try N.of(arena, limit.available)).div(try N.of(arena, limit.needed));
         if (top == null or try most.order(top.?) == .lt) top = most;
     }
     const budget: ?Rational = for (p.limits) |limit| {
         if (limit.kind == .power) break limit.available;
     } else null;
 
-    // Power: linear in the rate but for the extractors on nodes.
+    // Power: linear in the scale but for the extractors on nodes.
     var ladders: std.ArrayList(Ladder(N)) = .empty;
     var linear = try N.of(arena, p.power);
     for (p.extraction) |e| {
@@ -321,21 +349,20 @@ fn mostThatFits(comptime N: type, arena: Allocator, c: Catalog, p: Plan) !?Ratio
             try thresholds.append(arena, try N.of(arena, capacity));
         };
         try ladders.append(arena, .{
-            .per_rate = try (try N.of(arena, e.per_minute)).div(rate),
+            .per_rate = try N.of(arena, e.per_minute),
             .draw = try N.of(arena, c.machines[e.machine].power),
             .thresholds = thresholds.items,
         });
     }
-    linear = try linear.div(rate);
 
-    const limit_b = try N.of(arena, budget orelse return N.typeable(if (top) |t| try t.min(cap) else cap, zero));
-    // No resource limits the rate: power alone, linear.
+    const limit_b = try N.of(arena, budget orelse return typeables(N, arena, p.goals, if (top) |t| try t.min(cap.?) else cap.?, zero));
+    // No resource limits the scale: power alone, linear.
     const highest = top orelse {
-        if (!linear.isPositive()) return N.typeable(cap, zero);
-        return N.typeable(try (try limit_b.div(linear)).min(cap), zero);
+        if (!linear.isPositive()) return typeables(N, arena, p.goals, cap.?, zero);
+        return typeables(N, arena, p.goals, try (try limit_b.div(linear)).min(cap.?), zero);
     };
 
-    // The rates where an extractor joins, below the supply's top: power is
+    // The scales where an extractor joins, below the supply's top: power is
     // linear through 0 between two of them.
     var breaks: std.ArrayList(N) = .empty;
     for (ladders.items) |ladder| {
@@ -376,7 +403,7 @@ fn mostThatFits(comptime N: type, arena: Allocator, c: Catalog, p: Plan) !?Ratio
         // On (lo, hi], power is hi's power scaled: the most that fits is
         // where it meets the budget, or hi.
         const most = if (try power.order(limit_b) != .gt) hi else try (try hi.mul(limit_b)).div(power);
-        if (try N.typeable(try most.min(cap), lo)) |found| return found;
+        if (try typeables(N, arena, p.goals, try most.min(cap.?), lo)) |found| return found;
     }
     return null;
 }
@@ -597,7 +624,7 @@ test "the radius and the claims that put enough ore in reach" {
     // past the 4 MW budget.
     try testing.expectEqual(try ceilScaled(try Rational.init(25, 6)), lift.power.?);
     // In reach now, the impure node at 5 MW for 30 ore: 4 MW gives 24.
-    try testing.expectEqual(Rational.int(24), lift.max_per_minute.?);
+    try testing.expectEqual(Rational.int(24), lift.max_rates.?[0]);
 
     // 80 ore: one node covers the 50 short, the normal one nearer than the
     // pure one, so it is the one to claim.
@@ -664,7 +691,7 @@ test "a radius whose plan passes i64 goes unsuggested, and the power is the plan
     // The most that fits is answered all the same: 4 MW runs the one
     // Miner in reach for about 0.00000012 ore a minute, below the least
     // rate fac plans, so none.
-    try testing.expectEqual(@as(?Rational, null), lift.max_per_minute);
+    try testing.expectEqual(@as(?[]const Rational, null), lift.max_rates);
     try testing.expect(!(try plan_.plan(a, c, d, F.map, s, F.ore, tick)).fits());
 
     // With no budget, the radius is checked all the same.
@@ -719,7 +746,7 @@ test "property: the most that fits fits, one tick more binds, and no larger rate
         const p = try F.planned(a, s, target, rate);
         const most = try maxRate(a, w.c, p);
         // The walk on big integers, for plans past i64, agrees.
-        try testing.expectEqual(most, try mostThatFits(Wide, a, w.c, p));
+        try testing.expectEqual(most, if (try mostThatFits(Wide, a, w.c, p)) |rates| rates[0] else null);
         // Planned from another rate, the answer is the same.
         try testing.expectEqual(most, try maxRate(a, w.c, try F.planned(a, s, target, try rate.mul(.int(3)))));
         if (most) |m| {
@@ -741,6 +768,63 @@ test "property: the most that fits fits, one tick more binds, and no larger rate
         if (most == null) none += 1;
     }
     // The cases hold limits that bind, and some that fit no rate.
+    try testing.expect(bounded > 500 and none > 20);
+}
+
+test "property: the most of several goals fits together, keeps their ratio, and no larger set fits" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0x57E9_000A);
+    const random = prng.random();
+    var bounded: usize = 0;
+    var none: usize = 0;
+    for (0..1500) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        const w = try F.world(a);
+        const s = try randomState(a, random);
+        // Two or three goals at whole rates, so a scale of 6 decimals
+        // gives each a rate of 6 decimals.
+        var goals: [3]resolve.ItemRate = undefined;
+        const n = random.intRangeAtMost(usize, 2, goals.len);
+        for (goals[0..n]) |*goal| goal.* = .{
+            .item = random.uintLessThan(ItemIndex, F.items.len),
+            .per_minute = .int(random.intRangeAtMost(i64, 1, 300)),
+        };
+        const p = try F.plannedGoals(a, s, goals[0..n]);
+        const most = try maxRates(a, w.c, p);
+        // The walk on big integers agrees.
+        try testing.expectEqualDeep(most, try mostThatFits(Wide, a, w.c, p));
+        // Planned at three times the rates, the answer is the same.
+        var tripled: [3]resolve.ItemRate = undefined;
+        for (goals[0..n], tripled[0..n]) |goal, *more| more.* = .{ .item = goal.item, .per_minute = try goal.per_minute.mul(.int(3)) };
+        try testing.expectEqualDeep(most, try maxRates(a, w.c, try F.plannedGoals(a, s, tripled[0..n])));
+        if (most) |rates| {
+            var at: [3]resolve.ItemRate = undefined;
+            for (goals[0..n], rates, at[0..n]) |goal, rate, *set| {
+                try testing.expect(rate.isPositive() and rate.order(.int(plan_.max_rate)) != .gt);
+                set.* = .{ .item = goal.item, .per_minute = rate };
+            }
+            try testing.expect((try F.plannedGoals(a, s, at[0..n])).fits());
+            // Each rate is the goal's at one scale, rounded down by less
+            // than a tick: the ratio holds.
+            for (goals[1..n], rates[1..n]) |goal, rate| {
+                const along = try (try rates[0].div(goals[0].per_minute)).mul(goal.per_minute);
+                try testing.expect((try along.sub(rate)).order(tick) == .lt);
+                try testing.expect((try rate.sub(along)).order(try (try tick.mul(goal.per_minute)).div(goals[0].per_minute)) == .lt);
+            }
+            if (rates[0].order(.int(plan_.max_rate)) == .lt) bounded += 1;
+        } else none += 1;
+        // The goals at a scale of 6 decimals, each a rate fac plans, fit
+        // only at or below the most.
+        const probe = try Rational.init(random.intRangeAtMost(i64, 1, 3 * scale), scale);
+        var set: [3]resolve.ItemRate = undefined;
+        for (goals[0..n], set[0..n]) |goal, *at| at.* = .{ .item = goal.item, .per_minute = try goal.per_minute.mul(probe) };
+        if ((try F.plannedGoals(a, s, set[0..n])).fits()) {
+            try testing.expect(most != null);
+            for (set[0..n], most.?) |at, rate| try testing.expect(at.per_minute.order(rate) != .gt);
+        }
+    }
     try testing.expect(bounded > 500 and none > 20);
 }
 

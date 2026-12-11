@@ -16,6 +16,7 @@ const Budgets = struct {
     suggest_every_item_ms: f64,
     plan_hmf_cold_ms: f64,
     plan_acu_cold_ms: f64,
+    plan_goals_cold_ms: f64,
 };
 
 const warmup_runs = 2;
@@ -63,6 +64,8 @@ pub fn main(init: std.process.Init) !u8 {
         // No log at this path, so the plan runs under an empty state.
         try measure(io, "fac plan HMF (cold process)", budgets.plan_hmf_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "heavy modular frame", "1", "--json", "--state", "bench-no-such.state" } }),
         try measure(io, "fac plan ACU (cold process)", budgets.plan_acu_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "adaptive control unit", "1", "--json", "--state", "bench-no-such.state" } }),
+        // Three goals in one plan, as a milestone asks.
+        try measure(io, "fac plan 3 goals (cold process)", budgets.plan_goals_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "heavy modular frame", "1", "computer", "2", "smart plating", "2", "--json", "--state", "bench-no-such.state" } }),
     };
 
     try out.print("{s: <34}{s: >11}{s: >11}{s: >11}  result\n", .{ "benchmark", "median", "min", "budget" });
@@ -160,7 +163,7 @@ fn suggestEveryItem(gpa: std.mem.Allocator) !void {
 }
 
 fn runFac(gpa: std.mem.Allocator, io: std.Io, fac_path: []const u8, args: []const []const u8) !void {
-    var argv: [8][]const u8 = undefined;
+    var argv: [16][]const u8 = undefined;
     argv[0] = fac_path;
     @memcpy(argv[1..][0..args.len], args);
     const result = try std.process.run(gpa, io, .{ .argv = argv[0 .. args.len + 1] });

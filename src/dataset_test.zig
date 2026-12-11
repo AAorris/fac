@@ -457,7 +457,7 @@ test "suggestions for every item under budgets of 6 decimals, whose walk can pas
             const target: fac.catalog.ItemIndex = @intCast(index);
             const p = try fac.plan.plan(a, c, d, dataset.map, s, target, .one);
             const lift = try fac.plan.suggest(a, c, d, dataset.map, s, p);
-            const most = lift.max_per_minute orelse continue;
+            const most = (lift.max_rates orelse continue)[0];
             try testing.expect((try fac.plan.plan(a, c, d, dataset.map, s, target, most)).fits());
             if (most.order(.int(fac.plan.max_rate)) == .lt) {
                 try testing.expect(!(try fac.plan.plan(a, c, d, dataset.map, s, target, try most.add(tick))).fits());
@@ -483,7 +483,8 @@ test "suggestions on the real map: the most fits, a tick more binds, and lifting
             const s: fac.state.State = .{ .power = .int(mw), .origin = .{ .x = -104000, .y = -203000 }, .radius = radius };
             const p = try fac.plan.plan(a, c, d, dataset.map, s, target, .int(rate));
             const lift = try fac.plan.suggest(a, c, d, dataset.map, s, p);
-            if (lift.max_per_minute) |most| {
+            if (lift.max_rates) |rates| {
+                const most = rates[0];
                 try testing.expect((try fac.plan.plan(a, c, d, dataset.map, s, target, most)).fits());
                 try testing.expect(!(try fac.plan.plan(a, c, d, dataset.map, s, target, try most.add(tick))).fits());
             }
@@ -523,6 +524,50 @@ test "player shorthand finds the items players mean" {
         }
         try testing.expectEqualStrings(case[1], c.items[match.one].key);
     }
+}
+
+test "a milestone's parts plan as one: 5 Reinforced Iron Plate and 4 Rotor" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    const rip = try itemIndex(c, "Desc_IronPlateReinforced_C");
+    const rotor = try itemIndex(c, "Desc_Rotor_C");
+    // Plates: 30 Iron Plate, 60 Screws. Rotors: 20 Iron Rod, 100 Screws.
+    // Screws 160 from 40 more rods: 60 rods; ingots 45 + 60; ore 105.
+    const p = try fac.plan.planGoals(a, c, d, dataset.map, .{}, &.{ .{ .item = rip, .per_minute = .int(5) }, .{ .item = rotor, .per_minute = .int(4) } });
+    const expected = [_]struct { []const u8, Rational }{
+        .{ "Recipe_IronPlateReinforced_C", .one },
+        .{ "Recipe_Rotor_C", .one },
+        .{ "Recipe_IronPlate_C", try .init(3, 2) },
+        .{ "Recipe_Screw_C", .int(4) },
+        .{ "Recipe_IronRod_C", .int(4) },
+        .{ "Recipe_IngotIron_C", try .init(7, 2) },
+    };
+    try testing.expectEqual(expected.len, p.steps.len);
+    for (expected) |entry| {
+        const recipe = try recipeIndex(c, entry[0]);
+        const step = for (p.steps) |step| {
+            if (step.recipe == recipe) break step;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqual(entry[1], step.exact);
+    }
+    // One extraction for both, and one power total: what each goal's own
+    // plan needs, added, since the shared steps' work adds and the ore
+    // fits one pure node either way.
+    try testing.expectEqual(@as(usize, 1), p.extraction.len);
+    try testing.expectEqual(Rational.int(105), p.extraction[0].per_minute);
+    const alone = try (try fac.plan.plan(a, c, d, dataset.map, .{}, rip, .int(5))).power.add((try fac.plan.plan(a, c, d, dataset.map, .{}, rotor, .int(4))).power);
+    try testing.expect(p.power.order(alone) != .gt);
+    // Under 50 MW the pair binds; the most of both together keeps 5 to 4
+    // and fits.
+    const s: fac.state.State = .{ .power = .int(50) };
+    const tight = try fac.plan.planGoals(a, c, d, dataset.map, s, p.goals);
+    try testing.expect(!tight.fits());
+    const most = (try fac.plan.maxRates(a, c, tight)).?;
+    try testing.expectEqual(try most[0].mul(.int(4)), try most[1].mul(.int(5)));
+    try testing.expect((try fac.plan.planGoals(a, c, d, dataset.map, s, &.{ .{ .item = rip, .per_minute = most[0] }, .{ .item = rotor, .per_minute = most[1] } })).fits());
 }
 
 test "the plan for a Heavy Modular Frame matches the chain worked by hand" {

@@ -1,0 +1,6 @@
+$ fac plan rip 5 rotor max
+exit: 2
+--- stdout
+--- stderr
+fac: plan rate 'max' is not a rate beside other goals, such as 1 or 2.5: max plans one item alone, and a plan of several says the most of them that fits together
+Run 'fac help' for usage.

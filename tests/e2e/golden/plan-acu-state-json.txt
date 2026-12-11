@@ -33,7 +33,19 @@ exit: 1
     "radius_m_fraction": null,
     "power_mw": 706.0125,
     "power_mw_fraction": "56481/80",
-    "supply": []
+    "supply": [],
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_SpaceElevatorPart_5_C",
+          "name": "Adaptive Control Unit"
+        },
+        "unit": "items",
+        "max_per_minute": 0.868675,
+        "max_per_minute_fraction": "432000/497309",
+        "max_rate": "432000/497309"
+      }
+    ]
   },
   "plan": {
     "item": {
@@ -43,6 +55,17 @@ exit: 1
     "unit": "items",
     "per_minute": 1,
     "per_minute_fraction": "1",
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_SpaceElevatorPart_5_C",
+          "name": "Adaptive Control Unit"
+        },
+        "unit": "items",
+        "per_minute": 1,
+        "per_minute_fraction": "1"
+      }
+    ],
     "state": {
       "path": "fac.state",
       "exists": true,
@@ -158,7 +181,19 @@ exit: 1
       "radius_m_fraction": null,
       "power_mw": 706.0125,
       "power_mw_fraction": "56481/80",
-      "supply": []
+      "supply": [],
+      "goals": [
+        {
+          "item": {
+            "key": "Desc_SpaceElevatorPart_5_C",
+            "name": "Adaptive Control Unit"
+          },
+          "unit": "items",
+          "max_per_minute": 0.868675,
+          "max_per_minute_fraction": "432000/497309",
+          "max_rate": "432000/497309"
+        }
+      ]
     },
     "flow": [
       {

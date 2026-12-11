@@ -1,0 +1,6 @@
+$ fac plan rip 1000000 rip 1
+exit: 2
+--- stdout
+--- stderr
+fac: plan rates of Reinforced Iron Plate, named more than once, add up to 1000001, past the most fac plans, 1000000
+Run 'fac help' for usage.

@@ -352,11 +352,8 @@ pub const Resolution = struct {
     surplus: []const ItemRate,
 };
 
-/// Resolves `per_minute` of `target` with the default recipes. Each default
-/// recipe runs, in resolution order, just enough to cover the largest
-/// shortfall among the items it is the default for, after the byproducts of
-/// recipes that ran before it. `per_minute` must be positive. Results are
-/// allocated with `arena`.
+/// Resolves `per_minute` of `target` with the default recipes: `goals`
+/// with one goal.
 pub fn resolve(
     arena: Allocator,
     c: Catalog,
@@ -364,14 +361,33 @@ pub fn resolve(
     target: ItemIndex,
     per_minute: Rational,
 ) (Rational.Error || Allocator.Error || error{NotPositive})!Resolution {
-    if (!per_minute.isPositive()) return error.NotPositive;
+    return goals(arena, c, d, &.{.{ .item = target, .per_minute = per_minute }});
+}
+
+/// Resolves every goal at once with the default recipes, so an item two
+/// goals need is made by one run: the targets add up before any recipe
+/// runs. Each default recipe runs, in resolution order, just enough to
+/// cover the largest shortfall among the items it is the default for,
+/// after the byproducts of recipes that ran before it. `targets` is not
+/// empty, and every rate in it is positive; an item named twice counts
+/// both rates. Results are allocated with `arena`.
+pub fn goals(
+    arena: Allocator,
+    c: Catalog,
+    d: Defaults,
+    targets: []const ItemRate,
+) (Rational.Error || Allocator.Error || error{NotPositive})!Resolution {
+    std.debug.assert(targets.len > 0);
     // Per item, per minute: what the runs make, and what they use plus the
-    // target.
+    // targets.
     const made = try arena.alloc(Rational, c.items.len);
     const used = try arena.alloc(Rational, c.items.len);
     @memset(made, .zero);
     @memset(used, .zero);
-    used[target] = per_minute;
+    for (targets) |target| {
+        if (!target.per_minute.isPositive()) return error.NotPositive;
+        used[target.item] = try used[target.item].add(target.per_minute);
+    }
 
     var runs: std.ArrayList(Run) = .empty;
     for (d.order) |recipe_index| {
@@ -708,13 +724,53 @@ test "random targets and rates always balance" {
     }
 }
 
+test "random sets of goals balance, and a goal split in two resolves as one" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try Fixture.catalogWith(a, &Fixture.recipes);
+    var diagnostic: Defaults.Diagnostic = .{};
+    const d = try Defaults.init(a, c, &diagnostic);
+    var prng: std.Random.DefaultPrng = .init(0x5eed_0004);
+    const random = prng.random();
+    for (0..2000) |_| {
+        var targets: [3]ItemRate = undefined;
+        const n = random.intRangeAtMost(usize, 1, targets.len);
+        for (targets[0..n]) |*target| target.* = .{
+            .item = random.uintLessThan(ItemIndex, @intCast(c.items.len)),
+            .per_minute = try Rational.init(random.intRangeAtMost(i64, 1, 1000), random.intRangeAtMost(i64, 1, 60)),
+        };
+        const r = try goals(a, c, d, targets[0..n]);
+        try expectGoalsBalanced(a, c, d, r, targets[0..n]);
+        // Twice the goals, twice every run: the set scales as one.
+        var doubled: [3]ItemRate = undefined;
+        for (targets[0..n], doubled[0..n]) |target, *twice| twice.* = .{ .item = target.item, .per_minute = try target.per_minute.mul(.int(2)) };
+        const r2 = try goals(a, c, d, doubled[0..n]);
+        try testing.expectEqual(r.runs.len, r2.runs.len);
+        for (r.runs, r2.runs) |run, run2| {
+            try testing.expectEqual(run.recipe, run2.recipe);
+            try testing.expectEqual(try run.machines.mul(.int(2)), run2.machines);
+        }
+        // One goal split into two rates of the same item is that goal.
+        const half = try targets[0].per_minute.div(.int(2));
+        const split = try goals(a, c, d, &.{ .{ .item = targets[0].item, .per_minute = half }, .{ .item = targets[0].item, .per_minute = half } });
+        const whole = try resolve(a, c, d, targets[0].item, targets[0].per_minute);
+        try testing.expectEqualDeep(whole, split);
+    }
+}
+
 /// Checks a resolution against its contract from the outside: every item
 /// balances, every rate is positive, and only raw or unmade items are
 /// imported. Public so the real-data tests use the same check.
 pub fn expectBalanced(arena: Allocator, c: Catalog, d: Defaults, r: Resolution, target: ItemIndex, per_minute: Rational) !void {
+    return expectGoalsBalanced(arena, c, d, r, &.{.{ .item = target, .per_minute = per_minute }});
+}
+
+/// `expectBalanced` for a resolution of several goals.
+pub fn expectGoalsBalanced(arena: Allocator, c: Catalog, d: Defaults, r: Resolution, targets: []const ItemRate) !void {
     const net = try arena.alloc(Rational, c.items.len);
     @memset(net, .zero);
-    net[target] = try per_minute.neg();
+    for (targets) |target| net[target.item] = try net[target.item].sub(target.per_minute);
     for (r.runs) |run| {
         try testing.expect(run.machines.isPositive());
         const recipe = c.recipes[run.recipe];

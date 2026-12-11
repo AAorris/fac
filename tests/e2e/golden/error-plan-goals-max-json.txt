@@ -1,0 +1,11 @@
+$ fac plan rip max rotor 4 --json
+exit: 2
+--- stdout
+--- stderr
+{
+  "error": "usage",
+  "message": "plan rate 'max' is not a rate beside other goals, such as 1 or 2.5: max plans one item alone, and a plan of several says the most of them that fits together",
+  "exit_code": 2,
+  "query": null,
+  "candidates": []
+}

@@ -149,6 +149,24 @@
     // One tick past the most that fits: the need reads above the budget.
     .{ .name = "plan-binds-one-tick-over", .setup = .{.{ "state", "power", "50" }}, .args = .{ "plan", "iron plate", "108108109/1000000" } },
 
+    // Several goals at once, as a milestone asks for its parts: one plan,
+    // shared items made once, one extraction and set of limits; the most
+    // that fits scales every goal together.
+    .{ .name = "plan-goals-two", .args = .{ "plan", "rip", "5", "rotor", "4" } },
+    .{ .name = "plan-goals-two-json", .args = .{ "plan", "rip", "5", "rotor", "4", "--json" } },
+    .{ .name = "plan-goals-three", .args = .{ "plan", "modular frame 2 rotor 4 smart plating 2" } },
+    .{ .name = "plan-goals-shared", .args = .{ "plan", "iron plate", "30", "reinforced iron plate", "5" } },
+    .{ .name = "plan-goals-same-item", .args = .{ "plan", "rip", "5", "rip", "3" } },
+    .{ .name = "plan-goals-infeasible", .setup = .{ .{ "state", "power", "300" }, .{ "state", "belt", "2" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "heavy modular frame", "1", "computer", "2", "smart plating", "2" } },
+    .{ .name = "plan-goals-infeasible-json", .setup = .{.{ "state", "power", "50" }}, .args = .{ "plan", "rip", "5", "rotor", "4", "--json" } },
+    .{ .name = "plan-goals-none-fit", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "rip", "5", "rotor", "4" } },
+    .{ .name = "error-plan-goals-max", .args = .{ "plan", "rip", "5", "rotor", "max" } },
+    .{ .name = "error-plan-goals-max-json", .args = .{ "plan", "rip", "max", "rotor", "4", "--json" } },
+    .{ .name = "error-plan-goals-missing-rate", .args = .{ "plan", "rip", "5", "rotor" } },
+    .{ .name = "error-plan-goals-bad-rate", .args = .{ "plan", "rip", "0", "rotor", "4" } },
+    .{ .name = "error-plan-goals-unknown-item", .args = .{ "plan", "rip", "5", "rotr", "4" } },
+    .{ .name = "error-plan-goals-sum-past-max", .args = .{ "plan", "rip", "1000000", "rip", "1" } },
+
     // A playthrough, as README.md's quick start and the play skill
     // (.claude/skills/play/SKILL.md) quote it. The e2e runner checks every
     // line those files quote under `<!-- golden: name -->` against these.

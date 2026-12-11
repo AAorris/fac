@@ -12,6 +12,17 @@ exit: 0
   "unit": "items",
   "per_minute": 0.868675,
   "per_minute_fraction": "432000/497309",
+  "goals": [
+    {
+      "item": {
+        "key": "Desc_SpaceElevatorPart_5_C",
+        "name": "Adaptive Control Unit"
+      },
+      "unit": "items",
+      "per_minute": 0.868675,
+      "per_minute_fraction": "432000/497309"
+    }
+  ],
   "state": {
     "path": "fac.state",
     "exists": true,
@@ -127,7 +138,19 @@ exit: 0
     "radius_m_fraction": null,
     "power_mw": null,
     "power_mw_fraction": null,
-    "supply": []
+    "supply": [],
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_SpaceElevatorPart_5_C",
+          "name": "Adaptive Control Unit"
+        },
+        "unit": "items",
+        "max_per_minute": 0.868675,
+        "max_per_minute_fraction": "432000/497309",
+        "max_rate": "432000/497309"
+      }
+    ]
   },
   "flow": [
     {

@@ -1,0 +1,52 @@
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+$ fac plan rip 5 rotor 4
+exit: 1
+--- stdout
+Plan: 5 Reinforced Iron Plate and 4 Rotor per minute.
+State: fac.state, 2 events: origin -104,000 / -203,000, radius 100 m.
+
+Does not fit.
+  binds  Iron Ore: needs 105 items per minute, 0 in reach with Miner Mk.1
+
+To fit:
+  No rates of Reinforced Iron Plate and Rotor fit this state together.
+  Or keep 5 Reinforced Iron Plate and 4 Rotor per minute with a radius of 511.38 m:
+    fac state radius 511.38
+  Iron Ore: a radius of 511.38 m covers 105 per minute, or claim 1 node:
+    pure  120  -110,588 / -135,153  681.66 m  BP_ResourceNode123_5084
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item                   Made by          Clock  Line
+5           Reinforced Iron Plate  1 x Assembler    100%   belt Mk 1
+30            Iron Plate           2 x Constructor  75%    belt Mk 1
+45 of 105       Iron Ingot         4 x Smelter      87.5%  belt Mk 1
+105               Iron Ore         0 x Miner Mk.1          belt Mk 2
+60 of 160     Screws               4 x Constructor  100%   belt Mk 1
+40 of 60        Iron Rod           4 x Constructor  100%   belt Mk 1
+60                Iron Ingot       (above)                 belt Mk 1
+4           Rotor                  1 x Assembler    100%   belt Mk 1
+20            Iron Rod             (above)                 belt Mk 1
+100           Screws               (above)                 belt Mk 2
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Iron Ore: 105 items per minute, 0 x Miner Mk.1, on nodes in reach (0 per minute there).
+
+Totals:
+  Raw input per minute  Iron Ore 105
+  Surplus per minute    none
+  Machines              16, all whole
+                        2 x Assembler
+                        10 x Constructor
+                        4 x Smelter
+  Power                 up to 82 MW
+  Fastest line          belt Mk 2, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.
+--- stderr
+fac: the plan does not fit: Iron Ore: needs 105 items per minute, 0 in reach with Miner Mk.1
+--- file fac.state
+origin -104,000 / -203,000
+radius 100

@@ -149,6 +149,18 @@ exit: 1
           }
         ]
       }
+    ],
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_ModularFrameHeavy_C",
+          "name": "Heavy Modular Frame"
+        },
+        "unit": "items",
+        "max_per_minute": 0.666667,
+        "max_per_minute_fraction": "2/3",
+        "max_rate": "2/3"
+      }
     ]
   },
   "plan": {
@@ -159,6 +171,17 @@ exit: 1
     "unit": "items",
     "per_minute": 2,
     "per_minute_fraction": "2",
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_ModularFrameHeavy_C",
+          "name": "Heavy Modular Frame"
+        },
+        "unit": "items",
+        "per_minute": 2,
+        "per_minute_fraction": "2"
+      }
+    ],
     "state": {
       "path": "fac.state",
       "exists": true,
@@ -328,6 +351,18 @@ exit: 1
               "per_minute_fraction": "120"
             }
           ]
+        }
+      ],
+      "goals": [
+        {
+          "item": {
+            "key": "Desc_ModularFrameHeavy_C",
+            "name": "Heavy Modular Frame"
+          },
+          "unit": "items",
+          "max_per_minute": 0.666667,
+          "max_per_minute_fraction": "2/3",
+          "max_rate": "2/3"
         }
       ]
     },

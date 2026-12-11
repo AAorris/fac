@@ -1,0 +1,11 @@
+$ fac plan rip 5 rotr 4
+exit: 1
+--- stdout
+--- stderr
+fac: no item matches 'rotr'
+Did you mean:
+  Rotor (Desc_Rotor_C)
+  Iron Rod (Desc_IronRod_C)
+  Copper Ore (Desc_OreCopper_C)
+  Iron Rebar (Desc_SpikedRebar_C)
+  Alien Protein (Desc_AlienProtein_C)

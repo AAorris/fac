@@ -9,6 +9,17 @@ exit: 0
   "unit": "items",
   "per_minute": 20,
   "per_minute_fraction": "20",
+  "goals": [
+    {
+      "item": {
+        "key": "Desc_Plastic_C",
+        "name": "Plastic"
+      },
+      "unit": "items",
+      "per_minute": 20,
+      "per_minute_fraction": "20"
+    }
+  ],
   "state": {
     "path": "fac.state",
     "exists": false,
@@ -49,7 +60,19 @@ exit: 0
     "radius_m_fraction": null,
     "power_mw": null,
     "power_mw_fraction": null,
-    "supply": []
+    "supply": [],
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_Plastic_C",
+          "name": "Plastic"
+        },
+        "unit": "items",
+        "max_per_minute": 2640,
+        "max_per_minute_fraction": "2640",
+        "max_rate": "2640"
+      }
+    ]
   },
   "flow": [
     {

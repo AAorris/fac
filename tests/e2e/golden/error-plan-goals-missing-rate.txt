@@ -1,0 +1,6 @@
+$ fac plan rip 5 rotor
+exit: 2
+--- stdout
+--- stderr
+fac: 'plan' needs an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'
+Run 'fac help' for usage.

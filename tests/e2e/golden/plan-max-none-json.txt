@@ -121,6 +121,18 @@ exit: 1
           }
         ]
       }
+    ],
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_Computer_C",
+          "name": "Computer"
+        },
+        "unit": "items",
+        "max_per_minute": null,
+        "max_per_minute_fraction": null,
+        "max_rate": null
+      }
     ]
   },
   "plan": {
@@ -131,6 +143,17 @@ exit: 1
     "unit": "items",
     "per_minute": 1,
     "per_minute_fraction": "1",
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_Computer_C",
+          "name": "Computer"
+        },
+        "unit": "items",
+        "per_minute": 1,
+        "per_minute_fraction": "1"
+      }
+    ],
     "state": {
       "path": "fac.state",
       "exists": true,
@@ -259,6 +282,18 @@ exit: 1
               "per_minute_fraction": "60"
             }
           ]
+        }
+      ],
+      "goals": [
+        {
+          "item": {
+            "key": "Desc_Computer_C",
+            "name": "Computer"
+          },
+          "unit": "items",
+          "max_per_minute": null,
+          "max_per_minute_fraction": null,
+          "max_rate": null
         }
       ]
     },

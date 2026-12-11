@@ -45,6 +45,8 @@ Fits, up to 1.243523 Heavy Modular Frame per minute.
 The plan goes on with the flow tree, the nodes to mine with their map
 positions, and totals. Try `fac plan acu 1` (Adaptive Control Unit) to see
 a goal that does not fit, and `fac plan acu max` for the most that does.
+A milestone asks for several parts at once: `fac plan rip 5 rotor 4` plans
+them as one factory, with what both need made once and one power total.
 `fac help` lists every command; `fac state undo` takes back the last
 change.
 

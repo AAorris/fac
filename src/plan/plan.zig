@@ -1,7 +1,9 @@
-//! The plan (ROADMAP.md step 6): what it takes to make one item at a rate
-//! under the player's state, with default recipes, whole machines, the
-//! nodes it extracts from, belts and pipes, and every limit the state sets,
-//! checked exactly.
+//! The plan (ROADMAP.md step 6): what it takes to make one item at a rate,
+//! or several items at once, each at its own rate, under the player's
+//! state, with default recipes, whole machines, the nodes it extracts
+//! from, belts and pipes, and every limit the state sets, checked exactly.
+//! Several goals are one plan: what two goals both need is made once, from
+//! one extraction, under one set of limits.
 //!
 //! It builds on `resolve`, which balances the default chain with exact
 //! machine counts, and adds what a player builds:
@@ -51,6 +53,7 @@ const suggestions = @import("suggest.zig");
 pub const Suggestions = suggestions.Suggestions;
 pub const suggest = suggestions.suggest;
 pub const maxRate = suggestions.maxRate;
+pub const maxRates = suggestions.maxRates;
 /// A value rounded up to 6 decimals, as a figure that must not read low.
 pub const ceilScaled = suggestions.ceilScaled;
 
@@ -229,8 +232,9 @@ pub const Limit = struct {
 };
 
 pub const Plan = struct {
-    target: ItemIndex,
-    per_minute: Rational,
+    /// What the plan makes, each item at its rate, in the order asked; at
+    /// least one. An item may be named twice: its rates add up.
+    goals: []const ItemRate,
     resolution: resolve.Resolution,
     /// In resolution order: a step comes before the steps that feed it.
     steps: []const Step,
@@ -253,8 +257,8 @@ pub const Plan = struct {
     }
 };
 
-/// Plans `per_minute` of `target` under the state `s`. `per_minute` must
-/// be positive. Everything is allocated with `arena`.
+/// Plans `per_minute` of `target` under the state `s`: `planGoals` with
+/// one goal.
 pub fn plan(
     arena: Allocator,
     c: Catalog,
@@ -264,7 +268,24 @@ pub fn plan(
     target: ItemIndex,
     per_minute: Rational,
 ) (Error || error{NotPositive})!Plan {
-    const resolution = try resolve.resolve(arena, c, d, target, per_minute);
+    const goals = try arena.dupe(ItemRate, &.{.{ .item = target, .per_minute = per_minute }});
+    return planGoals(arena, c, d, map, s, goals);
+}
+
+/// Plans every goal in `goals` at once under the state `s`: one
+/// resolution, so shared items are made once, and one extraction, power,
+/// and set of limits. `goals` is not empty and every rate in it is
+/// positive. The plan keeps `goals`; everything else is allocated with
+/// `arena`.
+pub fn planGoals(
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    goals: []const ItemRate,
+) (Error || error{NotPositive})!Plan {
+    const resolution = try resolve.goals(arena, c, d, goals);
     var power = Rational.zero;
 
     const steps = try arena.alloc(Step, resolution.runs.len);
@@ -323,8 +344,7 @@ pub fn plan(
     if (s.power) |budget| try limits.insert(arena, 0, .{ .kind = .power, .needed = power, .available = budget });
 
     return .{
-        .target = target,
-        .per_minute = per_minute,
+        .goals = goals,
         .resolution = resolution,
         .steps = steps,
         .extraction = extraction.items,
@@ -552,7 +572,7 @@ pub const FlowRow = struct {
     item: ItemIndex,
     /// On this edge.
     per_minute: Rational,
-    /// What the whole plan uses of the item, the goal included.
+    /// What the whole plan uses of the item, the goals included.
     total: Rational,
     /// Whether this is the item's first row. Only a first row has the rows
     /// that feed it below it; later rows refer back to it.
@@ -571,9 +591,11 @@ pub const FlowRow = struct {
     line: Line,
 };
 
-/// The plan as a tree: the goal on top, each item's inputs below it, an
-/// item that feeds several others shown in full once and referred back to
-/// after, so the tree grows with the plan's edges, never with its paths.
+/// The plan as a tree: each goal on top, in the order asked, each item's
+/// inputs below it, an item that feeds several others shown in full once
+/// and referred back to after, so the tree grows with the plan's edges,
+/// never with its paths. An item two goals share is shown under the first
+/// that reaches it.
 pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]const FlowRow {
     const n = c.items.len;
     const step_of = try arena.alloc(?u32, n);
@@ -586,7 +608,7 @@ pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]
     @memset(total, .zero);
     @memset(byproduct, .zero);
     @memset(taken, false);
-    total[p.target] = p.per_minute;
+    for (p.goals) |goal| total[goal.item] = try total[goal.item].add(goal.per_minute);
     const inputs = try arena.alloc([]const ItemRate, p.steps.len);
     for (p.steps, inputs, 0..) |step, *list, index| {
         for (step.makes) |item| step_of[item] = @intCast(index);
@@ -614,7 +636,7 @@ pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]
         .seen = try std.bit_set.Dynamic.initEmpty(arena, n),
         .shown = try std.bit_set.Dynamic.initEmpty(arena, p.steps.len),
     };
-    try walk.visit(p.target, p.per_minute, 0);
+    for (p.goals) |goal| try walk.visit(goal.item, goal.per_minute, 0);
     return walk.rows.items;
 }
 
@@ -847,6 +869,11 @@ pub const Fixture = struct {
         const w = try world(arena);
         return plan(arena, w.c, w.d, map, s, target, rate);
     }
+
+    pub fn plannedGoals(arena: Allocator, s: state.State, goals: []const ItemRate) !Plan {
+        const w = try world(arena);
+        return planGoals(arena, w.c, w.d, map, s, goals);
+    }
 };
 
 test "a plan with no state: whole machines, the richest nodes, water, power" {
@@ -1069,6 +1096,57 @@ test "the flow tree shows each item's inputs once and refers back after" {
         .{ .machine = 0, .count = 1 }, .{ .machine = 1, .count = 2 },
         .{ .machine = 2, .count = 1 }, .{ .machine = 4, .count = 1 },
     }, counts);
+}
+
+test "several goals are one plan: what both need is made once, from one extraction" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // 10 plates use 5 rods; 5 more rods are a goal of their own. One rod
+    // step makes all 10 (2/3 Constructor), one ingot step the 15 + 10
+    // ingots (5/6 Smelter), one ore extraction the 25 ore.
+    const p = try F.plannedGoals(a, .{}, &.{ .{ .item = F.plate, .per_minute = .int(10) }, .{ .item = F.rod, .per_minute = .int(5) } });
+    try testing.expectEqual(@as(usize, 3), p.steps.len);
+    for ([_]struct { []const u8, Rational }{
+        .{ "Recipe_Plate_C", .one },
+        .{ "Recipe_Rod_C", try .init(2, 3) },
+        .{ "Recipe_Ingot_C", try .init(5, 6) },
+    }, p.steps) |want, step| {
+        try testing.expectEqualStrings(want[0], F.recipes[step.recipe].key);
+        try testing.expectEqual(want[1], step.exact);
+    }
+    try testing.expectEqual(@as(usize, 2), p.extraction.len);
+    try testing.expectEqual(Rational.int(25), p.extraction[0].per_minute);
+    // The steps' work adds up, and the 25 ore fit the pure node as the 20
+    // and the 5 did alone, so here power adds up too.
+    const plates = try F.planned(a, .{}, F.plate, .int(10));
+    const rods = try F.planned(a, .{}, F.rod, .int(5));
+    try testing.expectEqual(try plates.power.add(rods.power), p.power);
+
+    // The flow: each goal at depth 0, in the order asked; the rod goal
+    // refers back to the rods the plates showed first, whose total is 10.
+    const w = try F.world(a);
+    const rows = try flow(a, w.c, w.d, p);
+    const Expected = struct { u32, ItemIndex, Rational, bool };
+    const expected = [_]Expected{
+        .{ 0, F.plate, .int(10), true },
+        .{ 1, F.ingot, .int(15), true },
+        .{ 2, F.ore, .int(25), true },
+        .{ 1, F.rod, .int(5), true },
+        .{ 2, F.ingot, .int(10), false },
+        .{ 1, F.water, .int(60), true },
+        .{ 0, F.rod, .int(5), false },
+    };
+    try testing.expectEqual(expected.len, rows.len);
+    for (expected, rows) |want, row| {
+        try testing.expectEqual(want[0], row.depth);
+        try testing.expectEqual(want[1], row.item);
+        try testing.expectEqual(want[2], row.per_minute);
+        try testing.expectEqual(want[3], row.first);
+    }
+    try testing.expectEqual(Rational.int(10), rows[3].total);
+    try testing.expectEqual(Rational.int(25), rows[1].total);
 }
 
 test "unlocked alternates that also make a step's item are listed, not used" {

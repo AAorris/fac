@@ -102,7 +102,7 @@ an item, recipe, or machine.
 | `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor` |
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
-| `plan <item> <rate\|max>` | `item, unit, per_minute, state, fits, limits, suggestions, flow, steps, extraction, taken_in, surplus, totals, notes` |
+| `plan <item> <rate\|max> [<item> <rate> ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, taken_in, surplus, totals, notes` |
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
@@ -274,7 +274,9 @@ $ fac plan heavy modular frame 1 --json
 
 Fields, from real runs:
 
-- `item`, `unit`, `per_minute`: the goal. `state`: what the plan read
+- `item`, `unit`, `per_minute`: the goal; with several goals, the first.
+  `goals: [{item, unit, per_minute}]`: every goal, in the order asked (one
+  entry for a plan of one). `state`: what the plan read
   (`path, exists, events, power_mw, belt, pipe, origin, radius_m, claimed,
   unlocked`). `power_mw`, `belt`, `pipe`, `origin`, and `radius_m` are
   `null` when the player has not set them; `claimed` and `unlocked` are
@@ -287,8 +289,11 @@ Fields, from real runs:
   whole map, when no origin and radius are set). Water is never a limit.
   A binding limit's `message` rounds `needed` up to 6 places, so it never
   reads as equal to `available`; `needed` itself is exact.
-- `suggestions: {max_per_minute, max_rate, radius_m, power_mw, supply}`:
-  what makes the plan fit, exactly, or how far a plan that fits goes.
+- `suggestions: {max_per_minute, max_rate, radius_m, power_mw, supply,
+  goals}`: what makes the plan fit, exactly, or how far a plan that fits
+  goes. With several goals, `max_per_minute` and `max_rate` are the first
+  goal's, and `goals: [{item, unit, max_per_minute, max_rate}]` gives
+  every goal's (see Several goals at once).
   - `max_per_minute` is the most of the item per minute that fits the
     state, at most 1000000; `null` when no rate `fac plan` takes does (a
     resource with nothing in reach, or a most below 0.000001, the least
@@ -380,6 +385,52 @@ name also finds another item, such as Fuel, it names the key
 `fac plan <item> max` plans the most that fits: `max_rate` of the plan at
 1 a minute. When no rate fits, it plans 1 a minute, fails as `infeasible`
 like any plan that does not fit, and its `message` starts `no rate fits`.
+
+## Several goals at once
+
+A milestone or Space Elevator phase asks for several parts together.
+`fac plan <item> <rate> <item> <rate> ...` plans them as one factory:
+one resolution, so an item two goals need (Iron Rod and Screws for both
+Reinforced Iron Plate and Rotor) is made by one step; one extraction;
+one set of limits; one `totals`. Planning the parts one by one counts
+their shared ore and power twice and cannot say whether the set fits.
+
+```
+$ fac plan rip 5 rotor 4 --json
+```
+
+- Names are as for one goal, many words each: `fac plan heavy modular
+  frame 1 computer 2 smart plating 2`. A word that starts with a digit, a
+  point, or a sign (`5`, `2.5`, `10/3`), or `max`, ends a goal; a number
+  right before another (`day 1 5`) is part of the name. Quote a name only
+  when it is one argument with spaces anyway.
+- An item named twice is one goal at the sum of its rates: `rip 5 rip 3`
+  plans 8.
+- A goal that is also another's input (`fac plan iron plate 30 rip 5`) is
+  made once: its flow row reads `30 of 60`, and the plan's own row for it
+  refers back.
+- `flow` has one row at depth 0 per goal, in the order asked; an item two
+  goals share is shown under the first that reaches it.
+- **The most that fits scales every goal together**, so their ratio
+  holds, as a milestone's does. `suggestions.goals[i].max_rate` is each
+  goal's rate at the largest scale that fits, each rounded down to 6
+  places only when its fraction is too fine to type; together they fit.
+  The text's `To fit:` gives the command:
+
+  ```text
+  Plan at most 0.594662 Heavy Modular Frame, 1.189325 Computer, and 1.189325 Smart Plating per minute, together: fac plan Heavy Modular Frame 8000/13453 Computer 16000/13453 Smart Plating 16000/13453
+  Or keep 1 Heavy Modular Frame, 2 Computer, and 2 Smart Plating per minute with a power budget of 504.4875 MW:
+  ```
+
+- `max` plans one goal only. Beside other goals it is a usage error (exit
+  2): pass the goals' `max_rate` strings instead. fac does not plan "as
+  many of this as fits beside 4 of that": scaling one goal while the
+  others stay fixed is not what a milestone asks.
+- The radius, claims, and power in `suggestions` are for the whole set:
+  they read the plan's one extraction and power total.
+- When the set does not fit, the failure's `query` is every word typed
+  (`"rip 5 rotor 4"`); a name that does not match fails as `not_found`
+  with that name alone as `query`.
 
 ## Worked example: an Adaptive Control Unit from the player's base
 
