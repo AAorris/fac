@@ -104,12 +104,12 @@ an item, recipe, or machine.
 | `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor, size_cm` |
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
-| `plan <item> <rate\|max> [<item> <rate> ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, totals, notes` |
+| `plan <item> <rate\|max> [<item> <rate> ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, fed, totals, notes` |
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
-| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
-| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin}], factories: [{origin, goals, built, committed}]` |
+| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
+| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
 
 Numbers:
@@ -192,6 +192,7 @@ $ fac state commit rip 5 --json                   # the plan they will build nex
 $ fac state built --json                          # they built it: the latest commit
 $ fac state built --part screws --json            # or only a part of it, by its id
 $ fac state built rip 5 --json                    # a line they built, as planned
+$ fac state free screws 60 --json                 # what a factory you built makes now feeds other factories
 $ fac state undo --json                           # cancels the latest event
 $ fac state show --json
 ```
@@ -241,8 +242,9 @@ spent:
   `message` ends "not counting 1 built-on node".
 - **Outputs are spoken for.** What a built line makes feeds what the player
   built it for, so a plan of other goals never uses it as supply: it makes
-  everything it needs anew. A plan note says so. The one exception is a
-  plan of the line's own goals (see Parts).
+  everything it needs anew. A plan note says so. The exceptions are a
+  plan of the line's own goals (see Parts), and output the player freed
+  for other factories (see Freed output).
 
 The plan's `state` adds `built` (how many lines), `built_power_mw`, and
 `built_nodes` (how many nodes they stand on). Goals work as in `fac plan`:
@@ -418,10 +420,10 @@ $ fac state built rip 1 --json          # logged, on BP_ResourceNode55_1215
   `state built` and `state commit` of those goals log nothing at any
   origin (`failed`, and the message says why): to place them, add `;
   origin <x> / <y>` to those lines by hand, where they were built.
-- **What a factory makes is its net output**: its goals. Exports, one
-  factory's output feeding another's plan, are a later step; until then
-  every factory's output is spoken for, and `factories` in `state show`
-  names each one by `origin` and `goals` for that step to refer to.
+- **What a factory makes is its net output**: its goals. It is spoken
+  for until the player frees it (`fac state free`, below): then other
+  factories' plans take it, and `factories` in `state show` names each
+  one by `origin` and `goals`, as a free and a take do.
 
 `state show` lists `factories: [{origin, goals: [{item, unit,
 per_minute}], built: [index], committed: [index]}]`, by place, then by
@@ -430,6 +432,58 @@ goals, each in the order first listed in `built`, then in `committed`:
 factory's parts under `At <x> / <y>: <goals> per minute`: its built
 lines' steps `built`, then its committed plans' steps `committed`, or
 `committed, built` once built in full.
+
+### Freed output: one factory feeds the next
+
+When the player says what a factory they built makes now feeds other
+factories ("the Reinforced Iron Plate and Rotor factory feeds Smart
+Plating now"), log it with `fac state free <item> <rate> ...`: all it
+makes (its goals at their rates, `fac state free rip 5 rotor 4`) or a
+rate of one item (`fac state free rip 2`). fac frees it from the factory
+whose built lines make every item named, beyond what earlier frees took,
+and logs which, by goals and place (`free <items>; from <goals>; origin
+<x> / <y>`). When more than one factory could give it, the one at the
+state's origin does; when none of them is there, nothing is logged, exit 1
+(`failed`), and the `message` lists them by place: `fac state origin` to
+the one it comes from, then free it again.
+
+Nothing is logged, exit 1 (`failed`), when no factory makes all of it and
+has it left to free; the `message` lists what each has left. `max` is not
+a rate here (exit 2). The factory keeps its power and nodes; only its
+output changes purpose:
+
+- A plan of **another factory**, other goals or the same goals at
+  another place, takes what it needs of what is freed first, never more
+  than is freed or than the factory's built steps make, and plans only
+  the rest. Its `fed: [{item, unit, per_minute, from: [{item, unit,
+  per_minute}], part, origin, distance_m}]` lists what it takes, by item
+  and the goals of the factory it comes from (`part` is the id of that
+  factory's built part that makes it, `null` when none of its built steps
+  does), with that factory's place and how far it is from the plan's
+  origin (`null` when either has no place): the belt the player runs. A
+  `flow` row whose item it takes all of has `source` `fed`; every row has
+  `fed_per_minute`, what it takes of that item. The text shows "from
+  another factory" in the flow, or ", + 5 from another factory" beside a
+  step that makes the rest, and lists each item "from the factory for
+  <goals>/<part>", its place, and the distance. What it takes does not
+  scale with the rate, so such a plan offers no lower rate
+  (`suggestions.max_per_minute` and `max_rate` are `null`); `fac plan
+  <item> max` plans again until it finds the most that fits, to 6
+  decimals.
+- A plan of the **freed factory itself**, its goals at its place, no
+  longer counts what is freed as made, so it plans that much again.
+- `fac state built` or `fac state commit` of a plan that takes freed
+  output records it, by the factory it comes from: `takes <item> <amount>
+  ... from <goals> at <x> / <y>` on the line, `takes: [{items, from,
+  origin}]` in `state show` (empty when none). No later plan takes that
+  again; the rest stays free. A committed plan's takes are held from
+  every other plan until lines of its factory take them over. A plan
+  that takes all it needs and builds nothing logs nothing, exit 1.
+
+`state show` lists `freed: [{items, from, origin}]` in log order, each a
+list of `{item, unit, per_minute}`. `undo` takes a free back, or a line
+built on it, as for any event. A free logged before fac recorded places
+has no origin and is from its goals' factory at any place.
 
 ## Worked example: Heavy Modular Frame, Computer, Adaptive Control Unit
 
@@ -587,15 +641,18 @@ Fields, from real runs:
   When the supply is short, every extractor runs at 100% and the shortfall
   is in `limits`.
 - `flow: [{depth, item, unit, per_minute, total_per_minute, first, source,
-  step, shows_step, extraction, byproduct_per_minute, line}]`: the tree,
+  step, shows_step, extraction, byproduct_per_minute, fed_per_minute, line}]`: the tree,
   depth first from the goal. `source` is `recipe`, `extracted`, `taken_in`,
-  `byproduct`, or `built` (made by parts of this plan already built); `step` and `extraction` index the arrays above. An item
+  `byproduct`, `built` (made by parts of this plan already built), or
+  `fed` (taken from what another factory frees; see Freed output); `step` and `extraction` index the arrays above. An item
   that appears twice has `first: true` once; `total_per_minute` is its sum.
   `line` is `{carrier, mk, count}`: the slowest belt or pipe that carries the
   edge in one line, up to the player's `belt` or `pipe`, else `count` lines
   of it.
 - `taken_in` and `surplus`: `{item, unit, per_minute}` that no recipe makes
   (gathered) and byproducts left over.
+- `fed`: what the plan takes from built lines' freed output (see Freed
+  output); `[]` when none.
 - `totals: {power_mw, raw, machines: [{machine, count}], belt_mk, pipe_mk}`.
   `power_mw` is an upper bound: each machine's draw at 100% clock times its
   exact work. Underclocked machines draw less in the game.

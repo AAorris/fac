@@ -39,7 +39,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Rational = @import("../core/rational.zig").Rational;
 const map_point = @import("../core/map_point.zig");
-const MapPoint = map_point.MapPoint;
+pub const MapPoint = map_point.MapPoint;
 const catalog = @import("../catalog/catalog.zig");
 
 pub const log = @import("log.zig");
@@ -82,7 +82,7 @@ fn parseUnsigned(text: []const u8) ?Rational {
     return Rational.parseDecimal(text) catch null;
 }
 
-pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, undo };
+pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, undo };
 
 /// An item made at a rate per minute.
 pub const Goal = struct {
@@ -124,6 +124,11 @@ pub const Built = struct {
     /// The steps built, in plan order; null on a line logged before steps
     /// were recorded.
     steps: ?[]const BuiltStep = null,
+    /// What its steps take of other factories' output that was freed for
+    /// them, by the factory it comes from: each factory once, each item
+    /// once in it. No later plan takes it again; a committed plan's
+    /// holds it until lines of its factory take it over.
+    takes: []const Free = &.{},
 
     /// What the line makes: `makes`, or the goals.
     pub fn outputs(line: Built) []const Goal {
@@ -147,14 +152,7 @@ pub const Built = struct {
     /// Whether the line's goals are `goals`: the same items at the same
     /// rates, in any order. `goals` holds each item once.
     pub fn names(line: Built, goals: []const Goal) bool {
-        if (line.goals.len != goals.len) return false;
-        for (line.goals) |mine| {
-            const same = for (goals) |goal| {
-                if (goal.item == mine.item) break goal.per_minute.eql(mine.per_minute);
-            } else false;
-            if (!same) return false;
-        }
-        return true;
+        return sameGoals(line.goals, goals);
     }
 
     pub fn eql(a: Built, b: Built) bool {
@@ -163,6 +161,8 @@ pub const Built = struct {
         for (a.parts, b.parts) |x, y| if (!std.mem.eql(u8, x, y)) return false;
         if ((a.makes == null) != (b.makes == null) or (a.steps == null) != (b.steps == null)) return false;
         if (a.makes) |makes| if (!goalsEql(makes, b.makes.?)) return false;
+        if (a.takes.len != b.takes.len) return false;
+        for (a.takes, b.takes) |x, y| if (!x.eql(y)) return false;
         if (a.steps) |steps| {
             if (steps.len != b.steps.?.len) return false;
             for (steps, b.steps.?) |x, y| if (x.recipe != y.recipe or x.machines != y.machines or !x.clock.eql(y.clock)) return false;
@@ -185,6 +185,52 @@ pub fn samePlace(a: ?MapPoint, b: ?MapPoint) bool {
     const other = b orelse return true;
     return one.x == other.x and one.y == other.y;
 }
+
+/// Whether `a` and `b` are the same items at the same rates, in any
+/// order. Each holds each item once.
+pub fn sameGoals(a: []const Goal, b: []const Goal) bool {
+    if (a.len != b.len) return false;
+    for (a) |mine| {
+        const same = for (b) |goal| {
+            if (goal.item == mine.item) break goal.per_minute.eql(mine.per_minute);
+        } else false;
+        if (!same) return false;
+    }
+    return true;
+}
+
+/// Output of a built factory that the player frees for other factories:
+/// from now on it is supply for any plan of another factory, and no
+/// longer made for its own. A factory is a place and goals, so a free
+/// names both: `from` and `at`. Only what the factory's built lines make
+/// can be taken, so a plan caps it there (`plan.builtFor`); the event
+/// holds what the player said, and replay stays pure.
+pub const Free = struct {
+    /// What is freed, each item once, each at a positive amount per
+    /// minute.
+    items: []const Goal,
+    /// The goals of the factory it comes from, each item once.
+    from: []const Goal,
+    /// Where the factory it comes from was planned; null when its lines
+    /// were logged with no place, as before places. Its built lines are
+    /// those of `from` at `at` (`Built.feeds`).
+    at: ?MapPoint = null,
+
+    /// Whether it comes from the factory of `goals` at `origin`.
+    pub fn isOf(freed: Free, origin: ?MapPoint, goals: []const Goal) bool {
+        return samePlace(freed.at, origin) and sameGoals(freed.from, goals);
+    }
+
+    /// Whether `a` and `b` come from the very same factory: the same
+    /// goals, and the same place or both none.
+    pub fn sameFactory(a: Free, b: Free) bool {
+        return std.meta.eql(a.at, b.at) and sameGoals(a.from, b.from);
+    }
+
+    pub fn eql(a: Free, b: Free) bool {
+        return Built.goalsEql(a.items, b.items) and Built.goalsEql(a.from, b.from) and std.meta.eql(a.at, b.at);
+    }
+};
 
 /// One step of a built line: whole machines on one recipe, sharing one
 /// clock, as the plan built them.
@@ -309,6 +355,8 @@ pub const Event = union(Kind) {
     commit: Built,
     /// A line the player built: its power and nodes are spent.
     built: Built,
+    /// Output of built lines freed for other goals.
+    free: Free,
     /// Cancels the latest event still in effect.
     undo,
 
@@ -319,6 +367,7 @@ pub const Event = union(Kind) {
         return switch (a) {
             .built => |line| line.eql(b.built),
             .commit => |line| line.eql(b.commit),
+            .free => |freed| freed.eql(b.free),
             else => std.meta.eql(a, b),
         };
     }
@@ -365,7 +414,7 @@ pub fn parseValue(kind: Kind, text: []const u8) ?Event {
         .power => .{ .power = parsePower(text) orelse return null },
         .origin => .{ .origin = MapPoint.parse(text) orelse return null },
         .radius => .{ .radius = map_point.parseMeters(text, max_radius_m) orelse return null },
-        .claim, .unlock, .built, .commit, .undo => null,
+        .claim, .unlock, .built, .commit, .free, .undo => null,
     };
 }
 
@@ -382,6 +431,7 @@ pub fn expected(kind: Kind) []const u8 {
         .unlock => "an alternate recipe",
         .built => "what you built, as you planned it: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'; with --part, only that part of the plan; with no goals, the latest plan you committed",
         .commit => "the plan you will build next: an item and its rate per minute, such as 'hmf 1', or several, such as 'rip 5 rotor 4'",
+        .free => "what a factory you built makes that now feeds other factories: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'",
         .undo => "empty",
     };
 }
@@ -429,15 +479,19 @@ pub const State = struct {
     /// The committed plans in effect that lines built since do not yet
     /// cover, in log order: the last is the latest.
     committed: []const Committed = &.{},
+    /// What is freed of built factories' output and still in effect, in
+    /// log order.
+    freed: []const Free = &.{},
 
     /// A plan of `goals` at the state's origin sees this state with every
     /// committed plan of another factory holding what it has left: its
     /// power, less what lines of its factory built since draw, and its
     /// nodes no built line stands on. Each held plan is one more line in
     /// `built`, with no steps, so it feeds nothing, and its nodes are in
-    /// `occupied`. A committed plan of `goals` here holds nothing from
-    /// them: it is theirs to build. One of the same goals at another place
-    /// is another factory, and holds.
+    /// `occupied`; what it takes of freed output, less what those lines
+    /// took over, it takes still (`heldTakes`). A committed plan of
+    /// `goals` here holds nothing from them: it is theirs to build. One of
+    /// the same goals at another place is another factory, and holds.
     pub fn seenBy(s: State, arena: Allocator, goals: []const Goal) (Allocator.Error || Rational.Error)!State {
         var built: std.ArrayList(Built) = .empty;
         var occupied: std.ArrayList(NodeIndex) = .empty;
@@ -451,7 +505,7 @@ pub const State = struct {
                 try nodes.append(arena, node);
                 try insertSorted(NodeIndex, arena, &occupied, node);
             }
-            try built.append(arena, .{ .goals = commit.line.goals, .origin = commit.line.origin, .power = try s.heldPower(commit), .nodes = nodes.items });
+            try built.append(arena, .{ .goals = commit.line.goals, .origin = commit.line.origin, .power = try s.heldPower(commit), .nodes = nodes.items, .takes = try s.heldTakes(arena, commit) });
         }
         var seen = s;
         seen.built = built.items;
@@ -465,6 +519,28 @@ pub const State = struct {
         var left = commit.line.power;
         for (commit.since) |index| left = try left.sub(s.built[index].power);
         return if (left.isPositive()) left else .zero;
+    }
+
+    /// What a committed plan still holds of the output freed for it: what
+    /// it takes, less what the lines of its factory built since take of
+    /// the same factory's same item, each positive.
+    pub fn heldTakes(s: State, arena: Allocator, commit: Committed) (Allocator.Error || Rational.Error)![]const Free {
+        var held: std.ArrayList(Free) = .empty;
+        for (commit.line.takes) |taken| {
+            var items: std.ArrayList(Goal) = .empty;
+            for (taken.items) |item| {
+                var left = item.per_minute;
+                for (commit.since) |index| for (s.built[index].takes) |later| {
+                    if (!later.sameFactory(taken)) continue;
+                    for (later.items) |given| if (given.item == item.item) {
+                        left = try left.sub(given.per_minute);
+                    };
+                };
+                if (left.isPositive()) try items.append(arena, .{ .item = item.item, .per_minute = left });
+            }
+            if (items.items.len > 0) try held.append(arena, .{ .items = items.items, .from = taken.from, .at = taken.at });
+        }
+        return held.items;
     }
 
     /// What the built lines draw at most, in MW: the sum of their power.
@@ -484,9 +560,10 @@ pub const State = struct {
     }
 
     pub fn eql(a: State, b: State) bool {
-        if (a.built.len != b.built.len or a.committed.len != b.committed.len) return false;
+        if (a.built.len != b.built.len or a.committed.len != b.committed.len or a.freed.len != b.freed.len) return false;
         for (a.built, b.built) |x, y| if (!x.eql(y)) return false;
         for (a.committed, b.committed) |x, y| if (!x.line.eql(y.line) or !std.mem.eql(u32, x.since, y.since)) return false;
+        for (a.freed, b.freed) |x, y| if (!x.eql(y)) return false;
         return std.meta.eql(a.tier, b.tier) and
             std.meta.eql(a.power, b.power) and
             std.meta.eql(a.belt, b.belt) and
@@ -567,6 +644,7 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
     var occupied: std.ArrayList(NodeIndex) = .empty;
     // Each commit in effect, with the number of lines built before it.
     var commits: std.ArrayList(struct { line: Built, from: usize }) = .empty;
+    var freed: std.ArrayList(Free) = .empty;
     for (events, cancelled) |event, skip| {
         if (skip) continue;
         switch (event) {
@@ -583,6 +661,7 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
                 for (line.nodes) |node| try insertSorted(NodeIndex, arena, &occupied, node);
             },
             .commit => |line| try commits.append(arena, .{ .line = line, .from = built.items.len }),
+            .free => |given| try freed.append(arena, given),
             .undo => {},
         }
     }
@@ -600,6 +679,7 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
         if (!open.covered(built.items)) try committed.append(arena, open);
     }
     state.committed = committed.items;
+    state.freed = freed.items;
     return state;
 }
 
@@ -715,7 +795,8 @@ pub fn randomEvent(random: std.Random) Event {
         .claim => .{ .claim = random.uintLessThan(NodeIndex, test_world.nodes.len) },
         .unlock => .{ .unlock = 0 }, // the world's one alternate recipe
         .built => .{ .built = test_built[random.uintLessThan(usize, test_built.len)] },
-        .commit => .{ .commit = test_built[([_]usize{ 3, 5, 7 })[random.uintLessThan(usize, 3)]] }, // with steps, and no parts, as a commit is
+        .commit => .{ .commit = test_built[([_]usize{ 3, 5, 7, 9, 10 })[random.uintLessThan(usize, 5)]] }, // with steps, and no parts, as a commit is
+        .free => .{ .free = test_free[random.uintLessThan(usize, test_free.len)] },
         .undo => .undo,
     };
 }
@@ -736,6 +817,19 @@ pub const test_built = [_]Built{
     // Planned at a place: the whole plan, and a part of it.
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = -104000, .y = -203000 }, .power = .int(44), .nodes = &.{1}, .steps = &.{ .{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }, .{ .recipe = 1, .machines = 1, .clock = .one } } },
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = 0, .y = 0 }, .power = .{ .num = 7, .den = 2 }, .nodes = &.{}, .parts = &.{"iron-ingot"}, .makes = &.{.{ .item = 0, .per_minute = .{ .num = 10, .den = 3 } }}, .steps = &.{.{ .recipe = 1, .machines = 1, .clock = .{ .num = 1, .den = 3 } }} },
+    // A line built on freed output: it takes ingots from another
+    // factory, logged with no place, then from one at a place.
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .int(4), .nodes = &.{}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }}, .takes = &.{.{ .items = &.{.{ .item = 0, .per_minute = .{ .num = 15, .den = 2 } }}, .from = &.{.{ .item = 0, .per_minute = .int(10) }} }} },
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = 0, .y = 0 }, .power = .int(4), .nodes = &.{}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }}, .takes = &.{.{ .items = &.{.{ .item = 0, .per_minute = .{ .num = 15, .den = 2 } }}, .from = &.{.{ .item = 0, .per_minute = .int(10) }}, .at = .{ .x = -104000, .y = -203000 } }} },
+};
+
+/// Frees in `test_world`: all a line makes, and some of it, at rates
+/// the log writes as decimals and as fractions.
+pub const test_free = [_]Free{
+    .{ .items = &.{.{ .item = 1, .per_minute = .int(5) }}, .from = &.{.{ .item = 1, .per_minute = .int(5) }} },
+    .{ .items = &.{.{ .item = 0, .per_minute = .{ .num = 7, .den = 3 } }}, .from = &.{ .{ .item = 1, .per_minute = .{ .num = 10, .den = 3 } }, .{ .item = 0, .per_minute = .{ .num = 5, .den = 2 } } } },
+    // From a factory planned at a place.
+    .{ .items = &.{.{ .item = 0, .per_minute = .int(2) }}, .from = &.{.{ .item = 1, .per_minute = .int(5) }}, .at = .{ .x = -104000, .y = -203000 } },
 };
 
 test "property: draws within bounds sum exactly, any of them, and less from any budget" {
@@ -1005,4 +1099,19 @@ test "a factory is its place and goals: the same goals elsewhere are another fac
     const done = try replay(a, &.{ .{ .commit = at_a }, .{ .commit = at_b }, .{ .built = at_a } });
     try testing.expectEqual(@as(usize, 1), done.committed.len);
     try testing.expect(done.committed[0].line.eql(at_b));
+}
+
+test "a free stays in effect, in log order, until it is undone" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const both = try replay(a, &.{ .{ .built = test_built[3] }, .{ .free = test_free[0] }, .{ .free = test_free[1] } });
+    try testing.expectEqual(@as(usize, 2), both.freed.len);
+    try testing.expect(both.freed[0].eql(test_free[0]));
+    const one = try replay(a, &.{ .{ .built = test_built[3] }, .{ .free = test_free[0] }, .{ .free = test_free[1] }, .undo });
+    try testing.expectEqual(@as(usize, 1), one.freed.len);
+    try testing.expect(!one.eql(both));
+    try testing.expect(!(Event{ .free = test_free[0] }).eql(.{ .free = test_free[1] }));
+    // The goals a free names match a line's in any order.
+    try testing.expect(sameGoals(test_free[1].from, &.{ test_free[1].from[1], test_free[1].from[0] }));
 }

@@ -63,14 +63,24 @@ Without a commit, name what you built: `fac state built heavy modular
 frame 1`.
 
 A built line keeps its power and its nodes, so the next plan says when
-the factory on the ground has no room for it yet. What a built line makes
-is spoken for: a plan of other goals makes everything it needs anew.
+the factory on the ground has no room for it yet.
 
 A factory is a place and its goals: every line records the origin it was
 planned at. Move (`fac state origin` somewhere new) and the same goals
 plan a new factory there, with its own parts and the nodes near it; go
 back to a place to build more of its factory. `fac state show` lists the
 parts by factory.
+
+What a factory makes is spoken for: another factory's plan makes
+everything it needs anew, until you free it for what's next. Then the
+next factory takes it first, and says where it comes from and how far:
+
+```sh
+fac state built rip 5 rotor 4             # a Reinforced Iron Plate and Rotor factory here
+fac state free rip 5 rotor 4              # what it makes now feeds other factories
+fac state origin "-103,000 / -203,000"    # move to where the next one goes
+fac plan smart plating 2                  # takes 2 of each from the first, 10 m away, plans the rest
+```
 
 Built only part of a plan so far? Each step in `fac plan` is a part with
 an id; log the part that runs, and plan the rest:

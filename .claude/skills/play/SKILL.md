@@ -300,11 +300,49 @@ Logged event 6 to fac.state: built Desc_IronPlateReinforced_C 1; steps Recipe_Ir
 ```
 
 The first factory at -104,000 / -203,000 stands on the pure node
-BP_ResourceNode123_5084, so the second, a kilometer east, takes another.
+BP_ResourceNode123_5084, so the second, 10 m east, takes another.
 A line logged before fac recorded steps ("whole plan, no parts
 recorded" in `fac state show`) feeds no plan; one logged before fac
 recorded places ("no origin logged") is of its goals' factory at any
 place.
+
+5. **Build on it: free its output.** When the player says what a
+   factory they built makes now feeds the next one ("the plates and
+   rotors go to Smart Plating now"), log that before you plan it: `fac
+   state free rip 5 rotor 4 --json` frees all it makes (its goals at
+   their rates), `fac state free rip 2 --json` only 2 a minute. fac
+   records which factory, by goals and place: the one at the player's
+   origin when two could give it, and when neither is there it logs
+   nothing and lists them by place, so move there first (`fac state
+   origin`). Then move to where the next factory goes and plan it: fac
+   takes what it needs from the first factory, never more than is freed
+   or than it makes, and plans only the rest. Read `fed[]` back with the
+   place and the distance, which is the belt they run: "2 Reinforced Iron
+   Plate and 2 Rotor a minute come from your factory 10 m west; you build
+   one Assembler, 15 MW":
+
+<!-- golden: state-free-elsewhere-plan -->
+```text
+$ fac state free rip 5 rotor 4
+$ fac state origin "-103,000 / -203,000"
+$ fac plan "smart plating" 2
+  fits  power: needs up to 15 MW, 23.625 MW left of the 110 MW budget after 86.375 MW built
+2             Reinforced Iron Plate  from another factory         belt Mk 1
+  2  Reinforced Iron Plate  from the factory for 5 Reinforced Iron Plate and 4 Rotor/reinforced-iron-plate  at -104,000 / -203,000  10 m away
+```
+
+   From ore, the same 2 a minute needs 54.0375 MW and does not fit the
+   23.625 MW left. Ask more than the factory gives and fac plans the
+   rest (`+ 5 from another factory` beside the step that makes it). The
+   same goals at another place are another factory, so they take it too.
+   Log the new factory as usual (`fac state commit`, then `fac state
+   built`, or `fac state built "smart plating" 2`): it records what it
+   `takes` and from where, so no later plan takes the same output again,
+   and a committed plan holds it until built. `fac state free` fails,
+   exit 1, when no factory has that much left to free; its `message`
+   says what each has left. A plan of the first factory's own goals at
+   its place now plans what was freed again. `fac state undo` takes a
+   free back.
 
 `fac state show` lists the built lines, the power they draw and what is
 left, the nodes they stand on, the committed plans, and each factory's
@@ -343,10 +381,13 @@ Say these when they matter, every time, not once per session:
   Underclocked machines draw less in game.
 - **Extraction uses the slowest extractor**: Miner Mk.1 rates, so a
   player with Mk.2 or Mk.3 miners needs fewer, or can underclock.
-- Built lines' outputs are never used as supply by a later plan, and
-  belts are not counted as spent (a belt Mk is a tier, not a capacity).
-  Exports between factories are not modeled yet: one factory's output
-  never feeds another, so a factory that will use it makes it anew.
+- Built lines' outputs are used by a later plan only once the player frees
+  them (`fac state free`), and then by any other factory: other goals, or
+  the same goals at another place. A plan that takes freed output offers
+  no lower rate (`max` still finds the most that fits). fac says where the
+  giving factory is and how far (`fed[].origin`, `distance_m`), not how to
+  route the belt between them, and does not check that its belts carry it.
+  Belts are not counted as spent (a belt Mk is a tier, not a capacity).
 - Alternates the player unlocked are listed (`unlocked_alternates`), never
   used. Resource Well pressurizer power is not counted (a plan note says
   so). Unlocks are never suggested.

@@ -201,6 +201,7 @@ fn decodeLine(arena: Allocator, line: []const u8, text_name: []const u8, world: 
             if (commit.parts.len > 0) return refuse(arena, detail, "commit takes no part: a commit is the rest of its plan", .{});
             return .{ .commit = commit };
         },
+        .free => return .{ .free = try decodeFree(arena, value, world, detail) },
         .unlock => {
             const recipe = world.recipeByKey(value) orelse
                 return refuse(arena, detail, "unlock '{f}' is not the key of a recipe", .{shown(value)});
@@ -230,6 +231,7 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
     var makes: ?[]const state.Goal = null;
     var steps: ?[]const state.BuiltStep = null;
     var origin: ?map_point.MapPoint = null;
+    var takes: std.ArrayList(state.Free) = .empty;
     while (parts.next()) |raw| {
         const part = std.mem.trim(u8, raw, " \t");
         const space = std.mem.findAny(u8, part, " \t") orelse part.len;
@@ -270,10 +272,16 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
             if (origin != null) return refuse(arena, detail, "{s}: origin is given twice", .{label});
             origin = map_point.MapPoint.parse(rest) orelse
                 return refuse(arena, detail, "{s}: origin '{f}' is not a map position as the map shows it, such as -249,899 / -190,381", .{ label, shown(rest) });
-        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', or 'origin <x> / <y>': {s}", .{ label, shown(part), built_example });
+        } else if (std.mem.eql(u8, name, "takes")) {
+            const taken = try decodeTakes(arena, rest, world, detail, label);
+            for (takes.items) |earlier| if (earlier.sameFactory(taken))
+                return refuse(arena, detail, "{s}: takes names a factory twice; name it once, with all it takes from it", .{label});
+            try takes.append(arena, taken);
+        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', or 'takes <items>': {s}", .{ label, shown(part), built_example });
     }
     if ((ids == null) != (makes == null)) return refuse(arena, detail, "{s}: part and makes go together: the parts, and what they make", .{label});
     if (ids != null and steps == null) return refuse(arena, detail, "{s}: part needs the steps built", .{label});
+    if (takes.items.len > 0 and steps == null) return refuse(arena, detail, "{s}: takes needs the steps built", .{label});
     return .{
         .goals = goals,
         .origin = origin,
@@ -282,7 +290,55 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
         .parts = ids orelse &.{},
         .makes = makes,
         .steps = steps,
+        .takes = takes.items,
     };
+}
+
+/// A free's value: what is freed, each an item key and its amount per
+/// minute; then `from` and the goals of the factory it comes from; then,
+/// when that factory was planned at a place, `origin` and the place.
+fn decodeFree(arena: Allocator, value: []const u8, world: World, detail: *[]const u8) DecodeError!state.Free {
+    var sections = std.mem.splitScalar(u8, value, ';');
+    const items = try decodeGoals(arena, sections.first(), world, detail, "free", .amount);
+    if (items.len == 0) return refuse(arena, detail, "free needs what it frees, each an item key and its amount: {s}", .{free_example});
+    var from: ?[]const state.Goal = null;
+    var at: ?map_point.MapPoint = null;
+    while (sections.next()) |raw| {
+        const section = std.mem.trim(u8, raw, " \t");
+        const space = std.mem.findAny(u8, section, " \t") orelse section.len;
+        const name = section[0..space];
+        const rest = std.mem.trim(u8, section[space..], " \t");
+        if (std.mem.eql(u8, name, "from")) {
+            if (from != null) return refuse(arena, detail, "free: from is given twice", .{});
+            from = try decodeGoals(arena, rest, world, detail, "free: from", .rate);
+            if (from.?.len == 0) return refuse(arena, detail, "free: from needs the goals of a built factory: {s}", .{free_example});
+        } else if (std.mem.eql(u8, name, "origin")) {
+            if (at != null) return refuse(arena, detail, "free: origin is given twice", .{});
+            at = map_point.MapPoint.parse(rest) orelse
+                return refuse(arena, detail, "free: origin '{f}' is not a map position as the map shows it, such as -249,899 / -190,381", .{shown(rest)});
+        } else return refuse(arena, detail, "free: '{f}' is not 'from <goals>' or 'origin <x> / <y>': {s}", .{ shown(section), free_example });
+    }
+    return .{ .items = items, .from = from orelse return refuse(arena, detail, "free needs what it frees, then where from: {s}", .{free_example}), .at = at };
+}
+
+/// A `takes` section of a built line or commit: what it takes, `from`
+/// and the goals of the factory it comes from, and, when that factory was
+/// planned at a place, `at` and the place.
+fn decodeTakes(arena: Allocator, text: []const u8, world: World, detail: *[]const u8, label: []const u8) DecodeError!state.Free {
+    const from_at = std.mem.find(u8, text, " from ") orelse
+        return refuse(arena, detail, "{s}: takes needs what it takes, then the goals of the factory it comes from: {s}", .{ label, takes_example });
+    const after = text[from_at + " from ".len ..];
+    const place_at = std.mem.find(u8, after, " at ");
+    const items = try decodeGoals(arena, text[0..from_at], world, detail, try std.fmt.allocPrint(arena, "{s}: takes", .{label}), .amount);
+    const from = try decodeGoals(arena, after[0 .. place_at orelse after.len], world, detail, try std.fmt.allocPrint(arena, "{s}: takes from", .{label}), .rate);
+    if (items.len == 0 or from.len == 0)
+        return refuse(arena, detail, "{s}: takes needs what it takes, then the goals of the factory it comes from: {s}", .{ label, takes_example });
+    const at: ?map_point.MapPoint = if (place_at) |where| blk: {
+        const place = std.mem.trim(u8, after[where + " at ".len ..], " \t");
+        break :blk map_point.MapPoint.parse(place) orelse
+            return refuse(arena, detail, "{s}: takes at '{f}' is not a map position as the map shows it, such as -249,899 / -190,381", .{ label, shown(place) });
+    } else null;
+    return .{ .items = items, .from = from, .at = at };
 }
 
 /// Item keys, each with its rate: a goal's, as `fac plan` takes it, or an
@@ -343,6 +399,8 @@ fn parseMachines(text: []const u8) ?u32 {
 }
 
 const built_example = "'built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2'";
+const free_example = "'free Desc_IronPlate_C 5; from Desc_IronPlate_C 5; origin -104,000 / -203,000'";
+const takes_example = "'takes Desc_IronPlate_C 2 from Desc_IronPlate_C 5 at -104,000 / -203,000'";
 const draw_expected = std.fmt.comptimePrint("a power in MW from 0 to {d}, as a decimal or a fraction such as 80/3", .{state.max_power_mw});
 
 /// The keywords, for messages: "tier, power, ..., and undo".
@@ -419,11 +477,36 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
                     try writer.writeByte('%');
                 }
             }
+            for (line.takes) |taken| {
+                try writer.writeAll("; takes");
+                for (taken.items) |goal| {
+                    try writer.print(" {s} ", .{world.items[goal.item].key});
+                    try writeRate(writer, goal.per_minute);
+                }
+                try writer.writeAll(" from");
+                for (taken.from) |goal| {
+                    try writer.print(" {s} ", .{world.items[goal.item].key});
+                    try writeRate(writer, goal.per_minute);
+                }
+                if (taken.at) |point| try writer.print(" at {f}", .{point});
+            }
             try writer.writeAll("; power ");
             try writeRate(writer, line.power);
             if (line.nodes.len > 0) try writer.writeAll("; nodes");
             for (line.nodes) |node| try writer.print(" {s}", .{world.nodes[node].id});
             if (line.origin) |point| try writer.print("; origin {f}", .{point});
+        },
+        .free => |freed| {
+            for (freed.items) |goal| {
+                try writer.print(" {s} ", .{world.items[goal.item].key});
+                try writeRate(writer, goal.per_minute);
+            }
+            try writer.writeAll("; from");
+            for (freed.from) |goal| {
+                try writer.print(" {s} ", .{world.items[goal.item].key});
+                try writeRate(writer, goal.per_minute);
+            }
+            if (freed.at) |point| try writer.print("; origin {f}", .{point});
         },
         .undo => {},
     }
@@ -523,7 +606,7 @@ test "UTF-16 a log cannot decode is refused with its line" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     // A UTF-16 file that decodes is still a log: a bad event keeps its line.
-    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, and undo");
+    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, and undo");
     // A comment may hold a lone surrogate, as a UTF-8 comment may hold bad bytes.
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "\xFF\xFE#\x00\x00\xD8\n\x00t\x00i\x00e\x00r\x00 \x003\x00"));
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "#\xff\ntier 3"));
@@ -609,7 +692,7 @@ test "a built line that does not read is refused with why" {
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode9", 1, "built: node 'BP_ResourceNode9' is not the id of a map node");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes", 1, "built: nodes needs at least one node id");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2; nodes BP_ResourceNode3", 1, "built: nodes are given twice");
-    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', or 'origin <x> / <y>': " ++ example);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', or 'takes <items>': " ++ example);
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 12", 1, "built: origin '12' is not a map position as the map shows it, such as -249,899 / -190,381");
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 0 / 0; origin 1 / 1", 1, "built: origin is given twice");
     // Steps, parts, and what they make.
@@ -628,6 +711,63 @@ test "a built line that does not read is refused with why" {
     try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; part; makes Desc_IronIngot_C 3", 1, "built: part needs at least one part id");
     try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; part a; makes", 1, "built: makes needs an item key and its amount per minute");
     try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; part a; makes Desc_IronIngot_C -3", 1, "built: makes: Desc_IronIngot_C at '-3' is not a rate per minute above 0");
+}
+
+test "a free reads what it frees and where from, writes back the same, and is refused with why" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const events = try decodeForTest(a,
+        \\free Desc_IronPlate_C 5; from Desc_IronPlate_C 5
+        \\free  Desc_IronIngot_C 7/3 ;from  Desc_IronPlate_C 10/3 Desc_IronIngot_C 2.5
+        \\free Desc_IronIngot_C 2; origin -104000/-203000; from Desc_IronPlate_C 5
+    );
+    try expectEvents(&.{ .{ .free = state.test_free[0] }, .{ .free = state.test_free[1] }, .{ .free = state.test_free[2] } }, events);
+    var text: std.Io.Writer.Allocating = .init(a);
+    try writeEvent(&text.writer, events[1], test_world);
+    try testing.expectEqualStrings("free Desc_IronIngot_C 7/3; from Desc_IronPlate_C 10/3 Desc_IronIngot_C 2.5", text.written());
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, events[2], test_world);
+    try testing.expectEqualStrings("free Desc_IronIngot_C 2; from Desc_IronPlate_C 5; origin -104,000 / -203,000", text.written());
+    const example = "'free Desc_IronPlate_C 5; from Desc_IronPlate_C 5; origin -104,000 / -203,000'";
+    try expectRefused("free Desc_IronPlate_C 5", 1, "free needs what it frees, then where from: " ++ example);
+    try expectRefused("free ; from Desc_IronPlate_C 5", 1, "free needs what it frees, each an item key and its amount: " ++ example);
+    try expectRefused("free Desc_IronPlate_C 5; of Desc_IronPlate_C 5", 1, "free: 'of Desc_IronPlate_C 5' is not 'from <goals>' or 'origin <x> / <y>': " ++ example);
+    try expectRefused("free Desc_IronPlate_C 5; from", 1, "free: from needs the goals of a built factory: " ++ example);
+    try expectRefused("free Desc_IronPlate_C 5; from Desc_IronPlate_C 5; from Desc_IronPlate_C 5", 1, "free: from is given twice");
+    try expectRefused("free Desc_IronPlate_C 5; from Desc_IronPlate_C 5; origin 12", 1, "free: origin '12' is not a map position as the map shows it, such as -249,899 / -190,381");
+    try expectRefused("free Desc_IronPlate_C 5; from Desc_IronPlate_C 5; origin 0 / 0; origin 0 / 0", 1, "free: origin is given twice");
+    try expectRefused("free Desc_IronPlate_C 5; origin 0 / 0", 1, "free needs what it frees, then where from: " ++ example);
+    try expectRefused("free Desc_IronPlate_C 0; from Desc_IronPlate_C 5", 1, "free: Desc_IronPlate_C at '0' is not a rate per minute above 0");
+    try expectRefused("free Desc_IronPlate_C 5; from Desc_IronPlate_C 1/0", 1, "free: from: Desc_IronPlate_C at '1/0' is not a rate per minute above 0");
+    // A line built on freed output says what it takes, and from where.
+    for ([_]usize{ 9, 10 }) |index| {
+        text.clearRetainingCapacity();
+        try writeEvent(&text.writer, .{ .built = state.test_built[index] }, test_world);
+        try expectEvents(&.{.{ .built = state.test_built[index] }}, try decodeForTest(a, text.written()));
+    }
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, .{ .built = state.test_built[9] }, test_world);
+    try testing.expectEqualStrings("built Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%; takes Desc_IronIngot_C 7.5 from Desc_IronIngot_C 10; power 4", text.written());
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, .{ .commit = state.test_built[10] }, test_world);
+    try testing.expectEqualStrings("commit Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%; takes Desc_IronIngot_C 7.5 from Desc_IronIngot_C 10 at -104,000 / -203,000; power 4; origin 0 / 0", text.written());
+    try expectEvents(&.{.{ .commit = state.test_built[10] }}, try decodeForTest(a, text.written()));
+    const takes_needs = "built: takes needs what it takes, then the goals of the factory it comes from: " ++ takes_example;
+    try expectRefused("built Desc_IronPlate_C 5; power 4; takes Desc_IronIngot_C 1 from Desc_IronIngot_C 1", 1, "built: takes needs the steps built");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; takes", 1, takes_needs);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; takes Desc_IronIngot_C 1", 1, takes_needs);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; takes from Desc_IronIngot_C 1", 1, takes_needs);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; takes Desc_IronIngot_C 1 from Desc_IronIngot_C 2 at 12", 1, "built: takes at '12' is not a map position as the map shows it, such as -249,899 / -190,381");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; steps none; takes Desc_IronIngot_C 1 from Desc_IronIngot_C 2; takes Desc_IronIngot_C 1 from Desc_IronIngot_C 2", 1, "built: takes names a factory twice; name it once, with all it takes from it");
+    try expectRefused("commit Desc_IronPlate_C 5; power 4; steps none; takes Desc_IronIngot_C 1 from Desc_IronIngot_C 2 at 0 / 0; takes Desc_IronIngot_C 1 from Desc_IronIngot_C 2 at 0/0", 1, "commit: takes names a factory twice; name it once, with all it takes from it");
+    // The same goals at two places are two factories: each its own section.
+    const two = "built Desc_IronPlate_C 5; steps none; takes Desc_IronIngot_C 1 from Desc_IronIngot_C 2; takes Desc_IronIngot_C 1/3 from Desc_IronIngot_C 2 at 0 / 0; power 0";
+    const read = try decodeForTest(a, two);
+    try testing.expectEqual(@as(usize, 2), read[0].built.takes.len);
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, read[0], test_world);
+    try testing.expectEqualStrings(two, text.written());
 }
 
 test "a line logged before parts reads as it did: no steps, no parts" {
@@ -657,7 +797,7 @@ test "a line logged before parts reads as it did: no steps, no parts" {
 }
 
 test "a bad line is refused with its number and why" {
-    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, and undo");
+    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, and undo");
     try expectRefused("tier 12", 1, "tier '12' is not a tier from 0 to 9");
     try expectRefused("tier", 1, "tier '' is not a tier from 0 to 9");
     try expectRefused("\n\nbelt mk2", 3, "belt 'mk2' is not a belt Mk from 1 to 6");

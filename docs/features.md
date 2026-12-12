@@ -333,6 +333,40 @@ Logged event 6 to fac.state: built Desc_IronPlateReinforced_C 1; steps Recipe_Ir
 
 Cases: `state-places-built-two`, `state-places-built-two-json`, `state-places-plan`, `state-places-plan-json`, `state-places-plan-back`, `state-places-built-again`, `state-places-part-at-b`, `state-places-part-of-a`, `state-places-commit-two`, `state-places-commit-plan`, `state-places-show`, `state-places-show-json`, `state-places-undo`, `state-places-old-line-elsewhere`, `state-places-old-line-built-elsewhere`, `state-places-bad-log`
 
+## A factory feeds the next
+
+What a factory makes is spoken for, until you free it for other factories
+with `state free`: all it makes (its goals at their rates), or a rate of
+one item. fac records which factory, by goals and place. A plan of any
+other factory, other goals or the same goals at another place, then takes
+what it needs of that first, never more than is freed or than the factory
+makes, shows it in the flow as "from another factory" with that factory's
+place and how far it is, and plans only the rest. A line built or
+committed on it records what it `takes` (and from where), so no later plan
+takes it again; an undo frees it back or takes the free back. `max` plans
+again until it finds the most that fits, since what is freed does not grow
+with the rate.
+
+Built at one place, freed, and planned at another: 2 Smart Plating 10 m
+away take 2 Reinforced Iron Plate and 2 Rotor from the first factory, one
+Assembler, 15 MW, where from ore they need 54.0375 MW and do not fit:
+
+<!-- golden: state-free-elsewhere-plan -->
+```text
+$ fac state power 110
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 1000
+$ fac state built rip 5 rotor 4
+$ fac state free rip 5 rotor 4
+$ fac state origin "-103,000 / -203,000"
+$ fac plan "smart plating" 2
+  fits  power: needs up to 15 MW, 23.625 MW left of the 110 MW budget after 86.375 MW built
+2             Reinforced Iron Plate  from another factory         belt Mk 1
+  2  Reinforced Iron Plate  from the factory for 5 Reinforced Iron Plate and 4 Rotor/reinforced-iron-plate  at -104,000 / -203,000  10 m away
+```
+
+Cases: `state-free`, `state-free-json`, `state-free-plan`, `state-free-plan-json`, `state-free-plan-more`, `state-free-plan-some`, `state-free-plan-own`, `state-free-more-than-made`, `state-free-nothing-built`, `state-free-undo`, `state-free-undone-plan`, `state-free-built-on`, `state-free-show`, `state-free-show-json`, `state-free-taken-plan`, `state-free-plan-max`, `state-free-plan-rip-max`, `state-free-all-fed`, `state-free-bad-log`, `error-state-free-max`, `state-free-elsewhere-plan`, `state-free-elsewhere-plan-json`, `state-free-elsewhere-built`, `state-free-elsewhere-show`, `state-free-elsewhere-log`, `state-free-same-goals-elsewhere`, `state-free-from-elsewhere`, `state-free-two-factories-here`, `state-free-two-factories-away`, `state-free-commit-holds`, `state-free-commit-built`
+
 ## Usage errors and the JSON contract
 
 Usage errors exit 2 and print nothing on stdout. With `--json`, every
