@@ -4,6 +4,7 @@ exit: 0
 Constructor (Build_ConstructorMk1_C)
 Manufacturer. Power: 4 MW.
 Size: 8 x 10 m, 8.5 m tall.
+Unlocked by: tier 0, HUB Upgrade 3.
 
 Crafts 1 part into another part.
 

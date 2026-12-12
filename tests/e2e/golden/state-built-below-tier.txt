@@ -1,0 +1,14 @@
+# setup: fac state tier 0
+# setup: fac state power 110
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+$ fac state built rip 5 rotor 4
+exit: 1
+--- stdout
+--- stderr
+fac: nothing was logged: the line does not fit your state: Assembler: needs tier 2 (Part Assembly), you have tier 0; log what changed first, such as a higher tier, then the line
+--- file fac.state
+tier 0
+power 110
+origin -104,000 / -203,000
+radius 1000

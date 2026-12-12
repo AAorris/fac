@@ -18,6 +18,8 @@ exit: 1
       "resource": null,
       "unit": "MW",
       "scope": null,
+      "machine": null,
+      "milestone": null,
       "needed": 54.0375,
       "needed_fraction": "4323/80",
       "available": 18.5,
