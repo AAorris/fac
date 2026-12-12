@@ -635,7 +635,7 @@ exit: 0
   "notes": [
     "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
     "Tiers are not checked yet (step 4): the plan may use recipes and machines you have not unlocked, and extracts with the slowest extractor of each kind.",
-    "Your committed plans (1) of other goals hold up to 41.5 MW and 1 node for when you build them: this plan gets what is left."
+    "Your committed plans (1) of other factories hold up to 41.5 MW and 1 node for when you build them: this plan gets what is left."
   ]
 }
 --- stderr
@@ -643,4 +643,4 @@ exit: 0
 power 90
 origin -104,000 / -203,000
 radius 1000
-commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000

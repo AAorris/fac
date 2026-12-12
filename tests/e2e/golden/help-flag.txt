@@ -20,14 +20,14 @@ Commands:
   state power <MW>             Log your power budget
   state belt <Mk>              Log the fastest conveyor belt you have unlocked
   state pipe <Mk>              Log the fastest pipeline you have unlocked
-  state origin "<x> / <y>"     Log where you build, as the map shows it
+  state origin "<x> / <y>"     Log where you build, as the map shows it: a new place starts a new factory
   state radius <meters>        Log how far from the origin nodes are in reach
   state claim <node id>        Log a map node you use, by its id in 'fac nodes'
   state unlock <name or key>   Log an alternate recipe you have unlocked
-  state commit <item> <rate>   Log the plan you will build next: its power and nodes are held for it
-  state built [<item> <rate>]  Log a line you built, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last
+  state commit <item> <rate>   Log the plan you will build next, at your origin: its power and nodes are held for it
+  state built [<item> <rate>]  Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere
   state undo                   Log an undo of the latest event still in effect
-  state show                   Replay the log and show your state
+  state show                   Replay the log and show your state, built and committed parts by factory
   state log                    List the log's events, numbered, with their undos
   help                         Show this help
   version                      Show fac's version
@@ -57,7 +57,9 @@ that changes something appends one line; 'state show' replays them in order.
 count its power and nodes as spent, and never use what it makes. The loop is
 move, plan, commit, build: 'state commit hmf 1' logs the plan you will build
 next, which holds its power and nodes from other plans, and 'state built'
-alone marks it built.
+alone marks it built. A factory is a place and goals: lines record the origin
+they were planned at, so after 'state origin' to a new place, 'plan rip 5'
+plans a new factory there; go back to a place to build more of its factory.
 
 For agents: 'fac help --json' describes every command and flag as JSON.
 --- stderr

@@ -161,7 +161,7 @@ exit: 0
     {
       "name": "state origin",
       "usage": "state origin \"<x> / <y>\"",
-      "summary": "Log where you build, as the map shows it",
+      "summary": "Log where you build, as the map shows it: a new place starts a new factory",
       "query": "<x> / <y>",
       "flags": [
         "--json",
@@ -205,7 +205,7 @@ exit: 0
     {
       "name": "state commit",
       "usage": "state commit <item> <rate>",
-      "summary": "Log the plan you will build next: its power and nodes are held for it",
+      "summary": "Log the plan you will build next, at your origin: its power and nodes are held for it",
       "query": "<item> <rate>",
       "flags": [
         "--json",
@@ -216,7 +216,7 @@ exit: 0
     {
       "name": "state built",
       "usage": "state built [<item> <rate>]",
-      "summary": "Log a line you built, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last",
+      "summary": "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere",
       "query": "[<item> <rate>]",
       "flags": [
         "--json",
@@ -239,7 +239,7 @@ exit: 0
     {
       "name": "state show",
       "usage": "state show",
-      "summary": "Replay the log and show your state",
+      "summary": "Replay the log and show your state, built and committed parts by factory",
       "query": null,
       "flags": [
         "--json",
@@ -421,7 +421,7 @@ exit: 0
       "meaning": "usage error: the arguments are wrong; why is on stderr"
     }
   ],
-  "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate, and when no name matches, initials do: \"hmf\" finds Heavy Modular Frame. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3). 'plan' takes several goals at once, each an item and its rate: 'fac plan rip 5 rotor 4' makes both in one plan, what they share made once. Your state is an event log: a text file, fac.state in the current directory unless --state names another. Each 'state' command that changes something appends one line; 'state show' replays them in order. 'state built rip 5' logs a line you built, as fac plans it now: later plans count its power and nodes as spent, and never use what it makes. The loop is move, plan, commit, build: 'state commit hmf 1' logs the plan you will build next, which holds its power and nodes from other plans, and 'state built' alone marks it built.",
+  "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate, and when no name matches, initials do: \"hmf\" finds Heavy Modular Frame. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3). 'plan' takes several goals at once, each an item and its rate: 'fac plan rip 5 rotor 4' makes both in one plan, what they share made once. Your state is an event log: a text file, fac.state in the current directory unless --state names another. Each 'state' command that changes something appends one line; 'state show' replays them in order. 'state built rip 5' logs a line you built, as fac plans it now: later plans count its power and nodes as spent, and never use what it makes. The loop is move, plan, commit, build: 'state commit hmf 1' logs the plan you will build next, which holds its power and nodes from other plans, and 'state built' alone marks it built. A factory is a place and goals: lines record the origin they were planned at, so after 'state origin' to a new place, 'plan rip 5' plans a new factory there; go back to a place to build more of its factory.",
   "numbers": "Every number is exact in fac. In JSON it prints as a decimal rounded to 6 places, and a field x that holds one is followed by x_fraction, the same value exactly as a string in lowest terms: \"10/3\", \"-3/2\", or \"20\"; null when x is null. Compute with the fractions, not the rounded decimals. Counts that are whole by nature (machines, count, events) and positions and sizes in centimeters are plain integers with no fraction.",
   "errors": "With --json, a failure prints nothing on stdout and one JSON object on stderr: {error, message, exit_code, query, candidates}. error is one of usage, not_found, ambiguous, not_raw, not_alternate, infeasible, failed. candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous (pick one by key), the nearest commands or flags when usage, the one thing found when not_raw or not_alternate. infeasible (a plan that does not fit your state) adds limits, the binding ones; suggestions, what makes it fit; and plan, the whole plan. From 'state built', infeasible adds limits only: the line does not fit, so nothing was logged."
 }

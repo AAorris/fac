@@ -115,7 +115,11 @@ exit: 0
           "clock_percent": 100,
           "clock_percent_fraction": "100"
         }
-      ]
+      ],
+      "origin": {
+        "x": -104000,
+        "y": -203000
+      }
     }
   ],
   "built_power_mw": 41.5,
@@ -140,11 +144,34 @@ exit: 0
       "distance_m_fraction": "34083/50"
     }
   ],
-  "committed": []
+  "committed": [],
+  "factories": [
+    {
+      "origin": {
+        "x": -104000,
+        "y": -203000
+      },
+      "goals": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 5,
+          "per_minute_fraction": "5"
+        }
+      ],
+      "built": [
+        0
+      ],
+      "committed": []
+    }
+  ]
 }
 --- stderr
 --- file fac.state
 power 60
 origin -104,000 / -203,000
 radius 1000
-built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000

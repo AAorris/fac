@@ -11,4 +11,4 @@ fac: nothing was logged: part 'screws' of this plan is already built; 'fac state
 power 60
 origin -104,000 / -203,000
 radius 1000
-built Desc_IronPlateReinforced_C 5; part screws; makes Desc_IronScrew_C 60; steps Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 12.625; nodes BP_ResourceNode123_5084
+built Desc_IronPlateReinforced_C 5; part screws; makes Desc_IronScrew_C 60; steps Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 12.625; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000

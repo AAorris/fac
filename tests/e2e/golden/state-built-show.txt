@@ -17,22 +17,24 @@ Radius  1000 m
 
 Claimed nodes: none.
 
-Built lines (2), up to 55.375 MW in all; what they make is spoken for, but a plan of their goals builds on their parts and plans only the rest:
-  5 Reinforced Iron Plate per minute  whole plan  up to 41.5 MW    1 node
-  30 Iron Plate per minute            whole plan  up to 13.875 MW  1 node
-
-Built parts, by goals and id:
-  5 Reinforced Iron Plate  reinforced-iron-plate  1 x Assembler at 100%
-  5 Reinforced Iron Plate  iron-plate             2 x Constructor at 75%
-  5 Reinforced Iron Plate  screws                 2 x Constructor at 75%
-  5 Reinforced Iron Plate  iron-rod               1 x Constructor at 100%
-  5 Reinforced Iron Plate  iron-ingot             2 x Smelter at 100%
-  30 Iron Plate            iron-plate             2 x Constructor at 75%
-  30 Iron Plate            iron-ingot             2 x Smelter at 75%
+Built lines (2), up to 55.375 MW in all; what they make is spoken for, but a plan of their goals from the same origin builds on their parts and plans only the rest:
+  at -104,000 / -203,000  5 Reinforced Iron Plate per minute  whole plan  up to 41.5 MW    1 node
+  at -104,000 / -203,000  30 Iron Plate per minute            whole plan  up to 13.875 MW  1 node
 
 Nodes built on, which no plan uses (2), with meters from the origin:
   Iron Ore  pure  node  -110,588 / -135,153  681.66  BP_ResourceNode123_5084
   Iron Ore  pure  node  -47,085 / -141,055   841.21  BP_ResourceNode55_1215
+
+Parts by factory (2), by place, then goals; a plan of the same goals from the same origin builds on its built parts:
+  At -104,000 / -203,000: 5 Reinforced Iron Plate per minute
+    built  reinforced-iron-plate  1 x Assembler at 100%
+    built  iron-plate             2 x Constructor at 75%
+    built  screws                 2 x Constructor at 75%
+    built  iron-rod               1 x Constructor at 100%
+    built  iron-ingot             2 x Smelter at 100%
+  At -104,000 / -203,000: 30 Iron Plate per minute
+    built  iron-plate  2 x Constructor at 75%
+    built  iron-ingot  2 x Smelter at 75%
 
 Unlocked alternate recipes: none.
 --- stderr
@@ -40,5 +42,5 @@ Unlocked alternate recipes: none.
 power 60
 origin -104,000 / -203,000
 radius 1000
-built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
-built Desc_IronPlate_C 30; steps Recipe_IronPlate_C 2 at 75%, Recipe_IngotIron_C 2 at 75%; power 13.875; nodes BP_ResourceNode55_1215
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
+built Desc_IronPlate_C 30; steps Recipe_IronPlate_C 2 at 75%, Recipe_IngotIron_C 2 at 75%; power 13.875; nodes BP_ResourceNode55_1215; origin -104,000 / -203,000

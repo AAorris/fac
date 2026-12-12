@@ -22,6 +22,7 @@ exit: 0
   "power_left_mw": null,
   "power_left_mw_fraction": null,
   "built_nodes": [],
-  "committed": []
+  "committed": [],
+  "factories": []
 }
 --- stderr

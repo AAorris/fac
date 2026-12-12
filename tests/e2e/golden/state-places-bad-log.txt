@@ -1,0 +1,11 @@
+--- file fac.state
+power 60
+built Desc_IronPlate_C 30; power 4; origin north
+$ fac state show
+exit: 1
+--- stdout
+--- stderr
+fac: fac.state:2: built: origin 'north' is not a map position as the map shows it, such as -249,899 / -190,381
+--- file fac.state
+power 60
+built Desc_IronPlate_C 30; power 4; origin north

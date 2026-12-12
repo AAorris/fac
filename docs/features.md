@@ -278,7 +278,8 @@ build next, recorded as a built line is (goals, steps, power, nodes), and
 it must fit. Until it is built, it holds its power and nodes from every
 other plan; its own plan shows its parts `committed`, and `state show`
 lists them. `state built` with no goals marks the latest committed plan
-built, all of it, as committed (on its nodes, wherever you moved since),
+at your origin (else the latest anywhere) built, all of it, as committed
+(on its nodes, wherever you moved since),
 or with `--part <id>` that part and every part that feeds it; built on an
 output, its inputs are built too.
 
@@ -306,6 +307,31 @@ $ fac plan rotor 4
 ```
 
 Cases: `state-commit`, `state-commit-json`, `state-commit-built`, `state-commit-built-after-move`, `state-commit-built-json`, `state-commit-built-part`, `state-commit-built-rest`, `state-commit-show`, `state-commit-show-json`, `state-commit-plan`, `state-commit-plan-other`, `state-commit-plan-other-json`, `state-commit-not-fit`, `state-commit-not-fit-json`, `state-commit-twice`, `state-commit-undo`, `state-built-nothing-committed`, `state-built-nothing-committed-json`, `state-commit-bad-log`, `error-state-commit-max`
+
+## Factories at places
+
+A factory is a place and its goals. Every commit and built line records
+the origin it was planned at, so `fac state origin` to a new place and the
+same goals plan a new factory there, with its own parts and nodes near it,
+while what the first factory spends stays spent. Back at a place, a plan of
+its goals builds on its parts; `--part <id>` names a part of the factory at
+your origin, and `state built` alone logs the latest committed plan here,
+at its own place. `state show` lists parts by factory, place then goals. A
+line logged before places has no place and is of its goals' factory
+anywhere, as before.
+
+<!-- golden: state-places-built-two -->
+```text
+$ fac state power 120
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 1000
+$ fac state built rip 1
+$ fac state origin "-103,000 / -203,000"
+$ fac state built rip 1
+Logged event 6 to fac.state: built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; power 8.3; nodes BP_ResourceNode55_1215; origin -103,000 / -203,000
+```
+
+Cases: `state-places-built-two`, `state-places-built-two-json`, `state-places-plan`, `state-places-plan-json`, `state-places-plan-back`, `state-places-built-again`, `state-places-part-at-b`, `state-places-part-of-a`, `state-places-commit-two`, `state-places-commit-plan`, `state-places-show`, `state-places-show-json`, `state-places-undo`, `state-places-old-line-elsewhere`, `state-places-old-line-built-elsewhere`, `state-places-bad-log`
 
 ## Usage errors and the JSON contract
 

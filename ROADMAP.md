@@ -163,6 +163,17 @@ format; the CLI reads and appends the file.
   Parts are `planned` or `built`; placement (positions, a `placed`
   state, links between parts) and a save import that matches machines
   onto logged steps by class, recipe, and position are later steps.
+- **A factory is a place and its goals.** Since places landed, a commit
+  or built line records the origin it was planned at (the state's origin
+  when logged), and a plan, a commit, `built <goals>`, and `--part` mean
+  the factory of their goals at the state's origin: the same goals
+  elsewhere are another factory, planned in full, which neither builds on
+  nor is held from by the first as its own (`state.samePlace`). The
+  origin names a factory, rather than a name or flag, because a plan
+  needs that origin to pick nodes near the factory anyway. A line logged
+  without an origin is of its goals' factory at any place, as all lines
+  were, so old logs replay unchanged. A factory's goals are its net
+  output, named by place and goals, for exports between factories later.
 - **Not yet:** releasing one claim or lock other than by undoing back to it,
   redo, and import from a save file (the importer will emit these same
   events).

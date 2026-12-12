@@ -25,6 +25,15 @@
 //! holds its power and nodes, less what those lines took over, from
 //! every plan of other goals (`State.seenBy`). Its record keeps its
 //! steps, so a built line can later be matched to the steps it fed.
+//!
+//! A factory is a place and goals: since places, a commit or built line
+//! records the origin it was planned at, the state's origin when logged.
+//! Lines of the same goals at the same rates at another place are another
+//! factory, which plans neither build on nor hold from as their own. A
+//! line logged without an origin, as every line was before places, is of
+//! the factory of its goals at any place, as it was then (`samePlace`).
+//! A factory's goals are its net output, so a later step can export them
+//! to another factory by naming its place and goals.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -92,8 +101,12 @@ pub const Goal = struct {
 /// as made, and plans only the rest.
 pub const Built = struct {
     /// The goals of the plan it is built from, each item once, in the
-    /// order asked; at least one. They name the factory.
+    /// order asked; at least one. With `origin`, they name the factory.
     goals: []const Goal,
+    /// Where it was planned: the state's origin when it was logged. Null
+    /// when the state set none, and on a line logged before places: then
+    /// it is of the factory of its goals at any place (`samePlace`).
+    origin: ?MapPoint = null,
     /// What it draws at most, in MW: the plan's upper bound, exactly, so
     /// the parts of a plan built one by one draw what the plan does. A
     /// line logged before draws were exact holds the decimal it wrote,
@@ -117,11 +130,18 @@ pub const Built = struct {
         return line.makes orelse line.goals;
     }
 
-    /// Whether the line is part of the factory `goals` name: it records
-    /// its steps, and its goals are the same items at the same rates, in
-    /// any order. `goals` holds each item once.
-    pub fn feeds(line: Built, goals: []const Goal) bool {
-        return line.steps != null and line.names(goals);
+    /// Whether the line is part of the factory of `goals` at `origin`: it
+    /// records its steps, and it is of that factory (`isOf`). `goals`
+    /// holds each item once.
+    pub fn feeds(line: Built, origin: ?MapPoint, goals: []const Goal) bool {
+        return line.steps != null and line.isOf(origin, goals);
+    }
+
+    /// Whether the line is of the factory of `goals` at `origin`: its
+    /// goals are the same items at the same rates, in any order, and it
+    /// was planned at the same place (`samePlace`).
+    pub fn isOf(line: Built, origin: ?MapPoint, goals: []const Goal) bool {
+        return samePlace(line.origin, origin) and line.names(goals);
     }
 
     /// Whether the line's goals are `goals`: the same items at the same
@@ -138,7 +158,7 @@ pub const Built = struct {
     }
 
     pub fn eql(a: Built, b: Built) bool {
-        if (!goalsEql(a.goals, b.goals) or !a.power.eql(b.power)) return false;
+        if (!goalsEql(a.goals, b.goals) or !a.power.eql(b.power) or !std.meta.eql(a.origin, b.origin)) return false;
         if (!std.mem.eql(NodeIndex, a.nodes, b.nodes) or a.parts.len != b.parts.len) return false;
         for (a.parts, b.parts) |x, y| if (!std.mem.eql(u8, x, y)) return false;
         if ((a.makes == null) != (b.makes == null) or (a.steps == null) != (b.steps == null)) return false;
@@ -156,6 +176,15 @@ pub const Built = struct {
         return true;
     }
 };
+
+/// Whether two places where lines were planned are one factory's: the
+/// same point, or either unknown, as on a line logged before places,
+/// which is of the factory of its goals at any place.
+pub fn samePlace(a: ?MapPoint, b: ?MapPoint) bool {
+    const one = a orelse return true;
+    const other = b orelse return true;
+    return one.x == other.x and one.y == other.y;
+}
 
 /// One step of a built line: whole machines on one recipe, sharing one
 /// clock, as the plan built them.
@@ -401,26 +430,28 @@ pub const State = struct {
     /// cover, in log order: the last is the latest.
     committed: []const Committed = &.{},
 
-    /// A plan of `goals` sees this state with every committed plan of
-    /// other goals holding what it has left: its power, less what lines
-    /// of its goals built since draw, and its nodes no built line stands
-    /// on. Each held plan is one more line in `built`, with no steps, so
-    /// it feeds nothing, and its nodes are in `occupied`. A committed
-    /// plan of `goals` holds nothing from them: it is theirs to build.
+    /// A plan of `goals` at the state's origin sees this state with every
+    /// committed plan of another factory holding what it has left: its
+    /// power, less what lines of its factory built since draw, and its
+    /// nodes no built line stands on. Each held plan is one more line in
+    /// `built`, with no steps, so it feeds nothing, and its nodes are in
+    /// `occupied`. A committed plan of `goals` here holds nothing from
+    /// them: it is theirs to build. One of the same goals at another place
+    /// is another factory, and holds.
     pub fn seenBy(s: State, arena: Allocator, goals: []const Goal) (Allocator.Error || Rational.Error)!State {
         var built: std.ArrayList(Built) = .empty;
         var occupied: std.ArrayList(NodeIndex) = .empty;
         try built.appendSlice(arena, s.built);
         try occupied.appendSlice(arena, s.occupied);
         for (s.committed) |commit| {
-            if (commit.line.names(goals)) continue;
+            if (commit.line.isOf(s.origin, goals)) continue;
             var nodes: std.ArrayList(NodeIndex) = .empty;
             for (commit.line.nodes) |node| {
                 if (s.isOccupied(node)) continue;
                 try nodes.append(arena, node);
                 try insertSorted(NodeIndex, arena, &occupied, node);
             }
-            try built.append(arena, .{ .goals = commit.line.goals, .power = try s.heldPower(commit), .nodes = nodes.items });
+            try built.append(arena, .{ .goals = commit.line.goals, .origin = commit.line.origin, .power = try s.heldPower(commit), .nodes = nodes.items });
         }
         var seen = s;
         seen.built = built.items;
@@ -472,8 +503,9 @@ pub const State = struct {
 pub const Committed = struct {
     /// As logged.
     line: Built,
-    /// The lines built since that are part of the factory its goals name
-    /// (`Built.feeds`), as indexes into the state's `built`, in log order.
+    /// The lines built since that are part of its factory, its place and
+    /// goals (`Built.feeds`), as indexes into the state's `built`, in log
+    /// order.
     since: []const u32,
 
     /// Whether the committed step on `recipe` is built: the lines built
@@ -562,7 +594,7 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
     for (commits.items) |commit| {
         var since: std.ArrayList(u32) = .empty;
         for (built.items[commit.from..], commit.from..) |line, index| {
-            if (line.feeds(commit.line.goals)) try since.append(arena, @intCast(index));
+            if (line.feeds(commit.line.origin, commit.line.goals)) try since.append(arena, @intCast(index));
         }
         const open: Committed = .{ .line = commit.line, .since = since.items };
         if (!open.covered(built.items)) try committed.append(arena, open);
@@ -683,7 +715,7 @@ pub fn randomEvent(random: std.Random) Event {
         .claim => .{ .claim = random.uintLessThan(NodeIndex, test_world.nodes.len) },
         .unlock => .{ .unlock = 0 }, // the world's one alternate recipe
         .built => .{ .built = test_built[random.uintLessThan(usize, test_built.len)] },
-        .commit => .{ .commit = test_built[if (random.boolean()) 3 else 5] }, // with steps, and no parts, as a commit is
+        .commit => .{ .commit = test_built[([_]usize{ 3, 5, 7 })[random.uintLessThan(usize, 3)]] }, // with steps, and no parts, as a commit is
         .undo => .undo,
     };
 }
@@ -701,6 +733,9 @@ pub const test_built = [_]Built{
     .{ .goals = &.{.{ .item = 0, .per_minute = .int(3) }}, .power = .zero, .nodes = &.{2}, .steps = &.{} },
     // A part whose power is no short decimal.
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .{ .num = 80, .den = 3 }, .nodes = &.{}, .parts = &.{"x"}, .makes = &.{.{ .item = 0, .per_minute = .int(5) }}, .steps = &.{.{ .recipe = 1, .machines = 3, .clock = .{ .num = 8, .den = 9 } }} },
+    // Planned at a place: the whole plan, and a part of it.
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = -104000, .y = -203000 }, .power = .int(44), .nodes = &.{1}, .steps = &.{ .{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }, .{ .recipe = 1, .machines = 1, .clock = .one } } },
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = 0, .y = 0 }, .power = .{ .num = 7, .den = 2 }, .nodes = &.{}, .parts = &.{"iron-ingot"}, .makes = &.{.{ .item = 0, .per_minute = .{ .num = 10, .den = 3 } }}, .steps = &.{.{ .recipe = 1, .machines = 1, .clock = .{ .num = 1, .den = 3 } }} },
 };
 
 test "property: draws within bounds sum exactly, any of them, and less from any budget" {
@@ -838,13 +873,13 @@ test "a built line with steps feeds a plan of the same goals, in any order, and 
     const plate: Goal = .{ .item = 1, .per_minute = .int(5) };
     const ingot: Goal = .{ .item = 0, .per_minute = .int(3) };
     const line: Built = .{ .goals = &.{ plate, ingot }, .power = .zero, .nodes = &.{}, .steps = &.{} };
-    try testing.expect(line.feeds(&.{ plate, ingot }));
-    try testing.expect(line.feeds(&.{ ingot, plate }));
-    try testing.expect(!line.feeds(&.{plate}));
-    try testing.expect(!line.feeds(&.{ plate, .{ .item = 0, .per_minute = .int(4) } }));
+    try testing.expect(line.feeds(null, &.{ plate, ingot }));
+    try testing.expect(line.feeds(null, &.{ ingot, plate }));
+    try testing.expect(!line.feeds(null, &.{plate}));
+    try testing.expect(!line.feeds(null, &.{ plate, .{ .item = 0, .per_minute = .int(4) } }));
     var old = line;
     old.steps = null;
-    try testing.expect(!old.feeds(&.{ plate, ingot }));
+    try testing.expect(!old.feeds(null, &.{ plate, ingot }));
     // What a line makes: its parts', or the goals.
     try testing.expectEqual(@as(usize, 2), line.outputs().len);
     try testing.expectEqual(try Rational.init(10, 3), test_built[4].outputs()[0].per_minute);
@@ -871,7 +906,7 @@ test "a commit holds its power and nodes from other plans until lines built of i
     // A plan of other goals sees it held, as a line that feeds nothing.
     const other = try s.seenBy(a, &.{ingot});
     try testing.expectEqual(@as(usize, 1), other.built.len);
-    try testing.expect(other.built[0].steps == null and !other.built[0].feeds(commit.goals));
+    try testing.expect(other.built[0].steps == null and !other.built[0].feeds(null, commit.goals));
     try testing.expect(other.isOccupied(1));
     try testing.expectEqual(Rational.int(44), try other.builtPower());
     // A plan of its own goals sees nothing held: it is theirs to build.
@@ -927,4 +962,47 @@ test "a commit holds its power and nodes from other plans until lines built of i
     const two = try replay(a, &.{ .{ .commit = commit }, .{ .commit = test_built[5] } });
     try testing.expect(two.committed[1].line.eql(test_built[5]));
     try testing.expect(!two.eql(s));
+}
+
+test "a factory is its place and goals: the same goals elsewhere are another factory, and a line with no place is of every place" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const here: MapPoint = .{ .x = -104000, .y = -203000 };
+    const there: MapPoint = .{ .x = 0, .y = 0 };
+    try testing.expect(samePlace(here, here) and samePlace(null, here) and samePlace(here, null) and samePlace(null, null));
+    try testing.expect(!samePlace(here, there) and !samePlace(here, .{ .x = -104000, .y = 0 }));
+    const at_a = test_built[7]; // plate 5 at -104,000 / -203,000
+    try testing.expect(at_a.feeds(here, at_a.goals));
+    try testing.expect(!at_a.feeds(there, at_a.goals));
+    try testing.expect(at_a.feeds(null, at_a.goals));
+    // A line logged before places is of the factory of its goals anywhere.
+    try testing.expect(test_built[3].feeds(there, at_a.goals) and test_built[3].feeds(here, at_a.goals));
+    // The place is part of the event: the same line elsewhere is another.
+    var moved = at_a;
+    moved.origin = there;
+    try testing.expect(!(Event{ .built = moved }).eql(.{ .built = at_a }));
+    try testing.expect(!(Event{ .built = test_built[3] }).eql(.{ .built = at_a }));
+
+    // Committed at A, and the same goals committed at B: two factories.
+    var at_b = at_a;
+    at_b.origin = there;
+    at_b.nodes = &.{2};
+    const s = try replay(a, &.{ .{ .commit = at_a }, .{ .origin = there }, .{ .commit = at_b } });
+    try testing.expectEqual(@as(usize, 2), s.committed.len);
+    // Standing at B, a plan of those goals is B's: A's commit holds from it.
+    const from_b = try s.seenBy(a, at_a.goals);
+    try testing.expectEqual(@as(usize, 1), from_b.built.len);
+    try testing.expect(std.meta.eql(from_b.built[0].origin, @as(?MapPoint, here)));
+    try testing.expectEqualSlices(NodeIndex, &.{1}, from_b.occupied);
+    // A part built at B covers nothing of A's commit.
+    const part_b = test_built[8];
+    const after = try replay(a, &.{ .{ .commit = at_a }, .{ .origin = there }, .{ .commit = at_b }, .{ .built = part_b } });
+    try testing.expectEqual(@as(usize, 0), after.committed[0].since.len);
+    try testing.expectEqualSlices(u32, &.{0}, after.committed[1].since);
+    try testing.expectEqual(Rational.int(44), try after.heldPower(after.committed[0]));
+    // A's whole plan built at A covers A's commit, and not B's.
+    const done = try replay(a, &.{ .{ .commit = at_a }, .{ .commit = at_b }, .{ .built = at_a } });
+    try testing.expectEqual(@as(usize, 1), done.committed.len);
+    try testing.expect(done.committed[0].line.eql(at_b));
 }

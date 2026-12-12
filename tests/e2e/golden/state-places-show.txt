@@ -1,0 +1,59 @@
+# setup: fac state power 120
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state built rip 1 --part screws
+# setup: fac state origin '-103,000 / -203,000'
+# setup: fac state built rip 1
+# setup: fac state commit rotor 1
+$ fac state show
+exit: 0
+--- stdout
+fac.state: 7 events.
+
+Tier    not set
+Power   120 MW, up to 10.825 MW built, 109.175 MW left
+Belt    not set
+Pipe    not set
+Origin  -103,000 / -203,000
+Radius  1000 m
+
+Claimed nodes: none.
+
+Built lines (2), up to 10.825 MW in all; what they make is spoken for, but a plan of their goals from the same origin builds on their parts and plans only the rest:
+  at -104,000 / -203,000  1 Reinforced Iron Plate per minute  part screws  up to 2.525 MW  1 node
+  at -103,000 / -203,000  1 Reinforced Iron Plate per minute  whole plan   up to 8.3 MW    1 node
+
+Nodes built on, which no plan uses (2), with meters from the origin:
+  Iron Ore  pure  node  -110,588 / -135,153  682.7   BP_ResourceNode123_5084
+  Iron Ore  pure  node  -47,085 / -141,055   834.48  BP_ResourceNode55_1215
+
+Committed plans (1), to build next; each holds what is left of its power and nodes from every other plan, and 'fac state built' alone logs the latest:
+  at -103,000 / -203,000  1 Rotor per minute  up to 11.21875 MW, 1 node  holding up to 11.21875 MW, 1 node
+
+Parts by factory (3), by place, then goals; a plan of the same goals from the same origin builds on its built parts:
+  At -104,000 / -203,000: 1 Reinforced Iron Plate per minute
+    built  screws      1 x Constructor at 30%
+    built  iron-rod    1 x Constructor at 20%
+    built  iron-ingot  1 x Smelter at 10%
+  At -103,000 / -203,000: 1 Reinforced Iron Plate per minute
+    built  reinforced-iron-plate  1 x Assembler at 20%
+    built  iron-plate             1 x Constructor at 30%
+    built  screws                 1 x Constructor at 30%
+    built  iron-rod               1 x Constructor at 20%
+    built  iron-ingot             1 x Smelter at 40%
+  At -103,000 / -203,000: 1 Rotor per minute
+    committed  rotor       1 x Assembler at 25%
+    committed  screws      1 x Constructor at 62.5%
+    committed  iron-rod    1 x Constructor at 75%
+    committed  iron-ingot  1 x Smelter at 37.5%
+
+Unlocked alternate recipes: none.
+--- stderr
+--- file fac.state
+power 120
+origin -104,000 / -203,000
+radius 1000
+built Desc_IronPlateReinforced_C 1; part screws; makes Desc_IronScrew_C 12; steps Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 10%; power 2.525; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
+origin -103,000 / -203,000
+built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; power 8.3; nodes BP_ResourceNode55_1215; origin -103,000 / -203,000
+commit Desc_Rotor_C 1; steps Recipe_Rotor_C 1 at 25%, Recipe_Screw_C 1 at 62.5%, Recipe_IronRod_C 1 at 75%, Recipe_IngotIron_C 1 at 37.5%; power 11.21875; nodes BP_ResourceNode453; origin -103,000 / -203,000

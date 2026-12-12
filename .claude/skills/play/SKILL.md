@@ -53,6 +53,7 @@ usually how far they will go for ore (the radius, in meters).
 | 300 MW of power | `fac state power 300 --json` (the budget, MW) |
 | Mk2 belts, Mk1 pipes | `fac state belt 2 --json`, `fac state pipe 1 --json` |
 | base at -104,000 / -203,000 | `fac state origin "-104,000 / -203,000" --json` (as the map shows it) |
+| I'm building somewhere new / back at my base | `fac state origin "<x> / <y>" --json`: a new place is a new factory (section 4) |
 | I'll go about a kilometer | `fac state radius 1000 --json` |
 | I'm using that iron node | `fac state claim <id> --json` (the id from `fac nodes` or a plan) |
 | I unlocked Pure Iron Ingot | `fac state unlock pure iron ingot --json` (alternates only) |
@@ -185,7 +186,13 @@ nodes twice.
 
 1. **Move.** When they build somewhere new, log where:
    `fac state origin "<x> / <y>" --json` (and `fac state radius` for how
-   far they will go). Plans then use the real nodes near them.
+   far they will go). Plans then use the real nodes near them. **Moving
+   starts a new factory**: a factory is a place and its goals, and every
+   commit and built line records the origin it was planned at. So "1 RIP
+   here, and 1 RIP over there" is two factories, each with its own parts,
+   and what the first spends (power, nodes) stays spent. To build more of
+   a factory, go back to its place first (`fac state show` lists each
+   factory's place to copy), then plan, commit, or log `--part` there.
 2. **Plan** the goal (section 2) and give the build list (section 3).
 3. **Commit** the plan they chose: `fac state commit rip 5 --json` (or
    several goals: `rip 5 rotor 4`). fac plans it under the state as it
@@ -222,7 +229,7 @@ Your committed plan is built in full: plan the next one on top of it.
 <!-- golden: state-built -->
 ```text
 $ fac state built rip 5
-Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
+Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
 ```
 
    **Built only part of it?** A big plan goes up a piece at a time. Every
@@ -237,11 +244,14 @@ Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; steps Recipe_Ir
 <!-- golden: state-built-part -->
 ```text
 $ fac state built rip 5 --part screws
-Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; part screws; makes Desc_IronScrew_C 60; steps Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 12.625; nodes BP_ResourceNode123_5084
+Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; part screws; makes Desc_IronScrew_C 60; steps Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 12.625; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
 ```
 
-   Plan the same goals at the same rates again and the built parts show
-   "built": fac plans only the rest, on the power and nodes left. Then
+   Plan the same goals at the same rates again, from the same origin, and
+   the built parts show "built": fac plans only the rest, on the power and
+   nodes left. `--part <id>` always means the factory at their origin;
+   `fac state built` alone logs the latest committed plan at their origin
+   (else the latest anywhere), planned at its own place. Then
    `fac state built` (or `fac state built rip 5`) without `--part` logs
    that rest; once all of it is built it logs nothing ("every part of
    this plan is already built").
@@ -279,12 +289,27 @@ What a built line makes is spoken for: it feeds what the player built it
 for, so a plan of other goals never uses it and makes everything it
 needs anew. Only a plan of the line's own goals, at the same rates,
 builds on it; "another rate is another factory", so such a plan offers
-no lower rate to fit. A line logged before fac recorded steps ("whole
-plan, no parts recorded" in `fac state show`) feeds no plan.
+no lower rate to fit, and only from the same origin: at another place the
+same goals are a new factory, planned in full:
+
+<!-- golden: state-places-built-two -->
+```text
+$ fac state origin "-103,000 / -203,000"
+$ fac state built rip 1
+Logged event 6 to fac.state: built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; power 8.3; nodes BP_ResourceNode55_1215; origin -103,000 / -203,000
+```
+
+The first factory at -104,000 / -203,000 stands on the pure node
+BP_ResourceNode123_5084, so the second, a kilometer east, takes another.
+A line logged before fac recorded steps ("whole plan, no parts
+recorded" in `fac state show`) feeds no plan; one logged before fac
+recorded places ("no origin logged") is of its goals' factory at any
+place.
 
 `fac state show` lists the built lines, the power they draw and what is
-left, the nodes they stand on, the built parts by goals and id, and the
-committed plans with each part committed or built;
+left, the nodes they stand on, the committed plans, and each factory's
+parts, by place then goals, built or still committed (`factories` in
+JSON);
 `fac state undo` takes the last event back, a commit too. `fac state built` logs nothing, exit 1, when the line does not fit
 (`infeasible`: log the power or reach they added first) or when the state
 sets no origin and radius, so the plan picks no nodes (set them, or claim
@@ -320,6 +345,8 @@ Say these when they matter, every time, not once per session:
   player with Mk.2 or Mk.3 miners needs fewer, or can underclock.
 - Built lines' outputs are never used as supply by a later plan, and
   belts are not counted as spent (a belt Mk is a tier, not a capacity).
+  Exports between factories are not modeled yet: one factory's output
+  never feeds another, so a factory that will use it makes it anew.
 - Alternates the player unlocked are listed (`unlocked_alternates`), never
   used. Resource Well pressurizer power is not counted (a plan note says
   so). Unlocks are never suggested.

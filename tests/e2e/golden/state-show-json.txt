@@ -73,7 +73,8 @@ exit: 0
   "power_left_mw": 300,
   "power_left_mw_fraction": "300",
   "built_nodes": [],
-  "committed": []
+  "committed": [],
+  "factories": []
 }
 --- stderr
 --- file fac.state

@@ -10,12 +10,12 @@ fac.state: 5 events.
   1  power 90
   2  origin -104,000 / -203,000
   3  radius 1000
-  4  built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part iron-ingot; makes Desc_IronIngot_C 105; steps Recipe_IngotIron_C 4 at 87.5%; power 18.375; nodes BP_ResourceNode123_5084
-  5  built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part screws; makes Desc_IronScrew_C 160; steps Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 3 at 800/9%; power 80/3
+  4  built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part iron-ingot; makes Desc_IronIngot_C 105; steps Recipe_IngotIron_C 4 at 87.5%; power 18.375; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
+  5  built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part screws; makes Desc_IronScrew_C 160; steps Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 3 at 800/9%; power 80/3; origin -104,000 / -203,000
 --- stderr
 --- file fac.state
 power 90
 origin -104,000 / -203,000
 radius 1000
-built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part iron-ingot; makes Desc_IronIngot_C 105; steps Recipe_IngotIron_C 4 at 87.5%; power 18.375; nodes BP_ResourceNode123_5084
-built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part screws; makes Desc_IronScrew_C 160; steps Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 3 at 800/9%; power 80/3
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part iron-ingot; makes Desc_IronIngot_C 105; steps Recipe_IngotIron_C 4 at 87.5%; power 18.375; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
+built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; part screws; makes Desc_IronScrew_C 160; steps Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 3 at 800/9%; power 80/3; origin -104,000 / -203,000

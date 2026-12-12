@@ -289,9 +289,10 @@ pub fn planGoals(
     return planWith(arena, c, d, map, s, goals, factory);
 }
 
-/// The built lines of the factory `goals` name, and what they make for
-/// it: the lines with steps whose goals are the same items at the same
-/// rates (`state.Built.feeds`).
+/// The built lines of the factory of `goals` at the state's origin, and
+/// what they make for it: the lines with steps whose goals are the same
+/// items at the same rates, planned at the same place
+/// (`state.Built.feeds`).
 pub const Factory = struct {
     /// Indexes into the state's `built`, in log order.
     lines: []const u32 = &.{},
@@ -305,14 +306,14 @@ pub const Factory = struct {
     supply: []const ItemRate = &.{},
 };
 
-/// The built lines of the factory `goals` name under the state `s`, and
-/// what they make for it.
+/// The built lines of the factory of `goals` at the origin of the state
+/// `s`, and what they make for it.
 pub fn builtFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, goals: []const ItemRate) Error!Factory {
     const wanted = try arena.alloc(state.Goal, goals.len);
     for (goals, wanted) |goal, *w| w.* = .{ .item = goal.item, .per_minute = goal.per_minute };
     var lines: std.ArrayList(u32) = .empty;
     for (s.built, 0..) |line, index| {
-        if (line.feeds(wanted)) try lines.append(arena, @intCast(index));
+        if (line.feeds(s.origin, wanted)) try lines.append(arena, @intCast(index));
     }
     if (lines.items.len == 0) return .{};
     const net = try arena.alloc(Rational, c.items.len);
@@ -1604,6 +1605,14 @@ test "parts built feed a later plan of the same goals, which plans only the rest
     // Another factory gets nothing from it: other goals, or the same at
     // another rate.
     try testing.expectEqual(@as(usize, 0), (try planGoals(a, w.c, w.d, F.map, s, &.{.{ .item = F.plate, .per_minute = .int(11) }})).built.len);
+    // A factory is a place too: the line planned at one origin feeds the
+    // plan there, and not the plan of the same goals from another.
+    var placed = line;
+    placed.origin = .{ .x = 0, .y = 0 };
+    try testing.expectEqualSlices(u32, &.{0}, (try planGoals(a, w.c, w.d, F.map, .{ .origin = .{ .x = 0, .y = 0 }, .built = &.{placed} }, &goals)).built);
+    const elsewhere = try planGoals(a, w.c, w.d, F.map, .{ .origin = .{ .x = 100, .y = 0 }, .built = &.{placed} }, &goals);
+    try testing.expectEqual(@as(usize, 0), elsewhere.built.len);
+    try testing.expectEqual(whole.steps.len, elsewhere.steps.len);
     // Suggestions offer no lower rate for the rest: that is another factory.
     try testing.expectEqual(@as(?[]const Rational, null), (try suggest(a, w.c, w.d, F.map, s, rest)).max_rates);
     // Built in full, nothing is left.

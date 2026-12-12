@@ -66,6 +66,12 @@ A built line keeps its power and its nodes, so the next plan says when
 the factory on the ground has no room for it yet. What a built line makes
 is spoken for: a plan of other goals makes everything it needs anew.
 
+A factory is a place and its goals: every line records the origin it was
+planned at. Move (`fac state origin` somewhere new) and the same goals
+plan a new factory there, with its own parts and the nodes near it; go
+back to a place to build more of its factory. `fac state show` lists the
+parts by factory.
+
 Built only part of a plan so far? Each step in `fac plan` is a part with
 an id; log the part that runs, and plan the rest:
 

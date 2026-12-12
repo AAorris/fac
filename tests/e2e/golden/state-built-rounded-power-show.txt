@@ -17,14 +17,15 @@ Radius  1000 m
 
 Claimed nodes: none.
 
-Built lines (1), up to 26.666667 MW in all; what they make is spoken for, but a plan of their goals builds on their parts and plans only the rest:
-  5 Reinforced Iron Plate and 4 Rotor per minute  part screws  up to 26.666667 MW  0 nodes
-
-Built parts, by goals and id:
-  5 Reinforced Iron Plate and 4 Rotor  screws    4 x Constructor at 100%
-  5 Reinforced Iron Plate and 4 Rotor  iron-rod  3 x Constructor at 88.888889%
+Built lines (1), up to 26.666667 MW in all; what they make is spoken for, but a plan of their goals from the same origin builds on their parts and plans only the rest:
+  no origin logged  5 Reinforced Iron Plate and 4 Rotor per minute  part screws  up to 26.666667 MW  0 nodes
 
 Nodes built on, which no plan uses: none.
+
+Parts by factory (1), by place, then goals; a plan of the same goals from the same origin builds on its built parts:
+  With no origin logged, so at every origin: 5 Reinforced Iron Plate and 4 Rotor per minute
+    built  screws    4 x Constructor at 100%
+    built  iron-rod  3 x Constructor at 88.888889%
 
 Unlocked alternate recipes: none.
 --- stderr

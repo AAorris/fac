@@ -217,8 +217,9 @@ fn decodeLine(arena: Allocator, line: []const u8, text_name: []const u8, world: 
 /// named sections in any order: `power <MW>`, which every line has; when
 /// its extractors stand on any, `nodes <id> ...`; since parts, `steps`,
 /// each `<recipe key> <machines> at <clock>%`, comma-separated, or
-/// `none`; and for a line of some parts only, `part <id> ...` and
-/// `makes <item key> <amount> ...`.
+/// `none`; for a line of some parts only, `part <id> ...` and `makes
+/// <item key> <amount> ...`; and since places, when the state set one,
+/// `origin <x> / <y>`, where it was planned.
 fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]const u8, label: []const u8) DecodeError!state.Built {
     var parts = std.mem.splitScalar(u8, value, ';');
     const goals = try decodeGoals(arena, parts.first(), world, detail, label, .rate);
@@ -228,6 +229,7 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
     var ids: ?[]const []const u8 = null;
     var makes: ?[]const state.Goal = null;
     var steps: ?[]const state.BuiltStep = null;
+    var origin: ?map_point.MapPoint = null;
     while (parts.next()) |raw| {
         const part = std.mem.trim(u8, raw, " \t");
         const space = std.mem.findAny(u8, part, " \t") orelse part.len;
@@ -264,12 +266,17 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
         } else if (std.mem.eql(u8, name, "steps")) {
             if (steps != null) return refuse(arena, detail, "{s}: steps are given twice", .{label});
             steps = try decodeSteps(arena, rest, world, detail, label);
-        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', or 'makes <items>': {s}", .{ label, shown(part), built_example });
+        } else if (std.mem.eql(u8, name, "origin")) {
+            if (origin != null) return refuse(arena, detail, "{s}: origin is given twice", .{label});
+            origin = map_point.MapPoint.parse(rest) orelse
+                return refuse(arena, detail, "{s}: origin '{f}' is not a map position as the map shows it, such as -249,899 / -190,381", .{ label, shown(rest) });
+        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', or 'origin <x> / <y>': {s}", .{ label, shown(part), built_example });
     }
     if ((ids == null) != (makes == null)) return refuse(arena, detail, "{s}: part and makes go together: the parts, and what they make", .{label});
     if (ids != null and steps == null) return refuse(arena, detail, "{s}: part needs the steps built", .{label});
     return .{
         .goals = goals,
+        .origin = origin,
         .power = power orelse return refuse(arena, detail, "{s} needs the power it draws: {s}", .{ label, built_example }),
         .nodes = nodes orelse &.{},
         .parts = ids orelse &.{},
@@ -416,6 +423,7 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
             try writeRate(writer, line.power);
             if (line.nodes.len > 0) try writer.writeAll("; nodes");
             for (line.nodes) |node| try writer.print(" {s}", .{world.nodes[node].id});
+            if (line.origin) |point| try writer.print("; origin {f}", .{point});
         },
         .undo => {},
     }
@@ -601,7 +609,9 @@ test "a built line that does not read is refused with why" {
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode9", 1, "built: node 'BP_ResourceNode9' is not the id of a map node");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes", 1, "built: nodes needs at least one node id");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2; nodes BP_ResourceNode3", 1, "built: nodes are given twice");
-    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', or 'makes <items>': " ++ example);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', or 'origin <x> / <y>': " ++ example);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; origin 12", 1, "built: origin '12' is not a map position as the map shows it, such as -249,899 / -190,381");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; origin 0 / 0; origin 1 / 1", 1, "built: origin is given twice");
     // Steps, parts, and what they make.
     try expectRefused("built Desc_IronPlate_C 5; power 4; steps", 1, "built: steps needs each step as '<recipe key> <machines> at <clock>%', or none");
     try expectRefused("built Desc_IronPlate_C 5; power 4; steps Recipe_Plate_C 1 at 50%", 1, "built: step 'Recipe_Plate_C' is not the key of a recipe");
@@ -628,7 +638,7 @@ test "a line logged before parts reads as it did: no steps, no parts" {
     const old = try decodeForTest(a, "built Desc_IronPlate_C 5; power 44; nodes BP_ResourceNode2");
     try testing.expectEqual(@as(?[]const state.BuiltStep, null), old[0].built.steps);
     try testing.expectEqual(@as(usize, 0), old[0].built.parts.len);
-    try testing.expect(!old[0].built.feeds(old[0].built.goals));
+    try testing.expect(!old[0].built.feeds(null, old[0].built.goals));
     var text: std.Io.Writer.Allocating = .init(a);
     try writeEvent(&text.writer, old[0], test_world);
     try testing.expectEqualStrings("built Desc_IronPlate_C 5; power 44; nodes BP_ResourceNode2", text.written());
@@ -702,6 +712,7 @@ test "property: random bytes and mutated logs never crash the decoder" {
         \\unlock Recipe_Alternate_PureIronIngot_C
         \\built Desc_IronPlate_C 10/3 Desc_IronIngot_C 2.5; power 44.25; nodes BP_ResourceNode2 BP_ResourceNode3
         \\built Desc_IronPlate_C 5; part iron-ingot; makes Desc_IronIngot_C 7/3; steps Recipe_IngotIron_C 1 at 250/3%, Recipe_IronPlate_C 2 at 50%; power 4
+        \\commit Desc_IronPlate_C 5; steps Recipe_IronPlate_C 1 at 100%; power 4; nodes BP_ResourceNode3; origin -104,000 / -203,000
         \\undo
         \\
     ;
@@ -767,4 +778,23 @@ test "a commit reads and writes as a built line does, with its steps and no part
     try expectRefused("commit Desc_IronPlate_C 5; part x; makes Desc_IronIngot_C 5; steps Recipe_IngotIron_C 1 at 100%; power 4", 1, "commit takes no part: a commit is the rest of its plan");
     // Its power counts toward the bound built lines share.
     try expectRefused("commit Desc_IronPlate_C 5; power 1/7919; steps none\nbuilt Desc_IronPlate_C 5; power 1/7907\n", 2, "built: power 1/7907 and the built and committed lines before it add past what fac computes exactly; write it as a decimal of at most 6 places, rounded up");
+}
+
+test "a line records where it was planned, and one with no place reads and writes as before" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var text: std.Io.Writer.Allocating = .init(a);
+    try writeEvent(&text.writer, .{ .built = state.test_built[7] }, test_world);
+    try testing.expectEqualStrings("built Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%, Recipe_IngotIron_C 1 at 100%; power 44; nodes BP_ResourceNode2; origin -104,000 / -203,000", text.written());
+    try expectEvents(&.{.{ .built = state.test_built[7] }}, try decodeForTest(a, text.written()));
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, .{ .commit = state.test_built[7] }, test_world);
+    try testing.expectEqualStrings("commit Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%, Recipe_IngotIron_C 1 at 100%; power 44; nodes BP_ResourceNode2; origin -104,000 / -203,000", text.written());
+    try expectEvents(&.{.{ .commit = state.test_built[7] }}, try decodeForTest(a, text.written()));
+    // In any place among the sections, and without separators.
+    const read = try decodeForTest(a, "built Desc_IronPlate_C 5; origin -104000/-203000; power 44; steps Recipe_IronPlate_C 2 at 250/3%, Recipe_IngotIron_C 1 at 100%; nodes BP_ResourceNode2");
+    try expectEvents(&.{.{ .built = state.test_built[7] }}, read);
+    // The same line with no origin is another event: one of every place.
+    try testing.expect(!read[0].eql(.{ .built = state.test_built[3] }));
 }

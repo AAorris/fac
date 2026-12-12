@@ -109,7 +109,7 @@ an item, recipe, or machine.
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
-| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps}]` |
+| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin}], factories: [{origin, goals, built, committed}]` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
 
 Numbers:
@@ -263,9 +263,11 @@ its line number. A line logged when power was rounded to 6 decimals
 reads as the decimal it says.
 
 ```
-built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
 ```
 
+`origin` is where the line was planned: the state's origin when it was
+logged, left out when the state sets none (see Factories at places).
 A line logged before fac recorded steps (`built <goals>; power <MW>;
 nodes <ids>`) still replays as it did: its power and nodes are spent and
 what it makes is spoken for, but no plan builds on it.
@@ -288,7 +290,7 @@ every step that feeds it, at exactly the share of the plan they make. It
 records the ids and what the part makes:
 
 ```
-built Desc_IronPlateReinforced_C 5; part screws; makes Desc_IronScrew_C 60; steps Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 12.625; nodes BP_ResourceNode123_5084
+built Desc_IronPlateReinforced_C 5; part screws; makes Desc_IronScrew_C 60; steps Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 12.625; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
 ```
 
 Repeat `--part` for more: each named step runs whole, so `--part
@@ -299,8 +301,8 @@ plate`, `ir`). An id the plan does not have fails, exit 1, `not_found`,
 with the plan's parts as `candidates` (`key` is the id); one already built
 fails with `failed`.
 
-A later plan of the same goals at the same rates (any order) builds on
-the lines logged with steps: what they make counts as made, so it plans
+A later plan of the same goals at the same rates (any order), from the
+same origin, builds on the lines logged with steps there: what they make counts as made, so it plans
 only the rest. Its `flow` shows a built item with `source` `built`, its
 `parts` list the built steps with `state` `built`, and a plan note says
 how many lines it builds on. Such a plan offers no lower rate
@@ -326,7 +328,9 @@ nodes: [id], share, parts: [id], makes, steps}]` in log order: `share` is
 what they make, else `[]` and `null`), or `rest` (logged without `--part`
 after parts of the plan were built); `steps: [{part, recipe, machine,
 machines, clock_percent}]` is `null` for a line logged before fac recorded
-steps. The text lists the built parts by goals and id. It also lists `built_power_mw` (0 with none),
+steps; `origin` is `{x, y}` in centimeters, or `null` for a line logged
+without one. The text lists the parts by factory (see Factories at
+places). It also lists `built_power_mw` (0 with none),
 `power_left_mw` (the budget less it, below 0 when the lines draw more;
 `null` without a budget), and `built_nodes`, the nodes they stand on, as
 `claimed` rows. `undo` gives a line's power and nodes back, as for any
@@ -343,22 +347,25 @@ built` records a line (goals, steps, power, nodes), and like a built line
 it must fit, or nothing is logged (`infeasible`, with `limits`):
 
 ```
-commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
 ```
 
-Until lines built of its goals cover it, a committed plan holds its power,
+Until lines built of its factory, its place and goals, cover it, a committed plan holds its power,
 less what those lines draw, and its nodes no built line stands on, from
-every plan of other goals: their power limit's `message` says "after 41.5
+every plan of another factory: their power limit's `message` says "after 41.5
 MW committed" (or "built and committed"), a supply limit's ends "not
 counting 1 built-on or committed node", and a plan note says what the
 committed plans hold. A plan's `state` adds `committed` (how many committed
 plans are in effect), `held_power_mw`, and `held_nodes` (what those of
-other goals hold from this plan). A plan of the committed goals themselves
-holds nothing from itself: its planned parts show `state` `committed`
-(steps too), and a note says to log it built. Committing goals already
-committed logs nothing, exit 1 (`failed`).
+other factories hold from this plan). A plan of the committed goals
+themselves, from the same origin, holds nothing from itself: its planned
+parts show `state` `committed` (steps too), and a note says to log it
+built. Committing goals already committed at the origin logs nothing,
+exit 1 (`failed`).
 
-`fac state built` with no goals logs the latest committed plan: as
+`fac state built` with no goals logs the latest committed plan at the
+state's origin, or when none is there the latest of all, planned at its
+own origin wherever the player stands: as
 committed, its steps, power, and nodes unchanged, when nothing of it was
 built since (whatever the state says now, as the player built what they
 committed); else what is left of it, planned now. With `--part <id>`, it
@@ -369,11 +376,60 @@ the rest of its plan, or the lines logged since run each of its steps'
 recipes on as many machines at 100% clock, or more; `note` says which.
 
 `state show` lists `committed: [{goals, power_mw, held_power_mw, nodes:
-[id], steps: [{part, state, recipe, machine, machines, clock_percent}]}]`
-in log order, the last the latest: `power_mw` as committed, `held_power_mw`
-what it still holds, and each step `committed`, or `built` once lines of
-its goals built since run it in full. `undo` cancels a commit as any
-event. A log without commits replays as it did.
+[id], steps: [{part, state, recipe, machine, machines, clock_percent}],
+origin}]` in log order, the last the latest: `power_mw` as committed,
+`held_power_mw` what it still holds, and each step `committed`, or
+`built` once lines of its factory built since run it in full. `undo`
+cancels a commit as any event. A log without commits replays as it did.
+
+### Factories at places
+
+A factory is a place and its goals: the lines planned at one origin for
+the same goals at the same rates. Every commit and built line records
+the origin it was planned at (`; origin -104,000 / -203,000`), so the
+player can build "1 Reinforced Iron Plate here" and "1 over there" as two
+factories, each with its own parts:
+
+```
+$ fac state origin "-104,000 / -203,000" --json
+$ fac state built rip 1 --json          # factory A, on BP_ResourceNode123_5084
+$ fac state origin "-103,000 / -203,000" --json
+$ fac plan rip 1 --json                 # factory B: planned in full, A's power and node spent
+$ fac state built rip 1 --json          # logged, on BP_ResourceNode55_1215
+```
+
+- **The origin names the factory.** A plan, `commit`, `built <goals>`,
+  and `--part <id>` all mean the factory of their goals at the state's
+  origin. To work on a factory elsewhere, log its origin first (`fac
+  state origin`): the plan needs that origin anyway to pick nodes near
+  the factory, so a factory's place and the plan's origin never
+  disagree, and no other name is needed. `fac state show` gives each
+  factory's place to copy, and `undo` takes a move back.
+- **Another place is another factory.** A plan of the same goals from
+  another origin builds on nothing of the first: it plans everything,
+  on nodes near its origin, with the first's power and nodes spent, and
+  a committed plan of the same goals elsewhere holds from it as any
+  other factory's does. Logging the same goals again where they are
+  already built in full logs nothing, exit 1 (`failed`): move first.
+- **Lines with no origin.** A line logged without one, because the state
+  set none or because it was logged before fac recorded places, is of
+  its goals' factory at any place, as every line was before: old logs
+  replay unchanged. So where such lines already build the goals in full,
+  `state built` and `state commit` of those goals log nothing at any
+  origin (`failed`, and the message says why): to place them, add `;
+  origin <x> / <y>` to those lines by hand, where they were built.
+- **What a factory makes is its net output**: its goals. Exports, one
+  factory's output feeding another's plan, are a later step; until then
+  every factory's output is spoken for, and `factories` in `state show`
+  names each one by `origin` and `goals` for that step to refer to.
+
+`state show` lists `factories: [{origin, goals: [{item, unit,
+per_minute}], built: [index], committed: [index]}]`, by place, then by
+goals, each in the order first listed in `built`, then in `committed`:
+`built` and `committed` index those arrays. The text lists each
+factory's parts under `At <x> / <y>: <goals> per minute`: its built
+lines' steps `built`, then its committed plans' steps `committed`, or
+`committed, built` once built in full.
 
 ## Worked example: Heavy Modular Frame, Computer, Adaptive Control Unit
 

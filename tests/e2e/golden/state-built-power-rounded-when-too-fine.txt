@@ -6,12 +6,12 @@
 $ fac state built 'iron plate' 1/999961
 exit: 0
 --- stdout
-Logged event 6 to fac.state: built Desc_IronPlate_C 1/999961; steps Recipe_IronPlate_C 1 at 5/999961%, Recipe_IngotIron_C 1 at 5/999961%; power 0.000001; nodes BP_ResourceNode453
+Logged event 6 to fac.state: built Desc_IronPlate_C 1/999961; steps Recipe_IronPlate_C 1 at 5/999961%, Recipe_IngotIron_C 1 at 5/999961%; power 0.000001; nodes BP_ResourceNode453; origin -104,000 / -203,000
 --- stderr
 --- file fac.state
 power 90
 origin -104,000 / -203,000
 radius 1000
-built Desc_IronPlate_C 1/999983; steps Recipe_IronPlate_C 1 at 5/999983%, Recipe_IngotIron_C 1 at 5/999983%; power 0.000001; nodes BP_ResourceNode123_5084
-built Desc_IronPlate_C 1/999979; steps Recipe_IronPlate_C 1 at 5/999979%, Recipe_IngotIron_C 1 at 5/999979%; power 0.000001; nodes BP_ResourceNode55_1215
-built Desc_IronPlate_C 1/999961; steps Recipe_IronPlate_C 1 at 5/999961%, Recipe_IngotIron_C 1 at 5/999961%; power 0.000001; nodes BP_ResourceNode453
+built Desc_IronPlate_C 1/999983; steps Recipe_IronPlate_C 1 at 5/999983%, Recipe_IngotIron_C 1 at 5/999983%; power 0.000001; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
+built Desc_IronPlate_C 1/999979; steps Recipe_IronPlate_C 1 at 5/999979%, Recipe_IngotIron_C 1 at 5/999979%; power 0.000001; nodes BP_ResourceNode55_1215; origin -104,000 / -203,000
+built Desc_IronPlate_C 1/999961; steps Recipe_IronPlate_C 1 at 5/999961%, Recipe_IngotIron_C 1 at 5/999961%; power 0.000001; nodes BP_ResourceNode453; origin -104,000 / -203,000
