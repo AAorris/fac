@@ -85,8 +85,9 @@ or write, nothing left to undo, `--at` past the end, or a number past what
 fac computes exactly. Retry with a candidate's `key` rather than guessing a new
 spelling. `infeasible` from `fac plan` adds three fields: `limits`, the
 binding ones; `suggestions`, what makes the plan fit; and `plan`, the whole
-plan (see Planning a goal). From `fac state built` it adds `limits` only:
-the line does not fit, so nothing was logged (see Built lines).
+plan (see Planning a goal). From `fac state built` and `fac state commit`
+it adds `limits` only: the line does not fit, so nothing was logged (see
+Built lines).
 
 ## Commands and their JSON
 
@@ -107,8 +108,8 @@ an item, recipe, or machine.
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
-| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state built <item> <rate> ... [--part id ...]`, `state undo` | `path, logged, number, event, undoes, undone_event` |
-| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps}], built_power_mw, power_left_mw, built_nodes` |
+| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
+| `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps}]` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
 
 Numbers:
@@ -187,13 +188,17 @@ $ fac state radius 500 --json                     # how far nodes may be, m
 $ fac state claim BP_ResourceNode632 --json       # a node id from fac nodes
 $ fac state unlock pure iron ingot --json         # alternates only
 $ fac state tier 3 --json                         # also power <MW>, belt <Mk>, pipe <Mk>
+$ fac state commit rip 5 --json                   # the plan they will build next
+$ fac state built --json                          # they built it: the latest commit
+$ fac state built --part screws --json            # or only a part of it, by its id
 $ fac state built rip 5 --json                    # a line they built, as planned
-$ fac state built rip 5 --part screws --json      # only a part of it, by its id
 $ fac state undo --json                           # cancels the latest event
 $ fac state show --json
 ```
 
 - A value already in effect is not logged: `logged` is false, exit 0.
+- `note` is null, but for a commit (what it holds) and for a line built of
+  a committed plan (whether any of that plan is left).
 - `undo` is an event too. It cancels the latest event still in effect, so
   undos step back one at a time; there is no redo (log the value again).
   With nothing left to undo it fails, exit 1. `undoes` is the number of the
@@ -273,8 +278,10 @@ hyphens (`iron-plate`, `screws`), or the item's key when another item's
 name gives the same id. `fac plan` lists them as `parts: [{id, state,
 item, recipe, machine, machines, clock_percent, machines_exact}]`, the
 planned steps first, then the steps of lines already built of this plan;
-each `steps` row adds `part` (its id) and `state` (`planned`). `state` is
-`planned` or `built`; a later step will add `placed`.
+each `steps` row adds `part` (its id) and `state` (`planned` or
+`committed`). A part's `state` is
+`planned`, `committed` (the plan is committed, see Committed plans), or
+`built`; a later step will add `placed`.
 
 `fac state built <goals> --part <id>` logs one part built: the step, and
 every step that feeds it, at exactly the share of the plan they make. It
@@ -325,6 +332,48 @@ steps. The text lists the built parts by goals and id. It also lists `built_powe
 `claimed` rows. `undo` gives a line's power and nodes back, as for any
 event. Belts are not spent: a belt's Mk is a tier the player has, not a
 capacity a line uses up.
+
+### Committed plans: move, plan, commit, build
+
+The play loop is move (`state origin`), plan, commit, build: the player
+checks in the plan they chose, builds it, marks that checkpoint built, and
+explores the next plan on top. `fac state commit <item> <rate> ...` logs
+the plan they will build next, planned and recorded exactly as `fac state
+built` records a line (goals, steps, power, nodes), and like a built line
+it must fit, or nothing is logged (`infeasible`, with `limits`):
+
+```
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
+```
+
+Until lines built of its goals cover it, a committed plan holds its power,
+less what those lines draw, and its nodes no built line stands on, from
+every plan of other goals: their power limit's `message` says "after 41.5
+MW committed" (or "built and committed"), a supply limit's ends "not
+counting 1 built-on or committed node", and a plan note says what the
+committed plans hold. A plan's `state` adds `committed` (how many committed
+plans are in effect), `held_power_mw`, and `held_nodes` (what those of
+other goals hold from this plan). A plan of the committed goals themselves
+holds nothing from itself: its planned parts show `state` `committed`
+(steps too), and a note says to log it built. Committing goals already
+committed logs nothing, exit 1 (`failed`).
+
+`fac state built` with no goals logs the latest committed plan: as
+committed, its steps, power, and nodes unchanged, when nothing of it was
+built since (whatever the state says now, as the player built what they
+committed); else what is left of it, planned now. With `--part <id>`, it
+logs only that part and every step that feeds it, planned now. With goals, it works as before. With nothing committed it logs
+nothing, exit 1 (`failed`): commit first, or name what was built. A
+committed plan is built in full when a line of its goals logged since is
+the rest of its plan, or the lines logged since run each of its steps'
+recipes on as many machines at 100% clock, or more; `note` says which.
+
+`state show` lists `committed: [{goals, power_mw, held_power_mw, nodes:
+[id], steps: [{part, state, recipe, machine, machines, clock_percent}]}]`
+in log order, the last the latest: `power_mw` as committed, `held_power_mw`
+what it still holds, and each step `committed`, or `built` once lines of
+its goals built since run it in full. `undo` cancels a commit as any
+event. A log without commits replays as it did.
 
 ## Worked example: Heavy Modular Frame, Computer, Adaptive Control Unit
 
@@ -402,7 +451,8 @@ Fields, from real runs:
   `goals: [{item, unit, per_minute}]`: every goal, in the order asked (one
   entry for a plan of one). `state`: what the plan read
   (`path, exists, events, power_mw, belt, pipe, origin, radius_m, claimed,
-  unlocked, built, built_power_mw, built_nodes`). `power_mw`, `belt`,
+  unlocked, built, built_power_mw, built_nodes, committed, held_power_mw,
+  held_nodes`). `power_mw`, `belt`,
   `pipe`, `origin`, and `radius_m` are `null` when the player has not set
   them; `claimed`, `unlocked`, `built`, and `built_nodes` are counts (see
   Built lines).

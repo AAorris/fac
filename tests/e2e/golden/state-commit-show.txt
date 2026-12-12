@@ -1,0 +1,58 @@
+# setup: fac state power 300
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state commit hmf 1
+# setup: fac state built --part modular-frame
+$ fac state show
+exit: 0
+--- stdout
+fac.state: 5 events.
+
+Tier    not set
+Power   300 MW, up to 113 MW built, 187 MW left
+Belt    not set
+Pipe    not set
+Origin  -104,000 / -203,000
+Radius  1000 m
+
+Claimed nodes: none.
+
+Built lines (1), up to 113 MW in all; what they make is spoken for, but a plan of their goals builds on their parts and plans only the rest:
+  1 Heavy Modular Frame per minute  part modular-frame  up to 113 MW  1 node
+
+Built parts, by goals and id:
+  1 Heavy Modular Frame  modular-frame          3 x Assembler at 83.333333%
+  1 Heavy Modular Frame  reinforced-iron-plate  2 x Assembler at 75%
+  1 Heavy Modular Frame  iron-plate             3 x Constructor at 75%
+  1 Heavy Modular Frame  screws                 3 x Constructor at 75%
+  1 Heavy Modular Frame  iron-rod               4 x Constructor at 87.5%
+  1 Heavy Modular Frame  iron-ingot             4 x Smelter at 100%
+
+Nodes built on, which no plan uses (1), with meters from the origin:
+  Iron Ore  pure  node  -110,588 / -135,153  681.66  BP_ResourceNode123_5084
+
+Committed plans (1), to build next; each holds what is left of its power and nodes from every other plan, and 'fac state built' alone logs the latest:
+  1 Heavy Modular Frame per minute  up to 241.25 MW, 5 nodes  holding up to 128.25 MW, 4 nodes
+
+Committed parts, by goals and id:
+  1 Heavy Modular Frame  heavy-modular-frame      committed  1 x Manufacturer at 50%
+  1 Heavy Modular Frame  encased-industrial-beam  committed  1 x Assembler at 83.333333%
+  1 Heavy Modular Frame  modular-frame            built      3 x Assembler at 83.333333%
+  1 Heavy Modular Frame  steel-beam               committed  1 x Constructor at 100%
+  1 Heavy Modular Frame  steel-pipe               committed  1 x Constructor at 100%
+  1 Heavy Modular Frame  steel-ingot              committed  2 x Foundry at 100%
+  1 Heavy Modular Frame  reinforced-iron-plate    built      2 x Assembler at 75%
+  1 Heavy Modular Frame  iron-plate               built      3 x Constructor at 75%
+  1 Heavy Modular Frame  screws                   committed  6 x Constructor at 87.5%
+  1 Heavy Modular Frame  iron-rod                 committed  6 x Constructor at 91.666667%
+  1 Heavy Modular Frame  concrete                 committed  2 x Constructor at 100%
+  1 Heavy Modular Frame  iron-ingot               committed  5 x Smelter at 100%
+
+Unlocked alternate recipes: none.
+--- stderr
+--- file fac.state
+power 300
+origin -104,000 / -203,000
+radius 1000
+commit Desc_ModularFrameHeavy_C 1; steps Recipe_ModularFrameHeavy_C 1 at 50%, Recipe_EncasedIndustrialBeam_C 1 at 250/3%, Recipe_ModularFrame_C 3 at 250/3%, Recipe_SteelBeam_C 1 at 100%, Recipe_SteelPipe_C 1 at 100%, Recipe_IngotSteel_C 2 at 100%, Recipe_IronPlateReinforced_C 2 at 75%, Recipe_IronPlate_C 3 at 75%, Recipe_Screw_C 6 at 87.5%, Recipe_IronRod_C 6 at 275/3%, Recipe_Concrete_C 2 at 100%, Recipe_IngotIron_C 5 at 100%; power 241.25; nodes BP_ResourceNode122 BP_ResourceNode7_380 BP_ResourceNode123_5084 BP_ResourceNode55_1215 BP_ResourceNode54_833
+built Desc_ModularFrameHeavy_C 1; part modular-frame; makes Desc_ModularFrame_C 5; steps Recipe_ModularFrame_C 3 at 250/3%, Recipe_IronPlateReinforced_C 2 at 75%, Recipe_IronPlate_C 3 at 75%, Recipe_Screw_C 3 at 75%, Recipe_IronRod_C 4 at 87.5%, Recipe_IngotIron_C 4 at 100%; power 113; nodes BP_ResourceNode123_5084

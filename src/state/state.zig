@@ -19,6 +19,12 @@
 //! Since parts, it also holds the steps built (recipe, machines, clock),
 //! and when only some parts of the plan were built, their ids and what
 //! they make: a later plan of the same goals plans only the rest.
+//!
+//! A `commit` event records the plan the player chose to build next, as
+//! a built line records it. Until lines built of its goals cover it, it
+//! holds its power and nodes, less what those lines took over, from
+//! every plan of other goals (`State.seenBy`). Its record keeps its
+//! steps, so a built line can later be matched to the steps it fed.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -67,7 +73,7 @@ fn parseUnsigned(text: []const u8) ?Rational {
     return Rational.parseDecimal(text) catch null;
 }
 
-pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, built, undo };
+pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, undo };
 
 /// An item made at a rate per minute.
 pub const Goal = struct {
@@ -115,7 +121,13 @@ pub const Built = struct {
     /// its steps, and its goals are the same items at the same rates, in
     /// any order. `goals` holds each item once.
     pub fn feeds(line: Built, goals: []const Goal) bool {
-        if (line.steps == null or line.goals.len != goals.len) return false;
+        return line.steps != null and line.names(goals);
+    }
+
+    /// Whether the line's goals are `goals`: the same items at the same
+    /// rates, in any order. `goals` holds each item once.
+    pub fn names(line: Built, goals: []const Goal) bool {
+        if (line.goals.len != goals.len) return false;
         for (line.goals) |mine| {
             const same = for (goals) |goal| {
                 if (goal.item == mine.item) break goal.per_minute.eql(mine.per_minute);
@@ -216,7 +228,10 @@ pub const Draws = struct {
     /// The draws of the built lines among `events`.
     pub fn of(events: []const Event) error{Overflow}!Draws {
         var draws: Draws = .{};
-        for (events) |event| if (event == .built) try draws.add(event.built.power);
+        for (events) |event| switch (event) {
+            .built, .commit => |line| try draws.add(line.power),
+            else => {},
+        };
         return draws;
     }
 };
@@ -259,6 +274,10 @@ pub const Event = union(Kind) {
     claim: NodeIndex,
     /// An alternate recipe the player has unlocked.
     unlock: catalog.RecipeIndex,
+    /// The plan the player chose to build next, recorded as a built line
+    /// is: its power and nodes are held for it until lines built of the
+    /// same goals cover it (`State.committed`).
+    commit: Built,
     /// A line the player built: its power and nodes are spent.
     built: Built,
     /// Cancels the latest event still in effect.
@@ -270,6 +289,7 @@ pub const Event = union(Kind) {
         if (std.meta.activeTag(a) != std.meta.activeTag(b)) return false;
         return switch (a) {
             .built => |line| line.eql(b.built),
+            .commit => |line| line.eql(b.commit),
             else => std.meta.eql(a, b),
         };
     }
@@ -306,7 +326,7 @@ pub const World = struct {
 };
 
 /// Reads the value of a `kind` event that refers to nothing in the world
-/// (all but claim, unlock, built, and undo), as typed or as the log writes it.
+/// (all but claim, unlock, commit, built, and undo), as typed or as the log writes it.
 /// Null when `text` is not one; `expected` says what is.
 pub fn parseValue(kind: Kind, text: []const u8) ?Event {
     return switch (kind) {
@@ -316,7 +336,7 @@ pub fn parseValue(kind: Kind, text: []const u8) ?Event {
         .power => .{ .power = parsePower(text) orelse return null },
         .origin => .{ .origin = MapPoint.parse(text) orelse return null },
         .radius => .{ .radius = map_point.parseMeters(text, max_radius_m) orelse return null },
-        .claim, .unlock, .built, .undo => null,
+        .claim, .unlock, .built, .commit, .undo => null,
     };
 }
 
@@ -331,7 +351,8 @@ pub fn expected(kind: Kind) []const u8 {
         .radius => std.fmt.comptimePrint("a distance in meters from 0 to {d}", .{max_radius_m}),
         .claim => "a map node id, as 'fac nodes' lists them",
         .unlock => "an alternate recipe",
-        .built => "what you built, as you planned it: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'; with --part, only that part of the plan",
+        .built => "what you built, as you planned it: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'; with --part, only that part of the plan; with no goals, the latest plan you committed",
+        .commit => "the plan you will build next: an item and its rate per minute, such as 'hmf 1', or several, such as 'rip 5 rotor 4'",
         .undo => "empty",
     };
 }
@@ -376,6 +397,44 @@ pub const State = struct {
     built: []const Built = &.{},
     /// The nodes the built lines stand on, sorted: no plan uses them.
     occupied: []const NodeIndex = &.{},
+    /// The committed plans in effect that lines built since do not yet
+    /// cover, in log order: the last is the latest.
+    committed: []const Committed = &.{},
+
+    /// A plan of `goals` sees this state with every committed plan of
+    /// other goals holding what it has left: its power, less what lines
+    /// of its goals built since draw, and its nodes no built line stands
+    /// on. Each held plan is one more line in `built`, with no steps, so
+    /// it feeds nothing, and its nodes are in `occupied`. A committed
+    /// plan of `goals` holds nothing from them: it is theirs to build.
+    pub fn seenBy(s: State, arena: Allocator, goals: []const Goal) (Allocator.Error || Rational.Error)!State {
+        var built: std.ArrayList(Built) = .empty;
+        var occupied: std.ArrayList(NodeIndex) = .empty;
+        try built.appendSlice(arena, s.built);
+        try occupied.appendSlice(arena, s.occupied);
+        for (s.committed) |commit| {
+            if (commit.line.names(goals)) continue;
+            var nodes: std.ArrayList(NodeIndex) = .empty;
+            for (commit.line.nodes) |node| {
+                if (s.isOccupied(node)) continue;
+                try nodes.append(arena, node);
+                try insertSorted(NodeIndex, arena, &occupied, node);
+            }
+            try built.append(arena, .{ .goals = commit.line.goals, .power = try s.heldPower(commit), .nodes = nodes.items });
+        }
+        var seen = s;
+        seen.built = built.items;
+        seen.occupied = occupied.items;
+        return seen;
+    }
+
+    /// What a committed plan still holds, in MW: its power less what the
+    /// lines of its goals built since draw, at least 0.
+    pub fn heldPower(s: State, commit: Committed) Rational.Error!Rational {
+        var left = commit.line.power;
+        for (commit.since) |index| left = try left.sub(s.built[index].power);
+        return if (left.isPositive()) left else .zero;
+    }
 
     /// What the built lines draw at most, in MW: the sum of their power.
     pub fn builtPower(s: State) Rational.Error!Rational {
@@ -394,8 +453,9 @@ pub const State = struct {
     }
 
     pub fn eql(a: State, b: State) bool {
-        if (a.built.len != b.built.len) return false;
+        if (a.built.len != b.built.len or a.committed.len != b.committed.len) return false;
         for (a.built, b.built) |x, y| if (!x.eql(y)) return false;
+        for (a.committed, b.committed) |x, y| if (!x.line.eql(y.line) or !std.mem.eql(u32, x.since, y.since)) return false;
         return std.meta.eql(a.tier, b.tier) and
             std.meta.eql(a.power, b.power) and
             std.meta.eql(a.belt, b.belt) and
@@ -405,6 +465,42 @@ pub const State = struct {
             std.mem.eql(NodeIndex, a.claimed, b.claimed) and
             std.mem.eql(catalog.RecipeIndex, a.unlocked, b.unlocked) and
             std.mem.eql(NodeIndex, a.occupied, b.occupied);
+    }
+};
+
+/// A committed plan in effect that is not yet built in full.
+pub const Committed = struct {
+    /// As logged.
+    line: Built,
+    /// The lines built since that are part of the factory its goals name
+    /// (`Built.feeds`), as indexes into the state's `built`, in log order.
+    since: []const u32,
+
+    /// Whether the committed step on `recipe` is built: the lines built
+    /// since have steps on it of as many machines at 100% clock, or more.
+    /// A sum past what fac computes counts as not built, so the plan
+    /// keeps holding what it has.
+    pub fn isBuilt(commit: Committed, built: []const Built, recipe: catalog.RecipeIndex) bool {
+        const steps = commit.line.steps orelse return false;
+        const wanted = for (steps) |step| {
+            if (step.recipe == recipe) break step.exact() catch return false;
+        } else return false;
+        var sum: Rational = .zero;
+        for (commit.since) |index| for (built[index].steps.?) |step| {
+            if (step.recipe != recipe) continue;
+            sum = sum.add(step.exact() catch return false) catch return false;
+        };
+        return sum.order(wanted) != .lt;
+    }
+
+    /// Whether the lines built since cover the plan: one of them is the
+    /// rest of the plan of its goals, or they build each of its steps.
+    fn covered(commit: Committed, built: []const Built) bool {
+        for (commit.since) |index| if (built[index].parts.len == 0) return true;
+        const steps = commit.line.steps orelse return false;
+        if (steps.len == 0) return false;
+        for (steps) |step| if (!commit.isBuilt(built, step.recipe)) return false;
+        return true;
     }
 };
 
@@ -437,6 +533,8 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
     var unlocked: std.ArrayList(catalog.RecipeIndex) = .empty;
     var built: std.ArrayList(Built) = .empty;
     var occupied: std.ArrayList(NodeIndex) = .empty;
+    // Each commit in effect, with the number of lines built before it.
+    var commits: std.ArrayList(struct { line: Built, from: usize }) = .empty;
     for (events, cancelled) |event, skip| {
         if (skip) continue;
         switch (event) {
@@ -452,6 +550,7 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
                 try built.append(arena, line);
                 for (line.nodes) |node| try insertSorted(NodeIndex, arena, &occupied, node);
             },
+            .commit => |line| try commits.append(arena, .{ .line = line, .from = built.items.len }),
             .undo => {},
         }
     }
@@ -459,6 +558,16 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
     state.unlocked = unlocked.items;
     state.built = built.items;
     state.occupied = occupied.items;
+    var committed: std.ArrayList(Committed) = .empty;
+    for (commits.items) |commit| {
+        var since: std.ArrayList(u32) = .empty;
+        for (built.items[commit.from..], commit.from..) |line, index| {
+            if (line.feeds(commit.line.goals)) try since.append(arena, @intCast(index));
+        }
+        const open: Committed = .{ .line = commit.line, .since = since.items };
+        if (!open.covered(built.items)) try committed.append(arena, open);
+    }
+    state.committed = committed.items;
     return state;
 }
 
@@ -574,6 +683,7 @@ pub fn randomEvent(random: std.Random) Event {
         .claim => .{ .claim = random.uintLessThan(NodeIndex, test_world.nodes.len) },
         .unlock => .{ .unlock = 0 }, // the world's one alternate recipe
         .built => .{ .built = test_built[random.uintLessThan(usize, test_built.len)] },
+        .commit => .{ .commit = test_built[if (random.boolean()) 3 else 5] }, // with steps, and no parts, as a commit is
         .undo => .undo,
     };
 }
@@ -746,4 +856,75 @@ test "part ids are lowercase words joined by single hyphens; amounts are positiv
     try testing.expectEqual(try Rational.init(1, 9999991), parseAmount("1/9999991").?);
     try testing.expectEqual(Rational.int(3000000), parseAmount("3000000").?);
     for ([_][]const u8{ "", "0", "-1", "1/0", "x", "0/3" }) |bad| try testing.expectEqual(@as(?Rational, null), parseAmount(bad));
+}
+
+test "a commit holds its power and nodes from other plans until lines built of its goals cover it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const commit = test_built[3]; // plate 5: recipe 2 on 2 machines at 5/6, recipe 1 on 1; 44 MW; node 1
+    const ingot: Goal = .{ .item = 0, .per_minute = .int(3) };
+    const s = try replay(a, &.{.{ .commit = commit }});
+    try testing.expectEqual(@as(usize, 1), s.committed.len);
+    try testing.expectEqual(@as(usize, 0), s.built.len);
+    try testing.expect(!s.isOccupied(1));
+    // A plan of other goals sees it held, as a line that feeds nothing.
+    const other = try s.seenBy(a, &.{ingot});
+    try testing.expectEqual(@as(usize, 1), other.built.len);
+    try testing.expect(other.built[0].steps == null and !other.built[0].feeds(commit.goals));
+    try testing.expect(other.isOccupied(1));
+    try testing.expectEqual(Rational.int(44), try other.builtPower());
+    // A plan of its own goals sees nothing held: it is theirs to build.
+    const own = try s.seenBy(a, commit.goals);
+    try testing.expect(own.eql(s));
+
+    // One part built: the commit holds the rest of its power; its node is
+    // built on now, so held by the line.
+    const part: Built = .{
+        .goals = commit.goals,
+        .power = .int(10),
+        .nodes = &.{1},
+        .parts = &.{"iron-ingot"},
+        .makes = &.{.{ .item = 0, .per_minute = .int(5) }},
+        .steps = &.{.{ .recipe = 1, .machines = 1, .clock = .one }},
+    };
+    const half = try replay(a, &.{ .{ .commit = commit }, .{ .built = part } });
+    try testing.expectEqual(@as(usize, 1), half.committed.len);
+    try testing.expectEqualSlices(u32, &.{0}, half.committed[0].since);
+    try testing.expect(half.committed[0].isBuilt(half.built, 1));
+    try testing.expect(!half.committed[0].isBuilt(half.built, 2));
+    try testing.expectEqual(Rational.int(34), try half.heldPower(half.committed[0]));
+    const after_part = try half.seenBy(a, &.{ingot});
+    try testing.expectEqual(Rational.int(44), try after_part.builtPower());
+    try testing.expectEqualSlices(NodeIndex, &.{1}, after_part.occupied);
+    try testing.expectEqual(@as(usize, 0), after_part.built[1].nodes.len);
+
+    // A step half built is not built.
+    var thin = part;
+    thin.steps = &.{.{ .recipe = 1, .machines = 1, .clock = .{ .num = 1, .den = 2 } }};
+    try testing.expect(!(try replay(a, &.{ .{ .commit = commit }, .{ .built = thin } })).committed[0].isBuilt(&.{thin}, 1));
+
+    // The rest built: covered, nothing held. Undone: held again.
+    const rest: Built = .{ .goals = commit.goals, .power = .int(34), .nodes = &.{}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }} };
+    try testing.expectEqual(@as(usize, 0), (try replay(a, &.{ .{ .commit = commit }, .{ .built = part }, .{ .built = rest } })).committed.len);
+    try testing.expectEqual(@as(usize, 1), (try replay(a, &.{ .{ .commit = commit }, .{ .built = part }, .{ .built = rest }, .undo })).committed.len);
+    // Each step built in full, by parts, covers it too.
+    var plates = rest;
+    plates.parts = &.{"iron-plate"};
+    plates.makes = commit.goals;
+    try testing.expectEqual(@as(usize, 0), (try replay(a, &.{ .{ .commit = commit }, .{ .built = part }, .{ .built = plates } })).committed.len);
+    // A line built that draws more than the commit leaves it holding 0 MW.
+    var big = part;
+    big.power = .int(50);
+    const over = try replay(a, &.{ .{ .commit = commit }, .{ .built = big } });
+    try testing.expectEqual(Rational.zero, try over.heldPower(over.committed[0]));
+
+    // A line built before the commit, or of other goals, is not part of it.
+    const before = try replay(a, &.{ .{ .built = part }, .{ .commit = commit }, .{ .built = test_built[5] } });
+    try testing.expectEqual(@as(usize, 0), before.committed[0].since.len);
+    try testing.expectEqual(Rational.int(44), try before.heldPower(before.committed[0]));
+    // Commits stay in log order: the last is the latest.
+    const two = try replay(a, &.{ .{ .commit = commit }, .{ .commit = test_built[5] } });
+    try testing.expect(two.committed[1].line.eql(test_built[5]));
+    try testing.expect(!two.eql(s));
 }

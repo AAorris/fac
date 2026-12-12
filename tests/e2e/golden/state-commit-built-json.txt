@@ -1,0 +1,23 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state commit rip 5
+$ fac state built --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "logged": true,
+  "number": 5,
+  "event": "built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084",
+  "undoes": null,
+  "undone_event": null,
+  "note": "Your committed plan is built in full: plan the next one on top of it."
+}
+--- stderr
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 1000
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084

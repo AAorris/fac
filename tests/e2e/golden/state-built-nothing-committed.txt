@@ -1,0 +1,12 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+$ fac state built
+exit: 1
+--- stdout
+--- stderr
+fac: nothing was logged: no committed plan is waiting to be built; commit one first ('fac state commit <item> <rate>'), or name what you built ('fac state built <item> <rate>')
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 1000

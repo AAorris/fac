@@ -87,7 +87,11 @@ exit: 1
       "built": 0,
       "built_power_mw": 0,
       "built_power_mw_fraction": "0",
-      "built_nodes": 0
+      "built_nodes": 0,
+      "committed": 0,
+      "held_power_mw": 0,
+      "held_power_mw_fraction": "0",
+      "held_nodes": 0
     },
     "fits": false,
     "limits": [

@@ -6,43 +6,44 @@ fac: an exact planner for Satisfactory factories
 Usage: fac <command> [<name or key>] [flags]
 
 Commands:
-  plan <item> <rate|max> ... Plan making items, each at a rate per minute, under your state
-  items                      List every item
-  item <name or key>         Describe an item and the recipes that make and use it
-  recipes                    List production recipes
-  recipe <name or key>       Describe a recipe and its rates
-  machines                   List manufacturers and extractors, with power and size
-  machine <name or key>      Describe a machine: power, size, and what it makes or extracts
-  resources                  List raw resources, their map nodes, and map limits
-  resource <name or key>     Describe a raw resource: nodes by purity, extraction
-  nodes                      List map nodes and wells with their positions
-  state tier <0-9>           Log the highest milestone tier you have unlocked
-  state power <MW>           Log your power budget
-  state belt <Mk>            Log the fastest conveyor belt you have unlocked
-  state pipe <Mk>            Log the fastest pipeline you have unlocked
-  state origin "<x> / <y>"   Log where you build, as the map shows it
-  state radius <meters>      Log how far from the origin nodes are in reach
-  state claim <node id>      Log a map node you use, by its id in 'fac nodes'
-  state unlock <name or key> Log an alternate recipe you have unlocked
-  state built <item> <rate>  Log a line you built, or a part of it, as planned: its power and nodes are spent
-  state undo                 Log an undo of the latest event still in effect
-  state show                 Replay the log and show your state
-  state log                  List the log's events, numbered, with their undos
-  help                       Show this help
-  version                    Show fac's version
+  plan <item> <rate|max> ...   Plan making items, each at a rate per minute, under your state
+  items                        List every item
+  item <name or key>           Describe an item and the recipes that make and use it
+  recipes                      List production recipes
+  recipe <name or key>         Describe a recipe and its rates
+  machines                     List manufacturers and extractors, with power and size
+  machine <name or key>        Describe a machine: power, size, and what it makes or extracts
+  resources                    List raw resources, their map nodes, and map limits
+  resource <name or key>       Describe a raw resource: nodes by purity, extraction
+  nodes                        List map nodes and wells with their positions
+  state tier <0-9>             Log the highest milestone tier you have unlocked
+  state power <MW>             Log your power budget
+  state belt <Mk>              Log the fastest conveyor belt you have unlocked
+  state pipe <Mk>              Log the fastest pipeline you have unlocked
+  state origin "<x> / <y>"     Log where you build, as the map shows it
+  state radius <meters>        Log how far from the origin nodes are in reach
+  state claim <node id>        Log a map node you use, by its id in 'fac nodes'
+  state unlock <name or key>   Log an alternate recipe you have unlocked
+  state commit <item> <rate>   Log the plan you will build next: its power and nodes are held for it
+  state built [<item> <rate>]  Log a line you built, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last
+  state undo                   Log an undo of the latest event still in effect
+  state show                   Replay the log and show your state
+  state log                    List the log's events, numbered, with their undos
+  help                         Show this help
+  version                      Show fac's version
 
 Flags:
-  --json                     Print JSON instead of text
-  --machine <name or key>    recipes: only those made in this machine
-  --produces <name or key>   recipes: only those that output this item
-  --consumes <name or key>   recipes: only those that take this item
-  --alternate                recipes: only alternate recipes
-  --resource <name or key>   nodes: only nodes of this resource
-  --near "<x> / <y>"         nodes: only those near this map position, nearest first
-  --within <meters>          nodes: the radius for --near (default 300)
-  --state <path>             plan, state: the log to use (default fac.state)
-  --at <n>                   state show: replay only the first n events
-  --part <id>                state built: log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more
+  --json                       Print JSON instead of text
+  --machine <name or key>      recipes: only those made in this machine
+  --produces <name or key>     recipes: only those that output this item
+  --consumes <name or key>     recipes: only those that take this item
+  --alternate                  recipes: only alternate recipes
+  --resource <name or key>     nodes: only nodes of this resource
+  --near "<x> / <y>"           nodes: only those near this map position, nearest first
+  --within <meters>            nodes: the radius for --near (default 300)
+  --state <path>               plan, state: the log to use (default fac.state)
+  --at <n>                     state show: replay only the first n events
+  --part <id>                  state built: log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate, and when no name matches, initials do: "hmf" finds Heavy
@@ -53,7 +54,10 @@ share made once. Your state is an event log: a text file, fac.state
 in the current directory unless --state names another. Each 'state' command
 that changes something appends one line; 'state show' replays them in order.
 'state built rip 5' logs a line you built, as fac plans it now: later plans
-count its power and nodes as spent, and never use what it makes.
+count its power and nodes as spent, and never use what it makes. The loop is
+move, plan, commit, build: 'state commit hmf 1' logs the plan you will build
+next, which holds its power and nodes from other plans, and 'state built'
+alone marks it built.
 
 For agents: 'fac help --json' describes every command and flag as JSON.
 --- stderr

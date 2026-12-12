@@ -1,0 +1,11 @@
+--- file fac.state
+power 60
+commit Desc_IronPlate_C 30; power 4
+$ fac state show
+exit: 1
+--- stdout
+--- stderr
+fac: fac.state:2: commit needs the steps of its plan: 'steps <steps>', or none
+--- file fac.state
+power 60
+commit Desc_IronPlate_C 30; power 4

@@ -1,0 +1,21 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+$ fac state commit rip 5 --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "logged": true,
+  "number": 4,
+  "event": "commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084",
+  "undoes": null,
+  "undone_event": null,
+  "note": "Committed: until you log it built, it holds up to 41.5 MW and 1 node from every other plan. Build it, then log it: fac state built"
+}
+--- stderr
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 1000
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084

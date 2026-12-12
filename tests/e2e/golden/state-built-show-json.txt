@@ -139,7 +139,8 @@ exit: 0
       "distance_m": 681.66,
       "distance_m_fraction": "34083/50"
     }
-  ]
+  ],
+  "committed": []
 }
 --- stderr
 --- file fac.state

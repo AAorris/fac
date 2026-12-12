@@ -10,7 +10,8 @@ exit: 0
   "number": 4,
   "event": "built Desc_IronPlateReinforced_C 5; part screws iron-plate; makes Desc_IronScrew_C 60 Desc_IronPlate_C 30; steps Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 26.5; nodes BP_ResourceNode123_5084",
   "undoes": null,
-  "undone_event": null
+  "undone_event": null,
+  "note": null
 }
 --- stderr
 --- file fac.state

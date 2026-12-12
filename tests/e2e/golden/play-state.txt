@@ -11,7 +11,8 @@ exit: 0
   "number": 5,
   "event": "radius 1000",
   "undoes": null,
-  "undone_event": null
+  "undone_event": null,
+  "note": null
 }
 --- stderr
 --- file fac.state

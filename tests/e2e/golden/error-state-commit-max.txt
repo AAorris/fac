@@ -1,0 +1,6 @@
+$ fac state commit rip max
+exit: 2
+--- stdout
+--- stderr
+fac: state commit rate 'max' is not the rate you will build per minute, such as 5, 2.5, or 10/3: plan with max first, then commit the rate it gave
+Run 'fac help' for usage.

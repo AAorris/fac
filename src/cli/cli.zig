@@ -114,7 +114,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .resource => session.showResource(parsed.query),
         .nodes => session.listNodes(parsed),
         .plan => session.showPlan(parsed),
-        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_undo => session.logEvent(parsed),
+        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_commit, .state_built, .state_undo => session.logEvent(parsed),
         .state_show => session.showState(parsed),
         .state_log => session.listEvents(parsed),
     };
@@ -145,6 +145,7 @@ const Command = enum {
     state_radius,
     state_claim,
     state_unlock,
+    state_commit,
     state_built,
     state_undo,
     state_show,
@@ -153,7 +154,7 @@ const Command = enum {
     /// The kind of event a `state` command logs, if it logs one.
     fn eventKind(command: Command) ?state.Kind {
         return switch (command) {
-            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
+            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_commit, .state_built, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
             else => null,
         };
     }
@@ -250,7 +251,8 @@ const specs = [_]Spec{
     .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --state example.state --json" },
     .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
     .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
-    .{ .command = .state_built, .usage = "state built <item> <rate>", .summary = "Log a line you built, or a part of it, as planned: its power and nodes are spent", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .part }, .example = "fac state built rip 5 --part screws --state example.state --json" },
+    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next: its power and nodes are held for it", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state }, .example = "fac state commit rip 5 --state example.state --json" },
+    .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .part }, .example = "fac state built rip 5 --part screws --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
@@ -339,15 +341,18 @@ const help_notes =
     \\in the current directory unless --state names another. Each 'state' command
     \\that changes something appends one line; 'state show' replays them in order.
     \\'state built rip 5' logs a line you built, as fac plans it now: later plans
-    \\count its power and nodes as spent, and never use what it makes.
+    \\count its power and nodes as spent, and never use what it makes. The loop is
+    \\move, plan, commit, build: 'state commit hmf 1' logs the plan you will build
+    \\next, which holds its power and nodes from other plans, and 'state built'
+    \\alone marks it built.
 ;
 
 const help_text = blk: {
     @setEvalBranchQuota(50000);
     var text: []const u8 = "fac: an exact planner for Satisfactory factories\n\nUsage: " ++ usage_line ++ "\n\nCommands:\n";
-    for (specs) |spec| text = text ++ std.fmt.comptimePrint("  {s: <27}{s}\n", .{ spec.usage, spec.summary });
+    for (specs) |spec| text = text ++ std.fmt.comptimePrint("  {s: <29}{s}\n", .{ spec.usage, spec.summary });
     text = text ++ "\nFlags:\n";
-    for (std.enums.values(Flag)) |flag| text = text ++ std.fmt.comptimePrint("  {s: <27}{s}\n", .{ flagLabel(flag), flagLine(flag) });
+    for (std.enums.values(Flag)) |flag| text = text ++ std.fmt.comptimePrint("  {s: <29}{s}\n", .{ flagLabel(flag), flagLine(flag) });
     text = text ++ "\n" ++ help_notes ++ "\n" ++
         \\
         \\For agents: 'fac help --json' describes every command and flag as JSON.
@@ -672,13 +677,14 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             return error.Usage;
         }
     }
-    if (spec.takes_query and words.items.len == 0) {
+    // `state built` with no goals logs the latest committed plan.
+    if (spec.takes_query and words.items.len == 0 and spec.command != .state_built) {
         usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
         return error.Usage;
     }
     parsed.query = words.items;
     parsed.parts = parts.items;
-    if (spec.command == .plan or spec.command == .state_built) {
+    if (spec.command == .plan or spec.command == .state_commit or (spec.command == .state_built and words.items.len > 0)) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
                 usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
@@ -689,7 +695,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         if (parsed.goals.len == 1) parsed.query = parsed.goals[0].query;
     }
     if (spec.command.eventKind()) |kind| switch (kind) {
-        .claim, .unlock, .built => {}, // looked up in the data
+        .claim, .unlock, .built, .commit => {}, // looked up in the data
         .undo => parsed.event = .undo,
         else => parsed.event = state.parseValue(kind, parsed.query) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = command_name, .value = parsed.query, .expected = state.expected(kind) } };
@@ -733,7 +739,11 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
 /// read or `max` comes with other goals. For `state built`, `max` is
 /// never a rate: a built line is built at a rate.
 fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error: *UsageError) (Allocator.Error || error{ Usage, MissingRate })![]const GoalWords {
-    const label = if (command == .state_built) "state built rate" else "plan rate";
+    const label = switch (command) {
+        .state_built => "state built rate",
+        .state_commit => "state commit rate",
+        else => "plan rate",
+    };
     const isMax = struct {
         fn f(word: []const u8) bool {
             return std.ascii.eqlIgnoreCase(word, "max");
@@ -772,8 +782,8 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
     const result = try arena.alloc(GoalWords, goals.items.len);
     for (goals.items, result) |goal, *out| {
         if (isMax(goal.rate)) {
-            if (command == .state_built) {
-                usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = built_rate } };
+            if (command == .state_built or command == .state_commit) {
+                usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = if (command == .state_commit) commit_rate else built_rate } };
                 return error.Usage;
             }
             if (goals.items.len > 1) {
@@ -784,7 +794,11 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
             continue;
         }
         out.* = .{ .query = goal.name, .rate = plan.parseRate(goal.rate) orelse {
-            usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = if (command == .state_built) built_rate else plan.expected_rate } };
+            usage_error.* = .{ .invalid_value = .{ .flag = label, .value = goal.rate, .expected = switch (command) {
+                .state_built => built_rate,
+                .state_commit => commit_rate,
+                else => plan.expected_rate,
+            } } };
             return error.Usage;
         } };
     }
@@ -793,6 +807,8 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
 
 /// What a built line's rate must be, to finish "... is not <built_rate>".
 const built_rate = "the rate you built per minute, such as 5, 2.5, or 10/3: plan with max first, then log the rate it gave";
+/// What a committed plan's rate must be.
+const commit_rate = "the rate you will build per minute, such as 5, 2.5, or 10/3: plan with max first, then commit the rate it gave";
 
 /// What a rate must look like beside other goals, to finish "... is not
 /// <several_goals_rate>".
@@ -1469,6 +1485,36 @@ const StateSnapshot = struct {
     power_left_mw: ?Rational,
     /// The nodes the built lines stand on, in id order: no plan uses them.
     built_nodes: []const ClaimedNode,
+    /// The committed plans not yet built in full, in log order: the last
+    /// is the latest, which `fac state built` alone logs.
+    committed: []const CommittedPlan,
+
+    const CommittedPlan = struct {
+        /// What it makes, in the order committed.
+        goals: []const ItemFlow,
+        /// What it draws at most, in MW, as committed.
+        power_mw: Rational,
+        /// What it still holds from every other plan, in MW: `power_mw`
+        /// less what the lines built of it since draw, at least 0.
+        held_power_mw: Rational,
+        /// The ids of the nodes its extractors stand on, as committed.
+        nodes: []const []const u8,
+        /// How many of `nodes` it still holds: those no built line stands on.
+        held_nodes: usize,
+        /// Its steps, as committed, each `committed`, or `built` once a
+        /// line built of its goals since has a step on the same recipe.
+        steps: []const CommittedStepRow,
+    };
+
+    const CommittedStepRow = struct {
+        /// The part this step is, as `fac plan` names it.
+        part: []const u8,
+        state: PlanSnapshot.PartState,
+        recipe: Ref,
+        machine: Ref,
+        machines: u32,
+        clock_percent: Rational,
+    };
 
     const BuiltLine = struct {
         /// What it makes, in the order logged.
@@ -1579,6 +1625,33 @@ const StateSnapshot = struct {
             }
             try nodesText(out, "Nodes built on, which no plan uses", s.built_nodes, s.origin != null);
         }
+        if (s.committed.len > 0) {
+            try out.w.print("\nCommitted plans ({d}), to build next; each holds what is left of its power and nodes from every other plan, and 'fac state built' alone logs the latest:\n", .{s.committed.len});
+            var table = try out.table(null);
+            for (s.committed) |line| {
+                const goals = try out.arena.alloc([]const u8, line.goals.len);
+                for (line.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+                try table.row(&.{
+                    try out.arena.print("{s} per minute", .{try PlanSnapshot.listText(out, goals)}),
+                    try out.arena.print("up to {f} MW, {f}", .{ line.power_mw, count(line.nodes.len, "node") }),
+                    try out.arena.print("holding up to {f} MW, {f}", .{ line.held_power_mw, count(line.held_nodes, "node") }),
+                });
+            }
+            try table.finish();
+            try out.w.writeAll("\nCommitted parts, by goals and id:\n");
+            var rows = try out.table(null);
+            for (s.committed) |line| for (line.steps) |step| {
+                const goals = try out.arena.alloc([]const u8, line.goals.len);
+                for (line.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+                try rows.row(&.{
+                    try PlanSnapshot.listText(out, goals),
+                    step.part,
+                    @tagName(step.state),
+                    try out.arena.print("{d} x {s} at {f}%", .{ step.machines, step.machine.name, step.clock_percent }),
+                });
+            };
+            try rows.finish();
+        }
         if (s.unlocked.len == 0) {
             try out.w.writeAll("\nUnlocked alternate recipes: none.\n");
         } else {
@@ -1625,6 +1698,9 @@ const LoggedSnapshot = struct {
     /// gives it, and that event's log line.
     undoes: ?usize,
     undone_event: ?[]const u8,
+    /// For a commit, what it holds; for a line built of a committed
+    /// plan, what is left of that plan. Null otherwise.
+    note: ?[]const u8,
 
     fn text(s: LoggedSnapshot, out: *Output) Error!void {
         if (s.number) |number| {
@@ -1638,6 +1714,7 @@ const LoggedSnapshot = struct {
             try out.w.print(" already says {s}.", .{s.event});
         }
         try out.w.writeByte('\n');
+        if (s.note) |note| try out.w.print("{s}\n", .{note});
     }
 };
 
@@ -1766,6 +1843,14 @@ const PlanSnapshot = struct {
         built: usize,
         built_power_mw: Rational,
         built_nodes: usize,
+        /// Committed plans in effect, not yet built in full.
+        committed: usize,
+        /// What committed plans of other goals hold from this plan: their
+        /// power, less what was built of them, and their nodes no built
+        /// line stands on. Both count in the power limit and the nodes
+        /// as `built_power_mw` and `built_nodes` do.
+        held_power_mw: Rational,
+        held_nodes: usize,
     };
 
     const LimitRow = struct {
@@ -1882,12 +1967,15 @@ const PlanSnapshot = struct {
         /// The part this step is, by id: `fac state built <goals> --part
         /// <id>` logs it and every step that feeds it.
         part: []const u8,
-        /// Always `planned`: a built step is in `parts`, not here.
+        /// `planned`, or `committed` when the plan is committed: a built
+        /// step is in `parts`, not here.
         state: PartState,
     };
 
-    /// Where a part stands. Later: placed, as the layout is planned.
-    const PartState = enum { planned, built };
+    /// Where a part stands: `committed` parts are of a plan committed
+    /// to with `fac state commit`. Later: placed, as the layout is
+    /// planned.
+    const PartState = enum { planned, committed, built };
 
     const PartRow = struct {
         id: []const u8,
@@ -1992,6 +2080,10 @@ const PlanSnapshot = struct {
             if (st.claimed > 0) try parts.append(out.arena, try out.arena.print("{f}", .{count(st.claimed, "claimed node")}));
             if (st.unlocked > 0) try parts.append(out.arena, try out.arena.print("{f}", .{count(st.unlocked, "unlocked alternate")}));
             if (st.built > 0) try parts.append(out.arena, try out.arena.print("{f} (up to {f} MW, {f})", .{ count(st.built, "built line"), st.built_power_mw, count(st.built_nodes, "node") }));
+            if (st.committed > 0) try parts.append(out.arena, if (st.held_power_mw.isPositive() or st.held_nodes > 0)
+                try out.arena.print("{f} (holding up to {f} MW, {f} from this plan)", .{ count(st.committed, "committed plan"), st.held_power_mw, count(st.held_nodes, "node") })
+            else
+                try out.arena.print("{f}", .{count(st.committed, "committed plan")}));
             try w.print(", {f}: {s}.\n", .{ count(st.events, "event"), if (parts.items.len == 0) "nothing that limits a plan" else try std.mem.join(out.arena, ", ", parts.items) });
         }
 
@@ -2808,13 +2900,13 @@ const Session = struct {
     }
 
     /// `fac state tier 3` and the like: appends one event to the log,
-    /// unless it would change nothing. `fac state built` plans its goals
-    /// under the log as it stands, read under the log's lock, and logs
-    /// the line as planned.
+    /// unless it would change nothing. `fac state built` and `fac state
+    /// commit` plan their goals under the log as it stands, read under
+    /// the log's lock, and log the line as planned.
     fn logEvent(session: Session, parsed: Parsed) Error!u8 {
         const ctx = session.ctx;
         const kind = parsed.command.eventKind().?;
-        const goals: ?Goals = if (kind == .built) switch (try session.lookupGoals(parsed)) {
+        const goals: ?Goals = if ((kind == .built or kind == .commit) and parsed.goals.len > 0) switch (try session.lookupGoals(parsed)) {
             .goals => |goals| goals,
             .exit => |code| return code,
         } else null;
@@ -2830,7 +2922,7 @@ const Session = struct {
                 });
             } },
             .unlock => state.Event{ .unlock = try session.findAlternate(parsed.query) orelse return exit_failed },
-            .built => null, // planned once the log is read
+            .built, .commit => null, // planned once the log is read
             else => unreachable, // parse reads every other value
         };
         const path = parsed.state_file orelse default_state_path;
@@ -2847,7 +2939,7 @@ const Session = struct {
         defer if (opened) |file| file.close(ctx.io);
         const bytes = if (opened) |file| try session.readAll(file, path) orelse return exit_failed else "";
         const log = try session.decodeLog(path, bytes) orelse return exit_failed;
-        const event = given orelse try session.builtEvent(log.events, goals.?, parsed.query, parsed.parts) orelse return exit_failed;
+        const event = given orelse try session.builtEvent(kind, log.events, goals, parsed.query, parsed.parts) orelse return exit_failed;
 
         const events = try std.mem.concat(ctx.arena, state.Event, &.{ log.events, &.{event} });
         const targets = try state.undoTargets(ctx.arena, events);
@@ -2862,7 +2954,7 @@ const Session = struct {
                 return exit_failed;
             };
         } else if ((try state.replay(ctx.arena, log.events)).eql(try state.replay(ctx.arena, events))) {
-            return session.emit(LoggedSnapshot{ .path = path, .logged = false, .number = null, .event = line.written(), .undoes = null, .undone_event = null });
+            return session.emit(LoggedSnapshot{ .path = path, .logged = false, .number = null, .event = line.written(), .undoes = null, .undone_event = null, .note = null });
         }
         // Append in the log's own encoding, so a log saved as UTF-16 by
         // PowerShell stays one file in one encoding.
@@ -2916,7 +3008,33 @@ const Session = struct {
             .event = line.written(),
             .undoes = if (cancels) |target| target + 1 else null,
             .undone_event = undone_event,
+            .note = try session.committedNote(log.events, events),
         });
+    }
+
+    /// What a commit holds, or what is left of the committed plan a built
+    /// line is part of; null for any other event.
+    fn committedNote(session: Session, before: []const state.Event, after: []const state.Event) Error!?[]const u8 {
+        const arena = session.ctx.arena;
+        switch (after[after.len - 1]) {
+            .commit => |line| return try arena.print(
+                "Committed: until you log it built, it holds up to {f} MW and {f} from every other plan. Build it, then log it: fac state built",
+                .{ line.power, count(line.nodes.len, "node") },
+            ),
+            .built => |line| {
+                const was = for ((try state.replay(arena, before)).committed) |commit| {
+                    if (commit.line.names(line.goals)) break commit;
+                } else return null;
+                const open = for ((try state.replay(arena, after)).committed) |commit| {
+                    if (commit.line.eql(was.line)) break true;
+                } else false;
+                return if (open)
+                    "Part of your committed plan is built; 'fac state built' logs the rest, or --part <id> one more part."
+                else
+                    "Your committed plan is built in full: plan the next one on top of it.";
+            },
+            else => return null,
+        }
     }
 
     /// The line `goals` make, as fac plans it under `events`: what
@@ -2927,20 +3045,89 @@ const Session = struct {
     /// logged: a part id the plan does not have, nothing left to build,
     /// the line does not fit, or its extractors stand on nodes it did not
     /// pick, since the state sets no origin and radius.
-    fn builtEvent(session: Session, events: []const state.Event, goals: Goals, query: []const u8, part_queries: []const []const u8) Error!?state.Event {
+    fn builtEvent(session: Session, kind: state.Kind, events: []const state.Event, given: ?Goals, typed: []const u8, part_queries: []const []const u8) Error!?state.Event {
         const arena = session.ctx.arena;
         const c = session.data;
         const now = try state.replay(arena, events);
         const defaults = try session.defaultRule() orelse return null;
-        const rated = try arena.alloc(resolve.ItemRate, goals.targets.len);
-        for (goals.targets, goals.rates, rated) |item, rate, *goal| goal.* = .{ .item = item, .per_minute = rate.? }; // parse refuses max here
+        var query = typed;
+        const rated: []resolve.ItemRate = if (given) |goals| rated: {
+            const rated = try arena.alloc(resolve.ItemRate, goals.targets.len);
+            for (goals.targets, goals.rates, rated) |item, rate, *goal| goal.* = .{ .item = item, .per_minute = rate.? }; // parse refuses max here
+            break :rated rated;
+        } else latest: {
+            // `fac state built` alone: the latest committed plan.
+            if (now.committed.len == 0) {
+                _ = try session.fail(.{
+                    .@"error" = .failed,
+                    .message = "nothing was logged: no committed plan is waiting to be built; " ++
+                        "commit one first ('fac state commit <item> <rate>'), or name what you built ('fac state built <item> <rate>')",
+                    .exit_code = exit_failed,
+                    .query = typed,
+                });
+                return null;
+            }
+            const commit = now.committed[now.committed.len - 1];
+            const latest = commit.line;
+            // Nothing of it built since, and all of it built now: the line
+            // is the plan as committed, on the nodes the player built on,
+            // whatever moved since.
+            if (part_queries.len == 0 and commit.since.len == 0) {
+                var draws = state.Draws.of(events) catch unreachable; // the log decoded, so its lines are in bounds
+                draws.add(latest.power) catch {
+                    _ = try session.fail(.{
+                        .@"error" = .failed,
+                        .message = "nothing was logged: the line's numbers grow past what fac computes exactly",
+                        .exit_code = exit_failed,
+                        .query = typed,
+                    });
+                    return null;
+                };
+                return .{ .built = latest };
+            }
+            const rated = try arena.alloc(resolve.ItemRate, latest.goals.len);
+            var words: std.ArrayList(u8) = .empty;
+            for (latest.goals, rated, 0..) |goal, *out, index| {
+                out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+                const item = c.items[goal.item];
+                const name = switch (try c.findItem(arena, item.name)) {
+                    .one => |found| if (found == goal.item) item.name else item.key,
+                    .many, .none => item.key,
+                };
+                try words.print(arena, "{s}{s} {s}", .{ if (index > 0) " " else "", name, try exactRate(arena, goal.per_minute) });
+            }
+            query = words.items;
+            break :latest rated;
+        };
+        const what = if (kind == .commit) "plan" else "line";
         const too_big: Failure = .{
             .@"error" = .failed,
-            .message = "nothing was logged: the line's numbers grow past what fac computes exactly",
+            .message = try arena.print("nothing was logged: the {s}'s numbers grow past what fac computes exactly", .{what}),
             .exit_code = exit_failed,
             .query = query,
         };
-        const planned = session.plannedLine(defaults, now, rated, query, part_queries) catch |err| switch (err) {
+        const built_goals = try arena.alloc(state.Goal, rated.len);
+        for (rated, built_goals) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        if (kind == .commit) for (now.committed) |commit| {
+            if (!commit.line.names(built_goals)) continue;
+            _ = try session.fail(.{
+                .@"error" = .failed,
+                .message = "nothing was logged: this plan is already committed; build it, then log it: fac state built",
+                .exit_code = exit_failed,
+                .query = query,
+            });
+            return null;
+        };
+        // Committed plans of other goals hold their power and nodes.
+        const seen = now.seenBy(arena, built_goals) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                _ = try session.fail(too_big);
+                return null;
+            },
+        };
+        const holding = seen.built.len - now.built.len;
+        const planned = session.plannedLine(defaults, seen, rated, query, part_queries) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.WriteFailed => return error.WriteFailed,
             error.NotPositive => unreachable, // every rate parsed is positive, and so is what a step makes
@@ -2960,7 +3147,7 @@ const Session = struct {
             });
             return null;
         }
-        const limits = session.limitRows(p, now) catch |err| switch (err) {
+        const limits = session.limitRows(p, seen, holding) catch |err| switch (err) {
             error.Overflow, error.DivisionByZero => {
                 _ = try session.fail(too_big);
                 return null;
@@ -2977,7 +3164,7 @@ const Session = struct {
             }
             _ = try session.fail(.{
                 .@"error" = .infeasible,
-                .message = try arena.print("nothing was logged: the line does not fit your state: {s}; log what changed first, such as more power or reach, then the line", .{try std.mem.join(arena, "; ", messages.items)}),
+                .message = try arena.print("nothing was logged: the {s} does not fit your state: {s}; log what changed first, such as more power or reach, then the {s}", .{ what, try std.mem.join(arena, "; ", messages.items), what }),
                 .exit_code = exit_failed,
                 .query = query,
                 .limits = binding.items,
@@ -2990,7 +3177,7 @@ const Session = struct {
                 _ = try session.fail(.{
                     .@"error" = .failed,
                     .message = try arena.print("nothing was logged: the plan does not pick the {s} nodes, since your state sets no origin and radius; " ++
-                        "set them ('fac state origin', 'fac state radius') or claim the nodes you built on ('fac state claim'), then log the line", .{c.items[e.resource].name}),
+                        "set them ('fac state origin', 'fac state radius') or claim the nodes you built on ('fac state claim'), then log the {s}", .{ c.items[e.resource].name, what }),
                     .exit_code = exit_failed,
                     .query = query,
                 });
@@ -3018,7 +3205,7 @@ const Session = struct {
         if (power.order(.int(state.max_power_mw)) == .gt) {
             _ = try session.fail(.{
                 .@"error" = .failed,
-                .message = try arena.print("nothing was logged: the line draws up to {f} MW, more than the {d} MW a state takes", .{ power, state.max_power_mw }),
+                .message = try arena.print("nothing was logged: the {s} draws up to {f} MW, more than the {d} MW a state takes", .{ what, power, state.max_power_mw }),
                 .exit_code = exit_failed,
                 .query = query,
             });
@@ -3031,16 +3218,15 @@ const Session = struct {
                 return null;
             },
         };
-        const built_goals = try arena.alloc(state.Goal, rated.len);
-        for (rated, built_goals) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
-        return .{ .built = .{
+        const line: state.Built = .{
             .goals = built_goals,
             .power = power,
             .nodes = nodes.items,
             .parts = planned.ids,
             .makes = planned.makes,
             .steps = steps,
-        } };
+        };
+        return if (kind == .commit) .{ .commit = line } else .{ .built = line };
     }
 
     const PlannedLine = struct { plan: plan.Plan, ids: []const []const u8, makes: ?[]const state.Goal };
@@ -3252,6 +3438,33 @@ const Session = struct {
             } else .whole;
             row.* = .{ .goals = goals, .power_mw = line.power, .nodes = ids, .share = share, .parts = line.parts, .makes = makes, .steps = steps };
         }
+        const committed = try arena.alloc(StateSnapshot.CommittedPlan, now.committed.len);
+        for (now.committed, committed) |commit, *row| {
+            const line = commit.line;
+            const goals = try arena.alloc(ItemFlow, line.goals.len);
+            for (line.goals, goals) |goal, *flow| {
+                const item = session.data.items[goal.item];
+                flow.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = goal.per_minute };
+            }
+            const ids = try arena.alloc([]const u8, line.nodes.len);
+            for (line.nodes, ids) |index, *id| id.* = session.map.nodes[index].id;
+            if (defaults == null) defaults = try session.defaultRule() orelse return exit_failed;
+            const steps = try arena.alloc(StateSnapshot.CommittedStepRow, line.steps.?.len); // a commit has its steps (`state.log`)
+            for (line.steps.?, steps) |step, *step_row| {
+                const recipe = session.data.recipes[step.recipe];
+                step_row.* = .{
+                    .part = try plan.partIdOfRecipe(arena, session.data, defaults.?, step.recipe),
+                    .state = if (commit.isBuilt(now.built, step.recipe)) .built else .committed,
+                    .recipe = .of(recipe),
+                    .machine = .of(session.data.machines[recipe.machine]),
+                    .machines = step.machines,
+                    .clock_percent = try step.clock.mul(.int(100)),
+                };
+            }
+            var held_nodes: usize = 0;
+            for (line.nodes) |node| held_nodes += @intFromBool(!now.isOccupied(node));
+            row.* = .{ .goals = goals, .power_mw = line.power, .held_power_mw = try now.heldPower(commit), .nodes = ids, .held_nodes = held_nodes, .steps = steps };
+        }
         const built_power = try now.builtPower();
         const unlocked = try arena.dupe(catalog.RecipeIndex, now.unlocked);
         std.mem.sort(catalog.RecipeIndex, unlocked, session.data.recipes, lessRecipeByName);
@@ -3274,6 +3487,7 @@ const Session = struct {
             .built_power_mw = built_power,
             .power_left_mw = if (now.power) |budget| try budget.sub(built_power) else null,
             .built_nodes = try session.stateNodes(now.occupied, origin),
+            .committed = committed,
         });
     }
 
@@ -3335,14 +3549,26 @@ const Session = struct {
             .exit_code = exit_failed,
             .query = parsed.query,
         };
-        const planned = session.planAndSuggest(defaults, now, targets, rates) catch |err| switch (err) {
+        // Committed plans of other goals hold their power and nodes; with
+        // max, every committed plan does, since a plan at its most is of
+        // no rate yet.
+        const at_rates = for (rates) |rate| {
+            if (rate == null) break false;
+        } else true;
+        const named = try arena.alloc(state.Goal, if (at_rates) targets.len else 0);
+        for (named, 0..) |*goal, index| goal.* = .{ .item = targets[index], .per_minute = rates[index].? };
+        const seen = now.seenBy(arena, named) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return session.fail(too_big),
+        };
+        const planned = session.planAndSuggest(defaults, seen, targets, rates) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.NotPositive => unreachable, // parseRate refuses it, and maxRate gives none
             error.Overflow, error.DivisionByZero => return session.fail(too_big),
         };
         const p = planned.plan;
         const snapshot = try arena.create(PlanSnapshot);
-        snapshot.* = session.planSnapshot(p, planned.lift, defaults, now, path, log) catch |err| switch (err) {
+        snapshot.* = session.planSnapshot(p, planned.lift, defaults, now, seen, path, log) catch |err| switch (err) {
             error.Overflow, error.DivisionByZero => return session.fail(too_big),
             else => |e| return e,
         };
@@ -3387,7 +3613,11 @@ const Session = struct {
                 continue;
             };
             const sum = try rates.items[earlier].?.add(goal.rate.?);
-            const label = if (parsed.command == .state_built) "state built" else "plan";
+            const label = switch (parsed.command) {
+                .state_built => "state built",
+                .state_commit => "state commit",
+                else => "plan",
+            };
             if (sum.order(.int(plan.max_rate)) == .gt) return .{ .exit = try session.fail(.{
                 .@"error" = .usage,
                 .message = try arena.print("{s} rates of {s}, named more than once, add up to {f}, past the most fac plans, {d}", .{ label, session.data.items[target].name, sum, plan.max_rate }),
@@ -3433,11 +3663,17 @@ const Session = struct {
         return .{ .plan = p, .lift = try plan.suggest(arena, c, d, session.map, now, p), .none_fits = none_fits };
     }
 
-    fn planSnapshot(session: Session, p: plan.Plan, lift: plan.Suggestions, d: resolve.Defaults, now: state.State, path: []const u8, log: Log) Error!PlanSnapshot {
+    /// `seen` is `now` as the plan sees it (`state.State.seenBy`).
+    fn planSnapshot(session: Session, p: plan.Plan, lift: plan.Suggestions, d: resolve.Defaults, now: state.State, seen: state.State, path: []const u8, log: Log) Error!PlanSnapshot {
         const arena = session.ctx.arena;
         const c = session.data;
         const hundred = Rational.int(100);
 
+        const goal_rates = try arena.alloc(state.Goal, p.goals.len);
+        for (p.goals, goal_rates) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        const committed = for (now.committed) |commit| {
+            if (commit.line.names(goal_rates)) break true;
+        } else false;
         const steps = try arena.alloc(PlanSnapshot.StepRow, p.steps.len);
         for (p.steps, steps) |step, *row| {
             const recipe = c.recipes[step.recipe];
@@ -3457,13 +3693,13 @@ const Session = struct {
                 .outputs = try session.itemFlows(try plan.flows(arena, c, step, .outputs)),
                 .unlocked_alternates = alternates,
                 .part = try plan.partId(arena, c, step.makes[0]),
-                .state = .planned,
+                .state = if (committed) .committed else .planned,
             };
         }
         var parts: std.ArrayList(PlanSnapshot.PartRow) = .empty;
         for (steps) |row| try parts.append(arena, .{
             .id = row.part,
-            .state = .planned,
+            .state = row.state,
             .item = row.makes[0],
             .recipe = row.recipe,
             .machine = row.machine,
@@ -3514,7 +3750,8 @@ const Session = struct {
             if (e.assumed.total() > 0) assumed = true;
         }
 
-        const limits = try session.limitRows(p, now);
+        const holding = seen.built.len - now.built.len;
+        const limits = try session.limitRows(p, seen, holding);
 
         const supply = try arena.alloc(PlanSnapshot.SupplyRow, lift.supply.len);
         for (lift.supply, supply) |lifted, *row| {
@@ -3598,6 +3835,13 @@ const Session = struct {
                 if (now.built.len > p.built.len) "; what the others make is spoken for" else "",
             },
         ));
+        const held_power = try (try seen.builtPower()).sub(try now.builtPower());
+        const held_nodes = seen.occupied.len - now.occupied.len;
+        if (holding > 0) try notes.append(arena, try arena.print(
+            "Your committed plans ({d}) of other goals hold up to {f} MW and {f} for when you build them: this plan gets what is left.",
+            .{ holding, held_power, count(held_nodes, "node") },
+        ));
+        if (committed) try notes.append(arena, "This plan is committed: build it, then log it with 'fac state built', or one part with 'fac state built --part <id>'.");
         if (several_lines) try notes.append(arena, "Some flows need more than one line of your fastest belt or pipe; the Line column says how many.");
 
         const goals = try arena.alloc(PlanSnapshot.GoalRow, p.goals.len);
@@ -3641,6 +3885,9 @@ const Session = struct {
                 .built = now.built.len,
                 .built_power_mw = try now.builtPower(),
                 .built_nodes = now.occupied.len,
+                .committed = now.committed.len,
+                .held_power_mw = held_power,
+                .held_nodes = held_nodes,
             },
             .fits = p.fits(),
             .limits = limits,
@@ -3670,7 +3917,10 @@ const Session = struct {
     }
 
     /// Every limit of `p`, planned under `now`, as a plan shows it.
-    fn limitRows(session: Session, p: plan.Plan, now: state.State) Error![]const PlanSnapshot.LimitRow {
+    /// `holding` of `now`'s built lines are committed plans that hold
+    /// their power and nodes (`state.State.seenBy`).
+    fn limitRows(session: Session, p: plan.Plan, now: state.State, holding: usize) Error![]const PlanSnapshot.LimitRow {
+        const spent = if (holding == 0) "built" else if (holding == now.built.len) "committed" else "built and committed";
         const arena = session.ctx.arena;
         const c = session.data;
         const built_power = try now.builtPower();
@@ -3693,7 +3943,7 @@ const Session = struct {
                     .power => if (now.built.len == 0)
                         try arena.print("power: needs up to {f} MW, budget {f} MW", .{ needed, available })
                     else
-                        try arena.print("power: needs up to {f} MW, {f} MW left of the {f} MW budget after {f} MW built", .{ needed, available, now.power.?, built_power }),
+                        try arena.print("power: needs up to {f} MW, {f} MW left of the {f} MW budget after {f} MW {s}", .{ needed, available, now.power.?, built_power, spent }),
                     .supply => blk: {
                         const resource = c.items[limit.resource.?];
                         const e = for (p.extraction) |e| {
@@ -3710,7 +3960,7 @@ const Session = struct {
                                 !node.position.within(.{ .x = now.origin.?.x, .y = now.origin.?.y, .z = 0 }, now.radius.?)) continue;
                             built_on += 1;
                         }
-                        const besides = if (built_on == 0) "" else try arena.print(", not counting {f}", .{count(built_on, "built-on node")});
+                        const besides = if (built_on == 0) "" else try arena.print(", not counting {f}", .{count(built_on, try arena.print("{s} node", .{if (holding == 0) "built-on" else "built-on or committed"}))});
                         break :blk try arena.print("{s}: needs {f} {s} per minute, {f} {s} with {s}{s}", .{
                             resource.name, needed, resource.form.unit(), limit.available, where, c.machines[e.machine].name, besides,
                         });
@@ -4195,6 +4445,61 @@ test "state commands append events that show replays" {
     }
 }
 
+test "state commit holds a plan's power and nodes for it, and state built alone logs it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = tmp.dir;
+    for ([_][]const [:0]const u8{
+        &.{ "state", "power", "10" },
+        &.{ "state", "origin", "0 / 0" },
+        &.{ "state", "radius", "1000" },
+    }) |args| try testing.expectEqual(exit_ok, (try runInDir(a, dir, args)).code);
+
+    // With nothing committed, built alone logs nothing.
+    const nothing = try runInDir(a, dir, &.{ "state", "built", "--part", "iron-ingot" });
+    try testing.expectEqual(exit_failed, nothing.code);
+    try testing.expect(std.mem.startsWith(u8, nothing.stderr, "fac: nothing was logged: no committed plan is waiting to be built"));
+
+    const committed = try runInDir(a, dir, &.{ "state", "commit", "iron ingot", "45", "--json" });
+    try testing.expectEqual(exit_ok, committed.code);
+    const commit = try std.json.parseFromSliceLeaky(std.json.Value, a, committed.stdout, .{});
+    const event = commit.object.get("event").?.string;
+    try testing.expect(std.mem.startsWith(u8, event, "commit Desc_IronIngot_C 45; steps Recipe_IngotIron_C "));
+    try testing.expect(std.mem.startsWith(u8, commit.object.get("note").?.string, "Committed: until you log it built, it holds up to "));
+    // Once is enough.
+    try testing.expectEqual(exit_failed, (try runInDir(a, dir, &.{ "state", "commit", "iron ingot", "45" })).code);
+
+    // Its own plan shows its parts committed; another plan takes the other
+    // node, under what power the commit leaves.
+    const own = try std.json.parseFromSliceLeaky(std.json.Value, a, (try runInDir(a, dir, &.{ "plan", "iron ingot", "45", "--json" })).stdout, .{});
+    try testing.expectEqualStrings("committed", own.object.get("parts").?.array.items[0].object.get("state").?.string);
+    try testing.expectEqual(@as(i64, 1), own.object.get("state").?.object.get("committed").?.integer);
+    try testing.expectEqualStrings("0", own.object.get("state").?.object.get("held_power_mw_fraction").?.string);
+    const other = try runInDir(a, dir, &.{ "plan", "iron ingot", "30", "--json" });
+    const other_json = try std.json.parseFromSliceLeaky(std.json.Value, a, if (other.code == exit_ok) other.stdout else other.stderr, .{});
+    const whole = if (other.code == exit_ok) other_json.object else other_json.object.get("plan").?.object;
+    try testing.expectEqualStrings("Level.BP_ResourceNode3", whole.get("extraction").?.array.items[0].object.get("nodes").?.array.items[0].object.get("id").?.string);
+    try testing.expectEqual(@as(i64, 1), whole.get("state").?.object.get("held_nodes").?.integer);
+
+    // Built alone logs the committed plan, as committed, and it is done.
+    const built = try runInDir(a, dir, &.{ "state", "built", "--json" });
+    try testing.expectEqual(exit_ok, built.code);
+    const line = (try std.json.parseFromSliceLeaky(std.json.Value, a, built.stdout, .{})).object;
+    try testing.expectEqualStrings(try std.mem.concat(a, u8, &.{ "built", event["commit".len..] }), line.get("event").?.string);
+    try testing.expectEqualStrings("Your committed plan is built in full: plan the next one on top of it.", line.get("note").?.string);
+    const shown = try std.json.parseFromSliceLeaky(std.json.Value, a, (try runInDir(a, dir, &.{ "state", "show", "--json" })).stdout, .{});
+    try testing.expectEqual(@as(usize, 0), shown.object.get("committed").?.array.items.len);
+    try testing.expectEqual(@as(usize, 1), shown.object.get("built").?.array.items.len);
+    try testing.expectEqual(exit_failed, (try runInDir(a, dir, &.{ "state", "built" })).code);
+    // Undo, and the commit holds again.
+    try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "undo" })).code);
+    const undone = try std.json.parseFromSliceLeaky(std.json.Value, a, (try runInDir(a, dir, &.{ "state", "show", "--json" })).stdout, .{});
+    try testing.expectEqual(@as(usize, 1), undone.object.get("committed").?.array.items.len);
+}
+
 test "state built logs a line as planned, and later plans count its power and nodes as spent" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -4379,7 +4684,7 @@ test "state commands refuse bad values, lookups, and logs" {
     defer tmp.cleanup();
     const dir = tmp.dir;
     const usage = [_]struct { args: []const [:0]const u8, message: []const u8 }{
-        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, built, undo, show, log" },
+        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, undo, show, log" },
         .{ .args = &.{ "state", "teir", "3" }, .message = "unknown command 'state teir'" },
         .{ .args = &.{ "state", "tier" }, .message = "'state tier' needs a tier from 0 to 9" },
         .{ .args = &.{ "state", "tier", "10" }, .message = "state tier '10' is not a tier from 0 to 9" },
@@ -4387,7 +4692,8 @@ test "state commands refuse bad values, lookups, and logs" {
         .{ .args = &.{ "state", "undo", "2" }, .message = "'state undo' takes no arguments, but got '2'" },
         .{ .args = &.{ "state", "undo", "--at", "1" }, .message = "'state undo' does not take --at" },
         .{ .args = &.{ "state", "show", "--at", "-1" }, .message = "--at '-1' is not a number of events" },
-        .{ .args = &.{ "state", "built" }, .message = "'state built' needs what you built, as you planned it: an item and its rate per minute" },
+        .{ .args = &.{ "state", "commit" }, .message = "'state commit' needs the plan you will build next: an item and its rate per minute" },
+        .{ .args = &.{ "state", "commit", "iron ingot", "max" }, .message = "state commit rate 'max' is not the rate you will build per minute" },
         .{ .args = &.{ "state", "built", "iron ingot" }, .message = "'state built' needs what you built" },
         .{ .args = &.{ "state", "built", "iron ingot", "max" }, .message = "state built rate 'max' is not the rate you built per minute" },
         .{ .args = &.{ "state", "built", "iron ingot", "x5" }, .message = "state built rate 'x5' is not the rate you built per minute" },
@@ -4496,7 +4802,7 @@ test "help as JSON lists every command and flag" {
         try testing.expectEqual(std.enums.values(Flag).len, flags.len);
     }
     // Help's flag lines name the commands that take a flag, unless all do.
-    try testing.expect(std.mem.find(u8, help_text, "  --json                     Print JSON") != null);
+    try testing.expect(std.mem.find(u8, help_text, "  --json                       Print JSON") != null);
     try testing.expect(std.mem.find(u8, help_text, "recipes: only those made in this machine") != null);
 }
 
@@ -4913,7 +5219,7 @@ fn snapshotForTest(per_minute: Rational, total: Rational, fits: bool, given: Pla
         .unit = "items",
         .per_minute = per_minute,
         .goals = &flow.goals,
-        .state = .{ .path = "fac.state", .exists = false, .events = 0, .power_mw = null, .belt = null, .pipe = null, .origin = null, .radius_m = null, .claimed = 0, .unlocked = 0, .built = 0, .built_power_mw = .zero, .built_nodes = 0 },
+        .state = .{ .path = "fac.state", .exists = false, .events = 0, .power_mw = null, .belt = null, .pipe = null, .origin = null, .radius_m = null, .claimed = 0, .unlocked = 0, .built = 0, .built_power_mw = .zero, .built_nodes = 0, .committed = 0, .held_power_mw = .zero, .held_nodes = 0 },
         .fits = fits,
         .limits = &.{},
         .suggestions = suggestions,

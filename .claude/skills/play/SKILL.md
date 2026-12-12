@@ -4,8 +4,8 @@ description: >-
   Play Satisfactory alongside the player with fac: turn what they say about
   their game into fac's state log, plan goals with `fac plan`, name what
   stops a goal and the smallest step that fixes it, explain a plan as a
-  build list they can follow in game, log what they built, and plan
-  what's next on top of it. Use when the player asks for help
+  build list they can follow in game, commit to the plan they chose, log
+  it built, and plan what's next on top of it. Use when the player asks for help
   planning their factory with fac, starts or sets up a playthrough, tells
   you what they have unlocked or built, asks what's next, what they can
   build, or how to reach a goal (Heavy Modular Frames, Computers, Adaptive Control Units),
@@ -56,7 +56,9 @@ usually how far they will go for ore (the radius, in meters).
 | I'll go about a kilometer | `fac state radius 1000 --json` |
 | I'm using that iron node | `fac state claim <id> --json` (the id from `fac nodes` or a plan) |
 | I unlocked Pure Iron Ingot | `fac state unlock pure iron ingot --json` (alternates only) |
-| I built that plan (5 RIP a minute) | `fac state built rip 5 --json` (section 4) |
+| I'll build that plan (5 RIP a minute) | `fac state commit rip 5 --json` (section 4) |
+| It's built / the screws are up | `fac state built --json` / `fac state built --part screws --json` (section 4) |
+| I built 5 RIP a minute (never committed) | `fac state built rip 5 --json` (section 4) |
 | scratch that | `fac state undo --json` |
 
 Each call echoes the canonical `event` it logged; read it back in plain
@@ -173,21 +175,49 @@ So: "two Miner Mk.1 on the normal coal nodes at -99,604 / -146,823 (563
 m) and -102,630 / -140,320 (627 m), both at 75%; 38 machines in all;
 241 MW at most of your 300." Offer to claim the nodes they will use.
 
-## 4. Burn it down: build, log it as built, then what's next
+## 4. Burn it down: move, plan, commit, build, then what's next
 
-The playthrough is a loop: plan a goal, the player builds it, log it as
-built, then plan what's next on top of what stands. Logging is what makes
-the next plan honest: without it, fac plans from zero and spends the same
-power and nodes twice.
+The playthrough is a loop: move, plan, commit, build. The player checks in
+the plan they chose, builds it, marks that checkpoint built, then explores
+the next plan on top of what stands. Logging is what makes the next plan
+honest: without it, fac plans from zero and spends the same power and
+nodes twice.
 
-1. **Plan** the goal (section 2) and give the build list (section 3).
-2. **Build.** The player builds it in game. Ask them to say when it runs.
-3. **Log it as built**, with the goals and rates they planned:
-   `fac state built rip 5 --json` (or several: `rip 5 rotor 4`). fac
-   plans it again under the state as it stands and logs what that plan
-   spends: its steps (recipe, machines, clock), its power, exactly,
-   and the nodes it picked. Read the line back: "logged: 5 Reinforced
-   Iron Plate a minute, up to 41.5 MW, on the pure iron node at 681.66 m".
+1. **Move.** When they build somewhere new, log where:
+   `fac state origin "<x> / <y>" --json` (and `fac state radius` for how
+   far they will go). Plans then use the real nodes near them.
+2. **Plan** the goal (section 2) and give the build list (section 3).
+3. **Commit** the plan they chose: `fac state commit rip 5 --json` (or
+   several goals: `rip 5 rotor 4`). fac plans it under the state as it
+   stands and records it as it will be built: its steps (recipe, machines,
+   clock), its power, exactly, and the nodes it picked. It must fit, as a
+   built line must. Until it is built it holds its power and nodes from
+   every other plan, so exploring the next plan meanwhile is honest; its
+   own plan shows its parts "committed". Read the line back: "committed: 1
+   Heavy Modular Frame a minute, up to 241.25 MW, on 5 nodes".
+
+<!-- golden: state-commit -->
+```text
+$ fac state commit hmf 1
+Committed: until you log it built, it holds up to 241.25 MW and 5 nodes from every other plan. Build it, then log it: fac state built
+```
+
+4. **Build, then mark it built.** The player builds it in game; ask them
+   to say when it runs. Then `fac state built --json` marks the latest
+   committed plan built, all of it. Built on an output, its inputs are
+   built too. Read the `note` back: whether the committed plan is built
+   in full.
+
+<!-- golden: state-commit-built-rest -->
+```text
+$ fac state built
+Your committed plan is built in full: plan the next one on top of it.
+```
+
+   Nothing committed? `fac state built` alone logs nothing, exit 1: commit
+   first, or name what they built, with the goals and rates they planned:
+   `fac state built rip 5 --json`. fac plans it again under the state as
+   it stands and logs what that plan spends.
 
 <!-- golden: state-built -->
 ```text
@@ -198,6 +228,7 @@ Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; steps Recipe_Ir
    **Built only part of it?** A big plan goes up a piece at a time. Every
    step of `fac plan` is a part with a short id, listed under "Parts, by
    id" (`parts` in JSON). Log the piece that runs by its id:
+   `fac state built --part screws --json` for the committed plan, or
    `fac state built rip 5 --part screws --json`. A part is its step and
    every step that feeds it, at exactly the share they need; repeat
    `--part` for more. An id the plan does not have fails, exit 1, with the
@@ -211,8 +242,9 @@ Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; part screws; ma
 
    Plan the same goals at the same rates again and the built parts show
    "built": fac plans only the rest, on the power and nodes left. Then
-   `fac state built rip 5` without `--part` logs that rest; once all of it
-   is built it logs nothing ("every part of this plan is already built").
+   `fac state built` (or `fac state built rip 5`) without `--part` logs
+   that rest; once all of it is built it logs nothing ("every part of
+   this plan is already built").
 
 <!-- golden: state-built-part-plan -->
 ```text
@@ -220,9 +252,9 @@ Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; part screws; ma
   built    screws                 2 x Constructor at 75%
 ```
 
-4. **What's next.** Plan the next goal. Every plan now gets what is left:
-   the power limit is the budget less the built lines', and their nodes
-   are taken. A goal that fit before may not now, and that is the point:
+5. **What's next.** Explore the next plan on top. Every plan now gets what
+   is left: the power limit is the budget less the built lines' and what
+   committed plans hold, and their nodes are taken. A goal that fit before may not now, and that is the point:
    the player learns "I can't do this yet" before they build it.
 
 <!-- golden: state-built-plan-power -->
@@ -251,8 +283,9 @@ no lower rate to fit. A line logged before fac recorded steps ("whole
 plan, no parts recorded" in `fac state show`) feeds no plan.
 
 `fac state show` lists the built lines, the power they draw and what is
-left, the nodes they stand on, and the built parts by goals and id;
-`fac state undo` takes the last one back. `fac state built` logs nothing, exit 1, when the line does not fit
+left, the nodes they stand on, the built parts by goals and id, and the
+committed plans with each part committed or built;
+`fac state undo` takes the last event back, a commit too. `fac state built` logs nothing, exit 1, when the line does not fit
 (`infeasible`: log the power or reach they added first) or when the state
 sets no origin and radius, so the plan picks no nodes (set them, or claim
 the nodes the line stands on). It takes rates, not `max`: plan `max`
@@ -304,7 +337,8 @@ fac plan computer 1 --json              # exit 0: check its machines' tiers
 fac plan acu 1 --json                   # exit 1: power binds, 706.0125 MW
 fac plan acu max                        # the most that fits, as text
 fac plan rip 5 rotor 4 --json           # a milestone's parts, as one plan
-fac state built rip 5 rotor 4 --json    # once they are built: spent from now on
+fac state commit rip 5 rotor 4 --json   # the plan they will build next: held for it
+fac state built --json                  # once it is built: spent from now on
 ```
 
 <!-- golden: play-acu-max -->

@@ -1,0 +1,16 @@
+# setup: fac state power 300
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 1000
+# setup: fac state commit hmf 1
+$ fac state built
+exit: 0
+--- stdout
+Logged event 5 to fac.state: built Desc_ModularFrameHeavy_C 1; steps Recipe_ModularFrameHeavy_C 1 at 50%, Recipe_EncasedIndustrialBeam_C 1 at 250/3%, Recipe_ModularFrame_C 3 at 250/3%, Recipe_SteelBeam_C 1 at 100%, Recipe_SteelPipe_C 1 at 100%, Recipe_IngotSteel_C 2 at 100%, Recipe_IronPlateReinforced_C 2 at 75%, Recipe_IronPlate_C 3 at 75%, Recipe_Screw_C 6 at 87.5%, Recipe_IronRod_C 6 at 275/3%, Recipe_Concrete_C 2 at 100%, Recipe_IngotIron_C 5 at 100%; power 241.25; nodes BP_ResourceNode122 BP_ResourceNode7_380 BP_ResourceNode123_5084 BP_ResourceNode55_1215 BP_ResourceNode54_833
+Your committed plan is built in full: plan the next one on top of it.
+--- stderr
+--- file fac.state
+power 300
+origin -104,000 / -203,000
+radius 1000
+commit Desc_ModularFrameHeavy_C 1; steps Recipe_ModularFrameHeavy_C 1 at 50%, Recipe_EncasedIndustrialBeam_C 1 at 250/3%, Recipe_ModularFrame_C 3 at 250/3%, Recipe_SteelBeam_C 1 at 100%, Recipe_SteelPipe_C 1 at 100%, Recipe_IngotSteel_C 2 at 100%, Recipe_IronPlateReinforced_C 2 at 75%, Recipe_IronPlate_C 3 at 75%, Recipe_Screw_C 6 at 87.5%, Recipe_IronRod_C 6 at 275/3%, Recipe_Concrete_C 2 at 100%, Recipe_IngotIron_C 5 at 100%; power 241.25; nodes BP_ResourceNode122 BP_ResourceNode7_380 BP_ResourceNode123_5084 BP_ResourceNode55_1215 BP_ResourceNode54_833
+built Desc_ModularFrameHeavy_C 1; steps Recipe_ModularFrameHeavy_C 1 at 50%, Recipe_EncasedIndustrialBeam_C 1 at 250/3%, Recipe_ModularFrame_C 3 at 250/3%, Recipe_SteelBeam_C 1 at 100%, Recipe_SteelPipe_C 1 at 100%, Recipe_IngotSteel_C 2 at 100%, Recipe_IronPlateReinforced_C 2 at 75%, Recipe_IronPlate_C 3 at 75%, Recipe_Screw_C 6 at 87.5%, Recipe_IronRod_C 6 at 275/3%, Recipe_Concrete_C 2 at 100%, Recipe_IngotIron_C 5 at 100%; power 241.25; nodes BP_ResourceNode122 BP_ResourceNode7_380 BP_ResourceNode123_5084 BP_ResourceNode55_1215 BP_ResourceNode54_833

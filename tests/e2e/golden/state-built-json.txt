@@ -10,7 +10,8 @@ exit: 0
   "number": 4,
   "event": "built Desc_IronPlateReinforced_C 5 Desc_Rotor_C 4; steps Recipe_Rotor_C 1 at 100%, Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 4 at 100%, Recipe_IronRod_C 4 at 100%, Recipe_IngotIron_C 4 at 87.5%; power 86.375; nodes BP_ResourceNode123_5084",
   "undoes": null,
-  "undone_event": null
+  "undone_event": null,
+  "note": null
 }
 --- stderr
 --- file fac.state

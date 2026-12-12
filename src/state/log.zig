@@ -2,8 +2,9 @@
 //! its value, such as `tier 3`, `power 300`, `origin -249,899 / -190,381`,
 //! `claim BP_ResourceNode555`, `unlock Recipe_Alternate_PureIronIngot_C`,
 //! `built Desc_IronPlateReinforced_C 5; power 44; nodes BP_ResourceNode462`,
-//! or `undo`. Blank lines and lines starting with `#` are skipped, so the
-//! file is easy to read and edit by hand. Claims and unlocks name exact ids
+//! `commit`, which reads as `built` does, or `undo`. Blank lines and lines
+//! starting with `#` are skipped, so the file is easy to read and edit by
+//! hand. Claims and unlocks name exact ids
 //! and keys, which fac writes after resolving the player's loose names, so
 //! a log replays the same everywhere.
 //!
@@ -75,10 +76,13 @@ pub fn decode(arena: Allocator, bytes: []const u8, world: World, diagnostic: *Di
             diagnostic.line = number;
             return err;
         };
-        if (event == .built) draws.add(event.built.power) catch {
-            diagnostic.line = number;
-            return refuse(arena, &diagnostic.detail, "built: power {f} and the built lines before it add past what fac computes exactly; write it as a decimal of at most 6 places, rounded up", .{event.built.power.exact()});
-        };
+        switch (event) {
+            .built, .commit => |logged| draws.add(logged.power) catch {
+                diagnostic.line = number;
+                return refuse(arena, &diagnostic.detail, "{t}: power {f} and the built and committed lines before it add past what fac computes exactly; write it as a decimal of at most 6 places, rounded up", .{ event, logged.power.exact() });
+            },
+            else => {},
+        }
         try events.append(arena, event);
     }
     return events.items;
@@ -190,7 +194,13 @@ fn decodeLine(arena: Allocator, line: []const u8, text_name: []const u8, world: 
                 return refuse(arena, detail, "claim '{f}' is not the id of a map node", .{shown(value)});
             return .{ .claim = node };
         },
-        .built => return .{ .built = try decodeBuilt(arena, value, world, detail) },
+        .built => return .{ .built = try decodeBuilt(arena, value, world, detail, "built") },
+        .commit => {
+            const commit = try decodeBuilt(arena, value, world, detail, "commit");
+            if (commit.steps == null) return refuse(arena, detail, "commit needs the steps of its plan: 'steps <steps>', or none", .{});
+            if (commit.parts.len > 0) return refuse(arena, detail, "commit takes no part: a commit is the rest of its plan", .{});
+            return .{ .commit = commit };
+        },
         .unlock => {
             const recipe = world.recipeByKey(value) orelse
                 return refuse(arena, detail, "unlock '{f}' is not the key of a recipe", .{shown(value)});
@@ -209,10 +219,10 @@ fn decodeLine(arena: Allocator, line: []const u8, text_name: []const u8, world: 
 /// each `<recipe key> <machines> at <clock>%`, comma-separated, or
 /// `none`; and for a line of some parts only, `part <id> ...` and
 /// `makes <item key> <amount> ...`.
-fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]const u8) DecodeError!state.Built {
+fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]const u8, label: []const u8) DecodeError!state.Built {
     var parts = std.mem.splitScalar(u8, value, ';');
-    const goals = try decodeGoals(arena, parts.first(), world, detail, "built", .rate);
-    if (goals.len == 0) return refuse(arena, detail, "built needs what it makes, each an item key and its rate: {s}", .{built_example});
+    const goals = try decodeGoals(arena, parts.first(), world, detail, label, .rate);
+    if (goals.len == 0) return refuse(arena, detail, "{s} needs what it makes, each an item key and its rate: {s}", .{ label, built_example });
     var power: ?Rational = null;
     var nodes: ?[]const state.NodeIndex = null;
     var ids: ?[]const []const u8 = null;
@@ -224,43 +234,43 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
         const name = part[0..space];
         const rest = std.mem.trim(u8, part[space..], " \t");
         if (std.mem.eql(u8, name, "power")) {
-            if (power != null) return refuse(arena, detail, "built: power is given twice", .{});
+            if (power != null) return refuse(arena, detail, "{s}: power is given twice", .{label});
             power = state.parseDraw(rest) orelse
-                return refuse(arena, detail, "built: power '{f}' is not {s}", .{ shown(rest), draw_expected });
+                return refuse(arena, detail, "{s}: power '{f}' is not {s}", .{ label, shown(rest), draw_expected });
         } else if (std.mem.eql(u8, name, "nodes")) {
-            if (nodes != null) return refuse(arena, detail, "built: nodes are given twice", .{});
+            if (nodes != null) return refuse(arena, detail, "{s}: nodes are given twice", .{label});
             var list: std.ArrayList(state.NodeIndex) = .empty;
             var words = std.mem.tokenizeAny(u8, rest, " \t");
             while (words.next()) |id| {
                 try list.append(arena, world.nodeById(id) orelse
-                    return refuse(arena, detail, "built: node '{f}' is not the id of a map node", .{shown(id)}));
+                    return refuse(arena, detail, "{s}: node '{f}' is not the id of a map node", .{ label, shown(id) }));
             }
-            if (list.items.len == 0) return refuse(arena, detail, "built: nodes needs at least one node id", .{});
+            if (list.items.len == 0) return refuse(arena, detail, "{s}: nodes needs at least one node id", .{label});
             nodes = list.items;
         } else if (std.mem.eql(u8, name, "part")) {
-            if (ids != null) return refuse(arena, detail, "built: part is given twice", .{});
+            if (ids != null) return refuse(arena, detail, "{s}: part is given twice", .{label});
             var list: std.ArrayList([]const u8) = .empty;
             var words = std.mem.tokenizeAny(u8, rest, " \t");
             while (words.next()) |id| {
-                if (!state.isPartId(id)) return refuse(arena, detail, "built: part '{f}' is not a part id, such as iron-plate", .{shown(id)});
+                if (!state.isPartId(id)) return refuse(arena, detail, "{s}: part '{f}' is not a part id, such as iron-plate", .{ label, shown(id) });
                 try list.append(arena, id);
             }
-            if (list.items.len == 0) return refuse(arena, detail, "built: part needs at least one part id", .{});
+            if (list.items.len == 0) return refuse(arena, detail, "{s}: part needs at least one part id", .{label});
             ids = list.items;
         } else if (std.mem.eql(u8, name, "makes")) {
-            if (makes != null) return refuse(arena, detail, "built: makes is given twice", .{});
-            makes = try decodeGoals(arena, rest, world, detail, "built: makes", .amount);
-            if (makes.?.len == 0) return refuse(arena, detail, "built: makes needs an item key and its amount per minute", .{});
+            if (makes != null) return refuse(arena, detail, "{s}: makes is given twice", .{label});
+            makes = try decodeGoals(arena, rest, world, detail, try std.fmt.allocPrint(arena, "{s}: makes", .{label}), .amount);
+            if (makes.?.len == 0) return refuse(arena, detail, "{s}: makes needs an item key and its amount per minute", .{label});
         } else if (std.mem.eql(u8, name, "steps")) {
-            if (steps != null) return refuse(arena, detail, "built: steps are given twice", .{});
-            steps = try decodeSteps(arena, rest, world, detail);
-        } else return refuse(arena, detail, "built: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', or 'makes <items>': {s}", .{ shown(part), built_example });
+            if (steps != null) return refuse(arena, detail, "{s}: steps are given twice", .{label});
+            steps = try decodeSteps(arena, rest, world, detail, label);
+        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', or 'makes <items>': {s}", .{ label, shown(part), built_example });
     }
-    if ((ids == null) != (makes == null)) return refuse(arena, detail, "built: part and makes go together: the parts, and what they make", .{});
-    if (ids != null and steps == null) return refuse(arena, detail, "built: part needs the steps built", .{});
+    if ((ids == null) != (makes == null)) return refuse(arena, detail, "{s}: part and makes go together: the parts, and what they make", .{label});
+    if (ids != null and steps == null) return refuse(arena, detail, "{s}: part needs the steps built", .{label});
     return .{
         .goals = goals,
-        .power = power orelse return refuse(arena, detail, "built needs the power it draws: {s}", .{built_example}),
+        .power = power orelse return refuse(arena, detail, "{s} needs the power it draws: {s}", .{ label, built_example }),
         .nodes = nodes orelse &.{},
         .parts = ids orelse &.{},
         .makes = makes,
@@ -289,7 +299,7 @@ fn decodeGoals(arena: Allocator, text: []const u8, world: World, detail: *[]cons
 
 /// A built line's steps: `none`, or each `<recipe key> <machines> at
 /// <clock>%`, comma-separated.
-fn decodeSteps(arena: Allocator, text: []const u8, world: World, detail: *[]const u8) DecodeError![]const state.BuiltStep {
+fn decodeSteps(arena: Allocator, text: []const u8, world: World, detail: *[]const u8, label: []const u8) DecodeError![]const state.BuiltStep {
     if (std.mem.eql(u8, text, "none")) return &.{};
     var steps: std.ArrayList(state.BuiltStep) = .empty;
     var list = std.mem.splitScalar(u8, text, ',');
@@ -297,22 +307,22 @@ fn decodeSteps(arena: Allocator, text: []const u8, world: World, detail: *[]cons
         const step = std.mem.trim(u8, raw, " \t");
         var words = std.mem.tokenizeAny(u8, step, " \t");
         const key = words.next() orelse
-            return refuse(arena, detail, "built: steps needs each step as '<recipe key> <machines> at <clock>%', or none", .{});
+            return refuse(arena, detail, "{s}: steps needs each step as '<recipe key> <machines> at <clock>%', or none", .{label});
         const recipe = world.recipeByKey(key) orelse
-            return refuse(arena, detail, "built: step '{f}' is not the key of a recipe", .{shown(key)});
+            return refuse(arena, detail, "{s}: step '{f}' is not the key of a recipe", .{ label, shown(key) });
         const count_text = words.next() orelse "";
         const at = words.next() orelse "";
         const clock_text = words.next() orelse "";
         if (words.next() != null or !std.mem.eql(u8, at, "at") or !std.mem.endsWith(u8, clock_text, "%"))
-            return refuse(arena, detail, "built: step '{f}' is not '<recipe key> <machines> at <clock>%'", .{shown(step)});
+            return refuse(arena, detail, "{s}: step '{f}' is not '<recipe key> <machines> at <clock>%'", .{ label, shown(step) });
         const machines = parseMachines(count_text) orelse
-            return refuse(arena, detail, "built: step {s} has '{f}' machines, not a whole number from 1 to {d}", .{ key, shown(count_text), state.max_step_machines });
+            return refuse(arena, detail, "{s}: step {s} has '{f}' machines, not a whole number from 1 to {d}", .{ label, key, shown(count_text), state.max_step_machines });
         const percent = state.parseAmount(clock_text[0 .. clock_text.len - 1]) orelse
-            return refuse(arena, detail, "built: step {s} at '{f}' is not a clock above 0% and at most 100%", .{ key, shown(clock_text) });
+            return refuse(arena, detail, "{s}: step {s} at '{f}' is not a clock above 0% and at most 100%", .{ label, key, shown(clock_text) });
         if (percent.order(.int(100)) == .gt)
-            return refuse(arena, detail, "built: step {s} at '{f}' is not a clock above 0% and at most 100%", .{ key, shown(clock_text) });
+            return refuse(arena, detail, "{s}: step {s} at '{f}' is not a clock above 0% and at most 100%", .{ label, key, shown(clock_text) });
         const clock = percent.div(.int(100)) catch
-            return refuse(arena, detail, "built: step {s} at '{f}' is a clock finer than fac computes exactly", .{ key, shown(clock_text) });
+            return refuse(arena, detail, "{s}: step {s} at '{f}' is a clock finer than fac computes exactly", .{ label, key, shown(clock_text) });
         try steps.append(arena, .{ .recipe = recipe, .machines = machines, .clock = clock });
     }
     return steps.items;
@@ -379,7 +389,7 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
         .radius => |cm| try writer.print(" {f}", .{map_point.cmToMeters(cm) catch unreachable}), // cm / 100 is in range
         .claim => |node| try writer.print(" {s}", .{world.nodes[node].id}),
         .unlock => |recipe| try writer.print(" {s}", .{world.recipes[recipe].key}),
-        .built => |line| {
+        .built, .commit => |line| {
             for (line.goals) |goal| {
                 try writer.print(" {s} ", .{world.items[goal.item].key});
                 try writeRate(writer, goal.per_minute);
@@ -505,7 +515,7 @@ test "UTF-16 a log cannot decode is refused with its line" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     // A UTF-16 file that decodes is still a log: a bad event keeps its line.
-    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, built, and undo");
+    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, and undo");
     // A comment may hold a lone surrogate, as a UTF-8 comment may hold bad bytes.
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "\xFF\xFE#\x00\x00\xD8\n\x00t\x00i\x00e\x00r\x00 \x003\x00"));
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "#\xff\ntier 3"));
@@ -572,7 +582,7 @@ test "a built line's power is exact: a fraction where it is no short decimal, an
     try expectEvents(&.{.{ .built = old }}, try decodeForTest(a, "built Desc_IronPlate_C 5; part x; makes Desc_IronIngot_C 5; steps Recipe_IngotIron_C 3 at 800/9%; power 26.666667"));
     // Powers whose sum, or the budget less it, would pass what fac
     // computes are refused with their line, not replayed into an overflow.
-    try expectRefused("built Desc_IronPlate_C 5; power 1/7919\nbuilt Desc_IronPlate_C 5; power 1/7907\n", 2, "built: power 1/7907 and the built lines before it add past what fac computes exactly; write it as a decimal of at most 6 places, rounded up");
+    try expectRefused("built Desc_IronPlate_C 5; power 1/7919\nbuilt Desc_IronPlate_C 5; power 1/7907\n", 2, "built: power 1/7907 and the built and committed lines before it add past what fac computes exactly; write it as a decimal of at most 6 places, rounded up");
 }
 
 test "a built line that does not read is refused with why" {
@@ -637,7 +647,7 @@ test "a line logged before parts reads as it did: no steps, no parts" {
 }
 
 test "a bad line is refused with its number and why" {
-    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, built, and undo");
+    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, and undo");
     try expectRefused("tier 12", 1, "tier '12' is not a tier from 0 to 9");
     try expectRefused("tier", 1, "tier '' is not a tier from 0 to 9");
     try expectRefused("\n\nbelt mk2", 3, "belt 'mk2' is not a belt Mk from 1 to 6");
@@ -740,4 +750,21 @@ test "property: random bytes and mutated logs never crash the decoder" {
                 (diagnostic.line > 0 or std.mem.startsWith(u8, buffer[0..len], "\xFF\xFE\x00\x00"))),
         }
     }
+}
+
+test "a commit reads and writes as a built line does, with its steps and no parts" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var text: std.Io.Writer.Allocating = .init(a);
+    try writeEvent(&text.writer, .{ .commit = state.test_built[3] }, test_world);
+    try testing.expectEqualStrings("commit Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%, Recipe_IngotIron_C 1 at 100%; power 44; nodes BP_ResourceNode2", text.written());
+    try expectEvents(&.{.{ .commit = state.test_built[3] }}, try decodeForTest(a, text.written()));
+    // Its problems name it, and it needs its steps, with no part.
+    try expectRefused("commit Desc_IronPlate_C 5; power -4; steps none", 1, "commit: power '-4' is not a power in MW from 0 to 10000000, as a decimal or a fraction such as 80/3");
+    try expectRefused("commit Desc_IronPlate_C 5; power 4; steps Recipe_Plate_C 1 at 50%", 1, "commit: step 'Recipe_Plate_C' is not the key of a recipe");
+    try expectRefused("commit Desc_IronPlate_C 5; power 4", 1, "commit needs the steps of its plan: 'steps <steps>', or none");
+    try expectRefused("commit Desc_IronPlate_C 5; part x; makes Desc_IronIngot_C 5; steps Recipe_IngotIron_C 1 at 100%; power 4", 1, "commit takes no part: a commit is the rest of its plan");
+    // Its power counts toward the bound built lines share.
+    try expectRefused("commit Desc_IronPlate_C 5; power 1/7919; steps none\nbuilt Desc_IronPlate_C 5; power 1/7907\n", 2, "built: power 1/7907 and the built and committed lines before it add past what fac computes exactly; write it as a decimal of at most 6 places, rounded up");
 }

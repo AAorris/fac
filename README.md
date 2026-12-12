@@ -50,12 +50,17 @@ them as one factory, with what both need made once and one power total.
 `fac help` lists every command; `fac state undo` takes back the last
 change.
 
-Once you have built a plan, log it, and plan what's next on what is left:
+The loop is move, plan, commit, build: commit to the plan you chose, build
+it, mark it built, and plan what's next on what is left:
 
 ```sh
-fac state built heavy modular frame 1     # its power and nodes are spent now
+fac state commit hmf 1                    # the plan you will build next: held for it
+fac state built                           # built: its power and nodes are spent now
 fac plan computer 1                       # planned on the power and nodes left
 ```
+
+Without a commit, name what you built: `fac state built heavy modular
+frame 1`.
 
 A built line keeps its power and its nodes, so the next plan says when
 the factory on the ground has no room for it yet. What a built line makes
@@ -65,7 +70,7 @@ Built only part of a plan so far? Each step in `fac plan` is a part with
 an id; log the part that runs, and plan the rest:
 
 ```sh
-fac state built heavy modular frame 1 --part steel-beam   # that step and all that feeds it
+fac state built --part steel-beam                         # that step of the committed plan, and all that feeds it
 fac plan heavy modular frame 1                            # the same goal: only the rest is planned
 ```
 

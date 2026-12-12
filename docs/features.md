@@ -270,6 +270,43 @@ Power   90 MW, up to 86.375 MW built, 3.625 MW left
 
 Cases: `state-built`, `state-built-json`, `state-built-plan-power`, `state-built-plan-node`, `state-built-show`, `state-built-show-json`, `state-built-undo`, `state-built-undone-plan`, `state-built-not-fit`, `state-built-not-fit-json`, `state-built-no-reach`, `state-built-not-found`, `state-built-bad-log`, `error-state-built-max`, `state-built-part`, `state-built-part-json`, `state-built-part-nested`, `state-built-part-plan`, `state-built-part-plan-json`, `state-built-part-rest`, `state-built-part-show`, `state-built-part-show-json`, `state-built-part-all-built`, `state-built-part-already`, `state-built-part-not-found`, `state-built-part-not-found-json`, `state-built-part-near`, `state-built-part-undo`, `state-built-old-line-show`, `state-built-old-line-plan`, `state-built-parts-add-up`, `state-built-parts-add-up-log`, `state-built-rounded-power-show`, `state-built-power-rounded-when-too-fine`
 
+## Commit, build, and plan on top
+
+The play loop: move (`state origin`), plan, commit, build (`state built`),
+then explore the next plan on top. `state commit` logs the plan you will
+build next, recorded as a built line is (goals, steps, power, nodes), and
+it must fit. Until it is built, it holds its power and nodes from every
+other plan; its own plan shows its parts `committed`, and `state show`
+lists them. `state built` with no goals marks the latest committed plan
+built, all of it, as committed (on its nodes, wherever you moved since),
+or with `--part <id>` that part and every part that feeds it; built on an
+output, its inputs are built too.
+
+<!-- golden: state-commit-built-rest -->
+```text
+$ fac state power 300
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 1000
+$ fac state commit hmf 1
+$ fac state built --part modular-frame
+$ fac state built
+Your committed plan is built in full: plan the next one on top of it.
+```
+
+A committed plan holds what it has left from the next plan you explore:
+
+<!-- golden: state-commit-plan-other -->
+```text
+$ fac state power 90
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 1000
+$ fac state commit rip 5
+$ fac plan rotor 4
+  fits  power: needs up to 44.875 MW, 48.5 MW left of the 90 MW budget after 41.5 MW committed
+```
+
+Cases: `state-commit`, `state-commit-json`, `state-commit-built`, `state-commit-built-after-move`, `state-commit-built-json`, `state-commit-built-part`, `state-commit-built-rest`, `state-commit-show`, `state-commit-show-json`, `state-commit-plan`, `state-commit-plan-other`, `state-commit-plan-other-json`, `state-commit-not-fit`, `state-commit-not-fit-json`, `state-commit-twice`, `state-commit-undo`, `state-built-nothing-committed`, `state-built-nothing-committed-json`, `state-commit-bad-log`, `error-state-commit-max`
+
 ## Usage errors and the JSON contract
 
 Usage errors exit 2 and print nothing on stdout. With `--json`, every
