@@ -47,6 +47,19 @@ test "every machine has a size, and every size names a machine" {
     try testing.expectEqual(dataset.machines.len, fac.catalog.machine_sizes.len);
 }
 
+test "every machine has a box, centred exactly on its point" {
+    const space = fac.space;
+    var layout: [dataset.machines.len]space.Placement = undefined;
+    for (&layout, 0..) |*p, i| p.* = .{ .machine = @intCast(i), .at = .zero, .yaw = @fromBackingInt(@intCast(i % 4)) };
+    const boxes = try space.boxes(testing.allocator, dataset.machines, &layout);
+    defer testing.allocator.free(boxes);
+    for (boxes) |box| {
+        try testing.expectEqual(-box.min.x, box.max.x);
+        try testing.expectEqual(-box.min.y, box.max.y);
+        try testing.expectEqual(@as(i64, 0), box.min.z);
+    }
+}
+
 fn itemIndex(c: fac.catalog.Catalog, key: []const u8) !fac.catalog.ItemIndex {
     return fac.catalog.indexOfKey(fac.catalog.Item, c.items, key) orelse error.TestUnexpectedResult;
 }

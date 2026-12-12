@@ -60,7 +60,7 @@ cases, and its properties are tested.
 | 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; tiers and unlocks wait for step 4 |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, and power; unlocks wait for step 4 |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
-| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | |
+| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | Started: machine sizes and space's observations (library only) |
 
 ### Why step 3 comes before any planner
 
@@ -308,6 +308,40 @@ loose match always wins, so initials never change what a name already
 meant (property tested), and initials several names share are `ambiguous`
 with every match.
 
+### How step 9 starts: space
+
+Layout starts with a building block, not a layout engine: accurate
+observations of where machines stand, made available for the
+arrangements built on top later (`src/space/`, library only, no command
+yet).
+
+- **The frame** is the game's own: whole centimeters, x and y
+  horizontal, z up, as the map's positions are. No rational is needed;
+  nothing here divides.
+- **A placement** is a machine, the centre of its base, and a yaw in
+  quarter turns only (the steps the game snaps to on foundations). A
+  layout is a slice of placements; turning or moving one is a pure
+  function, and turning a whole layout about a pivot turns each yaw too.
+- **A box** is derived from a placement and the machine's size, never
+  stored: centred across the floor, rising from it, half-open, so
+  machines that only touch do not overlap. A quarter turn swaps width
+  and length. Every size is even, so every box is centred exactly.
+- **Observations**: which boxes overlap (every pair, in a fixed order),
+  the box around them all, how many 8 m foundation squares they stand
+  over, the least pitch of a row (whole meters), and the least floor
+  height that clears them (whole meters), plus snapping a point to a
+  grid. Moving, turning, and snapping have no caller in fac yet: they
+  are the primitives the design asked for, there for arrangements.
+- **Property tested**: four quarter turns are the identity; overlap is
+  symmetric; moving or turning a whole layout keeps which machines
+  overlap; a row at the least pitch never overlaps and 1 m closer always
+  does, for every machine, yaw, and axis; bounds hold every box and
+  nothing more; foundations match a brute-force count.
+
+Next come arrangements (rows, grids, pairs, floors, stacks) and a
+command to show them, then ports and manifolds, which need port
+positions fac does not have.
+
 ### Known gaps in the data
 
 These are true of docs.json as fac reads it today. Each must be handled
@@ -329,7 +363,7 @@ before the level named.
   row per machine; the wiki shows none for Converter, Packager, and
   Quantum Encoder, whose rows come from satisfactory-calculator.com).
   `src/dataset_test.zig` fails when a machine has no size. Step 9's
-  layouts build on these.
+  layouts build on these, through `src/space/`.
 
 And of mapdata.json, found when fac learned the map:
 
@@ -393,7 +427,8 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 ### Q4 Architecture
 
 - **Q4.1** Dependencies point one way: `core` ← `catalog` ← `docs`,
-  `mapdata`, `resolve`, and `state` ← `plan` ← `cli` ← `main.zig`.
+  `mapdata`, `resolve`, and `state` ← `plan` ← `cli` ← `main.zig`;
+  `space` depends on `core` and `catalog` only.
   `catalog` never parses bytes; decoders never print and never import each
   other; `cli` never decodes a file's format itself: it reads and appends
   the state log's bytes, and `state` decodes them.
