@@ -101,8 +101,10 @@ reached only through its front door.
 ## Data
 
 fac's data is the IR, `src/data/fac.zon`: only the facts fac uses (items,
-recipes, machines; each map node's resource, purity, position, and well),
-written as ZON and committed. fac imports it at compile time, so building and
+recipes, machines; each map node's resource, purity, position, and well;
+the schematics that unlock recipes and machines, with their kind, tier, and
+requirements; belt and pipe tiers with their rates), written as ZON and
+committed. fac imports it at compile time, so building and
 running fac needs nothing else, and the binary carries constant data with no
 decoding at startup.
 

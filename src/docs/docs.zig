@@ -54,7 +54,14 @@ pub fn decode(arena: Allocator, bytes: []const u8, diagnostic: *Diagnostic) Deco
     const items = try buildItems(arena, groups, diagnostic);
     const machines = try buildMachines(arena, groups, items, diagnostic);
     const recipes = try buildRecipes(arena, groups, items, machines, diagnostic);
-    return Catalog.init(arena, items, recipes, machines);
+    const belts = try buildTransports(arena, groups.get(.belt), .belt, diagnostic);
+    const pipes = try buildTransports(arena, groups.get(.pipe), .pipe, diagnostic);
+    const unlocks = try linkUnlocks(arena, groups, recipes, machines, belts, pipes, diagnostic);
+    var catalog_ = try Catalog.init(arena, items, unlocks.recipes, unlocks.machines);
+    catalog_.schematics = unlocks.schematics;
+    catalog_.belts = unlocks.belts;
+    catalog_.pipes = unlocks.pipes;
+    return catalog_;
 }
 
 /// docs.json ships as UTF-16 LE with a byte order mark. UTF-8, with or
@@ -86,6 +93,10 @@ const Group = enum {
     node_extractor,
     well_extractor,
     water_extractor,
+    /// Unlocks and logistics (ROADMAP.md step 4).
+    schematic,
+    belt,
+    pipe,
 
     fn of(native_class: []const u8) ?Group {
         const table = [_]struct { []const u8, Group }{
@@ -106,6 +117,9 @@ const Group = enum {
             .{ "FGBuildableResourceExtractor", .node_extractor },
             .{ "FGBuildableFrackingExtractor", .well_extractor },
             .{ "FGBuildableWaterPump", .water_extractor },
+            .{ "FGSchematic", .schematic },
+            .{ "FGBuildableConveyorBelt", .belt },
+            .{ "FGBuildablePipeline", .pipe },
         };
         for (table) |entry| if (std.mem.eql(u8, entry[0], native_class)) return entry[1];
         return null;
@@ -126,6 +140,48 @@ const Record = struct {
     fn key(record: Record) []const u8 {
         return record.get("ClassName") orelse "";
     }
+
+    /// The objects of a flattened array field (`readNested`), each as the
+    /// run of fields it holds, in file order.
+    fn objects(record: Record, field: []const u8) Objects {
+        return .{ .fields = record.fields, .field = field };
+    }
+
+    const Objects = struct {
+        fields: []const Field,
+        field: []const u8,
+        index: usize = 0,
+
+        /// The next object's fields, named without the `field.` prefix.
+        fn next(it: *Objects) ?Object {
+            while (it.index < it.fields.len) : (it.index += 1) {
+                if (isOpen(it.fields[it.index].key, it.field)) break;
+            } else return null;
+            const start = it.index + 1;
+            it.index = start;
+            while (it.index < it.fields.len and !isOpen(it.fields[it.index].key, it.field)) it.index += 1;
+            return .{ .fields = it.fields[start..it.index], .field = it.field };
+        }
+
+        fn isOpen(name: []const u8, field: []const u8) bool {
+            return name.len == field.len + 1 and std.mem.startsWith(u8, name, field) and name[field.len] == '[';
+        }
+    };
+
+    const Object = struct {
+        fields: []const Field,
+        field: []const u8,
+
+        fn get(object: Object, name: []const u8) ?[]const u8 {
+            for (object.fields) |f| {
+                if (f.key.len == object.field.len + 1 + name.len and
+                    std.mem.startsWith(u8, f.key, object.field) and
+                    f.key[object.field.len] == '.' and
+                    std.mem.endsWith(u8, f.key, name)) return f.value;
+            }
+            return null;
+        }
+    };
 
     /// The field's value, or `error.MissingField` with `diagnostic` set.
     fn require(record: Record, field: []const u8, diagnostic: *Diagnostic) DecodeError![]const u8 {
@@ -168,20 +224,52 @@ fn readGroups(arena: Allocator, text: []const u8, diagnostic: *Diagnostic) Decod
     return groups;
 }
 
-/// Reads an array of class objects. Fields whose values are not strings are
-/// skipped: docs.json writes every property fac reads as a string.
+/// Reads an array of class objects. docs.json writes nearly every property
+/// as a string; the few written as arrays of objects, such as a schematic's
+/// `mUnlocks`, are flattened (`readNested`). Other values are skipped.
 fn readClasses(r: *JsonReader, out: *std.ArrayList(Record)) DecodeError!void {
     try r.expect(.array_begin);
     while (try r.nextObject()) {
         var fields: std.ArrayList(Record.Field) = .empty;
         while (try r.objectKey()) |key| {
-            if (try r.peek() != .string) {
-                try r.skip();
-                continue;
+            switch (try r.peek()) {
+                .string => try fields.append(r.arena, .{ .key = key, .value = try r.string() }),
+                .array_begin => try readNested(r, key, &fields),
+                else => try r.skip(),
             }
-            try fields.append(r.arena, .{ .key = key, .value = try r.string() });
         }
         try out.append(r.arena, .{ .fields = try fields.toOwnedSlice(r.arena) });
+    }
+}
+
+/// Flattens an array of objects such as
+/// `"mUnlocks": [{"Class": "BP_UnlockRecipe_C", "mRecipes": "(...)"}]`:
+/// each object opens with a field named `mUnlocks[`, then its string fields
+/// follow as `mUnlocks.Class`, `mUnlocks.mRecipes`, so a reader can tell the
+/// objects apart (`Record.objects`). Elements that are not objects, and
+/// values in them that are not strings, are skipped.
+fn readNested(r: *JsonReader, field: []const u8, fields: *std.ArrayList(Record.Field)) DecodeError!void {
+    try r.expect(.array_begin);
+    const open = try r.arena.print("{s}[", .{field});
+    while (true) {
+        switch (try r.peek()) {
+            .array_end => {
+                _ = try r.token();
+                return;
+            },
+            .object_begin => {
+                _ = try r.token();
+                try fields.append(r.arena, .{ .key = open, .value = "" });
+                while (try r.objectKey()) |inner| {
+                    if (try r.peek() != .string) {
+                        try r.skip();
+                        continue;
+                    }
+                    try fields.append(r.arena, .{ .key = try r.arena.print("{s}.{s}", .{ field, inner }), .value = try r.string() });
+                }
+            },
+            else => try r.skip(),
+        }
     }
 }
 
@@ -423,6 +511,267 @@ fn buildRecipes(
     return recipes.items;
 }
 
+/// Reads conveyor belts or pipelines. docs.json gives a belt's `mSpeed` as
+/// twice the items it carries per minute (Mk.1's 120 is the game's 60, Mk.6's
+/// 2400 its 1200), and a pipeline's `mFlowLimit` in cubic meters per second.
+fn buildTransports(
+    arena: Allocator,
+    records: []const Record,
+    comptime kind: enum { belt, pipe },
+    diagnostic: *Diagnostic,
+) DecodeError![]const catalog.Transport {
+    var list: std.ArrayList(catalog.Transport) = .empty;
+    for (records) |record| {
+        const per_minute = switch (kind) {
+            .belt => try checked((try parseRational(try record.require("mSpeed", diagnostic))).div(Rational.int(2))),
+            .pipe => try checked((try parseRational(try record.require("mFlowLimit", diagnostic))).mul(Rational.int(60))),
+        };
+        if (!per_minute.isPositive()) return error.InvalidValue;
+        try list.append(arena, .{
+            .key = try record.require("ClassName", diagnostic),
+            .name = try record.require("mDisplayName", diagnostic),
+            .per_minute = per_minute,
+        });
+    }
+    if (list.items.len > std.math.maxInt(u16)) return error.UnexpectedShape;
+    try sortUnique(catalog.Transport, list.items, diagnostic);
+    return list.items;
+}
+
+const Unlocks = struct {
+    recipes: []const Recipe,
+    machines: []const Machine,
+    belts: []const catalog.Transport,
+    pipes: []const catalog.Transport,
+    schematics: []const catalog.Schematic,
+};
+
+/// A record with its key as a field, so the sorted-list helpers apply.
+const Keyed = struct { key: []const u8, record: Record };
+
+fn keyedSorted(arena: Allocator, records: []const Record, diagnostic: *Diagnostic) DecodeError![]Keyed {
+    const keyed = try arena.alloc(Keyed, records.len);
+    for (records, keyed) |record, *out| out.* = .{ .key = try record.require("ClassName", diagnostic), .record = record };
+    try sortUnique(Keyed, keyed, diagnostic);
+    return keyed;
+}
+
+/// Reads what each schematic unlocks (ROADMAP.md step 4). A schematic's
+/// `mUnlocks` lists recipes: a production recipe is unlocked directly, and
+/// a building (machine, belt, pipe) through its build recipe, the recipe
+/// whose product is the building's descriptor (`Desc_X_C` for `Build_X_C`).
+/// Kept are the schematics that unlock something fac knows, and, so every
+/// reference resolves, those they depend on or are granted by.
+fn linkUnlocks(
+    arena: Allocator,
+    groups: Groups,
+    recipes: []const Recipe,
+    machines: []const Machine,
+    belts: []const catalog.Transport,
+    pipes: []const catalog.Transport,
+    diagnostic: *Diagnostic,
+) DecodeError!Unlocks {
+    const schematics = try keyedSorted(arena, groups.get(.schematic), diagnostic);
+    const recipe_records = try keyedSorted(arena, groups.get(.recipe), diagnostic);
+    if (schematics.len > std.math.maxInt(catalog.SchematicIndex)) return error.UnexpectedShape;
+
+    // Unlocked-by lists, by the index of each schematic in `schematics`.
+    const ListOf = std.ArrayList(catalog.SchematicIndex);
+    const recipe_unlocks = try arena.alloc(ListOf, recipes.len);
+    const machine_unlocks = try arena.alloc(ListOf, machines.len);
+    const belt_unlocks = try arena.alloc(ListOf, belts.len);
+    const pipe_unlocks = try arena.alloc(ListOf, pipes.len);
+    const granted_by = try arena.alloc(ListOf, schematics.len);
+    inline for (.{ recipe_unlocks, machine_unlocks, belt_unlocks, pipe_unlocks, granted_by }) |lists| {
+        for (lists) |*list| list.* = .empty;
+    }
+    const keep = try arena.alloc(bool, schematics.len);
+    @memset(keep, false);
+
+    for (schematics, 0..) |schematic, index| {
+        const self: catalog.SchematicIndex = @intCast(index);
+        var objects = schematic.record.objects("mUnlocks");
+        while (objects.next()) |object| {
+            if (object.get("mRecipes")) |text| {
+                for (try parseTexts(arena, text)) |path| {
+                    const recipe_key = ue_text.className(path);
+                    if (indexOf(Recipe, recipes, recipe_key)) |recipe| {
+                        try recipe_unlocks[recipe].append(arena, self);
+                        keep[index] = true;
+                    }
+                    const record = recipe_records[indexOf(Keyed, recipe_records, recipe_key) orelse continue].record;
+                    const product = record.get("mProduct") orelse continue;
+                    for (try productKeys(arena, product)) |descriptor| {
+                        if (!std.mem.startsWith(u8, descriptor, "Desc_")) continue;
+                        const building = try arena.print("Build_{s}", .{descriptor["Desc_".len..]});
+                        inline for (.{ .{ Machine, machines, machine_unlocks }, .{ catalog.Transport, belts, belt_unlocks }, .{ catalog.Transport, pipes, pipe_unlocks } }) |set| {
+                            if (indexOf(set[0], set[1], building)) |found| {
+                                try set[2][found].append(arena, self);
+                                keep[index] = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if (object.get("mSchematics")) |text| {
+                for (try parseTexts(arena, text)) |path| {
+                    const child = indexOf(Keyed, schematics, ue_text.className(path)) orelse {
+                        diagnostic.* = .{ .class = schematic.key, .field = "mUnlocks", .detail = ue_text.className(path) };
+                        return error.UnknownReference;
+                    };
+                    try granted_by[child].append(arena, self);
+                }
+            }
+        }
+    }
+
+    // Keep what the kept schematics depend on or are granted by, to a fixed
+    // point, so every index the IR holds points at a schematic it holds.
+    // Requirements are read only for kept schematics: docs.json has shop
+    // items whose requirements name schematics it does not define (Gas
+    // Filters needs a Schematic_6-4_C), and those never reach the IR.
+    const requires = try arena.alloc(?[]const catalog.Schematic.Requirement, schematics.len);
+    @memset(requires, null);
+    var changed = true;
+    while (changed) {
+        changed = false;
+        for (schematics, 0..) |schematic, index| {
+            if (!keep[index]) continue;
+            if (requires[index] == null) requires[index] = try readRequirements(arena, schematic, schematics, diagnostic);
+            for (requires[index].?) |requirement| {
+                for (requirement.schematics) |other| {
+                    if (keep[other]) continue;
+                    keep[other] = true;
+                    changed = true;
+                }
+            }
+            for (granted_by[index].items) |other| {
+                if (keep[other]) continue;
+                keep[other] = true;
+                changed = true;
+            }
+        }
+    }
+
+    // Renumber: the kept schematics, still in key order.
+    const new_index = try arena.alloc(catalog.SchematicIndex, schematics.len);
+    var kept: std.ArrayList(catalog.Schematic) = .empty;
+    for (schematics, 0..) |schematic, index| {
+        if (!keep[index]) continue;
+        new_index[index] = @intCast(kept.items.len);
+        try kept.append(arena, .{
+            .key = schematic.key,
+            .name = try schematic.record.require("mDisplayName", diagnostic),
+            .kind = try parseSchematicKind(try schematic.record.require("mType", diagnostic)),
+            .tier = std.fmt.parseInt(u8, try schematic.record.require("mTechTier", diagnostic), 10) catch return error.InvalidValue,
+        });
+    }
+    for (kept.items) |*out| {
+        if (out.tier > 9) {
+            diagnostic.* = .{ .class = out.key, .field = "mTechTier", .detail = "the tier is not 0 to 9" };
+            return error.InvalidValue;
+        }
+    }
+    for (schematics, 0..) |_, index| {
+        if (!keep[index]) continue;
+        const out = &kept.items[new_index[index]];
+        out.granted_by = try renumber(arena, granted_by[index].items, new_index);
+        const groups_out = try arena.alloc(catalog.Schematic.Requirement, requires[index].?.len);
+        for (requires[index].?, groups_out) |requirement, *group| {
+            group.* = .{ .all = requirement.all, .schematics = try renumber(arena, requirement.schematics, new_index) };
+        }
+        out.requires = groups_out;
+    }
+
+    const recipes_out = try arena.dupe(Recipe, recipes);
+    for (recipes_out, recipe_unlocks) |*recipe, list| recipe.unlocked_by = try renumber(arena, list.items, new_index);
+    const machines_out = try arena.dupe(Machine, machines);
+    for (machines_out, machine_unlocks) |*machine, list| machine.unlocked_by = try renumber(arena, list.items, new_index);
+    const belts_out = try arena.dupe(catalog.Transport, belts);
+    for (belts_out, belt_unlocks) |*belt, list| belt.unlocked_by = try renumber(arena, list.items, new_index);
+    const pipes_out = try arena.dupe(catalog.Transport, pipes);
+    for (pipes_out, pipe_unlocks) |*pipe, list| pipe.unlocked_by = try renumber(arena, list.items, new_index);
+    return .{ .recipes = recipes_out, .machines = machines_out, .belts = belts_out, .pipes = pipes_out, .schematics = kept.items };
+}
+
+/// The purchase dependencies of a schematic, by index in `schematics`.
+/// Another kind of dependency, such as reaching a game phase, names no
+/// schematic and is not kept.
+fn readRequirements(
+    arena: Allocator,
+    schematic: Keyed,
+    schematics: []const Keyed,
+    diagnostic: *Diagnostic,
+) DecodeError![]const catalog.Schematic.Requirement {
+    var list: std.ArrayList(catalog.Schematic.Requirement) = .empty;
+    var objects = schematic.record.objects("mSchematicDependencies");
+    while (objects.next()) |object| {
+        const text = object.get("mSchematics") orelse continue;
+        diagnostic.* = .{ .class = schematic.key, .field = "mSchematicDependencies" };
+        const all = try parseBool(object.get("mRequireAllSchematicsToBePurchased") orelse return error.MissingField);
+        var members: std.ArrayList(catalog.SchematicIndex) = .empty;
+        for (try parseTexts(arena, text)) |path| {
+            const other = indexOf(Keyed, schematics, ue_text.className(path)) orelse {
+                diagnostic.detail = ue_text.className(path);
+                return error.UnknownReference;
+            };
+            try members.append(arena, other);
+        }
+        try list.append(arena, .{ .all = all, .schematics = members.items });
+    }
+    return list.items;
+}
+
+/// `old` mapped through `new_index`, sorted, each once.
+fn renumber(arena: Allocator, old: []const catalog.SchematicIndex, new_index: []const catalog.SchematicIndex) Allocator.Error![]const catalog.SchematicIndex {
+    var out: std.ArrayList(catalog.SchematicIndex) = .empty;
+    for (old) |index| try out.append(arena, new_index[index]);
+    std.mem.sort(catalog.SchematicIndex, out.items, {}, std.sort.asc(catalog.SchematicIndex));
+    var len: usize = 0;
+    for (out.items) |index| {
+        if (len > 0 and out.items[len - 1] == index) continue;
+        out.items[len] = index;
+        len += 1;
+    }
+    return out.items[0..len];
+}
+
+/// The item class names a recipe's `mProduct` lists, whatever they are.
+fn productKeys(arena: Allocator, text: []const u8) DecodeError![]const []const u8 {
+    const node = ue_text.parse(arena, text) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidValue,
+    };
+    const entries = switch (node) {
+        .text => return &.{},
+        .tuple => |entries| entries,
+    };
+    var keys: std.ArrayList([]const u8) = .empty;
+    for (entries) |entry| {
+        if (entry.value != .tuple) continue;
+        for (entry.value.tuple) |part| {
+            const name = part.key orelse continue;
+            if (part.value == .text and std.mem.eql(u8, name, "ItemClass")) try keys.append(arena, ue_text.className(part.value.text));
+        }
+    }
+    return keys.items;
+}
+
+fn parseSchematicKind(text: []const u8) DecodeError!catalog.SchematicKind {
+    const table = [_]struct { []const u8, catalog.SchematicKind }{
+        .{ "EST_Tutorial", .hub },
+        .{ "EST_Milestone", .milestone },
+        .{ "EST_MAM", .mam },
+        .{ "EST_Alternate", .alternate },
+        .{ "EST_ResourceSink", .shop },
+        .{ "EST_Custom", .custom },
+        .{ "EST_Customization", .customization },
+        .{ "EST_HardDrive", .hard_drive },
+    };
+    for (table) |entry| if (std.mem.eql(u8, entry[0], text)) return entry[1];
+    return error.InvalidValue;
+}
+
 /// docs.json marks alternates two ways, each with an exception: the key
 /// `Recipe_Alternate_Turbofuel_C` is named plain "Turbofuel", and "Alternate:
 /// Pure Aluminum Ingot" has the key `Recipe_PureAluminumIngot_C`. The
@@ -496,7 +845,19 @@ pub const minimal_docs =
     \\  {"ClassName":"Build_WaterPump_C","mDisplayName":"Water Extractor","mDescription":"Pumps.","mPowerConsumption":"20.000000","mExtractCycleTime":"1.000000","mItemsPerCycle":"2000","mAllowedResourceForms":"(RF_LIQUID)","mOnlyAllowCertainResources":"True","mAllowedResources":"(\"/Script/Engine.BlueprintGeneratedClass'/Game/W/Desc_Water.Desc_Water_C'\")"}]},
     \\{"NativeClass":"/Script/CoreUObject.Class'/Script/FactoryGame.FGRecipe'","Classes":[
     \\  {"ClassName":"Recipe_IngotIron_C","mDisplayName":"Iron Ingot","mIngredients":"((ItemClass=\"/Script/Engine.BlueprintGeneratedClass'/Game/O/Desc_OreIron.Desc_OreIron_C'\",Amount=1))","mProduct":"((ItemClass=\"/Script/Engine.BlueprintGeneratedClass'/Game/I/Desc_IronIngot.Desc_IronIngot_C'\",Amount=1))","mManufactoringDuration":"2.000000","mProducedIn":"(\"/Game/S/Build_SmelterMk1.Build_SmelterMk1_C\",\"/Game/W/BP_WorkBenchComponent.BP_WorkBenchComponent_C\")","mVariablePowerConsumptionConstant":"0.000000","mVariablePowerConsumptionFactor":"1.000000"},
-    \\  {"ClassName":"Recipe_Wall_C","mDisplayName":"Wall","mIngredients":"","mProduct":"((ItemClass=\"/Game/Desc_Nope.Desc_Nope_C'\",Amount=1))","mManufactoringDuration":"1.000000","mProducedIn":"(\"/Game/BuildGun/BP_BuildGun.BP_BuildGun_C\")"}]}
+    \\  {"ClassName":"Recipe_Wall_C","mDisplayName":"Wall","mIngredients":"","mProduct":"((ItemClass=\"/Game/Desc_Nope.Desc_Nope_C'\",Amount=1))","mManufactoringDuration":"1.000000","mProducedIn":"(\"/Game/BuildGun/BP_BuildGun.BP_BuildGun_C\")"},
+    \\  {"ClassName":"Recipe_SmelterBasicMk1_C","mDisplayName":"Smelter","mIngredients":"","mProduct":"((ItemClass=\"/Game/B/Desc_SmelterMk1.Desc_SmelterMk1_C'\",Amount=1))","mManufactoringDuration":"1.000000","mProducedIn":"(\"/Game/BuildGun/BP_BuildGun.BP_BuildGun_C\")"},
+    \\  {"ClassName":"Recipe_ConveyorBeltMk1_C","mDisplayName":"Conveyor Belt Mk.1","mIngredients":"","mProduct":"((ItemClass=\"/Game/B/Desc_ConveyorBeltMk1.Desc_ConveyorBeltMk1_C'\",Amount=1))","mManufactoringDuration":"1.000000","mProducedIn":"(\"/Game/BuildGun/BP_BuildGun.BP_BuildGun_C\")"}]},
+    \\{"NativeClass":"/Script/CoreUObject.Class'/Script/FactoryGame.FGBuildableConveyorBelt'","Classes":[
+    \\  {"ClassName":"Build_ConveyorBeltMk1_C","mDisplayName":"Conveyor Belt Mk.1","mSpeed":"120.000000"}]},
+    \\{"NativeClass":"/Script/CoreUObject.Class'/Script/FactoryGame.FGBuildablePipeline'","Classes":[
+    \\  {"ClassName":"Build_Pipeline_C","mDisplayName":"Pipeline Mk.1","mFlowLimit":"5.000000"}]},
+    \\{"NativeClass":"/Script/CoreUObject.Class'/Script/FactoryGame.FGSchematic'","Classes":[
+    \\  {"ClassName":"Schematic_1-1_C","mDisplayName":"Base Building","mType":"EST_Milestone","mTechTier":"1","mUnlocks":[{"Class":"BP_UnlockRecipe_C","mRecipes":"(\"/Game/R/Recipe_IngotIron.Recipe_IngotIron_C'\",\"/Game/R/Recipe_SmelterMk1.Recipe_SmelterBasicMk1_C'\")"},{"Class":"BP_UnlockSchematic_C","mSchematics":"(\"/Game/S/Schematic_1-1-1.Schematic_1-1-1_C'\")"},{"Class":"BP_UnlockInfoOnly_C","mDeep":{"not":"read"}}],"mSchematicDependencies":[]},
+    \\  {"ClassName":"Schematic_1-1-1_C","mDisplayName":"Base Building 2","mType":"EST_Custom","mTechTier":"1","mUnlocks":[{"Class":"BP_UnlockRecipe_C","mRecipes":"(\"/Game/R/Recipe_ConveyorBeltMk1.Recipe_ConveyorBeltMk1_C'\")"}],"mSchematicDependencies":[{"Class":"BP_SchematicPurchasedDependency_C","mSchematics":"(\"/Game/S/Research_X.Research_X_C'\")","mRequireAllSchematicsToBePurchased":"False"},{"Class":"BP_GamePhaseReachedDependency_C","mGamePhase":"EGP_EarlyGame"}]},
+    \\  {"ClassName":"Research_X_C","mDisplayName":"Some Research","mType":"EST_MAM","mTechTier":"3","mUnlocks":[],"mSchematicDependencies":[]},
+    \\  {"ClassName":"ResourceSink_Gone_C","mDisplayName":"Shop Item","mType":"EST_ResourceSink","mTechTier":"1","mUnlocks":[{"Class":"BP_UnlockGiveItem_C"}],"mSchematicDependencies":[{"Class":"BP_SchematicPurchasedDependency_C","mSchematics":"(\"/Game/S/Schematic_Gone.Schematic_Gone_C'\")","mRequireAllSchematicsToBePurchased":"True"}]},
+    \\  {"ClassName":"Schematic_Cosmetic_C","mDisplayName":"Cosmetic","mType":"EST_Customization","mTechTier":"0","mUnlocks":[],"mSchematicDependencies":[]}]}
     \\]
 ;
 
@@ -580,6 +941,59 @@ test "reports where a bad document fails" {
     try testing.expectError(error.UnexpectedShape, decodeForTest(a, "{}"));
     try testing.expectError(error.UnexpectedShape, decodeForTest(a, "[{\"Classes\":[]}]"));
     try testing.expectEqual(@as(usize, 0), (try decodeForTest(a, "[]")).items.len);
+
+    // A kept schematic must resolve every schematic it names.
+    const dangling = try std.mem.replaceOwned(u8, a, minimal_docs, "Research_X.Research_X_C'", "Research_Y.Research_Y_C'");
+    try testing.expectError(error.UnknownReference, decode(a, dangling, &diagnostic));
+    try testing.expectEqualStrings("Schematic_1-1-1_C", diagnostic.class);
+    try testing.expectEqualStrings("Research_Y_C", diagnostic.detail);
+    const bad_kind = try std.mem.replaceOwned(u8, a, minimal_docs, "\"EST_Milestone\"", "\"EST_Bogus\"");
+    try testing.expectError(error.InvalidValue, decode(a, bad_kind, &diagnostic));
+    try testing.expectEqualStrings("mType", diagnostic.field);
+    const bad_tier = try std.mem.replaceOwned(u8, a, minimal_docs, "\"mTechTier\":\"3\"", "\"mTechTier\":\"12\"");
+    try testing.expectError(error.InvalidValue, decode(a, bad_tier, &diagnostic));
+    try testing.expectEqualStrings("Research_X_C", diagnostic.class);
+}
+
+test "links schematics to the recipes, machines, and belts they unlock" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try decodeForTest(arena.allocator(), minimal_docs);
+
+    // Kept: what unlocks something fac knows, and what those depend on or
+    // are granted by. Not kept: the cosmetic, and the shop item, whose
+    // requirement names a schematic docs.json lacks.
+    try testing.expectEqual(@as(usize, 3), c.schematics.len);
+    const research = c.schematics[0];
+    const background = c.schematics[1];
+    const milestone = c.schematics[2];
+    try testing.expectEqualStrings("Research_X_C", research.key);
+    try testing.expectEqualStrings("Schematic_1-1-1_C", background.key);
+    try testing.expectEqualStrings("Schematic_1-1_C", milestone.key);
+    try testing.expect(milestone.kind == .milestone and milestone.tier == 1);
+    try testing.expect(research.kind == .mam and research.tier == 3);
+
+    // The background schematic is granted by the milestone and needs any
+    // one of its group; the game-phase dependency names no schematic.
+    try testing.expect(background.kind == .custom);
+    try testing.expectEqualSlices(catalog.SchematicIndex, &.{2}, background.granted_by);
+    try testing.expectEqual(@as(usize, 1), background.requires.len);
+    try testing.expect(!background.requires[0].all);
+    try testing.expectEqualSlices(catalog.SchematicIndex, &.{0}, background.requires[0].schematics);
+    try testing.expectEqual(@as(usize, 0), milestone.requires.len);
+
+    // The milestone unlocks the ingot recipe and, through its build recipe,
+    // the smelter; the background schematic unlocks the belt. Nothing
+    // unlocks the miner or the pipe here.
+    try testing.expectEqualSlices(catalog.SchematicIndex, &.{2}, c.recipes[0].unlocked_by);
+    try testing.expectEqualStrings("Build_SmelterMk1_C", c.machines[1].key);
+    try testing.expectEqualSlices(catalog.SchematicIndex, &.{2}, c.machines[1].unlocked_by);
+    try testing.expectEqual(@as(usize, 0), c.machines[0].unlocked_by.len);
+    try testing.expectEqual(@as(usize, 1), c.belts.len);
+    try testing.expectEqual(Rational.int(60), c.belts[0].per_minute);
+    try testing.expectEqualSlices(catalog.SchematicIndex, &.{1}, c.belts[0].unlocked_by);
+    try testing.expectEqual(Rational.int(300), c.pipes[0].per_minute);
+    try testing.expectEqual(@as(usize, 0), c.pipes[0].unlocked_by.len);
 }
 
 test "property: random bytes and mutated documents never crash the decoder" {

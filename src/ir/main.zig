@@ -61,6 +61,9 @@ pub fn main(init: std.process.Init) !u8 {
         .recipes = catalog.recipes,
         .machines = catalog.machines,
         .map = map,
+        .schematics = catalog.schematics,
+        .belts = catalog.belts,
+        .pipes = catalog.pipes,
     };
     var out: std.Io.Writer.Allocating = .init(arena);
     try out.writer.writeAll(header);

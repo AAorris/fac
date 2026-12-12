@@ -55,7 +55,7 @@ cases, and its properties are tested.
 | 1 | **Primitives.** Items, raw resources, recipes, machines, per-minute rates; map nodes and wells by purity and what each extractor yields. | Done |
 | 2 | **Node positions.** Each node's position as the map shows it (the game's units, `-249,899 / -190,381`); `fac nodes --near "<x> / <y>" --within <meters>` finds the nodes in reach and what they yield. | Done |
 | 3 | **Default recipe resolution, stress-tested.** Recipe roles (production, packaging, unpackaging, conversion, byproduct recovery, event), a stated rule for the default recipe of every item, and an unconstrained resolver run over every item in the game: it must terminate, avoid loops, end at raw or gathered items, and balance byproducts. `fac item` names the default, `fac recipe` the role. | Done |
-| 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | |
+| 4 | **Unlocks and logistics data.** Milestone tiers and what each unlocks, belt speeds and pipe flow limits, all from docs.json. | Data done: the IR holds the schematics (kind, tier, requirements, what grants them), what unlocks every recipe and machine, and belt and pipe tiers with their rates. Next: the planner and state read them in place of fac's own tables |
 | 5 | **State as an event log.** `fac state tier/power/belt/pipe/origin/radius/claim/unlock/built/undo` append events to a text log, `fac state show` replays it (`--at <n>` replays a prefix), `fac state log` lists it, and `--state <path>` picks the file; replay is a pure function. | Done |
 | 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; machines are checked against the tier from a table fac owns until step 4; recipe unlocks wait for step 4 |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, power, and the tier for the plan's machines; recipe unlocks wait for step 4 |
@@ -391,15 +391,38 @@ before the level named.
   machine (`machine_unlocks` in `src/catalog/catalog.zig`), read from the
   official wiki for 1.0; recipes are not checked against the tier.
 
+Found when step 4 read unlocks (2026-12-12):
+
+- **Background unlocks name no milestone.** "Oil Processing 2"
+  (`Schematic_5-1-1_C`), "Matter Conversion - Background Unlocks", and their
+  kind are `EST_Custom` schematics that the game grants with a milestone in
+  code: docs.json has no link from the milestone, only a matching tier and
+  the key's numbering. The IR keeps them as `custom` with their tier and no
+  `granted_by`; "Starting Blueprints" (tier 0) is one, held from the start.
+- **MAM research has a tier but is not a milestone tier.** A recipe
+  unlocked only by research (47 of the 291) needs that research, which the
+  state does not track yet.
+- **Requirements can be "any of".** 59 dependency groups need any one
+  schematic rather than all (`Requirement.all`); one dependency is on a
+  game phase, which names no schematic and is not kept.
+- **Two shop items require schematics docs.json lacks** (Gas Filters needs
+  `Schematic_6-4_C`, Supercomputer `Research_Caterium_6_1_C`), left over
+  from removed content. Neither unlocks anything fac knows, so neither is in
+  the IR; a kept schematic that named a missing one would fail `fac-ir`.
+- **Shop variants share a HUB tier's rate.** Clean Pipeline Mk.1 and Mk.2
+  are AWESOME Shop twins of the HUB's pipes; the Mk tiers count the HUB's
+  unlocks only (`catalog.progressionRates`).
+
 And of mapdata.json, found when fac learned the map:
 
 - **Purity multipliers are not in either file.** fac owns the game's rule,
   impure ×½, normal ×1, pure ×2, in one place (`Purity.multiplier` in
   `src/catalog/catalog.zig`).
 - **Map limits are at 100% clock, without belts or pipes.** Overclocking
-  arrives in step 9, and belt and pipe throughput from docs.json in step 4;
-  until then "map maximum" is the 100% figure, and the plan uses belt and
-  pipe speeds fac owns (step 6).
+  arrives in step 9. Belt and pipe throughput from docs.json is in the IR
+  (step 4); until the planner reads it, "map maximum" is the 100% figure,
+  and the plan uses belt and pipe speeds fac owns, which a test holds equal
+  to the IR's (step 6).
 - **A well needs a pressurizer per core** to run any of its satellites. fac
   counts wells (17) but not their power. Needed with the 0 MW gap above.
 - **Geysers are skipped.** They sit among the wells with no resource and

@@ -9,6 +9,7 @@ const Rational = @import("../core/rational.zig").Rational;
 pub const ItemIndex = u16;
 pub const RecipeIndex = u16;
 pub const MachineIndex = u16;
+pub const SchematicIndex = u16;
 
 /// The map's resource nodes and wells: what the world holds, where the
 /// catalog holds what the game defines.
@@ -77,6 +78,9 @@ pub const Recipe = struct {
     alternate: bool,
     /// Set when the machine's power depends on the recipe.
     power: ?PowerRange,
+    /// The schematics whose purchase unlocks this recipe, any one of them,
+    /// in key order (ROADMAP.md step 4).
+    unlocked_by: []const SchematicIndex = &.{},
 
     /// The rate of an amount from this recipe, per minute at 100% clock.
     pub fn perMinute(recipe: Recipe, amount: Rational) Rational.Error!Rational {
@@ -114,9 +118,10 @@ pub const Purity = enum {
 
 /// What one line of conveyor belt or pipeline carries per minute, by Mk,
 /// Mk 1 first: belts in items (Mk 1 to 6), pipes in cubic meters (Mk 1
-/// and 2), as in Satisfactory 1.0. The IR does not hold them yet, so fac
-/// owns them here, in one place, until step 4 reads them from docs.json
-/// (ROADMAP.md, Known gaps).
+/// and 2), as in Satisfactory 1.0. The IR holds the game's own rates
+/// (`Dataset.belts`, `Dataset.pipes`, ROADMAP.md step 4), and
+/// `src/dataset_test.zig` fails when these differ from them. The planner
+/// reads these constants until it takes the dataset's.
 pub const belt_per_minute = [_]i64{ 60, 120, 270, 480, 780, 1200 };
 pub const pipe_per_minute = [_]i64{ 300, 600 };
 
@@ -199,11 +204,12 @@ pub const Unlock = struct {
 /// The milestone that unlocks each machine, by key, as in Satisfactory
 /// 1.0. Every machine fac knows is unlocked by a milestone, none by MAM
 /// research or anything else, so a row holds only the tier and its
-/// milestone. The IR does not hold schematics yet, so fac owns this table,
-/// read from the official wiki (satisfactory.wiki.gg, 2026-12-11), until
-/// step 4 reads unlocks from docs.json (ROADMAP.md, Known gaps). Each row
-/// cites the wiki page it was read from. A dataset test holds that every
-/// machine in the IR has a row, and every row a machine.
+/// milestone. fac owns this table, read from the official wiki
+/// (satisfactory.wiki.gg, 2026-12-11); each row cites the wiki page it was
+/// read from. The IR now holds the game's own unlocks (`Machine.unlocked_by`,
+/// ROADMAP.md step 4), and `src/dataset_test.zig` fails when a row differs
+/// from them, or when a machine in the IR has no row, or a row no machine.
+/// The planner reads this table until it takes the IR's.
 pub const machine_unlocks = [_]struct { key: []const u8, unlock: Unlock }{
     // wiki/Assembler: "Tier 2 - Part Assembly".
     .{ .key = "Build_AssemblerMk1_C", .unlock = .{ .tier = 2, .milestone = "Part Assembly" } },
@@ -274,11 +280,69 @@ pub const Machine = struct {
     /// whose recipes carry their power.
     power: Rational,
     kind: Kind,
+    /// The schematics whose purchase unlocks building this machine, any one
+    /// of them, in key order: those that unlock its build recipe.
+    unlocked_by: []const SchematicIndex = &.{},
 
     pub const Kind = union(enum) {
         manufacturer: struct { variable_power: bool },
         extractor: Extractor,
     };
+};
+
+/// What kind of purchase a schematic is, as docs.json's `mType` says.
+pub const SchematicKind = enum {
+    /// A HUB upgrade, the tutorial: tier 0.
+    hub,
+    /// A milestone in the HUB, at its tier.
+    milestone,
+    /// MAM research. Its tier says where it sits in the tree, not a
+    /// milestone tier the player needs.
+    mam,
+    /// An alternate recipe, from a hard drive.
+    alternate,
+    /// A purchase in the AWESOME Shop.
+    shop,
+    /// Granted by another purchase or by the game itself, never bought:
+    /// "Starting Blueprints", or "Oil Processing 2", which the game grants
+    /// with the Oil Processing milestone. docs.json does not say which
+    /// purchase grants most of these (ROADMAP.md, Known gaps).
+    custom,
+    customization,
+    hard_drive,
+};
+
+/// One way to unlock recipes and buildings: a milestone, a research, a
+/// hard drive, a shop item.
+pub const Schematic = struct {
+    /// The docs.json class name, such as `Schematic_2-1_C`. Unique.
+    key: []const u8,
+    name: []const u8,
+    kind: SchematicKind,
+    /// docs.json's tech tier, 0 to 9. For a hub upgrade or milestone it is
+    /// the tier the player reaches to buy it.
+    tier: u8,
+    /// Schematics bought before this one can be: every group must hold.
+    requires: []const Requirement = &.{},
+    /// The schematics whose purchase grants this one, any one of them.
+    granted_by: []const SchematicIndex = &.{},
+
+    pub const Requirement = struct {
+        /// All of `schematics` must be bought, or else any one of them.
+        all: bool,
+        schematics: []const SchematicIndex,
+    };
+};
+
+/// One tier of conveyor belt or pipeline: what one line carries.
+pub const Transport = struct {
+    /// The docs.json class name, such as `Build_ConveyorBeltMk1_C`. Unique.
+    key: []const u8,
+    name: []const u8,
+    /// Items per minute for a belt, cubic meters for a pipe.
+    per_minute: Rational,
+    /// The schematics whose purchase unlocks building it, any one of them.
+    unlocked_by: []const SchematicIndex = &.{},
 };
 
 /// Everything fac knows from outside data: what the game defines and what
@@ -290,7 +354,45 @@ pub const Dataset = struct {
     recipes: []const Recipe,
     machines: []const Machine,
     map: Map,
+    /// The schematics that unlock something fac knows, and those they
+    /// depend on.
+    schematics: []const Schematic = &.{},
+    /// Conveyor belts and pipelines, each sorted by key.
+    belts: []const Transport = &.{},
+    pipes: []const Transport = &.{},
 };
+
+/// The rates of the belts or pipes a player unlocks through the HUB (hub
+/// upgrades and milestones), slowest first, each rate once: the Mk tiers
+/// fac counts. A variant bought only in the AWESOME Shop, such as Clean
+/// Pipeline Mk.1, carries a rate a HUB tier already has, so it adds no
+/// tier. Writes into `out` and returns the part used, or null when `out`
+/// has no room for every rate.
+pub fn progressionRates(transports: []const Transport, schematics: []const Schematic, out: []Rational) ?[]const Rational {
+    var len: usize = 0;
+    for (transports) |transport| {
+        const progression = for (transport.unlocked_by) |index| {
+            switch (schematics[index].kind) {
+                .hub, .milestone => break true,
+                else => {},
+            }
+        } else false;
+        if (!progression) continue;
+        const known = for (out[0..len]) |rate| {
+            if (rate.eql(transport.per_minute)) break true;
+        } else false;
+        if (known) continue;
+        if (len == out.len) return null;
+        out[len] = transport.per_minute;
+        len += 1;
+    }
+    std.mem.sort(Rational, out[0..len], {}, struct {
+        fn less(_: void, a: Rational, b: Rational) bool {
+            return a.order(b) == .lt;
+        }
+    }.less);
+    return out[0..len];
+}
 
 pub const Catalog = struct {
     /// Each list is sorted by key, and every index in the catalog points into
@@ -305,6 +407,10 @@ pub const Catalog = struct {
     /// For each machine, the milestone that unlocks it (`unlockOf`), or
     /// null when fac does not know it.
     unlocks: []const ?Unlock,
+    /// Unlocks and logistics (ROADMAP.md step 4), as in `Dataset`.
+    schematics: []const Schematic = &.{},
+    belts: []const Transport = &.{},
+    pipes: []const Transport = &.{},
 
     /// Builds the producer and consumer indexes. The lists must already be
     /// sorted by key and their indexes valid. Everything is allocated with
@@ -807,6 +913,26 @@ test "machine sizes are sorted by key, and sizeOf finds each row and no other" {
     try testing.expectEqual(@as(?Size, null), sizeOf("Build_ConstructorMk2_C"));
     try testing.expectEqual(@as(?Size, null), sizeOf(""));
     try testing.expectEqual(@as(?Size, null), sizeOf("Build_ZZZ_C"));
+}
+
+test "progression rates count HUB unlocks once each, slowest first" {
+    const schematics = [_]Schematic{
+        .{ .key = "Schematic_0_C", .name = "HUB", .kind = .hub, .tier = 0 },
+        .{ .key = "Schematic_2_C", .name = "Logistics", .kind = .milestone, .tier = 2 },
+        .{ .key = "Shop_C", .name = "Shop", .kind = .shop, .tier = 1 },
+    };
+    const transports = [_]Transport{
+        .{ .key = "Fast_C", .name = "Fast", .per_minute = .int(600), .unlocked_by = &.{1} },
+        .{ .key = "FastClean_C", .name = "Fast, clean", .per_minute = .int(600), .unlocked_by = &.{2} },
+        .{ .key = "ShopOnly_C", .name = "Shop only", .per_minute = .int(900), .unlocked_by = &.{2} },
+        .{ .key = "Slow_C", .name = "Slow", .per_minute = .int(300), .unlocked_by = &.{ 0, 2 } },
+        .{ .key = "Never_C", .name = "Never", .per_minute = .int(50) },
+    };
+    var buffer: [8]Rational = undefined;
+    const rates = progressionRates(&transports, &schematics, &buffer).?;
+    try testing.expectEqualSlices(Rational, &.{ .int(300), .int(600) }, rates);
+    var small: [1]Rational = undefined;
+    try testing.expectEqual(@as(?[]const Rational, null), progressionRates(&transports, &schematics, &small));
 }
 
 test "rates and indexes on a two-recipe catalog" {

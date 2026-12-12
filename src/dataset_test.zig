@@ -29,6 +29,114 @@ test "the IR is sorted by key, as every catalog index assumes" {
     }
 }
 
+fn schematicNamed(key: []const u8) !fac.catalog.Schematic {
+    const index = fac.catalog.indexOfKey(fac.catalog.Schematic, dataset.schematics, key) orelse {
+        std.debug.print("no schematic {s}\n", .{key});
+        return error.TestUnexpectedResult;
+    };
+    return dataset.schematics[index];
+}
+
+test "unlocks: the IR's schematics are sorted, and every index points into them" {
+    const schematics = dataset.schematics;
+    try testing.expect(schematics.len > 0);
+    for (schematics[1..], schematics[0 .. schematics.len - 1]) |current, previous| {
+        try testing.expect(std.mem.lessThan(u8, previous.key, current.key));
+    }
+    for (schematics) |schematic| {
+        try testing.expect(schematic.tier <= 9);
+        for (schematic.granted_by) |index| try testing.expect(index < schematics.len);
+        for (schematic.requires) |requirement| {
+            try testing.expect(requirement.schematics.len > 0);
+            for (requirement.schematics) |index| try testing.expect(index < schematics.len);
+        }
+    }
+    // Every recipe fac plans and every machine it builds is unlocked by
+    // something the game sells or grants.
+    for (dataset.recipes) |recipe| try testing.expect(recipe.unlocked_by.len > 0);
+    for (dataset.machines) |machine| try testing.expect(machine.unlocked_by.len > 0);
+    inline for (.{ dataset.belts, dataset.pipes }) |transports| {
+        for (transports) |transport| try testing.expect(transport.unlocked_by.len > 0);
+    }
+}
+
+test "unlocks: each machine is unlocked where the game says, as fac's own table has it" {
+    // `catalog.machine_unlocks`, read by hand from the official wiki, is what
+    // the planner uses today. It must say what docs.json says: one HUB
+    // upgrade or milestone per machine, its tier, and its name. A game update
+    // that moves a machine fails here until the table follows.
+    for (dataset.machines) |machine| {
+        const owned = fac.catalog.unlockOf(machine.key) orelse {
+            std.debug.print("no row in machine_unlocks for {s}\n", .{machine.key});
+            return error.TestUnexpectedResult;
+        };
+        try testing.expectEqual(@as(usize, 1), machine.unlocked_by.len);
+        const schematic = dataset.schematics[machine.unlocked_by[0]];
+        try testing.expect(schematic.kind == .hub or schematic.kind == .milestone);
+        try testing.expectEqual(owned.tier, schematic.tier);
+        try testing.expectEqualStrings(owned.milestone, schematic.name);
+    }
+    // Spot checks, read from docs.json (game data of 2026-11-27).
+    const assembler = dataset.schematics[dataset.machines[fac.catalog.indexOfKey(fac.catalog.Machine, dataset.machines, "Build_AssemblerMk1_C").?].unlocked_by[0]];
+    try testing.expectEqualStrings("Schematic_2-1_C", assembler.key);
+    try testing.expect(assembler.kind == .milestone and assembler.tier == 2);
+    const smelter = dataset.schematics[dataset.machines[fac.catalog.indexOfKey(fac.catalog.Machine, dataset.machines, "Build_SmelterMk1_C").?].unlocked_by[0]];
+    try testing.expect(smelter.kind == .hub and smelter.tier == 0);
+    try testing.expectEqualStrings("HUB Upgrade 2", smelter.name);
+}
+
+test "unlocks: belts and pipes are the tiers fac owns, unlocked where the game says" {
+    // The rates fac's planner uses (`catalog.belt_per_minute`, `pipe_per_
+    // minute`) must be the game's: a game update that changes them fails
+    // here until those tables follow.
+    var buffer: [16]Rational = undefined;
+    const belts = fac.catalog.progressionRates(dataset.belts, dataset.schematics, &buffer).?;
+    try testing.expectEqual(fac.catalog.belt_per_minute.len, belts.len);
+    for (fac.catalog.belt_per_minute, belts) |owned, rate| try testing.expectEqual(Rational.int(owned), rate);
+    const pipes = fac.catalog.progressionRates(dataset.pipes, dataset.schematics, &buffer).?;
+    try testing.expectEqual(fac.catalog.pipe_per_minute.len, pipes.len);
+    for (fac.catalog.pipe_per_minute, pipes) |owned, rate| try testing.expectEqual(Rational.int(owned), rate);
+
+    // The milestone tier that unlocks each Mk.
+    const Row = struct { []const u8, u8 };
+    for ([_]Row{
+        .{ "Build_ConveyorBeltMk1_C", 0 }, .{ "Build_ConveyorBeltMk2_C", 2 }, .{ "Build_ConveyorBeltMk3_C", 4 },
+        .{ "Build_ConveyorBeltMk4_C", 5 }, .{ "Build_ConveyorBeltMk5_C", 7 }, .{ "Build_ConveyorBeltMk6_C", 9 },
+    }, dataset.belts) |row, belt| {
+        try testing.expectEqualStrings(row[0], belt.key);
+        try testing.expectEqual(row[1], dataset.schematics[belt.unlocked_by[0]].tier);
+    }
+    const pipe_mk1 = dataset.pipes[fac.catalog.indexOfKey(fac.catalog.Transport, dataset.pipes, "Build_Pipeline_C").?];
+    try testing.expectEqual(@as(u8, 3), dataset.schematics[pipe_mk1.unlocked_by[0]].tier);
+    const pipe_mk2 = dataset.pipes[fac.catalog.indexOfKey(fac.catalog.Transport, dataset.pipes, "Build_PipelineMK2_C").?];
+    try testing.expectEqual(@as(u8, 6), dataset.schematics[pipe_mk2.unlocked_by[0]].tier);
+}
+
+test "unlocks: a recipe the game grants behind two purchases" {
+    // Alternate: Compacted Coal is unlocked by the Compacted Coal research in
+    // the MAM, and again by a schematic that research grants, which needs
+    // both the Coal Power milestone and the Sulfur research bought.
+    const recipe = dataset.recipes[fac.catalog.indexOfKey(fac.catalog.Recipe, dataset.recipes, "Recipe_Alternate_EnrichedCoal_C").?];
+    try testing.expectEqual(@as(usize, 2), recipe.unlocked_by.len);
+    const research = dataset.schematics[recipe.unlocked_by[0]];
+    try testing.expectEqualStrings("Research_Sulfur_CompactedCoal_C", research.key);
+    try testing.expect(research.kind == .mam);
+    const schematic = dataset.schematics[recipe.unlocked_by[1]];
+    try testing.expectEqualStrings("Schematic_Alternate_EnrichedCoal_C", schematic.key);
+    try testing.expectEqual(fac.catalog.SchematicKind.custom, schematic.kind);
+    try testing.expectEqual(@as(usize, 1), schematic.granted_by.len);
+    try testing.expectEqualStrings("Research_Sulfur_CompactedCoal_C", dataset.schematics[schematic.granted_by[0]].key);
+    try testing.expectEqual(@as(usize, 1), schematic.requires.len);
+    try testing.expect(schematic.requires[0].all);
+    try testing.expectEqual(@as(usize, 2), schematic.requires[0].schematics.len);
+    // Members are in key order.
+    try testing.expectEqualStrings("Research_Sulfur_0_C", dataset.schematics[schematic.requires[0].schematics[0]].key);
+    try testing.expectEqualStrings("Schematic_3-1_C", dataset.schematics[schematic.requires[0].schematics[1]].key);
+    const coal_power = try schematicNamed("Schematic_3-1_C");
+    try testing.expectEqualStrings("Coal Power", coal_power.name);
+    try testing.expect(coal_power.kind == .milestone and coal_power.tier == 3);
+}
+
 test "every machine has a size, and every size names a machine" {
     for (dataset.machines) |machine| {
         const size = fac.catalog.sizeOf(machine.key) orelse {
