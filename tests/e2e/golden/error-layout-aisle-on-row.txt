@@ -1,0 +1,6 @@
+$ fac layout row constructor 2 --aisle 4
+exit: 2
+--- stdout
+--- stderr
+fac: 'layout row' does not take --aisle
+Run 'fac help' for usage.

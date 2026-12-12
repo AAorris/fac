@@ -76,7 +76,7 @@ $ fac item computr --json          # exit 1, stdout empty, stderr:
 ```
 
 `error` is one of `usage`, `not_found`, `ambiguous`, `not_raw`,
-`not_alternate`, `infeasible`, `failed`. `candidates` are the nearest names
+`not_alternate`, `infeasible`, `overlap`, `failed`. `candidates` are the nearest names
 (typos allowed) for `not_found`, every match for `ambiguous`, the nearest
 commands or flags for `usage` (`fac recipies` suggests `recipes`), and the
 thing that was found for `not_raw` and `not_alternate` (`fac state unlock`
@@ -87,7 +87,8 @@ spelling. `infeasible` from `fac plan` adds three fields: `limits`, the
 binding ones; `suggestions`, what makes the plan fit; and `plan`, the whole
 plan (see Planning a goal). From `fac state built` and `fac state commit`
 it adds `limits` only: the line does not fit, so nothing was logged (see
-Built lines).
+Built lines). `overlap` from `fac layout` adds `layout`, the whole layout
+with the overlapping pairs (see Layouts).
 
 ## Commands and their JSON
 
@@ -107,6 +108,7 @@ an item, recipe, or machine.
 | `plan <item> <rate\|max> [<item> <rate> ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, fed, totals, notes` |
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
+| `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
@@ -142,8 +144,8 @@ Numbers:
   `"size_cm": {"width": 800, "length": 1000, "height": 850}`. docs.json
   holds no sizes, so fac owns them (`machine_sizes` in
   `src/catalog/catalog.zig`). The wiki does not say which side holds the
-  inputs, and fac places nothing yet: a size is a fact for layouts, not a
-  layout. `null` if a game update adds a machine fac has no size for.
+  inputs, so a layout (`fac layout`) places boxes, not ports. `null` if a
+  game update adds a machine fac has no size for.
 
 ## Defaults: the recipe fac picks
 
@@ -792,6 +794,37 @@ each resource's `supply` row gives the radius that covers it (Coal 626.95
 m, Copper Ore 962.01 m) and the nodes to claim instead (one pure Coal node
 at 1506.67 m); and `radius_m` 962.01 with `power_mw` 706.0125 fits all of
 it.
+
+## Layouts
+
+`fac layout` sets machines out at their real size and checks the floor:
+
+```
+$ fac layout row constructor 8          # 8 in a row along x
+$ fac layout grid smelter 4 3           # 3 such rows side by side along y
+$ fac layout pair assembler 6 --aisle 4 # 2 rows facing across a 4 m aisle
+$ fac layout row constructor 8 --floors 2 --json
+```
+
+Positions are whole centimeters from the layout's middle: x along a row,
+y across it, z up, the floor at z 0. `at_cm` is the middle of a machine's
+box at floor level. `yaw_degrees` is a quarter turn, each one taking +x
+to +y; at 0 a machine's width lies along x, at 90 along y. Machines stand
+`pitch_cm` apart along a row: `--pitch`, or by default the least whole
+meter at or above `pitch_least_cm`, a machine's extent along the row,
+the least that keeps neighbours apart (`pitch_given` says which). A grid's rows stand
+`row_pitch_cm` apart, the least that fits; a pair's are a machine's depth
+plus `aisle_cm` (default 4 m) apart, the second row turned 180 degrees.
+`--floors n` stacks the layout `floor_height_cm` apart, the least whole
+meter that clears every machine and a 1 m foundation above them.
+`bounds_cm` is the box that holds it all, and `foundations_per_floor`
+counts the 8 m foundations under one floor, set from its corner.
+
+When machines overlap (a `--pitch` below the least), `overlaps` names
+each pair by number (up to 100; `overlap_count` has them all), text
+prints the layout and then the failure, and `--json` gives exit 1 with
+`error: "overlap"` and the layout in `layout`. Ports, belts between
+machines, and manifolds come later (ROADMAP.md step 9).
 
 ## Not built yet
 

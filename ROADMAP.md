@@ -60,7 +60,7 @@ cases, and its properties are tested.
 | 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; tiers and unlocks wait for step 4 |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, and power; unlocks wait for step 4 |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
-| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | Started: machine sizes and space's observations (library only) |
+| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | Started: machine sizes, space's observations, and `fac layout` (rows, grids, pairs, floors) |
 
 ### Why step 3 comes before any planner
 
@@ -311,9 +311,8 @@ with every match.
 ### How step 9 starts: space
 
 Layout starts with a building block, not a layout engine: accurate
-observations of where machines stand, made available for the
-arrangements built on top later (`src/space/`, library only, no command
-yet).
+observations of where machines stand, then arrangements built only
+from them, and `fac layout` to show them (`src/space/`).
 
 - **The frame** is the game's own: whole centimeters, x and y
   horizontal, z up, as the map's positions are. No rational is needed;
@@ -330,17 +329,28 @@ yet).
   the box around them all, how many 8 m foundation squares they stand
   over, the least pitch of a row (whole meters), and the least floor
   height that clears them (whole meters), plus snapping a point to a
-  grid. Moving, turning, and snapping have no caller in fac yet: they
-  are the primitives the design asked for, there for arrangements.
+  grid. Snapping and standing a layout on a height have no caller in
+  fac yet.
 - **Property tested**: four quarter turns are the identity; overlap is
   symmetric; moving or turning a whole layout keeps which machines
   overlap; a row at the least pitch never overlaps and 1 m closer always
   does, for every machine, yaw, and axis; bounds hold every box and
   nothing more; foundations match a brute-force count.
 
-Next come arrangements (rows, grids, pairs, floors, stacks) and a
-command to show them, then ports and manifolds, which need port
-positions fac does not have.
+- **Arrangements** are layouts made from placements and nothing else: a
+  row of n along x, centred on the origin; a grid of copies along y; a
+  pair, the second copy turned 180 degrees across an aisle; a stack of
+  floors; standing a layout on a height. Property tested: at least the
+  least spacing, rows, pairs, grids, and stacks never overlap and their
+  bounds are their parts added up; a stack one step below its least
+  floor height always overlaps.
+- **`fac layout row|grid|pair`** prints an arrangement in meters, the
+  pitch and floor height it chose (the least that fits unless
+  `--pitch`), its bounds, foundations a floor, and every placement;
+  overlapping machines exit 1 with `error: "overlap"`.
+
+Next come ports and manifolds, which need port positions fac does not
+have, then laying out a plan's steps, which needs ports to place belts.
 
 ### Known gaps in the data
 

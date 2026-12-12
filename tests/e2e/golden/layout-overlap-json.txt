@@ -1,0 +1,74 @@
+$ fac layout row constructor 2 --pitch=7.5 --json
+exit: 1
+--- stdout
+--- stderr
+{
+  "error": "overlap",
+  "message": "1 pair of machines overlaps; the least pitch that fits is 8 m",
+  "exit_code": 1,
+  "query": "constructor",
+  "candidates": [],
+  "layout": {
+    "arrangement": "row",
+    "machine": {
+      "key": "Build_ConstructorMk1_C",
+      "name": "Constructor"
+    },
+    "per_row": 2,
+    "rows": 1,
+    "floors": 1,
+    "count": 2,
+    "yaw_degrees": 0,
+    "pitch_cm": 750,
+    "pitch_least_cm": 800,
+    "pitch_given": true,
+    "row_pitch_cm": null,
+    "aisle_cm": null,
+    "floor_height_cm": null,
+    "size_cm": {
+      "width": 800,
+      "length": 1000,
+      "height": 850
+    },
+    "bounds_cm": {
+      "min": {
+        "x": -775,
+        "y": -500,
+        "z": 0
+      },
+      "max": {
+        "x": 775,
+        "y": 500,
+        "z": 850
+      }
+    },
+    "foundations_per_floor": 4,
+    "overlaps": [
+      {
+        "a": 1,
+        "b": 2
+      }
+    ],
+    "overlap_count": 1,
+    "placements": [
+      {
+        "number": 1,
+        "at_cm": {
+          "x": -375,
+          "y": 0,
+          "z": 0
+        },
+        "yaw_degrees": 0
+      },
+      {
+        "number": 2,
+        "at_cm": {
+          "x": 375,
+          "y": 0,
+          "z": 0
+        },
+        "yaw_degrees": 0
+      }
+    ]
+  }
+}

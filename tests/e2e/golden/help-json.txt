@@ -115,6 +115,46 @@ exit: 0
       "example": "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json"
     },
     {
+      "name": "layout row",
+      "usage": "layout row <machine> <n>",
+      "summary": "Lay out n machines in a row at their real size: the floor they take, and any overlaps",
+      "query": "<machine> <n>",
+      "flags": [
+        "--json",
+        "--pitch",
+        "--yaw",
+        "--floors"
+      ],
+      "example": "fac layout row constructor 8 --json"
+    },
+    {
+      "name": "layout grid",
+      "usage": "layout grid <machine> <n> <rows>",
+      "summary": "Lay out rows of n machines side by side, each row as 'layout row' sets it",
+      "query": "<machine> <n> <rows>",
+      "flags": [
+        "--json",
+        "--pitch",
+        "--yaw",
+        "--floors"
+      ],
+      "example": "fac layout grid smelter 4 3 --json"
+    },
+    {
+      "name": "layout pair",
+      "usage": "layout pair <machine> <n>",
+      "summary": "Lay out two rows of n machines facing each other across an aisle",
+      "query": "<machine> <n>",
+      "flags": [
+        "--json",
+        "--pitch",
+        "--yaw",
+        "--aisle",
+        "--floors"
+      ],
+      "example": "fac layout pair assembler 6 --aisle 4 --json"
+    },
+    {
       "name": "state tier",
       "usage": "state tier <0-9>",
       "summary": "Log the highest milestone tier you have unlocked",
@@ -307,6 +347,9 @@ exit: 0
         "resources",
         "resource",
         "nodes",
+        "layout row",
+        "layout grid",
+        "layout pair",
         "state tier",
         "state power",
         "state belt",
@@ -418,6 +461,44 @@ exit: 0
       "commands": [
         "state built"
       ]
+    },
+    {
+      "name": "--pitch",
+      "value": "<meters>",
+      "help": "how far apart machines stand along a row (default the least that fits, in whole meters)",
+      "commands": [
+        "layout row",
+        "layout grid",
+        "layout pair"
+      ]
+    },
+    {
+      "name": "--yaw",
+      "value": "<0|90|180|270>",
+      "help": "which way every machine turns, in degrees (default 0)",
+      "commands": [
+        "layout row",
+        "layout grid",
+        "layout pair"
+      ]
+    },
+    {
+      "name": "--aisle",
+      "value": "<meters>",
+      "help": "the clear floor between the two rows (default 4)",
+      "commands": [
+        "layout pair"
+      ]
+    },
+    {
+      "name": "--floors",
+      "value": "<n>",
+      "help": "stack the layout this many floors high (default 1)",
+      "commands": [
+        "layout row",
+        "layout grid",
+        "layout pair"
+      ]
     }
   ],
   "exit_codes": [
@@ -427,15 +508,15 @@ exit: 0
     },
     {
       "code": 1,
-      "meaning": "the query failed (not found, ambiguous, the wrong kind of thing, a plan that does not fit, or a state log that cannot be read or changed as asked); why is on stderr"
+      "meaning": "the query failed (not found, ambiguous, the wrong kind of thing, a plan that does not fit, machines in a layout that overlap, or a state log that cannot be read or changed as asked); why is on stderr"
     },
     {
       "code": 2,
       "meaning": "usage error: the arguments are wrong; why is on stderr"
     }
   ],
-  "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate, and when no name matches, initials do: \"hmf\" finds Heavy Modular Frame. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3). 'plan' takes several goals at once, each an item and its rate: 'fac plan rip 5 rotor 4' makes both in one plan, what they share made once. Your state is an event log: a text file, fac.state in the current directory unless --state names another. Each 'state' command that changes something appends one line; 'state show' replays them in order. 'state built rip 5' logs a line you built, as fac plans it now: later plans count its power and nodes as spent, and never use what it makes. The loop is move, plan, commit, build: 'state commit hmf 1' logs the plan you will build next, which holds its power and nodes from other plans, and 'state built' alone marks it built. A factory is a place and goals: lines record the origin they were planned at, so after 'state origin' to a new place, 'plan rip 5' plans a new factory there; go back to a place to build more of its factory.",
+  "notes": "Names match loosely: \"iron plate\", \"Iron-Plate\", and \"IronPlate\" all find Iron Plate, and when no name matches, initials do: \"hmf\" finds Heavy Modular Frame. Rates are per machine at 100% clock speed, per minute. Fluids are in cubic meters (m3). 'plan' takes several goals at once, each an item and its rate: 'fac plan rip 5 rotor 4' makes both in one plan, what they share made once. Your state is an event log: a text file, fac.state in the current directory unless --state names another. Each 'state' command that changes something appends one line; 'state show' replays them in order. 'state built rip 5' logs a line you built, as fac plans it now: later plans count its power and nodes as spent, and never use what it makes. The loop is move, plan, commit, build: 'state commit hmf 1' logs the plan you will build next, which holds its power and nodes from other plans, and 'state built' alone marks it built. A factory is a place and goals: lines record the origin they were planned at, so after 'state origin' to a new place, 'plan rip 5' plans a new factory there; go back to a place to build more of its factory. 'layout row constructor 8' lays machines out at their real size, in meters from the layout's middle, x along the row and z up: the floor it takes, the 8 m foundations under it, and whether any machines overlap.",
   "numbers": "Every number is exact in fac. In JSON it prints as a decimal rounded to 6 places, and a field x that holds one is followed by x_fraction, the same value exactly as a string in lowest terms: \"10/3\", \"-3/2\", or \"20\"; null when x is null. Compute with the fractions, not the rounded decimals. Counts that are whole by nature (machines, count, events) and positions and sizes in centimeters are plain integers with no fraction.",
-  "errors": "With --json, a failure prints nothing on stdout and one JSON object on stderr: {error, message, exit_code, query, candidates}. error is one of usage, not_found, ambiguous, not_raw, not_alternate, infeasible, failed. candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous (pick one by key), the nearest commands or flags when usage, the one thing found when not_raw or not_alternate. infeasible (a plan that does not fit your state) adds limits, the binding ones; suggestions, what makes it fit; and plan, the whole plan. From 'state built', infeasible adds limits only: the line does not fit, so nothing was logged."
+  "errors": "With --json, a failure prints nothing on stdout and one JSON object on stderr: {error, message, exit_code, query, candidates}. error is one of usage, not_found, ambiguous, not_raw, not_alternate, infeasible, overlap, failed. candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous (pick one by key), the nearest commands or flags when usage, the one thing found when not_raw or not_alternate. infeasible (a plan that does not fit your state) adds limits, the binding ones; suggestions, what makes it fit; and plan, the whole plan. From 'state built', infeasible adds limits only: the line does not fit, so nothing was logged. overlap (machines in a layout overlap) adds layout, the whole layout with the overlapping pairs."
 }
 --- stderr

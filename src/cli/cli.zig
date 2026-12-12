@@ -18,6 +18,7 @@ const MapNumber = map_point.MapNumber;
 const cmToMeters = map_point.cmToMeters;
 const state = @import("../state/state.zig");
 const plan = @import("../plan/plan.zig");
+const space = @import("../space/space.zig");
 const json_out = @import("json.zig");
 /// What follows a JSON field's name to name its exact fraction: `per_minute_fraction`.
 pub const fraction_suffix = json_out.fraction_suffix;
@@ -113,6 +114,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .resources => session.listResources(),
         .resource => session.showResource(parsed.query),
         .nodes => session.listNodes(parsed),
+        .layout_row, .layout_grid, .layout_pair => session.showLayout(parsed),
         .plan => session.showPlan(parsed),
         .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_commit, .state_built, .state_free, .state_undo => session.logEvent(parsed),
         .state_show => session.showState(parsed),
@@ -137,6 +139,9 @@ const Command = enum {
     resources,
     resource,
     nodes,
+    layout_row,
+    layout_grid,
+    layout_pair,
     state_tier,
     state_power,
     state_belt,
@@ -173,10 +178,14 @@ const Flag = enum {
     state,
     at,
     part,
+    pitch,
+    yaw,
+    aisle,
+    floors,
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors => true,
             .json, .alternate => false,
         };
     }
@@ -197,6 +206,9 @@ const Flag = enum {
             .state => "<path>",
             .at => "<n>",
             .part => "<id>",
+            .pitch, .aisle => "<meters>",
+            .yaw => "<0|90|180|270>",
+            .floors => "<n>",
         };
     }
 
@@ -215,6 +227,10 @@ const Flag = enum {
             .state => "the log to use (default " ++ default_state_path ++ ")",
             .at => "replay only the first n events",
             .part => "log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more",
+            .pitch => "how far apart machines stand along a row (default the least that fits, in whole meters)",
+            .yaw => "which way every machine turns, in degrees (default 0)",
+            .aisle => "the clear floor between the two rows (default 4)",
+            .floors => "stack the layout this many floors high (default 1)",
         };
     }
 };
@@ -244,6 +260,9 @@ const specs = [_]Spec{
     .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json}, .example = "fac resources --json" },
     .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json}, .example = "fac resource iron ore --json" },
     .{ .command = .nodes, .usage = "nodes", .summary = "List map nodes and wells with their positions", .flags = &.{ .json, .resource, .near, .within }, .example = "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json" },
+    .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
+    .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
+    .{ .command = .layout_pair, .usage = "layout pair <machine> <n>", .summary = "Lay out two rows of n machines facing each other across an aisle", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .aisle, .floors }, .example = "fac layout pair assembler 6 --aisle 4 --json" },
     .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
     .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
     .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
@@ -349,14 +368,26 @@ const help_notes =
     \\alone marks it built. A factory is a place and goals: lines record the origin
     \\they were planned at, so after 'state origin' to a new place, 'plan rip 5'
     \\plans a new factory there; go back to a place to build more of its factory.
+    \\'layout row constructor 8' lays machines out at their real size, in meters
+    \\from the layout's middle, x along the row and z up: the floor it takes, the
+    \\8 m foundations under it, and whether any machines overlap.
 ;
+
+/// Where text help starts each summary: two spaces past the longest usage
+/// or flag, and no nearer than the 29 columns help has always used.
+const help_column = blk: {
+    var width: usize = 27;
+    for (specs) |spec| width = @max(width, spec.usage.len);
+    for (std.enums.values(Flag)) |flag| width = @max(width, flagLabel(flag).len);
+    break :blk width + 2;
+};
 
 const help_text = blk: {
     @setEvalBranchQuota(50000);
     var text: []const u8 = "fac: an exact planner for Satisfactory factories\n\nUsage: " ++ usage_line ++ "\n\nCommands:\n";
-    for (specs) |spec| text = text ++ std.fmt.comptimePrint("  {s: <29}{s}\n", .{ spec.usage, spec.summary });
+    for (specs) |spec| text = text ++ std.fmt.comptimePrint("  {[0]s: <[1]}{[2]s}\n", .{ spec.usage, help_column, spec.summary });
     text = text ++ "\nFlags:\n";
-    for (std.enums.values(Flag)) |flag| text = text ++ std.fmt.comptimePrint("  {s: <29}{s}\n", .{ flagLabel(flag), flagLine(flag) });
+    for (std.enums.values(Flag)) |flag| text = text ++ std.fmt.comptimePrint("  {[0]s: <[1]}{[2]s}\n", .{ flagLabel(flag), help_column, flagLine(flag) });
     text = text ++ "\n" ++ help_notes ++ "\n" ++
         \\
         \\For agents: 'fac help --json' describes every command and flag as JSON.
@@ -374,7 +405,7 @@ const HelpSnapshot = struct {
     flags: []const FlagHelp,
     exit_codes: []const ExitCodeHelp = &.{
         .{ .code = exit_ok, .meaning = "success: the result is on stdout" },
-        .{ .code = exit_failed, .meaning = "the query failed (not found, ambiguous, the wrong kind of thing, a plan that does not fit, or a state log that cannot be read or changed as asked); why is on stderr" },
+        .{ .code = exit_failed, .meaning = "the query failed (not found, ambiguous, the wrong kind of thing, a plan that does not fit, machines in a layout that overlap, or a state log that cannot be read or changed as asked); why is on stderr" },
         .{ .code = exit_usage, .meaning = "usage error: the arguments are wrong; why is on stderr" },
     },
     notes: []const u8,
@@ -392,7 +423,8 @@ const HelpSnapshot = struct {
             ". candidates are {key, name} objects: the nearest names when not_found, every match when ambiguous " ++
             "(pick one by key), the nearest commands or flags when usage, the one thing found when not_raw or not_alternate. " ++
             "infeasible (a plan that does not fit your state) adds limits, the binding ones; suggestions, what makes it fit; and plan, the whole plan. " ++
-            "From 'state built', infeasible adds limits only: the line does not fit, so nothing was logged.";
+            "From 'state built', infeasible adds limits only: the line does not fit, so nothing was logged. " ++
+            "overlap (machines in a layout overlap) adds layout, the whole layout with the overlapping pairs.";
     },
 
     fn text(_: HelpSnapshot, out: *Output) Error!void {
@@ -478,7 +510,42 @@ const Parsed = struct {
     goals: []const GoalWords = &.{},
     /// `--part`, each time it is given, in order.
     parts: []const []const u8 = &.{},
+    pitch: ?[]const u8 = null,
+    yaw: ?[]const u8 = null,
+    aisle: ?[]const u8 = null,
+    floors: ?[]const u8 = null,
+    /// For `layout` commands: the arguments, read.
+    layout: LayoutWords = .{},
 };
+
+/// What a `layout` command asks for, read from its words and flags. The
+/// machine is looked up later, since it needs the data.
+const LayoutWords = struct {
+    /// Machines in a row.
+    per_row: u32 = 0,
+    /// Rows side by side, for `layout grid`.
+    rows: u32 = 1,
+    /// `--pitch`, in centimeters, or null for the least that fits.
+    pitch_cm: ?i64 = null,
+    yaw: space.Yaw = .r0,
+    /// `--aisle`, in centimeters.
+    aisle_cm: i64 = default_aisle_m * map_point.cm_per_meter,
+    floors: u32 = 1,
+};
+
+/// The aisle `layout pair` leaves between its rows without `--aisle`: half
+/// a foundation, room for a belt and to walk.
+const default_aisle_m = 4;
+/// The most machines a layout holds, all floors together, so its overlap
+/// check stays quick.
+const max_layout_machines = 1000;
+/// The widest `--pitch` or `--aisle` accepted, in meters.
+const max_layout_m = 1000;
+
+/// What `layout row` and `layout pair` take, for the message when it is
+/// missing.
+const layout_operand = "a machine and how many in a row, such as 'constructor 8'";
+const layout_grid_operand = "a machine, how many in a row, and how many rows, such as 'smelter 4 3'";
 
 /// One goal of `fac plan`, as typed: the item's words, borrowed from the
 /// query, and its rate per minute; null after `max`, the most that fits.
@@ -551,7 +618,7 @@ const UsageError = union(enum) {
             .missing_value => |name| try writer.print("{s} needs a value", .{name}),
             .repeated_flag => |name| try writer.print("{s} is given twice", .{name}),
             .missing_query => |e| try writer.print("'{s}' needs {s}", .{ e.command, e.operand }),
-            .missing_subcommand => |name| try writer.print("'{s}' needs a subcommand right after it: {s}", .{ name, state_subcommands }),
+            .missing_subcommand => |name| try writer.print("'{s}' needs a subcommand right after it: {s}", .{ name, if (std.mem.eql(u8, name, "layout")) layout_subcommands else state_subcommands }),
             .unexpected_argument => |e| try writer.print("'{s}' takes no arguments, but got '{s}'", .{ e.command, e.argument }),
         }
     }
@@ -571,7 +638,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         if (std.mem.eql(u8, rest[0], "--json")) {
             jsons += 1;
         } else if (command_words.items.len == 0 or (command_words.items.len == 1 and
-            std.mem.eql(u8, command_words.items[0], "state") and !std.mem.startsWith(u8, rest[0], "--")))
+            isGroup(command_words.items[0]) and !std.mem.startsWith(u8, rest[0], "--")))
         {
             try command_words.append(arena, rest[0]);
         } else break;
@@ -607,7 +674,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         if (spec.command == .version and std.mem.eql(u8, args[0], "--version")) break .{ spec, 1 };
         if (commandWords(spec.command, args)) |used| break .{ spec, used };
     } else {
-        if (!std.mem.eql(u8, args[0], "state")) {
+        if (!isGroup(args[0])) {
             usage_error.* = .{ .unknown_command = args[0] };
         } else if (args.len == 1 or std.mem.startsWith(u8, args[1], "--")) {
             usage_error.* = .{ .missing_subcommand = args[0] };
@@ -675,6 +742,10 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
                 try parts.append(arena, value.?);
                 break :repeatable false;
             },
+            .pitch => setValue(&parsed.pitch, value.?),
+            .yaw => setValue(&parsed.yaw, value.?),
+            .aisle => setValue(&parsed.aisle, value.?),
+            .floors => setValue(&parsed.floors, value.?),
         };
         if (repeated) {
             usage_error.* = .{ .repeated_flag = flag.name() };
@@ -697,6 +768,9 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             else => |e| return e,
         };
         if (parsed.goals.len == 1) parsed.query = parsed.goals[0].query;
+    }
+    if (spec.command == .layout_row or spec.command == .layout_grid or spec.command == .layout_pair) {
+        parsed.layout, parsed.query = try parseLayout(parsed, spec, command_name, usage_error);
     }
     if (spec.command.eventKind()) |kind| switch (kind) {
         .claim, .unlock, .built, .commit, .free => {}, // looked up in the data
@@ -845,17 +919,103 @@ fn commandWords(command: Command, args: []const [:0]const u8) ?usize {
     return used;
 }
 
-/// The `state` subcommands, for the message when none is given.
-const state_subcommands = blk: {
-    var text: []const u8 = "";
-    for (specs) |spec| {
-        const name = @tagName(spec.command);
-        if (!std.mem.startsWith(u8, name, "state_")) continue;
-        if (text.len > 0) text = text ++ ", ";
-        text = text ++ name["state_".len..];
+/// The `state` and `layout` subcommands, for the message when none is
+/// given.
+const state_subcommands = subcommandsOf("state");
+const layout_subcommands = subcommandsOf("layout");
+
+fn subcommandsOf(comptime group: []const u8) []const u8 {
+    comptime {
+        var text: []const u8 = "";
+        for (specs) |spec| {
+            const name = @tagName(spec.command);
+            if (!std.mem.startsWith(u8, name, group ++ "_")) continue;
+            if (text.len > 0) text = text ++ ", ";
+            text = text ++ name[group.len + 1 ..];
+        }
+        return text;
     }
-    break :blk text;
-};
+}
+
+/// Whether `word` names a group of commands, whose second word picks one:
+/// `state tier`, `layout row`.
+fn isGroup(word: []const u8) bool {
+    return std.mem.eql(u8, word, "state") or std.mem.eql(u8, word, "layout");
+}
+
+/// Reads a `layout` command's words and flags: the machine's words, then
+/// how many in a row, then for `grid` how many rows. Returns them with
+/// the machine's words as the query.
+fn parseLayout(parsed: Parsed, spec: Spec, command_name: []const u8, usage_error: *UsageError) error{Usage}!struct { LayoutWords, []const u8 } {
+    var words: LayoutWords = .{};
+    const numbers: usize = if (spec.command == .layout_grid) 2 else 1;
+    var query = parsed.query;
+    var counts: [2]u32 = undefined;
+    for (0..numbers) |done| {
+        const space_at = std.mem.findScalarLast(u8, query, ' ');
+        const last = if (space_at) |at| query[at + 1 ..] else query;
+        // A machine's name comes first, so the counts leave words before
+        // them.
+        if (space_at == null or !isDigits(last)) {
+            usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
+            return error.Usage;
+        }
+        counts[numbers - 1 - done] = parseCount(last) orelse 0;
+        if (counts[numbers - 1 - done] == 0) {
+            usage_error.* = .{ .invalid_value = .{ .flag = command_name, .value = last, .expected = "a count of machines or rows from 1 to 1000" } };
+            return error.Usage;
+        }
+        query = query[0..space_at.?];
+    }
+    words.per_row = counts[0];
+    if (spec.command == .layout_grid) words.rows = counts[1];
+    if (spec.command == .layout_pair) words.rows = 2;
+    if (parsed.pitch) |text| {
+        const cm = map_point.parseMeters(text, max_layout_m) orelse 0;
+        if (cm == 0) {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--pitch", .value = text, .expected = "a distance in meters above 0, up to 1000" } };
+            return error.Usage;
+        }
+        words.pitch_cm = cm;
+    }
+    if (parsed.yaw) |text| {
+        words.yaw = for ([_][]const u8{ "0", "90", "180", "270" }, 0..) |degrees, quarters| {
+            if (std.mem.eql(u8, text, degrees)) break @fromBackingInt(@intCast(quarters));
+        } else {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--yaw", .value = text, .expected = "a quarter turn in degrees: 0, 90, 180, or 270" } };
+            return error.Usage;
+        };
+    }
+    if (parsed.aisle) |text| {
+        words.aisle_cm = map_point.parseMeters(text, max_layout_m) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--aisle", .value = text, .expected = "a distance in meters from 0 to 1000" } };
+            return error.Usage;
+        };
+    }
+    if (parsed.floors) |text| {
+        words.floors = parseCount(text) orelse 0;
+        if (words.floors == 0) {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--floors", .value = text, .expected = "a number of floors from 1 to 1000" } };
+            return error.Usage;
+        }
+    }
+    const total = std.math.mul(u64, @as(u64, words.per_row) * words.rows, words.floors) catch std.math.maxInt(u64);
+    if (total > max_layout_machines) {
+        usage_error.* = .{ .invalid_value = .{
+            .flag = command_name,
+            .value = parsed.query,
+            .expected = std.fmt.comptimePrint("a layout of at most {d} machines, all floors together", .{max_layout_machines}),
+        } };
+        return error.Usage;
+    }
+    return .{ words, query };
+}
+
+fn isDigits(text: []const u8) bool {
+    if (text.len == 0) return false;
+    for (text) |char| if (char < '0' or char > '9') return false;
+    return true;
+}
 
 /// A count of events, digits only.
 fn parseCount(text: []const u8) ?u32 {
@@ -909,6 +1069,9 @@ const Failure = struct {
     /// `suggestions`.
     suggestions: ?*const PlanSnapshot.SuggestionsRow = null,
     plan: ?*const PlanSnapshot = null,
+    /// `overlap` only: the whole layout, as `fac layout` prints it when no
+    /// machines overlap.
+    layout: ?*const LayoutSnapshot = null,
 
     const Reason = enum {
         /// The arguments are wrong (exit 2).
@@ -923,6 +1086,8 @@ const Failure = struct {
         not_alternate,
         /// A plan does not fit the limits in the player's state.
         infeasible,
+        /// Machines in a layout overlap.
+        overlap,
         /// Any other failure; the message says why.
         failed,
     };
@@ -943,13 +1108,14 @@ const Failure = struct {
         return .{ .@"error" = if (code == exit_usage) .usage else .failed, .message = message.items, .exit_code = code };
     }
 
-    /// The JSON object: every field, but `limits`, `suggestions`, and
-    /// `plan` only when set.
+    /// The JSON object: every field, but `limits`, `suggestions`, `plan`,
+    /// and `layout` only when set.
     pub fn jsonStringify(f: Failure, jw: anytype) !void {
         try jw.beginObject();
         inline for (comptime std.meta.fieldNames(Failure)) |name| {
             const value = @field(f, name);
-            const optional = comptime std.mem.eql(u8, name, "limits") or std.mem.eql(u8, name, "suggestions") or std.mem.eql(u8, name, "plan");
+            const optional = comptime std.mem.eql(u8, name, "limits") or std.mem.eql(u8, name, "suggestions") or
+                std.mem.eql(u8, name, "plan") or std.mem.eql(u8, name, "layout");
             if (!optional or value != null) try jw.field(name, value);
         }
         try jw.endObject();
@@ -969,7 +1135,7 @@ const Failure = struct {
                 break :blk f.candidates;
             } else f.candidates,
             // The message names the one thing found, or every limit.
-            .not_raw, .not_alternate, .infeasible, .failed => &.{},
+            .not_raw, .not_alternate, .infeasible, .overlap, .failed => &.{},
         };
         for (listed) |ref| {
             if (std.mem.eql(u8, ref.key, ref.name)) {
@@ -981,7 +1147,7 @@ const Failure = struct {
         switch (f.@"error") {
             .ambiguous => try w.writeAll("Use a key to pick one.\n"),
             .usage => try w.writeAll("Run 'fac help' for usage.\n"),
-            .not_found, .not_raw, .not_alternate, .infeasible, .failed => {},
+            .not_found, .not_raw, .not_alternate, .infeasible, .overlap, .failed => {},
         }
         return f.exit_code;
     }
@@ -2571,6 +2737,127 @@ fn render(ctx: Context, json: bool, snapshot: anytype) Error!u8 {
     return exit_ok;
 }
 
+/// `fac layout`: machines set out in rows, pairs of rows, or grids, on one
+/// floor or several, at their real size (src/space/).
+const LayoutSnapshot = struct {
+    arrangement: Arrangement,
+    machine: Ref,
+    per_row: u32,
+    rows: u32,
+    floors: u32,
+    /// Machines in all, every floor.
+    count: usize,
+    yaw_degrees: u16,
+    /// Between neighbours in a row, along x: `--pitch`, else the least
+    /// whole meter at or above `pitch_least_cm`.
+    pitch_cm: i64,
+    /// The least pitch that keeps neighbours apart: a machine's extent
+    /// along the row.
+    pitch_least_cm: i64,
+    /// Whether `pitch_cm` came from `--pitch`.
+    pitch_given: bool,
+    /// Between the middles of rows side by side, along y; null for a row.
+    row_pitch_cm: ?i64,
+    /// `pair` only: the clear floor between its two rows.
+    aisle_cm: ?i64,
+    /// Between floors; null for one floor. The least that clears every
+    /// machine and a 1 m foundation above it.
+    floor_height_cm: ?i64,
+    size_cm: SizeCm,
+    /// The box that holds every machine.
+    bounds_cm: space.Box,
+    /// 8 m foundations under one floor, set from the layout's corner.
+    foundations_per_floor: u64,
+    /// Pairs of machines whose boxes overlap, by number, at most
+    /// `max_overlaps_listed` of them.
+    overlaps: []const OverlapRow,
+    overlap_count: usize,
+    placements: []const PlacementRow,
+
+    const Arrangement = enum { row, grid, pair };
+    const OverlapRow = struct { a: usize, b: usize };
+    const PlacementRow = struct {
+        number: usize,
+        at_cm: space.Vec3,
+        yaw_degrees: u16,
+    };
+
+    fn text(s: LayoutSnapshot, out: *Output) Error!void {
+        try out.heading(s.machine.name, s.machine.key);
+        const floors = if (s.floors == 1) "" else try out.arena.print(", on {d} floors", .{s.floors});
+        switch (s.arrangement) {
+            .row => try out.w.print("A row of {d}, at yaw {d}{s}.\n", .{ s.per_row, s.yaw_degrees, floors }),
+            .grid => try out.w.print("{d} rows of {d}, at yaw {d}{s}.\n", .{ s.rows, s.per_row, s.yaw_degrees, floors }),
+            .pair => try out.w.print("Two rows of {d} facing each other across the aisle, at yaw {d} and {d}{s}.\n", .{ s.per_row, s.yaw_degrees, (s.yaw_degrees + 180) % 360, floors }),
+        }
+        try out.w.print("Each: {f} x {f} m, {f} m tall.\n", .{ meters(s.size_cm.width), meters(s.size_cm.length), meters(s.size_cm.height) });
+        if (!s.pitch_given) {
+            try out.w.print("Pitch: {f} m, the least whole meter that fits (--pitch to change).\n", .{lengthMeters(s.pitch_cm)});
+        } else {
+            try out.w.print("Pitch: {f} m; the least that fits is {f} m.\n", .{ lengthMeters(s.pitch_cm), lengthMeters(s.pitch_least_cm) });
+        }
+        if (s.aisle_cm) |aisle| {
+            try out.w.print("Aisle: {f} m (--aisle to change); rows {f} m apart.\n", .{ lengthMeters(aisle), lengthMeters(s.row_pitch_cm.?) });
+        } else if (s.row_pitch_cm) |apart| {
+            try out.w.print("Rows: {f} m apart, the least that fits.\n", .{lengthMeters(apart)});
+        }
+        if (s.floor_height_cm) |height| {
+            try out.w.print("Floors: {f} m apart, the least that clears a machine and a 1 m foundation.\n", .{lengthMeters(height)});
+        }
+        const b = s.bounds_cm;
+        try out.w.print("Takes: {f} x {f} m, {f} m tall, on {d} foundation{s} a floor.\n", .{
+            lengthMeters(b.max.x - b.min.x),
+            lengthMeters(b.max.y - b.min.y),
+            lengthMeters(b.max.z - b.min.z),
+            s.foundations_per_floor,
+            if (s.foundations_per_floor == 1) "" else "s",
+        });
+        if (s.overlap_count == 0) {
+            try out.w.writeAll("No machines overlap.\n");
+        } else {
+            try out.w.writeAll("Overlapping:");
+            const shown = @min(s.overlaps.len, max_overlaps_shown);
+            for (s.overlaps[0..shown], 0..) |o, index| {
+                try out.w.print("{s} {d} and {d}", .{ if (index == 0) "" else ",", o.a, o.b });
+            }
+            if (s.overlap_count > shown) try out.w.print(", and {d} more", .{s.overlap_count - shown});
+            try out.w.writeAll(".\n");
+        }
+        try out.w.writeByte('\n');
+        var table = try out.table(&.{ "Machine", "x (m)", "y (m)", "z (m)", "Yaw" });
+        for (s.placements) |p| {
+            try table.row(&.{
+                try out.int(p.number),
+                try out.number(lengthMeters(p.at_cm.x)),
+                try out.number(lengthMeters(p.at_cm.y)),
+                try out.number(lengthMeters(p.at_cm.z)),
+                try out.int(p.yaw_degrees),
+            });
+        }
+        try table.finish();
+    }
+};
+
+/// `space.boxes` for a layout of one machine that has a size, which
+/// `showLayout` looked up and checked.
+fn layoutBoxes(arena: Allocator, machines: []const catalog.Machine, layout: space.Layout) Allocator.Error![]space.Box {
+    return space.boxes(arena, machines, layout) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.UnknownMachine, error.NoSize => unreachable,
+    };
+}
+
+/// The overlapping pairs `fac layout` keeps, and the fewer its text names.
+const max_overlaps_listed = 100;
+const max_overlaps_shown = 10;
+
+/// Whole centimeters as meters, exactly, for a length or position in a
+/// layout, which `max_layout_machines` and `max_layout_m` keep far inside
+/// an i64.
+fn lengthMeters(cm: i64) Rational {
+    return map_point.cmToMeters(cm) catch unreachable;
+}
+
 const VersionSnapshot = struct {
     name: []const u8 = "fac",
     version: []const u8 = version,
@@ -3850,6 +4137,101 @@ const Session = struct {
             if (target) |t| rows[t].undone_by = number;
         }
         return session.emit(EventsSnapshot{ .path = path, .exists = log.exists, .events = rows });
+    }
+
+    // ----------------------------------------------------- layout
+
+    /// `fac layout row`, `grid`, and `pair`: the machines set out, with
+    /// the floor they take; exit 1 when any overlap.
+    fn showLayout(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const words = parsed.layout;
+        const index = try session.lookup(catalog.Machine, "machine", "machines", session.data.machines, parsed.query) orelse return exit_failed;
+        const found = session.data.machines[index];
+        const footprint = space.Footprint.ofKey(found.key) orelse return session.fail(.{
+            .@"error" = .failed,
+            .message = try arena.print("fac has no size for {s}, so it cannot lay it out", .{found.name}),
+            .exit_code = exit_failed,
+            .query = parsed.query,
+        });
+        const arrangement: LayoutSnapshot.Arrangement = switch (parsed.command) {
+            .layout_row => .row,
+            .layout_grid => .grid,
+            .layout_pair => .pair,
+            else => unreachable,
+        };
+        // The least that keeps neighbours apart is a machine's extent
+        // along the row; without --pitch fac rounds it up to whole meters.
+        const least = footprint.extent(words.yaw).x;
+        const pitch = words.pitch_cm orelse space.minPitch(footprint, words.yaw, .x);
+        const one_row = try space.row(arena, index, words.per_row, words.yaw, pitch);
+        var row_pitch: ?i64 = null;
+        const one_floor: []space.Placement = switch (arrangement) {
+            .row => one_row,
+            .grid => blk: {
+                row_pitch = space.minPitch(footprint, words.yaw, .y);
+                break :blk try space.grid(arena, one_row, words.rows, row_pitch.?);
+            },
+            .pair => blk: {
+                row_pitch = footprint.extent(words.yaw).y + words.aisle_cm;
+                break :blk try space.pair(arena, one_row, row_pitch.?);
+            },
+        };
+        const floor_boxes = try layoutBoxes(arena, session.data.machines, one_floor);
+        // A floor above stands on a 1 m foundation over the tallest machine.
+        const floor_height = space.minFloorHeight(floor_boxes) + space.Grid.foundation_step_cm;
+        const all = try space.stack(arena, one_floor, words.floors, floor_height);
+        const all_boxes = try layoutBoxes(arena, session.data.machines, all);
+        const bounds = space.bounds(all_boxes).?;
+        const floor_bounds = space.bounds(floor_boxes).?;
+        const foundations = try space.foundations(arena, floor_boxes, .{
+            .origin = floor_bounds.min,
+            .step = space.Grid.foundation.step,
+        });
+        const overlaps = try space.overlaps(arena, all_boxes);
+        const overlap_rows = try arena.alloc(LayoutSnapshot.OverlapRow, @min(overlaps.len, max_overlaps_listed));
+        for (overlap_rows, overlaps[0..overlap_rows.len]) |*row, o| row.* = .{ .a = o.a + 1, .b = o.b + 1 };
+        const placement_rows = try arena.alloc(LayoutSnapshot.PlacementRow, all.len);
+        for (placement_rows, all, 1..) |*row, p, number| row.* = .{
+            .number = number,
+            .at_cm = p.at,
+            .yaw_degrees = @as(u16, @backingInt(p.yaw)) * 90,
+        };
+        const snapshot = try arena.create(LayoutSnapshot);
+        snapshot.* = .{
+            .arrangement = arrangement,
+            .machine = .of(found),
+            .per_row = words.per_row,
+            .rows = words.rows,
+            .floors = words.floors,
+            .count = all.len,
+            .yaw_degrees = @as(u16, @backingInt(words.yaw)) * 90,
+            .pitch_cm = pitch,
+            .pitch_least_cm = least,
+            .pitch_given = words.pitch_cm != null,
+            .row_pitch_cm = row_pitch,
+            .aisle_cm = if (arrangement == .pair) words.aisle_cm else null,
+            .floor_height_cm = if (words.floors > 1) floor_height else null,
+            .size_cm = SizeCm.of(found.key).?,
+            .bounds_cm = bounds,
+            .foundations_per_floor = foundations,
+            .overlaps = overlap_rows,
+            .overlap_count = overlaps.len,
+            .placements = placement_rows,
+        };
+        if (overlaps.len == 0) return session.emit(snapshot.*);
+        if (!session.json) _ = try session.emit(snapshot.*);
+        return session.fail(.{
+            .@"error" = .overlap,
+            .message = try arena.print("{d} {s}; the least pitch that fits is {f} m", .{
+                overlaps.len,
+                if (overlaps.len == 1) "pair of machines overlaps" else "pairs of machines overlap",
+                lengthMeters(least),
+            }),
+            .exit_code = exit_failed,
+            .query = parsed.query,
+            .layout = snapshot,
+        });
     }
 
     // ------------------------------------------------------- plan
@@ -5190,7 +5572,8 @@ test "help as JSON lists every command and flag" {
         try testing.expectEqual(std.enums.values(Flag).len, flags.len);
     }
     // Help's flag lines name the commands that take a flag, unless all do.
-    try testing.expect(std.mem.find(u8, help_text, "  --json                       Print JSON") != null);
+    const json_line = help_text[std.mem.find(u8, help_text, "\n  --json ").? + 1 ..];
+    try testing.expect(std.mem.startsWith(u8, json_line[2 + help_column ..], "Print JSON"));
     try testing.expect(std.mem.find(u8, help_text, "recipes: only those made in this machine") != null);
 }
 

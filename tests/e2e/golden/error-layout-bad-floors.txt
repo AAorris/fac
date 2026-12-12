@@ -1,0 +1,6 @@
+$ fac layout row constructor 2 --floors two
+exit: 2
+--- stdout
+--- stderr
+fac: --floors 'two' is not a number of floors from 1 to 1000
+Run 'fac help' for usage.

@@ -1,0 +1,6 @@
+$ fac layout pair constructor 2 --aisle -1
+exit: 2
+--- stdout
+--- stderr
+fac: --aisle '-1' is not a distance in meters from 0 to 1000
+Run 'fac help' for usage.

@@ -1,0 +1,16 @@
+$ fac layout row smelter 4 --pitch 6
+exit: 0
+--- stdout
+Smelter (Build_SmelterMk1_C)
+A row of 4, at yaw 0.
+Each: 5 x 10 m, 8.5 m tall.
+Pitch: 6 m; the least that fits is 5 m.
+Takes: 23 x 10 m, 8.5 m tall, on 6 foundations a floor.
+No machines overlap.
+
+Machine  x (m)  y (m)  z (m)  Yaw
+1        -9     0      0      0
+2        -3     0      0      0
+3        3      0      0      0
+4        9      0      0      0
+--- stderr

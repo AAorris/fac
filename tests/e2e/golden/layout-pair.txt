@@ -1,0 +1,19 @@
+$ fac layout pair assembler 3 --aisle 6
+exit: 0
+--- stdout
+Assembler (Build_AssemblerMk1_C)
+Two rows of 3 facing each other across the aisle, at yaw 0 and 180.
+Each: 9 x 16 m, 11 m tall.
+Pitch: 9 m, the least whole meter that fits (--pitch to change).
+Aisle: 6 m (--aisle to change); rows 22 m apart.
+Takes: 27 x 38 m, 11 m tall, on 20 foundations a floor.
+No machines overlap.
+
+Machine  x (m)  y (m)  z (m)  Yaw
+1        -9     -11    0      0
+2        0      -11    0      0
+3        9      -11    0      0
+4        9      11     0      180
+5        0      11     0      180
+6        -9     11     0      180
+--- stderr

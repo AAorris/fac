@@ -65,6 +65,27 @@
     .{ .name = "nodes-none-near", .args = .{ "nodes", "--near", "0 / 0", "--within", "1" } },
     .{ .name = "nodes-not-raw", .args = .{ "nodes", "--resource", "iron plate" } },
     .{ .name = "error-within-without-near", .args = .{ "nodes", "--within", "300" } },
+
+    // Layouts: machines set out at their real size (src/space/).
+    .{ .name = "layout-row", .args = .{ "layout", "row", "constructor", "8" } },
+    .{ .name = "layout-row-json", .args = .{ "layout", "row", "constructor", "2", "--json" } },
+    .{ .name = "layout-row-yaw", .args = .{ "layout", "row", "constructor", "3", "--yaw", "90" } },
+    .{ .name = "layout-row-pitch", .args = .{ "layout", "row", "smelter", "4", "--pitch", "6" } },
+    .{ .name = "layout-overlap", .args = .{ "layout", "row", "constructor", "3", "--pitch", "6" } },
+    .{ .name = "layout-overlap-json", .args = .{ "layout", "row", "constructor", "2", "--pitch=7.5", "--json" } },
+    .{ .name = "layout-grid", .args = .{ "layout", "grid", "smelter", "4", "3" } },
+    .{ .name = "layout-pair", .args = .{ "layout", "pair", "assembler", "3", "--aisle", "6" } },
+    .{ .name = "layout-floors", .args = .{ "layout", "pair", "assembler", "2", "--floors", "2" } },
+    .{ .name = "layout-not-found", .args = .{ "layout", "row", "constructr", "2" } },
+    .{ .name = "error-layout-no-subcommand", .args = .{"layout"} },
+    .{ .name = "error-layout-no-count", .args = .{ "layout", "row", "constructor" } },
+    .{ .name = "error-layout-zero", .args = .{ "layout", "grid", "smelter", "4", "0" } },
+    .{ .name = "error-layout-too-many", .args = .{ "layout", "row", "constructor", "500", "--floors", "3" } },
+    .{ .name = "error-layout-bad-yaw", .args = .{ "layout", "row", "constructor", "2", "--yaw", "45" } },
+    .{ .name = "error-layout-bad-pitch", .args = .{ "layout", "row", "constructor", "2", "--pitch", "0" } },
+    .{ .name = "error-layout-bad-aisle", .args = .{ "layout", "pair", "constructor", "2", "--aisle", "-1" } },
+    .{ .name = "error-layout-bad-floors", .args = .{ "layout", "row", "constructor", "2", "--floors", "two" } },
+    .{ .name = "error-layout-aisle-on-row", .args = .{ "layout", "row", "constructor", "2", "--aisle", "4" } },
     .{ .name = "error-bad-near", .args = .{ "nodes", "--near", "north" } },
 
     // State: each case runs in a fresh directory, so fac.state starts

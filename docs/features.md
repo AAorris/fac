@@ -144,6 +144,28 @@ Distance  Resource  Purity  Site  Fastest extractor  Per minute  Position       
 
 Cases: `resources`, `resources-json`, `resource-iron-ore`, `resource-nodes-and-wells`, `resource-water`, `resource-json`, `resource-not-raw`, `resource-not-found`, `nodes`, `nodes-resource`, `nodes-near`, `nodes-near-a-well`, `nodes-near-json`, `nodes-none-near`, `nodes-not-raw`, `error-within-without-near`, `error-bad-near`, `error-json-not-raw`
 
+## Layouts
+
+Set machines out at their real size: in a row, a grid, or a pair of rows
+facing across an aisle, on one floor or several. fac says the floor the
+layout takes, the 8 m foundations under it, and whether any machines
+overlap (exit 1 when they do).
+
+<!-- golden: layout-overlap -->
+```text
+$ fac layout row constructor 3 --pitch 6
+Constructor (Build_ConstructorMk1_C)
+A row of 3, at yaw 0.
+Each: 8 x 10 m, 8.5 m tall.
+Pitch: 6 m; the least that fits is 8 m.
+...
+Overlapping: 1 and 2, 2 and 3.
+...
+fac: 2 pairs of machines overlap; the least pitch that fits is 8 m
+```
+
+Cases: `layout-row`, `layout-row-json`, `layout-row-yaw`, `layout-row-pitch`, `layout-overlap`, `layout-overlap-json`, `layout-grid`, `layout-pair`, `layout-floors`, `layout-not-found`, `error-layout-no-subcommand`, `error-layout-no-count`, `error-layout-zero`, `error-layout-too-many`, `error-layout-bad-yaw`, `error-layout-bad-pitch`, `error-layout-bad-aisle`, `error-layout-bad-floors`, `error-layout-aisle-on-row`
+
 ## Your state as an event log
 
 `fac state` logs your limits one line at a time in `fac.state`: tier,

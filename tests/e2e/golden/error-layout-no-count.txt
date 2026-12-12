@@ -1,0 +1,6 @@
+$ fac layout row constructor
+exit: 2
+--- stdout
+--- stderr
+fac: 'layout row' needs a machine and how many in a row, such as 'constructor 8'
+Run 'fac help' for usage.

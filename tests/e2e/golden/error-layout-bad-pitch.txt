@@ -1,0 +1,6 @@
+$ fac layout row constructor 2 --pitch 0
+exit: 2
+--- stdout
+--- stderr
+fac: --pitch '0' is not a distance in meters above 0, up to 1000
+Run 'fac help' for usage.

@@ -1,0 +1,62 @@
+$ fac layout row constructor 2 --json
+exit: 0
+--- stdout
+{
+  "arrangement": "row",
+  "machine": {
+    "key": "Build_ConstructorMk1_C",
+    "name": "Constructor"
+  },
+  "per_row": 2,
+  "rows": 1,
+  "floors": 1,
+  "count": 2,
+  "yaw_degrees": 0,
+  "pitch_cm": 800,
+  "pitch_least_cm": 800,
+  "pitch_given": false,
+  "row_pitch_cm": null,
+  "aisle_cm": null,
+  "floor_height_cm": null,
+  "size_cm": {
+    "width": 800,
+    "length": 1000,
+    "height": 850
+  },
+  "bounds_cm": {
+    "min": {
+      "x": -800,
+      "y": -500,
+      "z": 0
+    },
+    "max": {
+      "x": 800,
+      "y": 500,
+      "z": 850
+    }
+  },
+  "foundations_per_floor": 4,
+  "overlaps": [],
+  "overlap_count": 0,
+  "placements": [
+    {
+      "number": 1,
+      "at_cm": {
+        "x": -400,
+        "y": 0,
+        "z": 0
+      },
+      "yaw_degrees": 0
+    },
+    {
+      "number": 2,
+      "at_cm": {
+        "x": 400,
+        "y": 0,
+        "z": 0
+      },
+      "yaw_degrees": 0
+    }
+  ]
+}
+--- stderr

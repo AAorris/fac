@@ -1,0 +1,6 @@
+$ fac layout row constructor 500 --floors 3
+exit: 2
+--- stdout
+--- stderr
+fac: layout row 'constructor 500' is not a layout of at most 1000 machines, all floors together
+Run 'fac help' for usage.

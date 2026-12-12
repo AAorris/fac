@@ -1,0 +1,25 @@
+$ fac layout grid smelter 4 3
+exit: 0
+--- stdout
+Smelter (Build_SmelterMk1_C)
+3 rows of 4, at yaw 0.
+Each: 5 x 10 m, 8.5 m tall.
+Pitch: 5 m, the least whole meter that fits (--pitch to change).
+Rows: 10 m apart, the least that fits.
+Takes: 20 x 30 m, 8.5 m tall, on 12 foundations a floor.
+No machines overlap.
+
+Machine  x (m)  y (m)  z (m)  Yaw
+1        -7.5   -10    0      0
+2        -2.5   -10    0      0
+3        2.5    -10    0      0
+4        7.5    -10    0      0
+5        -7.5   0      0      0
+6        -2.5   0      0      0
+7        2.5    0      0      0
+8        7.5    0      0      0
+9        -7.5   10     0      0
+10       -2.5   10     0      0
+11       2.5    10     0      0
+12       7.5    10     0      0
+--- stderr

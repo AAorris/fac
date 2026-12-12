@@ -1,0 +1,6 @@
+$ fac layout row constructor 2 --yaw 45
+exit: 2
+--- stdout
+--- stderr
+fac: --yaw '45' is not a quarter turn in degrees: 0, 90, 180, or 270
+Run 'fac help' for usage.

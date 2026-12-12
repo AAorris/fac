@@ -1,0 +1,6 @@
+$ fac layout grid smelter 4 0
+exit: 2
+--- stdout
+--- stderr
+fac: layout grid '0' is not a count of machines or rows from 1 to 1000
+Run 'fac help' for usage.

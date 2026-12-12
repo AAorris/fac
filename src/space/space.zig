@@ -3,7 +3,8 @@
 //! quarter turn; everything else here is an observation of placements
 //! (their boxes, which overlap, the box around them all, the foundations
 //! under them, how closely they line up and stack), exact in whole
-//! centimeters, made available for the arrangements built on top later.
+//! centimeters; arrangements (rows, grids, pairs, stacks) are built from
+//! placements alone, below the observations.
 //!
 //! The frame is the game's own, Unreal's: x and y horizontal, z up, whole
 //! centimeters, as on the map (`catalog.map.Position`). A machine's size is
@@ -177,11 +178,11 @@ pub const Grid = struct {
 
     /// The grid point nearest `v`; a point halfway between two goes to the
     /// greater.
-    pub fn snap(grid: Grid, v: Vec3) Vec3 {
+    pub fn snap(g: Grid, v: Vec3) Vec3 {
         return .{
-            .x = snapAxis(v.x, grid.origin.x, grid.step.x),
-            .y = snapAxis(v.y, grid.origin.y, grid.step.y),
-            .z = snapAxis(v.z, grid.origin.z, grid.step.z),
+            .x = snapAxis(v.x, g.origin.x, g.step.x),
+            .y = snapAxis(v.y, g.origin.y, g.step.y),
+            .z = snapAxis(v.z, g.origin.z, g.step.z),
         };
     }
 
@@ -232,12 +233,12 @@ pub fn bounds(bs: []const Box) ?Box {
     return result;
 }
 
-/// How many foundation squares of `grid` the boxes stand over: the squares
+/// How many foundation squares of `squares` the boxes stand over: the squares
 /// that the boxes, seen from above, touch with any area. A square under two
 /// machines counts once. Work grows with the squares covered, so the grid
 /// is meant to be foundation-sized, not centimeter-fine.
-pub fn foundations(allocator: std.mem.Allocator, bs: []const Box, grid: Grid) std.mem.Allocator.Error!u64 {
-    std.debug.assert(grid.step.x > 0 and grid.step.y > 0);
+pub fn foundations(allocator: std.mem.Allocator, bs: []const Box, squares: Grid) std.mem.Allocator.Error!u64 {
+    std.debug.assert(squares.step.x > 0 and squares.step.y > 0);
     const Square = struct {
         x: i64,
         y: i64,
@@ -246,24 +247,24 @@ pub fn foundations(allocator: std.mem.Allocator, bs: []const Box, grid: Grid) st
             return a.x < b.x or (a.x == b.x and a.y < b.y);
         }
     };
-    var squares: std.ArrayList(Square) = .empty;
-    defer squares.deinit(allocator);
+    var covered: std.ArrayList(Square) = .empty;
+    defer covered.deinit(allocator);
     for (bs) |b| {
         if (b.min.x >= b.max.x or b.min.y >= b.max.y) continue;
-        const x0 = @divFloor(b.min.x - grid.origin.x, grid.step.x);
-        const x1 = @divFloor(b.max.x - 1 - grid.origin.x, grid.step.x);
-        const y0 = @divFloor(b.min.y - grid.origin.y, grid.step.y);
-        const y1 = @divFloor(b.max.y - 1 - grid.origin.y, grid.step.y);
+        const x0 = @divFloor(b.min.x - squares.origin.x, squares.step.x);
+        const x1 = @divFloor(b.max.x - 1 - squares.origin.x, squares.step.x);
+        const y0 = @divFloor(b.min.y - squares.origin.y, squares.step.y);
+        const y1 = @divFloor(b.max.y - 1 - squares.origin.y, squares.step.y);
         var x = x0;
         while (x <= x1) : (x += 1) {
             var y = y0;
-            while (y <= y1) : (y += 1) try squares.append(allocator, .{ .x = x, .y = y });
+            while (y <= y1) : (y += 1) try covered.append(allocator, .{ .x = x, .y = y });
         }
     }
-    std.mem.sortUnstable(Square, squares.items, {}, Square.lessThan);
+    std.mem.sortUnstable(Square, covered.items, {}, Square.lessThan);
     var count: u64 = 0;
-    for (squares.items, 0..) |s, i| {
-        if (i == 0 or !std.meta.eql(s, squares.items[i - 1])) count += 1;
+    for (covered.items, 0..) |s, i| {
+        if (i == 0 or !std.meta.eql(s, covered.items[i - 1])) count += 1;
     }
     return count;
 }
@@ -292,6 +293,105 @@ pub fn minFloorHeight(bs: []const Box) i64 {
 
 fn roundUp(v: i64, step: i64) i64 {
     return @divFloor(v + step - 1, step) * step;
+}
+
+// ---------------------------------------------------------- arrangements
+//
+// Plain constructions on the placements above: each returns a new layout,
+// which the caller owns, in build order (copy by copy, machine by machine),
+// and decides nothing about whether it is a good one. The observations say
+// that.
+
+/// Moves every placement of `layout` by `by`, in place.
+pub fn translate(layout: []Placement, by: Vec3) void {
+    for (layout) |*p| p.* = p.translated(by);
+}
+
+/// Turns every placement of `layout` `quarters` quarter turns about the
+/// vertical axis through `pivot`, in place.
+pub fn rotate(layout: []Placement, pivot: Vec3, quarters: u2) void {
+    for (layout) |*p| p.* = p.rotated(pivot, quarters);
+}
+
+/// Stands `layout` on a floor whose top is `z`: moves it up or down so its
+/// lowest placement stands at `z`, in place.
+pub fn standOn(layout: []Placement, z: i64) void {
+    if (layout.len == 0) return;
+    var lowest = layout[0].at.z;
+    for (layout[1..]) |p| lowest = @min(lowest, p.at.z);
+    translate(layout, .{ .x = 0, .y = 0, .z = z - lowest });
+}
+
+/// `times` copies of `layout`, the k-th moved by k times `step`.
+pub fn repeat(allocator: std.mem.Allocator, layout: Layout, times: usize, step: Vec3) std.mem.Allocator.Error![]Placement {
+    const result = try allocator.alloc(Placement, layout.len * times);
+    for (0..times) |k| {
+        const n: i64 = @intCast(k);
+        const by: Vec3 = .{ .x = step.x * n, .y = step.y * n, .z = step.z * n };
+        for (layout, result[k * layout.len ..][0..layout.len]) |p, *out| out.* = p.translated(by);
+    }
+    return result;
+}
+
+/// `n` machines in a row along x, `pitch` apart, all at `yaw`, the middle
+/// of the row on the origin (an odd span puts the extra centimeter on the
+/// positive side).
+pub fn row(allocator: std.mem.Allocator, machine: catalog.MachineIndex, n: usize, yaw: Yaw, pitch: i64) std.mem.Allocator.Error![]Placement {
+    const one = [_]Placement{.{ .machine = machine, .at = .zero, .yaw = yaw }};
+    const result = try repeat(allocator, &one, n, .{ .x = pitch, .y = 0, .z = 0 });
+    centreAlong(result, .x, pitch, n);
+    return result;
+}
+
+/// `rows` copies of `layout` side by side along y, `row_pitch` apart, their
+/// middle where `layout` was.
+pub fn grid(allocator: std.mem.Allocator, layout: Layout, rows: usize, row_pitch: i64) std.mem.Allocator.Error![]Placement {
+    const result = try repeat(allocator, layout, rows, .{ .x = 0, .y = row_pitch, .z = 0 });
+    centreAlong(result, .y, row_pitch, rows);
+    return result;
+}
+
+/// Two copies of `layout`, `spacing` apart along y, the second turned a
+/// half turn about its own middle (halfway between its least and greatest
+/// point along x) so the two face each other, machine across from machine:
+/// the pair of rows that share a belt down the aisle between them. For a
+/// layout centred on the origin, such as a row, the pair is too. Which side of a
+/// machine holds its ports fac does not know yet, so facing means turned
+/// toward each other, not that the ports meet.
+pub fn pair(allocator: std.mem.Allocator, layout: Layout, spacing: i64) std.mem.Allocator.Error![]Placement {
+    const result = try repeat(allocator, layout, 2, .{ .x = 0, .y = spacing, .z = 0 });
+    const second = result[layout.len..];
+    rotate(second, .{ .x = 0, .y = spacing, .z = 0 }, 2);
+    // The turn about x = 0 sent x to -x; send it about the middle instead,
+    // which may be a half centimeter: x to least + greatest - x.
+    if (layout.len > 0) {
+        var least = layout[0].at.x;
+        var greatest = least;
+        for (layout[1..]) |p| {
+            least = @min(least, p.at.x);
+            greatest = @max(greatest, p.at.x);
+        }
+        translate(second, .{ .x = least + greatest, .y = 0, .z = 0 });
+    }
+    centreAlong(result, .y, spacing, 2);
+    return result;
+}
+
+/// `floors` copies of `layout`, one above another, `floor_height` apart:
+/// the first where `layout` stands, the rest above it.
+pub fn stack(allocator: std.mem.Allocator, layout: Layout, floors: usize, floor_height: i64) std.mem.Allocator.Error![]Placement {
+    return repeat(allocator, layout, floors, .{ .x = 0, .y = 0, .z = floor_height });
+}
+
+/// Moves `n` copies spaced `step` apart along `axis` back by half their
+/// span, so their middle is where the first copy was.
+fn centreAlong(layout: []Placement, axis: Axis, step: i64, n: usize) void {
+    if (n == 0) return;
+    const half = @divFloor(step * @as(i64, @intCast(n - 1)), 2);
+    translate(layout, switch (axis) {
+        .x => .{ .x = -half, .y = 0, .z = 0 },
+        .y => .{ .x = 0, .y = -half, .z = 0 },
+    });
 }
 
 const testing = std.testing;
@@ -463,8 +563,8 @@ test "property: moving or turning a whole layout keeps which machines overlap" {
 }
 
 test "property: a row at the least pitch never overlaps, and 1 m closer always does" {
-    for (catalog.machine_sizes) |row| {
-        const f: Footprint = .of(row.size);
+    for (catalog.machine_sizes) |entry| {
+        const f: Footprint = .of(entry.size);
         for ([_]Yaw{ .r0, .r90, .r180, .r270 }) |yaw| {
             for ([_]Axis{ .x, .y }) |axis| {
                 const pitch = minPitch(f, yaw, axis);
@@ -520,7 +620,7 @@ test "property: foundations count the squares any box covers, once each" {
         var bs: [5]Box = undefined;
         const n = random.intRangeAtMost(usize, 0, bs.len);
         for (bs[0..n]) |*b| b.* = .of(randomFootprint(random), .{ .machine = 0, .at = randomVec(random, 4000), .yaw = randomYaw(random) });
-        const grid: Grid = .{ .origin = randomVec(random, 800), .step = Grid.foundation.step };
+        const squares: Grid = .{ .origin = randomVec(random, 800), .step = Grid.foundation.step };
         // Brute force: every square in reach, asked whether any box covers
         // some of it.
         var expected: u64 = 0;
@@ -528,8 +628,8 @@ test "property: foundations count the squares any box covers, once each" {
         while (sx <= 10) : (sx += 1) {
             var sy: i64 = -10;
             while (sy <= 10) : (sy += 1) {
-                const x0 = grid.origin.x + sx * 800;
-                const y0 = grid.origin.y + sy * 800;
+                const x0 = squares.origin.x + sx * 800;
+                const y0 = squares.origin.y + sy * 800;
                 for (bs[0..n]) |b| {
                     if (b.min.x < x0 + 800 and x0 < b.max.x and b.min.y < y0 + 800 and y0 < b.max.y) {
                         expected += 1;
@@ -538,7 +638,7 @@ test "property: foundations count the squares any box covers, once each" {
                 }
             }
         }
-        try testing.expectEqual(expected, try foundations(testing.allocator, bs[0..n], grid));
+        try testing.expectEqual(expected, try foundations(testing.allocator, bs[0..n], squares));
     }
 }
 
@@ -558,5 +658,134 @@ test "property: observations do not depend on anything but the layout" {
             if (i > 0) try testing.expect(once[i - 1].a < o.a or (once[i - 1].a == o.a and once[i - 1].b < o.b));
         }
         try testing.expectEqual(try foundations(testing.allocator, &bs, .foundation), try foundations(testing.allocator, &bs, .foundation));
+    }
+}
+
+fn boxesOf(footprint: Footprint, layout: Layout) ![]Box {
+    const result = try testing.allocator.alloc(Box, layout.len);
+    for (layout, result) |p, *b| b.* = .of(footprint, p);
+    return result;
+}
+
+test "a row: n machines along x, the middle on the origin" {
+    const placed = try row(testing.allocator, 3, 4, .r90, 1000);
+    defer testing.allocator.free(placed);
+    const xs = [_]i64{ -1500, -500, 500, 1500 };
+    for (placed, xs) |p, x| try testing.expectEqual(Placement{ .machine = 3, .at = .{ .x = x, .y = 0, .z = 0 }, .yaw = .r90 }, p);
+    const none = try row(testing.allocator, 0, 0, .r0, 800);
+    defer testing.allocator.free(none);
+    try testing.expectEqual(@as(usize, 0), none.len);
+}
+
+test "a pair: two rows facing each other across an aisle" {
+    const one = try row(testing.allocator, 0, 2, .r0, 800);
+    defer testing.allocator.free(one);
+    // Constructors are 10 m deep along y: 14 m apart leaves a 4 m aisle.
+    const two = try pair(testing.allocator, one, 1400);
+    defer testing.allocator.free(two);
+    try testing.expectEqualSlices(Placement, &.{
+        .{ .machine = 0, .at = .{ .x = -400, .y = -700, .z = 0 }, .yaw = .r0 },
+        .{ .machine = 0, .at = .{ .x = 400, .y = -700, .z = 0 }, .yaw = .r0 },
+        .{ .machine = 0, .at = .{ .x = 400, .y = 700, .z = 0 }, .yaw = .r180 },
+        .{ .machine = 0, .at = .{ .x = -400, .y = 700, .z = 0 }, .yaw = .r180 },
+    }, two);
+    const bs = try boxesOf(constructor, two);
+    defer testing.allocator.free(bs);
+    try testing.expectEqual(@as(i64, 400), bs[2].min.y - bs[0].max.y);
+
+    // A row whose span is odd sits half a centimeter off the origin; the
+    // second row still stands machine across from machine.
+    const odd = try row(testing.allocator, 0, 2, .r0, 801);
+    defer testing.allocator.free(odd);
+    const odd_two = try pair(testing.allocator, odd, 1400);
+    defer testing.allocator.free(odd_two);
+    try testing.expectEqual(odd_two[0].at.x, odd_two[3].at.x);
+    try testing.expectEqual(odd_two[1].at.x, odd_two[2].at.x);
+}
+
+test "a grid, stood on a floor and stacked" {
+    const one = try row(testing.allocator, 0, 3, .r0, 800);
+    defer testing.allocator.free(one);
+    const rows = try grid(testing.allocator, one, 2, 1000);
+    defer testing.allocator.free(rows);
+    try testing.expectEqual(@as(usize, 6), rows.len);
+    try testing.expectEqual(Vec3{ .x = -800, .y = -500, .z = 0 }, rows[0].at);
+    try testing.expectEqual(Vec3{ .x = 800, .y = 500, .z = 0 }, rows[5].at);
+    standOn(rows, 400);
+    try testing.expectEqual(@as(i64, 400), rows[3].at.z);
+    const floors = try stack(testing.allocator, rows, 3, 1000);
+    defer testing.allocator.free(floors);
+    try testing.expectEqual(@as(usize, 18), floors.len);
+    try testing.expectEqual(@as(i64, 2400), floors[17].at.z);
+    try testing.expectEqual(rows[5].at.x, floors[17].at.x);
+}
+
+test "property: rows, grids, pairs, and stacks at the least spacing never overlap, and are as big as their parts" {
+    var prng: std.Random.DefaultPrng = .init(0x5BACE_0007);
+    const random = prng.random();
+    for (0..300) |_| {
+        const f = randomFootprint(random);
+        const yaw = randomYaw(random);
+        const n = random.intRangeAtMost(usize, 1, 6);
+        const rows = random.intRangeAtMost(usize, 1, 3);
+        const floors = random.intRangeAtMost(usize, 1, 3);
+        const aisle = 100 * random.intRangeAtMost(i64, 0, 8);
+        const depth = minPitch(f, yaw, .y);
+        const one = try row(testing.allocator, 0, n, yaw, minPitch(f, yaw, .x));
+        defer testing.allocator.free(one);
+        const paired = try pair(testing.allocator, one, depth + aisle);
+        defer testing.allocator.free(paired);
+        const plane = try grid(testing.allocator, paired, rows, 2 * depth + aisle);
+        defer testing.allocator.free(plane);
+        const plane_boxes = try boxesOf(f, plane);
+        defer testing.allocator.free(plane_boxes);
+        const tower = try stack(testing.allocator, plane, floors, minFloorHeight(plane_boxes));
+        defer testing.allocator.free(tower);
+        const bs = try boxesOf(f, tower);
+        defer testing.allocator.free(bs);
+        try testing.expectEqual(n * 2 * rows * floors, tower.len);
+        const got = try overlaps(testing.allocator, bs);
+        defer testing.allocator.free(got);
+        try testing.expectEqual(@as(usize, 0), got.len);
+        // Flush along the row, an aisle inside each pair, flush between
+        // pairs and floors: the bounds are the parts added up.
+        const e = f.extent(yaw);
+        const all = bounds(bs).?;
+        try testing.expectEqual(@as(i64, @intCast(n - 1)) * minPitch(f, yaw, .x) + e.x, all.max.x - all.min.x);
+        try testing.expectEqual(@as(i64, @intCast(rows)) * (2 * depth + aisle) - (depth - e.y), all.max.y - all.min.y);
+        try testing.expectEqual(@as(i64, @intCast(floors - 1)) * minFloorHeight(plane_boxes) + e.z, all.max.z - all.min.z);
+        // A pair's second row faces the first.
+        for (paired[0..n], paired[n..]) |a, b| try testing.expectEqual(a.yaw.turned(2), b.yaw);
+    }
+}
+
+test "property: a stack one step lower than its least floor height always overlaps" {
+    for (catalog.machine_sizes) |entry| {
+        const f: Footprint = .of(entry.size);
+        const one = [_]Placement{.{ .machine = 0, .at = .zero }};
+        const height = minFloorHeight(&.{Box.of(f, one[0])});
+        const tower = try stack(testing.allocator, &one, 2, height - Grid.foundation_step_cm);
+        defer testing.allocator.free(tower);
+        try testing.expect(Box.of(f, tower[0]).overlaps(.of(f, tower[1])));
+    }
+}
+
+test "property: translating and rotating a whole layout in place match each placement's own" {
+    var prng: std.Random.DefaultPrng = .init(0x5BACE_0008);
+    const random = prng.random();
+    for (0..2000) |_| {
+        var layout: [6]Placement = undefined;
+        for (&layout) |*p| p.* = .{ .machine = random.int(u16), .at = randomVec(random, 1 << 30), .yaw = randomYaw(random) };
+        var moved = layout;
+        const by = randomVec(random, 1 << 30);
+        translate(&moved, by);
+        var turned = layout;
+        const pivot = randomVec(random, 1 << 30);
+        const quarters = random.int(u2);
+        rotate(&turned, pivot, quarters);
+        for (layout, moved, turned) |p, m, t| {
+            try testing.expectEqual(p.translated(by), m);
+            try testing.expectEqual(p.rotated(pivot, quarters), t);
+        }
     }
 }

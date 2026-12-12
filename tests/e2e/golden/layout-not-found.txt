@@ -1,0 +1,7 @@
+$ fac layout row constructr 2
+exit: 1
+--- stdout
+--- stderr
+fac: no machine matches 'constructr'
+Did you mean:
+  Constructor (Build_ConstructorMk1_C)

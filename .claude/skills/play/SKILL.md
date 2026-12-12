@@ -159,6 +159,10 @@ Players build machines, belts, and miners, not JSON. From a plan, give:
    `pipe_mk` are the fastest needed.
 4. **Power**: `totals.power_mw`, an upper bound. Byproducts to deal with:
    `surplus` (Heavy Oil Residue from Plastic).
+5. **Floor**, when they ask what fits: `fac layout row <machine> <n>
+   --json` for a step's machines (or `pair` for two rows on one belt)
+   gives `bounds_cm` and `foundations_per_floor`. Boxes only: fac does
+   not know where ports are, so leave room for belts.
 
 From the quick start's plan (`fac plan heavy modular frame 1`, text):
 
