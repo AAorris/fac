@@ -1017,11 +1017,13 @@ zig build shots                            # runs scripts/*.txt; PNGs in zig-out
 that log empty first, replacing any log there, so a script that saves
 logs the same every run; never give it the player's own log. `--record
 <file>` writes each thing a person does as a command line, so their
-session replays as a script.
+session replays as a script: the window's size first, a `wait` for the
+frames between commands, and a `settle` before a click on a settled
+camera, so the click picks the same point.
 
 | Command | Does |
 |---|---|
-| `size <w> <h>` | The window's size in pixels; the first one in a script opens the window at it |
+| `size <w> <h>` | The window's size in pixels: the window opens at it, so it is the script's first command or not there; a later one stops the script (`SizeNotFirst`) |
 | `scene map` | The map's nodes and wells |
 | `scene floor <args>` | The floor of `fac layout floor <args>`, any of its goals and flags; a failure shows fac's own message |
 | `camera top` / `camera fit` | Look straight down, north up / frame the whole scene |

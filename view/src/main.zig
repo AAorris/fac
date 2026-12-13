@@ -45,6 +45,9 @@ const App = struct {
     /// A shot asked for by key, taken after the next frame draws.
     pending_shot: ?[]const u8 = null,
     pending_shot_buffer: [256]u8 = undefined,
+    /// `--record`: the view's frame count when the last command was
+    /// written, so the record waits as many frames between commands.
+    recorded_at: u64 = 0,
 };
 
 var app: App = undefined;
@@ -121,6 +124,9 @@ pub fn main(init: std.process.Init) !u8 {
     if (record_path) |path| {
         app.record = try std.Io.Dir.cwd().createFile(init.io, path, .{});
         app.record_writer = app.record.?.writer(init.io, &record_buffer);
+        // A replay opens the window at the size the person had.
+        try view.command.format(.{ .size = .{ .width = size[0], .height = size[1] } }, &app.record_writer.?.interface);
+        try app.record_writer.?.interface.writeByte('\n');
     }
     defer if (app.record) |file| {
         app.record_writer.?.interface.flush() catch {}; // the window is gone; nothing to tell
@@ -201,13 +207,19 @@ fn frame() !void {
     }
 
     draw(arena);
-    if (step == .shot) try shoot(arena, step.shot);
-    if (app.pending_shot) |path| {
-        app.pending_shot = null;
-        try shoot(arena, path);
+    {
+        // The pass ends even when a shot fails, so the next frame can
+        // begin one.
+        defer {
+            c.sg_end_pass();
+            c.sg_commit();
+        }
+        if (step == .shot) try shoot(arena, step.shot);
+        if (app.pending_shot) |path| {
+            app.pending_shot = null;
+            try shoot(arena, path);
+        }
     }
-    c.sg_end_pass();
-    c.sg_commit();
     if (step == .quit) c.sapp_request_quit();
 }
 
@@ -518,7 +530,7 @@ fn handle(e: c.sapp_event) !void {
         c.SAPP_EVENTTYPE_MOUSE_SCROLL => .{ .scroll = e.scroll_y },
         c.SAPP_EVENTTYPE_KEY_DOWN => switch (e.key_code) {
             c.SAPP_KEYCODE_LEFT_BRACKET => .{ .radius = @max(100, v.radius_cm / 5 * 4 / 100 * 100) },
-            c.SAPP_KEYCODE_RIGHT_BRACKET => .{ .radius = @min(fac.view.command.max_radius_m * 100, (v.radius_cm / 4 * 5 + 99) / 100 * 100) },
+            c.SAPP_KEYCODE_RIGHT_BRACKET => .{ .radius = @min(fac.view.command.max_radius_m * 100, @max(100, (v.radius_cm / 4 * 5 + 99) / 100 * 100)) },
             c.SAPP_KEYCODE_S => .save,
             c.SAPP_KEYCODE_F => .camera_fit,
             c.SAPP_KEYCODE_T => .camera_top,
@@ -530,6 +542,16 @@ fn handle(e: c.sapp_event) !void {
     };
     const cmd = command orelse return;
     if (app.record_writer) |*writer| {
+        // The frames that passed, so the camera eases as far on replay; a
+        // click on a settled camera settles first, so it picks the same
+        // point whatever the frame times were.
+        const frames = v.frames - app.recorded_at;
+        app.recorded_at = v.frames;
+        if (frames > 0) {
+            try view.command.format(.{ .wait = std.math.cast(u32, frames) orelse std.math.maxInt(u32) }, &writer.interface);
+            try writer.interface.writeByte('\n');
+        }
+        if (cmd == .click and v.camera.settled()) try writer.interface.writeAll("settle\n");
         try view.command.format(cmd, &writer.interface);
         try writer.interface.writeByte('\n');
     }

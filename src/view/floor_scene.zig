@@ -85,6 +85,10 @@ pub const Answer = union(enum) {
 
 /// Bounds on what is read: far past any floor fac lays out.
 const max_bytes = 64 * 1024 * 1024;
+const max_cell_m = 1000;
+const max_cells = 1 << 24;
+/// A placement's coordinate, in meters: its centimeters fit an i32.
+const max_meters = 2e7;
 
 /// Reads fac's answer: the floor on stdout when it exits 0, else the one
 /// failure object on stderr. Memory comes from `arena`.
@@ -96,7 +100,15 @@ pub fn decode(arena: std.mem.Allocator, code: u8, stdout: []const u8, stderr: []
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.Malformed,
         };
-        if (f.cell_m <= 0 or f.width < 0 or f.height < 0) return error.Malformed;
+        // Outside bytes: bound every number the view turns into an integer
+        // or multiplies, so a bad answer is an error, not a panic.
+        if (f.cell_m <= 0 or f.cell_m > max_cell_m) return error.Malformed;
+        if (f.width < 0 or f.height < 0 or f.width > max_cells or f.height > max_cells) return error.Malformed;
+        for (f.blocks) |block| {
+            for (block.placements) |p| {
+                if (!(@abs(p.x_m) <= max_meters) or !(@abs(p.y_m) <= max_meters)) return error.Malformed;
+            }
+        }
         return .{ .floor = f };
     }
     if (stderr.len > max_bytes) return error.Malformed;
@@ -121,6 +133,17 @@ test "random bytes decode to an error, never a crash" {
         for (bytes[0..len]) |*b| b.* = alphabet[random.uintLessThan(usize, alphabet.len)];
         _ = decode(arena.allocator(), random.uintLessThan(u8, 2), bytes[0..len], bytes[0..len]) catch {}; // any error is an answer; only a crash would fail
     }
+}
+
+test "numbers past what the view can place are refused" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const head = "{\"goals\":[],\"fits\":true,\"in\":\"west\",\"out\":\"east\",\"cell_m\":2,";
+    const tail = "\"foundations\":0,\"inputs\":[],\"outputs\":[],\"belts\":[],\"crossings\":0,\"loops\":0}";
+    try testing.expect((try decode(arena.allocator(), 0, head ++ "\"width\":4,\"height\":4,\"blocks\":[]," ++ tail, "")) == .floor);
+    try testing.expectError(error.Malformed, decode(arena.allocator(), 0, head ++ "\"width\":9000000000000000000,\"height\":4,\"blocks\":[]," ++ tail, ""));
+    const block = "{\"label\":\"A\",\"recipe\":{\"key\":\"r\",\"name\":\"r\"},\"machine\":{\"key\":\"m\",\"name\":\"m\"},\"machines\":1,\"clock_percent\":100,\"clock_percent_fraction\":\"100\",\"at\":{\"x\":0,\"y\":0,\"width\":1,\"height\":1},\"inputs\":[],\"outputs\":[],\"placements\":[{\"x_m\":1e300,\"y_m\":1,\"yaw_degrees\":0}]}";
+    try testing.expectError(error.Malformed, decode(arena.allocator(), 0, head ++ "\"width\":4,\"height\":4,\"blocks\":[" ++ block ++ "]," ++ tail, ""));
 }
 
 test "a failure reads as its message" {

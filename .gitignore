@@ -4,3 +4,5 @@ zig-out/
 bootstrap/
 # Packages zig fetches for a build (fac-view's sokol): a cache, not source.
 zig-pkg/
+# fac-view's own state logs, from 'zig build shots' or a run in view/.
+view/*.state

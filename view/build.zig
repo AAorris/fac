@@ -42,7 +42,10 @@ pub fn build(b: *std.Build) void {
     const exe = b.addExecutable(.{ .name = "fac-view", .root_module = module });
     b.installArtifact(exe);
 
+    // From the repository root, so a person's run reads and saves the
+    // same fac.state that fac does there.
     const run = b.addRunArtifact(exe);
+    run.setCwd(b.path(".."));
     run.addPassthruArgs();
     b.step("run", "Build and run fac-view").dependOn(&run.step);
 

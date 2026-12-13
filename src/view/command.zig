@@ -135,7 +135,8 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .scene => |s| {
             try writer.print("scene {t}", .{s.kind});
             for (s.args) |arg| {
-                if (std.mem.findScalar(u8, arg, ' ') != null) try writer.print(" '{s}'", .{arg}) else try writer.print(" {s}", .{arg});
+                try writer.writeByte(' ');
+                try word(writer, arg);
             }
         },
         .camera_top => try writer.writeAll("camera top"),
@@ -151,10 +152,22 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .save => try writer.writeAll("save"),
         .settle => try writer.writeAll("settle"),
         .wait => |n| try writer.print("wait {d}", .{n}),
-        .shot => |path| try writer.print("shot {s}", .{path}),
+        .shot => |path| {
+            try writer.writeAll("shot ");
+            try word(writer, path);
+        },
         .dump => try writer.writeAll("dump"),
         .quit => try writer.writeAll("quit"),
     }
+}
+
+/// One word as `split` reads it back: bare when it can be, else in the
+/// quote it does not hold. A word with both quotes cannot be written.
+fn word(writer: *std.Io.Writer, text: []const u8) std.Io.Writer.Error!void {
+    const bare = text.len > 0 and text[0] != '\'' and text[0] != '"' and std.mem.findScalar(u8, text, ' ') == null;
+    if (bare) return writer.writeAll(text);
+    const quote: u8 = if (std.mem.findScalar(u8, text, '\'') == null) '\'' else '"';
+    try writer.print("{c}{s}{c}", .{ quote, text, quote });
 }
 
 fn split(arena: std.mem.Allocator, line: []const u8) ParseError![]const []const u8 {
@@ -223,6 +236,32 @@ test "every command reads back as it writes" {
         var out: std.Io.Writer.Allocating = .init(a);
         try format(command, &out.writer);
         try testing.expectEqualStrings(line, out.written());
+    }
+}
+
+test "words with spaces, quotes, or nothing read back as they were" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const lines = [_][]const u8{
+        "shot 'my shots/a.png'",
+        "scene floor x \"it's a b\"",
+        "scene floor rip ''",
+        "scene floor rip '\"5'",
+    };
+    for (lines) |line| {
+        const command = try parse(a, line);
+        var out: std.Io.Writer.Allocating = .init(a);
+        try format(command, &out.writer);
+        const again = try parse(a, out.written());
+        switch (command) {
+            .shot => |path| try testing.expectEqualStrings(path, again.shot),
+            .scene => |scene| {
+                try testing.expectEqual(scene.args.len, again.scene.args.len);
+                for (scene.args, again.scene.args) |x, y| try testing.expectEqualStrings(x, y);
+            },
+            else => unreachable,
+        }
     }
 }
 

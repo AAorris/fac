@@ -240,7 +240,8 @@ same way the mouse does, and it writes PNGs, so an agent with no screen can
 play it under a virtual display.
 
 It is its own package, `view/`, so building fac needs nothing new. Play it
-from `view/`:
+from `view/`; it runs from the repository root, so it reads and saves the
+`fac.state` there, the one `fac` uses:
 
 ```text
 $ zig build run

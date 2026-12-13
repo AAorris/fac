@@ -1,6 +1,6 @@
 //! fac-view's state and behaviour, with no window or GPU: the scene, the
 //! camera, the factory's origin and radius, a floor, and what each
-//! `Command` does to them. The sokol shell (`src/view_app/`) only draws
+//! `Command` does to them. The sokol window (`view/`) only draws
 //! what this holds and turns input into commands, so everything here runs
 //! in `zig build test`.
 //!
@@ -120,10 +120,12 @@ pub const View = struct {
             return;
         };
         if (shown.origin) |o| v.origin = .{ .x = o.x, .y = o.y };
-        if (shown.radius_m_fraction) |text| {
-            const meters = Rational.parseExact(text) catch return;
-            const cm = meters.mul(.int(map_point.cm_per_meter)) catch return;
-            v.radius_cm = std.math.cast(u32, cm.round()) orelse return;
+        // A radius the view cannot read keeps the default; the origin
+        // still lights its nodes.
+        if (shown.radius_m_fraction) |text| radius: {
+            const meters = Rational.parseExact(text) catch break :radius;
+            const cm = meters.mul(.int(map_point.cm_per_meter)) catch break :radius;
+            v.radius_cm = std.math.cast(u32, cm.round()) orelse break :radius;
         }
         v.updateReach();
     }
@@ -475,8 +477,7 @@ pub const View = struct {
                 try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, F fit, T top, F12 shot.");
             },
             .floor => {
-                const f = v.floor orelse return lines.items;
-                try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
+                if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
                 if (v.laidFloor()) |laid| {
                     try lines.append(arena, try arena.print("{d} x {d} m, {d} foundations, {d} blocks, {d} belts, {d} crossings{s}.", .{
                         laid.width * laid.cell_m, laid.height * laid.cell_m, laid.foundations, laid.blocks.len, laid.belts.len, laid.crossings, if (laid.fits) "" else ", does not fit",
@@ -626,6 +627,9 @@ pub const Runner = struct {
     settle_left: u32 = 0,
     /// The line that failed, counted from 1, when `tick` returns an error.
     failed_line: usize = 0,
+    /// Whether a command ran: `size` opens the window, so it comes first
+    /// or not at all.
+    ran: bool = false,
 
     pub const Step = union(enum) {
         /// Draw the frame; nothing else.
@@ -666,6 +670,11 @@ pub const Runner = struct {
                     return err;
                 },
             };
+            if (c == .size and r.ran) {
+                r.failed_line = r.next;
+                return error.SizeNotFirst;
+            }
+            r.ran = true;
             switch (try v.apply(c, out)) {
                 .none => {},
                 .wait => |n| if (n > 0) {

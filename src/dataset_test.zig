@@ -1516,3 +1516,21 @@ test "a script stops at a bad line and names it" {
     try testing.expectEqualStrings("a.png", (try runner.tick(&v, a, &out.writer)).shot);
     try testing.expectEqual(fac.view.Runner.Step.quit, try runner.tick(&v, a, &out.writer));
 }
+
+test "a script sets its size first or not at all, since the window opens at it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var v = try testView(tmp.dir);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    var runner: fac.view.Runner = .{ .lines = &.{ "# size comes first", "size 640 480", "camera top", "quit" } };
+    try testing.expectEqual(fac.view.Runner.Step.quit, try runner.tick(&v, a, &out.writer));
+    try testing.expectEqual(@as(u32, 640), v.width);
+    runner = .{ .lines = &.{ "camera top", "size 1920 1080" } };
+    try testing.expectError(error.SizeNotFirst, runner.tick(&v, a, &out.writer));
+    try testing.expectEqual(@as(usize, 2), runner.failed_line);
+    try testing.expectEqual(@as(u32, 640), v.width);
+}
