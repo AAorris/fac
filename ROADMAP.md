@@ -385,8 +385,19 @@ from them, and `fac layout` to show them (`src/space/`).
   fluid is packaged or refined first), or not at all. A floor lists each
   block input a recycled byproduct feeds, recycled against fresh, as an
   overflow risk. Tested on the real data: every item's sink answer, and
-  with every byproduct exported, no floor has a risk. The choice is not
-  kept yet: a state event per factory (`fac state byproduct`) is next.
+  with every byproduct exported, no floor has a risk.
+- **Plan, adjust, commit**: `--byproduct <item>=<picks>` picks recycle,
+  export, store, and sink per byproduct, several at once; recycle with a
+  destination gives the floor an overflow port, so the risk is handled.
+  `--pass <raw item>` runs its extractors at full clock and passes the rest
+  through the floor on a through line. A floor's score is belt cells plus
+  empty cells; two column rules are tried and the lower kept. `fac state
+  commit` and `built` keep the picks, passes, and sides with the factory's
+  line, and later plans of it use them. Tested on the real data: the
+  overflow port and pass-through line, and on random graphs, both column
+  rules pass the floor checks. Not yet: the sink's processing steps as
+  blocks, sizes for sinks and storage, and changing a committed plan's
+  picks in place (undo, then commit again).
 
 Next comes each machine's port positions, which no public source gives,
 so a floor's manifolds sit on real ports, then denser floors (blocks

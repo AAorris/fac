@@ -5,6 +5,7 @@ Floor plan: 120 Aluminum Scrap per minute.
 In on the west side, out on the east side (--in and --out to change).
 Takes 90 m west to east by 20 m north to south, on 36 foundations.
 Belts: 7, 1 crossing, 0 loops.
+Score: 270 cells, lower is better: 91 of belt and 179 empty. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  1 x Refinery at 66.666667%, Alumina Solution: 30 x 12 m, column 1
@@ -18,10 +19,12 @@ Blocks, from the input side:
     out  120 Aluminum Scrap         belt Mk 2
     out  40 m3 of Water             pipe Mk 1
 Comes in: 40 Coal, 80 Bauxite, 120 m3 of Water.
-Goes out: 120 Aluminum Scrap, 33.333333 Silica (surplus), 40 m3 of Water (surplus).
+Goes out: 120 Aluminum Scrap, 33.333333 Silica (surplus), 40 m3 of Water (surplus, exported).
   to sink Silica: as is, 20 points each
   to sink Water: not as is; run Packaged Water in a Packager first
-Exported byproducts: Water; what the floor uses of them is made fresh.
+Byproducts (--byproduct <item>=<picks> to change):
+  Silica 33.333333: recycle; 33.333333 more than is used, out the output side, unpicked
+  Water 40 m3: export; 40 m3 exported
 
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.

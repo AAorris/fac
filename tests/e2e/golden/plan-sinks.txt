@@ -25,6 +25,7 @@ Totals:
   Raw input per minute  Crude Oil 60 m3
   Surplus per minute    Heavy Oil Residue 30 m3
   To sink               Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
+  Byproducts            Heavy Oil Residue 10 m3: recycle; 30 m3 more than is used, out the output side, unpicked
   Machines              3, all whole
                         1 x Oil Extractor
                         2 x Refinery

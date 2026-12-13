@@ -194,6 +194,10 @@ Players build machines, belts, and miners, not JSON. From a plan, give:
    `surplus` (Heavy Oil Residue from Plastic), and `sinks` says how each
    goes in the AWESOME Sink. Recycle (the default) or `--export <item>`;
    a floor's `risks` are recycled inputs that can back up and lock it.
+   `--byproduct <item>=recycle+sink` (or `+store`, `+export`) gives the
+   floor an overflow port so it never locks; `--pass <raw item>` runs its
+   miners at full clock and passes the rest through. Commit with the picks
+   and sides the player wants: `fac state commit` keeps them.
 5. **Floor**, when they ask what fits: `fac layout row <machine> <n>
    --json` for a step's machines (or `pair` for two rows on one belt)
    gives `bounds_cm` and `foundations_per_floor`. Boxes only: fac does

@@ -232,6 +232,9 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
     var steps: ?[]const state.BuiltStep = null;
     var origin: ?map_point.MapPoint = null;
     var takes: std.ArrayList(state.Free) = .empty;
+    var choices: state.Choices = .{};
+    var picked = false;
+    var passed = false;
     while (parts.next()) |raw| {
         const part = std.mem.trim(u8, raw, " \t");
         const space = std.mem.findAny(u8, part, " \t") orelse part.len;
@@ -277,7 +280,42 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
             for (takes.items) |earlier| if (earlier.sameFactory(taken))
                 return refuse(arena, detail, "{s}: takes names a factory twice; name it once, with all it takes from it", .{label});
             try takes.append(arena, taken);
-        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', or 'takes <items>': {s}", .{ label, shown(part), built_example });
+        } else if (std.mem.eql(u8, name, "byproduct")) {
+            if (picked) return refuse(arena, detail, "{s}: byproduct is given twice; give each item once, joined by commas", .{label});
+            picked = true;
+            var list: std.ArrayList(state.Pick) = .empty;
+            var entries = std.mem.splitScalar(u8, rest, ',');
+            while (entries.next()) |entry_raw| {
+                const entry = std.mem.trim(u8, entry_raw, " \t");
+                var words = std.mem.tokenizeAny(u8, entry, " \t");
+                const key = words.next() orelse return refuse(arena, detail, "{s}: byproduct needs an item key and its picks, such as Desc_Water_C recycle+sink", .{label});
+                const item = world.itemByKey(key) orelse return refuse(arena, detail, "{s}: byproduct '{f}' is not the key of an item", .{ label, shown(key) });
+                const spec = words.next() orelse "";
+                const handling = state.Handling.parse(spec) orelse
+                    return refuse(arena, detail, "{s}: byproduct {s}: '{f}' is not one or more of recycle, export, store and sink joined by +", .{ label, key, shown(spec) });
+                if (words.next() != null) return refuse(arena, detail, "{s}: byproduct {s}: give its picks joined by +, then a comma before the next item", .{ label, key });
+                if (list.items.len > 0 and list.items[list.items.len - 1].item >= item) return refuse(arena, detail, "{s}: byproduct: list each item once, in key order", .{label});
+                try list.append(arena, .{ .item = item, .handling = handling });
+            }
+            choices.picks = list.items;
+        } else if (std.mem.eql(u8, name, "pass")) {
+            if (passed) return refuse(arena, detail, "{s}: pass is given twice", .{label});
+            passed = true;
+            var list: std.ArrayList(@FieldType(state.Pick, "item")) = .empty;
+            var words = std.mem.tokenizeAny(u8, rest, " \t");
+            while (words.next()) |key| {
+                const item = world.itemByKey(key) orelse return refuse(arena, detail, "{s}: pass '{f}' is not the key of an item", .{ label, shown(key) });
+                if (list.items.len > 0 and list.items[list.items.len - 1] >= item) return refuse(arena, detail, "{s}: pass: list each item once, in key order", .{label});
+                try list.append(arena, item);
+            }
+            if (list.items.len == 0) return refuse(arena, detail, "{s}: pass needs at least one item key", .{label});
+            choices.passed = list.items;
+        } else if (std.mem.eql(u8, name, "in") or std.mem.eql(u8, name, "out")) {
+            const side = if (name[0] == 'i') &choices.in else &choices.out;
+            if (side.* != null) return refuse(arena, detail, "{s}: {s} is given twice", .{ label, name });
+            side.* = std.meta.stringToEnum(state.Side, rest) orelse
+                return refuse(arena, detail, "{s}: {s} '{f}' is not north, east, south, or west", .{ label, name, shown(rest) });
+        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'in <side>', or 'out <side>': {s}", .{ label, shown(part), built_example });
     }
     if ((ids == null) != (makes == null)) return refuse(arena, detail, "{s}: part and makes go together: the parts, and what they make", .{label});
     if (ids != null and steps == null) return refuse(arena, detail, "{s}: part needs the steps built", .{label});
@@ -291,6 +329,7 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
         .makes = makes,
         .steps = steps,
         .takes = takes.items,
+        .choices = choices,
     };
 }
 
@@ -495,6 +534,15 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
             if (line.nodes.len > 0) try writer.writeAll("; nodes");
             for (line.nodes) |node| try writer.print(" {s}", .{world.nodes[node].id});
             if (line.origin) |point| try writer.print("; origin {f}", .{point});
+            if (line.choices.picks.len > 0) try writer.writeAll("; byproduct");
+            for (line.choices.picks, 0..) |pick, index| {
+                var buffer: [32]u8 = undefined;
+                try writer.print("{s} {s} {s}", .{ if (index > 0) "," else "", world.items[pick.item].key, pick.handling.text(&buffer) });
+            }
+            if (line.choices.passed.len > 0) try writer.writeAll("; pass");
+            for (line.choices.passed) |item| try writer.print(" {s}", .{world.items[item].key});
+            if (line.choices.in) |side| try writer.print("; in {t}", .{side});
+            if (line.choices.out) |side| try writer.print("; out {t}", .{side});
         },
         .free => |freed| {
             for (freed.items) |goal| {
@@ -692,7 +740,7 @@ test "a built line that does not read is refused with why" {
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode9", 1, "built: node 'BP_ResourceNode9' is not the id of a map node");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes", 1, "built: nodes needs at least one node id");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2; nodes BP_ResourceNode3", 1, "built: nodes are given twice");
-    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', or 'takes <items>': " ++ example);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'in <side>', or 'out <side>': " ++ example);
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 12", 1, "built: origin '12' is not a map position as the map shows it, such as -249,899 / -190,381");
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 0 / 0; origin 1 / 1", 1, "built: origin is given twice");
     // Steps, parts, and what they make.
@@ -937,4 +985,31 @@ test "a line records where it was planned, and one with no place reads and write
     try expectEvents(&.{.{ .built = state.test_built[7] }}, read);
     // The same line with no origin is another event: one of every place.
     try testing.expect(!read[0].eql(.{ .built = state.test_built[3] }));
+}
+
+test "a line keeps its byproduct picks, passes, and sides, and reads them back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const text = "commit Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%; power 4; byproduct Desc_IronIngot_C recycle+sink, Desc_IronPlate_C store; pass Desc_IronIngot_C; in south; out north";
+    const events = try decodeForTest(a, text);
+    const choices = events[0].commit.choices;
+    try testing.expectEqual(@as(usize, 2), choices.picks.len);
+    try testing.expectEqual(state.Handling{ .recycle = true, .sink = true }, choices.picks[0].handling);
+    try testing.expectEqual(state.Handling{ .recycle = false, .store = true }, choices.picks[1].handling);
+    try testing.expectEqual(@as(usize, 1), choices.passed.len);
+    try testing.expectEqual(state.Side.south, choices.in.?);
+    try testing.expectEqual(state.Side.north, choices.out.?);
+    var written: std.Io.Writer.Allocating = .init(a);
+    try writeEvent(&written.writer, events[0], test_world);
+    try testing.expectEqualStrings(text, written.written());
+    // A line logged before choices has none.
+    try testing.expect((try decodeForTest(a, "built Desc_IronPlate_C 5; power 4"))[0].built.choices.isEmpty());
+
+    try expectRefused("built Desc_IronPlate_C 5; power 4; byproduct Desc_IronIngot_C burn", 1, "built: byproduct Desc_IronIngot_C: 'burn' is not one or more of recycle, export, store and sink joined by +");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; byproduct Desc_IronPlate_C sink, Desc_IronIngot_C sink", 1, "built: byproduct: list each item once, in key order");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; byproduct Nope sink", 1, "built: byproduct 'Nope' is not the key of an item");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; pass", 1, "built: pass needs at least one item key");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; in up", 1, "built: in 'up' is not north, east, south, or west");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; out east; out west", 1, "built: out is given twice");
 }

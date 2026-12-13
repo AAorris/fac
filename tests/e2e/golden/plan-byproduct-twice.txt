@@ -1,0 +1,5 @@
+$ fac plan 'aluminum scrap' 120 --byproduct water=sink --export water
+exit: 1
+--- stdout
+--- stderr
+fac: Water is picked twice: give it once, with all its picks joined by +, such as 'Water=recycle+sink'.

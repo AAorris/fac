@@ -1,0 +1,5 @@
+$ fac plan hmf 1 --pass 'iron plate'
+exit: 1
+--- stdout
+--- stderr
+fac: Iron Plate is not a raw resource: --pass runs extractors at full clock, so it takes only what they extract.

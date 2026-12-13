@@ -680,7 +680,10 @@ exit: 1
           "impure": 0,
           "normal": 0,
           "pure": 1
-        }
+        },
+        "passed_per_minute": 0,
+        "passed_per_minute_fraction": "0",
+        "through_line": null
       }
     ],
     "parts": [
@@ -794,6 +797,8 @@ exit: 1
     "surplus": [],
     "sinks": [],
     "exported": [],
+    "byproducts": [],
+    "choices_from_log": false,
     "fed": [],
     "totals": {
       "power_mw": 41.5,
@@ -809,6 +814,7 @@ exit: 1
           "per_minute_fraction": "60"
         }
       ],
+      "passed": [],
       "machines": [
         {
           "machine": {

@@ -64,6 +64,7 @@ zig build ir-check              # fail if src/data/fac.zon is stale (needs boots
 |---|---|---|
 | `src/core/rational.zig` | Exact rational arithmetic; every quantity in fac | `std` |
 | `src/core/json_reader.zig` | The streaming JSON reader every decoder uses | `std` |
+| `src/core/handling.zig` | A byproduct's picks: recycle, export, store, sink, as words joined by `+` | `std` |
 | `src/core/map_point.zig` | Map positions and meters as the player types and reads them (`-249,899 / -190,381`) | `std`, `core` |
 | `src/catalog/` | The typed model: items, recipes, machines, lookup, the `Dataset`; and in `map.zig`, the map's nodes, wells, purities, positions, and capacities | `std`, `core` |
 | `src/docs/` | Decoding docs.json (UTF-16, JSON, Unreal property text) into a catalog | `std`, `core`, `catalog` |

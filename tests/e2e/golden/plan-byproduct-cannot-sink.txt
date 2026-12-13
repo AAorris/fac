@@ -1,0 +1,5 @@
+$ fac plan 'uranium fuel rod' 1 --byproduct 'uranium waste=sink'
+exit: 1
+--- stdout
+--- stderr
+fac: Uranium Waste cannot go to the sink: the sink takes it neither as is nor after one recipe fac knows. Pick export or store.

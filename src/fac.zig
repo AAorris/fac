@@ -20,6 +20,7 @@ test {
     _ = @import("core/rational.zig");
     _ = @import("core/json_reader.zig");
     _ = @import("core/map_point.zig");
+    _ = @import("core/handling.zig");
     _ = @import("catalog/catalog.zig");
     _ = @import("catalog/map.zig");
     _ = @import("docs/ue_text.zig");

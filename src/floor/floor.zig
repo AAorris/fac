@@ -102,6 +102,29 @@ pub const Floor = struct {
     loops: []const bool,
     /// Places where one belt crosses another.
     crossings: u64,
+    /// Cells belts cover, each counted once.
+    belt_cells: u64 = 0,
+    /// Cells neither a block nor a belt covers.
+    empty_cells: u64 = 0,
+    /// Which column rule laid it out (`Columns`).
+    columns_by: Columns = .early,
+
+    /// What `lay` keeps the least of: fewer belts and less empty floor.
+    /// Ties go to fewer crossings.
+    pub fn fitness(f: Floor) u64 {
+        return f.belt_cells + f.empty_cells;
+    }
+};
+
+/// How blocks are put in columns. `lay` tries each and keeps the fittest.
+pub const Columns = enum {
+    /// Each block one column past the furthest block feeding it: as near
+    /// the input side as it can be.
+    early,
+    /// Each block one column before the nearest block it feeds: as near
+    /// what it feeds as it can be, a block that feeds only the output
+    /// side in the last column.
+    late,
 };
 
 /// How many times `arrange` passes over a channel swapping neighbouring
@@ -133,7 +156,26 @@ pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Flo
     @memset(loops, false);
     const topo = try flowOrder(arena, graph, loops);
 
-    // 2. Columns: the longest forward path from the input side.
+    // 2. Columns, each way `Columns` names; the fittest floor is kept.
+    var best: ?Floor = null;
+    for (std.enums.values(Columns)) |rule| {
+        const column = try columnsBy(arena, graph, loops, topo, rule);
+        var laid = try layColumns(arena, graph, options, loops, column);
+        laid.columns_by = rule;
+        if (best) |b| {
+            const better = laid.fitness() < b.fitness() or (laid.fitness() == b.fitness() and laid.crossings < b.crossings);
+            if (!better) continue;
+        }
+        best = laid;
+    }
+    return best.?;
+}
+
+/// Each node's column by `rule`, from 0 on the input side. A block a loop
+/// feeds back to stays where its forward edges put it.
+fn columnsBy(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u32, rule: Columns) Allocator.Error![]u32 {
+    const n = graph.nodes.len;
+    const edges = graph.edges;
     const column = try arena.alloc(u32, n);
     @memset(column, 0);
     var columns: u32 = 0;
@@ -152,6 +194,30 @@ pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Flo
         }
         columns = @max(columns, column[v] + 1);
     }
+    if (rule == .early) return column;
+    // Late: how many forward steps each node is from the last column, by
+    // the longest forward path to a node that feeds no other.
+    const steps = try arena.alloc(u32, n);
+    @memset(steps, 0);
+    var k = topo.len;
+    while (k > 0) {
+        k -= 1;
+        const v = topo[k];
+        for (edges, loops) |e, back| {
+            if (back or e.from != .port or e.to != .port or e.from.port.node != v) continue;
+            steps[v] = @max(steps[v], steps[e.to.port.node] + 1);
+        }
+    }
+    for (column, steps) |*c, step| c.* = columns - 1 - step;
+    return column;
+}
+
+/// Steps 3 on of `lay`, with each node's column given.
+fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, column: []const u32) Allocator.Error!Floor {
+    const n = graph.nodes.len;
+    const edges = graph.edges;
+    var columns: u32 = 0;
+    for (column) |c| columns = @max(columns, c + 1);
 
     // 3. Items in columns: every node, and a pass for each column a belt
     // crosses without a block of its own there.
@@ -421,9 +487,46 @@ pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Flo
         .loops = loops,
         .crossings = crossings,
     };
+    try measure(arena, &result);
     var turned: u2 = 0;
     while (turned != turns) : (turned +%= 1) result = try turnClockwise(arena, result);
     return result;
+}
+
+/// Sets `belt_cells` and `empty_cells`.
+fn measure(arena: Allocator, f: *Floor) Allocator.Error!void {
+    const cells = try arena.alloc(u2, @intCast(f.width * f.height));
+    @memset(cells, 0);
+    for (f.nodes) |rect| {
+        var y = rect.y;
+        while (y < rect.y + rect.height) : (y += 1) @memset(cells[@intCast(y * f.width + rect.x)..][0..@intCast(rect.width)], 1);
+    }
+    var belt_cells: u64 = 0;
+    for (f.belts) |belt| {
+        for (belt[0 .. belt.len - 1], belt[1..]) |from, to| {
+            const step: Point = .{ .x = std.math.sign(to.x - from.x), .y = std.math.sign(to.y - from.y) };
+            var p = from;
+            while (true) : (p = .{ .x = p.x + step.x, .y = p.y + step.y }) {
+                const cell = &cells[@intCast(p.y * f.width + p.x)];
+                if (cell.* == 0) {
+                    cell.* = 2;
+                    belt_cells += 1;
+                }
+                if (std.meta.eql(p, to)) break;
+            }
+        }
+        if (belt.len == 1) {
+            const cell = &cells[@intCast(belt[0].y * f.width + belt[0].x)];
+            if (cell.* == 0) {
+                cell.* = 2;
+                belt_cells += 1;
+            }
+        }
+    }
+    var empty: u64 = 0;
+    for (cells) |cell| empty += @intFromBool(cell == 0);
+    f.belt_cells = belt_cells;
+    f.empty_cells = empty;
 }
 
 /// A block, or a slot a belt passes through, in a column.
@@ -865,6 +968,9 @@ fn turnClockwise(arena: Allocator, f: Floor) Allocator.Error!Floor {
         .belts = belts,
         .loops = f.loops,
         .crossings = f.crossings,
+        .belt_cells = f.belt_cells,
+        .empty_cells = f.empty_cells,
+        .columns_by = f.columns_by,
     };
 }
 
@@ -1092,6 +1198,13 @@ test "turning the input side turns the whole floor" {
     try testing.expectEqual(Rect{ .x = west.height - west.nodes[0].y - west.nodes[0].height, .y = west.nodes[0].x, .width = west.nodes[0].height, .height = west.nodes[0].width }, north.nodes[0]);
 }
 
+/// Cells the blocks of `f` cover.
+fn blockCells(f: Floor) u64 {
+    var cells: u64 = 0;
+    for (f.nodes) |rect| cells += @intCast(rect.width * rect.height);
+    return cells;
+}
+
 fn randomGraph(arena: Allocator, random: std.Random) Allocator.Error!Graph {
     const n = random.intRangeAtMost(usize, 0, 7);
     const nodes = try arena.alloc(Node, n);
@@ -1139,6 +1252,19 @@ test "property: every floor keeps its belts apart, and counts its crossings (see
         const f = try lay(arena, graph, options);
         const checked = try checkFloor(graph, f, options);
         try testing.expectEqual(f.crossings, checked);
+        // Each column rule's floor holds too, and the one kept scores no
+        // worse than any.
+        {
+            const loops = try arena.alloc(bool, graph.edges.len);
+            @memset(loops, false);
+            const topo = try flowOrder(arena, graph, loops);
+            for (std.enums.values(Columns)) |rule| {
+                const one = try layColumns(arena, graph, options, loops, try columnsBy(arena, graph, loops, topo, rule));
+                try testing.expectEqual(one.crossings, try checkFloor(graph, one, options));
+                try testing.expect(f.fitness() <= one.fitness());
+                try testing.expectEqual(@as(u64, @intCast(one.width * one.height)) - one.empty_cells - one.belt_cells, blockCells(one));
+            }
+        }
         // Forward edges run west to east, column by column.
         for (graph.edges, f.loops) |e, back| {
             if (e.from != .port or e.to != .port) continue;

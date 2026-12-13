@@ -720,10 +720,10 @@ test "a recycled byproduct that meets fresh input is a risk; exported, it leaves
 
     // Exported, the 40 m3 leaves as surplus, and all 120 m3 comes in.
     var with = d;
-    const exported = try a.alloc(bool, c.items.len);
-    @memset(exported, false);
-    exported[water] = true;
-    with.exported = exported;
+    const handling = try a.alloc(fac.resolve.Handling, c.items.len);
+    @memset(handling, .{});
+    handling[water] = .{ .recycle = false, .@"export" = true };
+    with.handling = handling;
     const q = try fac.plan.plan(a, c, with, dataset.map, .{}, scrap, .int(120));
     try testing.expectEqualSlices(fac.resolve.ItemRate, &.{.{ .item = water, .per_minute = .int(40) }}, surplusOf(q, water));
     const g = try fac.floor_plan.lay(a, c, with, q, options);
@@ -736,15 +736,101 @@ test "a recycled byproduct that meets fresh input is a risk; exported, it leaves
     try testing.expectEqual(Rational.int(40), out);
 }
 
+test "recycle with sink keeps water's loop and gives it an overflow port; store alone has none" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    var d = try defaults(a, c);
+    const scrap = try itemIndex(c, "Desc_AluminumScrap_C");
+    const water = try itemIndex(c, "Desc_Water_C");
+    const options: fac.floor.Options = .{ .in = .west, .out = .east };
+    const handling = try a.alloc(fac.resolve.Handling, c.items.len);
+    @memset(handling, .{});
+    handling[water] = .{ .recycle = true, .sink = true };
+    d.handling = handling;
+
+    // Still recycled: the plan takes the same 80 m3 fresh, and the floor
+    // still has the risk, but the risk now overflows to the sink through an
+    // output port that takes up to all 40 m3 the scrap refinery makes.
+    const p = try fac.plan.plan(a, c, d, dataset.map, .{}, scrap, .int(120));
+    const f = try fac.floor_plan.lay(a, c, d, p, options);
+    try testing.expectEqual(Rational.int(80), try takenIn(f, water));
+    try testing.expectEqual(@as(usize, 1), f.risks.len);
+    try testing.expectEqual(@as(?fac.resolve.Destination, .sink), f.risks[0].overflow);
+    var ports: usize = 0;
+    for (f.outputs) |t| {
+        if (t.item != water) continue;
+        try testing.expect(t.overflow and t.surplus);
+        try testing.expectEqual(Rational.int(40), t.per_minute);
+        ports += 1;
+    }
+    try testing.expectEqual(@as(usize, 1), ports);
+    var belts: usize = 0;
+    for (f.belts) |belt| {
+        if (belt.overflow) belts += 1;
+    }
+    try testing.expect(belts > 0);
+
+    // Recycle alone: no port, and nothing for the risk to overflow to.
+    handling[water] = .{};
+    const g = try fac.floor_plan.lay(a, c, d, p, options);
+    try testing.expectEqual(@as(?fac.resolve.Destination, null), g.risks[0].overflow);
+    for (g.outputs) |t| try testing.expect(!t.overflow);
+}
+
+test "passing iron ore runs Heavy Modular Frame's and Reinforced Iron Plate's miners at full clock, and the rest is a through line" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    var d = try defaults(a, c);
+    const ore = try itemIndex(c, "Desc_OreIron_C");
+    const goals: []const fac.resolve.ItemRate = &.{
+        .{ .item = try itemIndex(c, "Desc_ModularFrameHeavy_C"), .per_minute = .one },
+        .{ .item = try itemIndex(c, "Desc_IronPlateReinforced_C"), .per_minute = .int(5) },
+    };
+    const passed = try a.alloc(bool, c.items.len);
+    @memset(passed, false);
+    passed[ore] = true;
+    d.passed = passed;
+
+    const p = try fac.plan.planGoals(a, c, d, dataset.map, .{}, goals);
+    const e = for (p.extraction) |e| {
+        if (e.resource == ore) break e;
+    } else return error.TestUnexpectedResult;
+    // 300 ore a minute takes three pure nodes' 120 at 100%, so the
+    // miners leave 60 to pass through rather than clock down.
+    try testing.expectEqual(Rational.int(300), e.per_minute);
+    try testing.expectEqual(Rational.int(60), e.passed);
+    const full = Rational.int(360);
+
+    // The floor takes it all in and lets the passed part straight out.
+    const f = try fac.floor_plan.lay(a, c, d, p, .{ .in = .west, .out = .east });
+    try testing.expectEqual(full, try takenIn(f, ore));
+    var out = Rational.zero;
+    for (f.outputs) |t| {
+        if (t.item == ore) {
+            try testing.expectEqual(e.passed, t.passed);
+            out = try out.add(t.per_minute);
+        }
+    }
+    try testing.expectEqual(e.passed, out);
+    const through = for (f.belts) |belt| {
+        if (belt.item == ore and belt.from == .input and belt.to == .output) break true;
+    } else false;
+    try testing.expect(through);
+}
+
 test "property: with every byproduct exported, no item's floor feeds a block a recycled byproduct" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const c = try decodeDataset(a);
     var d = try defaults(a, c);
-    const exported = try a.alloc(bool, c.items.len);
-    @memset(exported, true);
-    d.exported = exported;
+    const handling = try a.alloc(fac.resolve.Handling, c.items.len);
+    @memset(handling, .{ .recycle = false, .@"export" = true });
+    d.handling = handling;
     for (0..c.items.len) |index| {
         const item: fac.catalog.ItemIndex = @intCast(index);
         const p = try fac.plan.plan(a, c, d, dataset.map, .{}, item, .one);
@@ -759,6 +845,45 @@ test "property: with every byproduct exported, no item's floor feeds a block a r
             if (!terminal.surplus) goal = try goal.add(terminal.per_minute);
         }
         try testing.expectEqual(Rational.one, goal);
+    }
+}
+
+test "property: with every byproduct recycled with overflow, each overflow port takes what its makers recycle, one belt a maker" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    var d = try defaults(a, c);
+    const handling = try a.alloc(fac.resolve.Handling, c.items.len);
+    @memset(handling, .{ .recycle = true, .@"export" = true });
+    d.handling = handling;
+    for (0..c.items.len) |index| {
+        const item: fac.catalog.ItemIndex = @intCast(index);
+        const p = try fac.plan.plan(a, c, d, dataset.map, .{}, item, .one);
+        const f = fac.floor_plan.lay(a, c, d, p, .{ .in = .west, .out = .east }) catch |err| {
+            std.debug.print("laying out {s}: {t}\n", .{ c.items[index].key, err });
+            return err;
+        };
+        for (f.risks) |risk| try testing.expectEqual(@as(?fac.resolve.Destination, .@"export"), risk.overflow);
+        for (f.outputs, 0..) |port, at| {
+            if (!port.overflow) continue;
+            var sum = Rational.zero;
+            var recycled = Rational.zero;
+            for (f.belts, 0..) |belt, i| {
+                if (belt.item != port.item) continue;
+                if (belt.overflow) {
+                    try testing.expect(belt.to == .output and belt.to.output == at);
+                    try testing.expect(belt.from == .block);
+                    sum = try sum.add(belt.per_minute);
+                    // One overflow belt a maker.
+                    for (f.belts[0..i]) |other| {
+                        if (other.overflow and other.item == belt.item) try testing.expect(!std.meta.eql(other.from, belt.from));
+                    }
+                } else if (belt.byproduct and belt.to == .block) recycled = try recycled.add(belt.per_minute);
+            }
+            try testing.expectEqual(port.per_minute, sum);
+            try testing.expectEqual(recycled, sum);
+        }
     }
 }
 

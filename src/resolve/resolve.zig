@@ -26,6 +26,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Rational = @import("../core/rational.zig").Rational;
 const catalog = @import("../catalog/catalog.zig");
+const handling_module = @import("../core/handling.zig");
 
 const Catalog = catalog.Catalog;
 const ItemIndex = catalog.ItemIndex;
@@ -140,6 +141,11 @@ pub const Source = union(enum) {
     recipe: RecipeIndex,
 };
 
+/// What a factory does with an item's byproducts and surplus
+/// (`core/handling.zig`).
+pub const Handling = handling_module.Handling;
+pub const Destination = handling_module.Destination;
+
 pub const Defaults = struct {
     roles: []const Role,
     /// By item index.
@@ -149,14 +155,29 @@ pub const Defaults = struct {
     /// makes, so when the resolver reaches a recipe, all demand for and all
     /// byproduct supply of what it makes is already known.
     order: []const RecipeIndex,
-    /// By item index, or empty: items whose byproducts leave the factory
-    /// (`--export`) instead of feeding what uses them, which their own
-    /// default recipe makes instead.
-    exported: []const bool = &.{},
+    /// By item index, or empty: what a factory does with each item's
+    /// byproducts and surplus (`--byproduct`). Empty, or an item past its
+    /// end, recycles.
+    handling: []const Handling = &.{},
+    /// By item index, or empty: raw items whose extractors run at 100%
+    /// clock, the extra passing through the factory (`--pass`).
+    passed: []const bool = &.{},
 
-    /// Whether `item`'s byproducts leave the factory.
-    pub fn exports(d: Defaults, item: ItemIndex) bool {
-        return item < d.exported.len and d.exported[item];
+    /// What the factory does with `item`'s byproducts and surplus.
+    pub fn handlingOf(d: Defaults, item: ItemIndex) Handling {
+        return if (item < d.handling.len) d.handling[item] else .{};
+    }
+
+    /// Whether `item`'s byproducts leave the factory instead of feeding
+    /// what uses them, which its own default recipe then makes.
+    pub fn leaves(d: Defaults, item: ItemIndex) bool {
+        return !d.handlingOf(item).recycle;
+    }
+
+    /// Whether `item`'s extractors run at 100% clock, the extra passing
+    /// through.
+    pub fn passes(d: Defaults, item: ItemIndex) bool {
+        return item < d.passed.len and d.passed[item];
     }
 
     pub const Error = Allocator.Error || Rational.Error || error{
@@ -359,7 +380,7 @@ pub const Resolution = struct {
     imports: []const ItemRate,
     /// Items made beyond what is used, such as byproducts, by item index.
     surplus: []const ItemRate,
-    /// The exported byproducts (`Defaults.exported`) in `surplus`, each at
+    /// The byproducts that leave (`Defaults.leaves`) in `surplus`, each at
     /// what left as a byproduct, by item index: part of the item's surplus
     /// or all of it.
     exported: []const ItemRate = &.{},
@@ -452,7 +473,7 @@ pub fn goalsWith(
             // An exported byproduct leaves: nothing here uses it.
             const source = d.sources[output.item];
             const byproduct = !(source == .recipe and source.recipe == recipe_index);
-            if (byproduct and d.exports(output.item)) {
+            if (byproduct and d.leaves(output.item)) {
                 left[output.item] = try left[output.item].add(amount);
             } else {
                 made[output.item] = try made[output.item].add(amount);
@@ -701,10 +722,10 @@ test "an exported byproduct leaves, and its default recipe makes what is used" {
     try testing.expectEqualSlices(ItemRate, &.{}, recycled.surplus);
 
     // Exported: the 3 ingots leave, and 3 more are smelted from ore.
-    const exported = try a.alloc(bool, c.items.len);
-    @memset(exported, false);
-    exported[F.ingot] = true;
-    d.exported = exported;
+    const handling = try a.alloc(Handling, c.items.len);
+    @memset(handling, .{});
+    handling[F.ingot] = .{ .recycle = false, .@"export" = true };
+    d.handling = handling;
     const out = try goals(a, c, d, targets);
     try testing.expectEqualSlices(ItemRate, &.{ .{ .item = F.gift, .per_minute = .int(3) }, .{ .item = F.ore, .per_minute = .int(3) } }, out.imports);
     try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(3) }}, out.surplus);

@@ -234,7 +234,10 @@ exit: 0
         "impure": 0,
         "normal": 0,
         "pure": 1
-      }
+      },
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0",
+      "through_line": null
     }
   ],
   "parts": [
@@ -297,6 +300,28 @@ exit: 0
     }
   ],
   "exported": [],
+  "byproducts": [
+    {
+      "item": {
+        "key": "Desc_HeavyOilResidue_C",
+        "name": "Heavy Oil Residue"
+      },
+      "unit": "m3",
+      "made_per_minute": 10,
+      "made_per_minute_fraction": "10",
+      "recycled_per_minute": 0,
+      "recycled_per_minute_fraction": "0",
+      "leaving_per_minute": 0,
+      "leaving_per_minute_fraction": "0",
+      "extra_per_minute": 10,
+      "extra_per_minute_fraction": "10",
+      "handling": "recycle",
+      "to": null,
+      "overflow": null,
+      "sink": null
+    }
+  ],
+  "choices_from_log": false,
   "fed": [],
   "totals": {
     "power_mw": 35,
@@ -312,6 +337,7 @@ exit: 0
         "per_minute_fraction": "30"
       }
     ],
+    "passed": [],
     "machines": [
       {
         "machine": {

@@ -5,6 +5,7 @@ Floor plan: 1 Aluminum Scrap per minute.
 In on the west side, out on the east side (--in and --out to change).
 Takes 94 m west to east by 28 m north to south, on 48 foundations.
 Belts: 7, 2 crossings, 1 loop.
+Score: 478 cells, lower is better: 149 of belt and 329 empty. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  1 x Refinery at 0.555556%, Alumina Solution: 30 x 12 m, column 1
@@ -20,11 +21,15 @@ Blocks, from the input side:
 Comes in: 0.333333 Coal, 0.666667 Bauxite, 0.666667 m3 of Water.
 Goes out: 1 Aluminum Scrap, 0.277778 Silica (surplus).
   to sink Silica: as is, 20 points each
+Byproducts (--byproduct <item>=<picks> to change):
+  Silica 0.277778: recycle; 0.277778 more than is used, out the output side, unpicked
+  Water 0.333333 m3: recycle; 0.333333 m3 used again, no overflow: if its user takes less, it backs up and stops its maker
 Loops back:
   0.333333 m3 of Water from block B to block A
 Overflow risks, where a recycled byproduct feeds a block. If the block takes
 less than comes, the byproduct backs up and stops its maker. Give the
-recycled belt priority and overflow the rest out, or --export the item:
+recycled belt priority and pick where the rest overflows, such as
+--byproduct water=recycle+sink, or let it leave with --export:
   A  0.333333 m3 of Water recycled, 0.666667 m3 of Water fresh on the same input, in a loop
 
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,

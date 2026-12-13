@@ -5,6 +5,7 @@ Floor plan: 20 Plastic and 20 Rubber per minute.
 In on the west side, out on the east side (--in and --out to change).
 Takes 48 m west to east by 28 m north to south, on 24 foundations.
 Belts: 6, 0 crossings, 0 loops.
+Score: 168 cells, lower is better: 44 of belt and 124 empty. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  1 x Refinery at 100%, Rubber: 28 x 12 m, column 1
@@ -18,6 +19,8 @@ Blocks, from the input side:
 Comes in: 60 m3 of Crude Oil.
 Goes out: 10 m3 of Heavy Oil Residue (surplus), 20 m3 of Heavy Oil Residue (surplus), 20 Plastic, 20 Rubber.
   to sink Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
+Byproducts (--byproduct <item>=<picks> to change):
+  Heavy Oil Residue 10 m3: recycle; 30 m3 more than is used, out the output side, unpicked
 
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.

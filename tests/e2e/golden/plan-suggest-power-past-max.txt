@@ -98,6 +98,7 @@ Totals:
   Raw input per minute  Coal 11250000, Crude Oil 12600000 m3, Copper Ore 18800000, Iron Ore 26250000, Limestone 9000000
   Surplus per minute    Heavy Oil Residue 4200000 m3
   To sink               Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
+  Byproducts            Heavy Oil Residue 4200000 m3: recycle; 4200000 m3 more than is used, out the output side, unpicked
   Machines              6312037, all whole
                         956668 x Assembler
                         3328334 x Constructor

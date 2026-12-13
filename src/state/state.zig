@@ -41,6 +41,7 @@ const Rational = @import("../core/rational.zig").Rational;
 const map_point = @import("../core/map_point.zig");
 pub const MapPoint = map_point.MapPoint;
 const catalog = @import("../catalog/catalog.zig");
+pub const Handling = @import("../core/handling.zig").Handling;
 
 pub const log = @import("log.zig");
 
@@ -91,6 +92,38 @@ pub const Goal = struct {
     per_minute: Rational,
 };
 
+/// A side of a factory's floor, where its inputs come in or its outputs
+/// leave (`fac layout floor --in`, `--out`).
+pub const Side = enum { north, east, south, west };
+
+/// Where an item's byproducts go, as picked for a plan (`--byproduct`).
+pub const Pick = struct {
+    item: catalog.ItemIndex,
+    handling: Handling,
+};
+
+/// The choices a plan was committed or built with, beyond its goals; a
+/// later plan of the same factory takes them unless told otherwise.
+pub const Choices = struct {
+    /// Byproducts not simply recycled, in item order, each item once.
+    picks: []const Pick = &.{},
+    /// Raw items whose extractors run at full clock, the extra passing
+    /// through, in item order.
+    passed: []const catalog.ItemIndex = &.{},
+    in: ?Side = null,
+    out: ?Side = null,
+
+    pub fn isEmpty(c: Choices) bool {
+        return c.picks.len == 0 and c.passed.len == 0 and c.in == null and c.out == null;
+    }
+
+    pub fn eql(a: Choices, b: Choices) bool {
+        if (a.picks.len != b.picks.len or !std.mem.eql(catalog.ItemIndex, a.passed, b.passed) or a.in != b.in or a.out != b.out) return false;
+        for (a.picks, b.picks) |x, y| if (x.item != y.item or x.handling != y.handling) return false;
+        return true;
+    }
+};
+
 /// A line the player built and keeps, as fac planned it when it was
 /// logged: the whole plan of its goals, or some of its parts.
 ///
@@ -129,6 +162,9 @@ pub const Built = struct {
     /// once in it. No later plan takes it again; a committed plan's
     /// holds it until lines of its factory take it over.
     takes: []const Free = &.{},
+    /// How its byproducts were handled, what passed through, and the
+    /// floor's sides, as planned (`Choices`).
+    choices: Choices = .{},
 
     /// What the line makes: `makes`, or the goals.
     pub fn outputs(line: Built) []const Goal {
@@ -163,6 +199,7 @@ pub const Built = struct {
         if (a.makes) |makes| if (!goalsEql(makes, b.makes.?)) return false;
         if (a.takes.len != b.takes.len) return false;
         for (a.takes, b.takes) |x, y| if (!x.eql(y)) return false;
+        if (!a.choices.eql(b.choices)) return false;
         if (a.steps) |steps| {
             if (steps.len != b.steps.?.len) return false;
             for (steps, b.steps.?) |x, y| if (x.recipe != y.recipe or x.machines != y.machines or !x.clock.eql(y.clock)) return false;

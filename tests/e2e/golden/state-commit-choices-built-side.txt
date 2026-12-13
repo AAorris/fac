@@ -1,0 +1,14 @@
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 3000
+# setup: fac state commit 'aluminum scrap' 120 --byproduct water=recycle+sink --byproduct silica=store+sink --in south --out north
+$ fac state built --out east
+exit: 0
+--- stdout
+Logged event 4 to fac.state: built Desc_AluminumScrap_C 120; steps Recipe_AluminumScrap_C 1 at 100/3%, Recipe_AluminaSolution_C 1 at 200/3%; power 145/3; nodes BP_ResourceNode130 BP_ResourceNode485; origin -104,000 / -203,000; byproduct Desc_Silica_C store+sink, Desc_Water_C recycle+sink; in south; out east
+Your committed plan is built in full: plan the next one on top of it.
+--- stderr
+--- file fac.state
+origin -104,000 / -203,000
+radius 3000
+commit Desc_AluminumScrap_C 120; steps Recipe_AluminumScrap_C 1 at 100/3%, Recipe_AluminaSolution_C 1 at 200/3%; power 145/3; nodes BP_ResourceNode130 BP_ResourceNode485; origin -104,000 / -203,000; byproduct Desc_Silica_C store+sink, Desc_Water_C recycle+sink; in south; out north
+built Desc_AluminumScrap_C 120; steps Recipe_AluminumScrap_C 1 at 100/3%, Recipe_AluminaSolution_C 1 at 200/3%; power 145/3; nodes BP_ResourceNode130 BP_ResourceNode485; origin -104,000 / -203,000; byproduct Desc_Silica_C store+sink, Desc_Water_C recycle+sink; in south; out east

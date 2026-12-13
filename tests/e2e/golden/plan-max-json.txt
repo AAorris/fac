@@ -2430,7 +2430,10 @@ exit: 0
         "impure": 0,
         "normal": 0,
         "pure": 0
-      }
+      },
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0",
+      "through_line": null
     },
     {
       "resource": {
@@ -2475,7 +2478,10 @@ exit: 0
         "impure": 0,
         "normal": 0,
         "pure": 0
-      }
+      },
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0",
+      "through_line": null
     },
     {
       "resource": {
@@ -2534,7 +2540,10 @@ exit: 0
         "impure": 0,
         "normal": 0,
         "pure": 0
-      }
+      },
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0",
+      "through_line": null
     },
     {
       "resource": {
@@ -2593,7 +2602,10 @@ exit: 0
         "impure": 0,
         "normal": 0,
         "pure": 0
-      }
+      },
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0",
+      "through_line": null
     },
     {
       "resource": {
@@ -2638,7 +2650,10 @@ exit: 0
         "impure": 0,
         "normal": 0,
         "pure": 0
-      }
+      },
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0",
+      "through_line": null
     }
   ],
   "parts": [
@@ -3142,6 +3157,28 @@ exit: 0
     }
   ],
   "exported": [],
+  "byproducts": [
+    {
+      "item": {
+        "key": "Desc_HeavyOilResidue_C",
+        "name": "Heavy Oil Residue"
+      },
+      "unit": "m3",
+      "made_per_minute": 36.484359,
+      "made_per_minute_fraction": "18144000/497309",
+      "recycled_per_minute": 0,
+      "recycled_per_minute_fraction": "0",
+      "leaving_per_minute": 0,
+      "leaving_per_minute_fraction": "0",
+      "extra_per_minute": 36.484359,
+      "extra_per_minute_fraction": "18144000/497309",
+      "handling": "recycle",
+      "to": null,
+      "overflow": null,
+      "sink": null
+    }
+  ],
+  "choices_from_log": false,
   "fed": [],
   "totals": {
     "power_mw": 600,
@@ -3193,6 +3230,7 @@ exit: 0
         "per_minute_fraction": "38880000/497309"
       }
     ],
+    "passed": [],
     "machines": [
       {
         "machine": {

@@ -39,6 +39,7 @@ Totals:
   Raw input per minute  Crude Oil 160 m3, Copper Ore 80
   Surplus per minute    Heavy Oil Residue 53.333333 m3
   To sink               Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
+  Byproducts            Heavy Oil Residue 53.333333 m3: recycle; 53.333333 m3 more than is used, out the output side, unpicked
   Machines              21, all whole
                         2 x Assembler
                         6 x Constructor

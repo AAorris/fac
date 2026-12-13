@@ -1,0 +1,33 @@
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 3000
+# setup: fac state commit 'aluminum scrap' 120 --byproduct water=recycle+sink --byproduct silica=store+sink --in south --out north
+$ fac state show
+exit: 0
+--- stdout
+fac.state: 3 events.
+
+Tier    not set
+Power   not set
+Belt    not set
+Pipe    not set
+Origin  -104,000 / -203,000
+Radius  3000 m
+
+Claimed nodes: none.
+
+Built lines: none.
+
+Committed plans (1), to build next; each holds what is left of its power and nodes from every other plan, and 'fac state built' alone logs the latest:
+  at -104,000 / -203,000  120 Aluminum Scrap per minute  up to 48.333333 MW, 2 nodes  holding up to 48.333333 MW, 2 nodes  Silica store+sink; Water recycle+sink; in south; out north
+
+Parts by factory (1), by place, then goals; a plan of the same goals from the same origin builds on its built parts:
+  At -104,000 / -203,000: 120 Aluminum Scrap per minute
+    committed  aluminum-scrap    1 x Refinery at 33.333333%
+    committed  alumina-solution  1 x Refinery at 66.666667%
+
+Unlocked alternate recipes: none.
+--- stderr
+--- file fac.state
+origin -104,000 / -203,000
+radius 3000
+commit Desc_AluminumScrap_C 120; steps Recipe_AluminumScrap_C 1 at 100/3%, Recipe_AluminaSolution_C 1 at 200/3%; power 145/3; nodes BP_ResourceNode130 BP_ResourceNode485; origin -104,000 / -203,000; byproduct Desc_Silica_C store+sink, Desc_Water_C recycle+sink; in south; out north

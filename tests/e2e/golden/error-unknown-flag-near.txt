@@ -5,4 +5,5 @@ exit: 2
 fac: unknown flag '--produce'
 Did you mean:
   --produces
+  --byproduct
 Run 'fac help' for usage.

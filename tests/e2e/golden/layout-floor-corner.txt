@@ -5,6 +5,7 @@ Floor plan: 4 Rotor per minute.
 In on the south side, out on the east side (--in and --out to change).
 Takes 34 m west to east by 98 m north to south, on 65 foundations.
 Belts: 6, 1 crossing, 0 loops.
+Score: 557 cells, lower is better: 61 of belt and 496 empty. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  2 x Smelter at 75%, Iron Ingot: 12 x 14 m, column 1

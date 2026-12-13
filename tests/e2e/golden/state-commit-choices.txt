@@ -1,0 +1,12 @@
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 3000
+$ fac state commit 'aluminum scrap' 120 --byproduct water=recycle+sink --byproduct silica=store+sink --in south --out north
+exit: 0
+--- stdout
+Logged event 3 to fac.state: commit Desc_AluminumScrap_C 120; steps Recipe_AluminumScrap_C 1 at 100/3%, Recipe_AluminaSolution_C 1 at 200/3%; power 145/3; nodes BP_ResourceNode130 BP_ResourceNode485; origin -104,000 / -203,000; byproduct Desc_Silica_C store+sink, Desc_Water_C recycle+sink; in south; out north
+Committed: until you log it built, it holds up to 48.333333 MW and 2 nodes from every other plan. Build it, then log it: fac state built
+--- stderr
+--- file fac.state
+origin -104,000 / -203,000
+radius 3000
+commit Desc_AluminumScrap_C 120; steps Recipe_AluminumScrap_C 1 at 100/3%, Recipe_AluminaSolution_C 1 at 200/3%; power 145/3; nodes BP_ResourceNode130 BP_ResourceNode485; origin -104,000 / -203,000; byproduct Desc_Silica_C store+sink, Desc_Water_C recycle+sink; in south; out north

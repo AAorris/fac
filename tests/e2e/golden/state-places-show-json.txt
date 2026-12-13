@@ -106,7 +106,13 @@ exit: 0
         "x": -104000,
         "y": -203000
       },
-      "takes": []
+      "takes": [],
+      "choices": {
+        "byproducts": [],
+        "passed": [],
+        "in": null,
+        "out": null
+      }
     },
     {
       "goals": [
@@ -204,7 +210,13 @@ exit: 0
         "x": -103000,
         "y": -203000
       },
-      "takes": []
+      "takes": [],
+      "choices": {
+        "byproducts": [],
+        "passed": [],
+        "in": null,
+        "out": null
+      }
     }
   ],
   "built_power_mw": 10.825,

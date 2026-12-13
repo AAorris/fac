@@ -1,0 +1,6 @@
+$ fac plan 'aluminum scrap' 120 --byproduct water=bogus
+exit: 2
+--- stdout
+--- stderr
+fac: --byproduct 'water=bogus' is not <item>=<words>: an item, '=', then one or more of recycle, export, store and sink joined by +, each once, such as 'water=recycle+sink'
+Run 'fac help' for usage.

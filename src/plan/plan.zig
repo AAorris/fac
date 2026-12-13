@@ -235,6 +235,9 @@ pub const Extraction = struct {
     scope: Scope,
     /// What the scope gives at 100% clock; null when unlimited.
     available: ?Rational,
+    /// With `--pass` (`resolve.Defaults.passes`): what the extractors make
+    /// at 100% clock beyond `per_minute`, passing through the factory.
+    passed: Rational = .zero,
 };
 
 /// Extractors that each yield `per_minute` at 100% clock: one node, or
@@ -641,7 +644,7 @@ pub fn planWith(
             try taken_in.append(arena, import);
             continue;
         };
-        const e = try extract(arena, c, map, s, reach, origin, import, how);
+        const e = try extract(arena, c, map, s, reach, origin, import, how, d.passes(import.item));
         power = try power.add(e.power);
         try extraction.append(arena, e);
         if (e.available) |available| try limits.append(arena, .{
@@ -809,6 +812,8 @@ fn extract(
     origin: ?catalog.Position,
     import: ItemRate,
     choice: Choice,
+    /// Run every extractor at 100% clock, the extra passing through.
+    full: bool,
 ) Error!Extraction {
     const machine = c.machines[choice.machine];
     const extractor = machine.kind.extractor;
@@ -831,6 +836,11 @@ fn extract(
     if (choice.site == .water) {
         e.exact = try demand.div(base);
         e.whole = try .of(e.exact);
+        if (full) {
+            e.whole.clock = .one;
+            e.exact = .int(@intCast(e.whole.count));
+            e.passed = try (try e.exact.mul(base)).sub(demand);
+        }
         e.power = try e.exact.mul(machine.power);
         return e;
     }
@@ -891,7 +901,8 @@ fn extract(
     }
     const count: u64 = e.nodes.len + e.assumed.total();
     // Every extractor shares one clock; short of nodes, all run at 100%.
-    const clock: Rational = if (count == 0) .zero else if (capacity.order(demand) == .lt) .one else try demand.div(capacity);
+    const clock: Rational = if (count == 0) .zero else if (full or capacity.order(demand) == .lt) .one else try demand.div(capacity);
+    if (full and capacity.order(demand) == .gt) e.passed = try capacity.sub(demand);
     e.whole = .{ .count = count, .clock = clock };
     e.exact = try clock.mul(.int(@intCast(count)));
     e.power = try e.exact.mul(machine.power);
@@ -983,6 +994,25 @@ pub const FlowRow = struct {
     line: Line,
 };
 
+/// Every item a step makes beyond what it runs for, at what all steps
+/// make of it, by item index: recycled, leaving, or both.
+pub fn byproducts(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]const ItemRate {
+    const made = try arena.alloc(Rational, c.items.len);
+    @memset(made, .zero);
+    for (p.steps) |step| {
+        for (try flows(arena, c, step, .outputs)) |output| {
+            const default = d.sources[output.item];
+            if (default == .recipe and default.recipe == step.recipe) continue;
+            made[output.item] = try made[output.item].add(output.per_minute);
+        }
+    }
+    var list: std.ArrayList(ItemRate) = .empty;
+    for (made, 0..) |rate, item| {
+        if (rate.isPositive()) try list.append(arena, .{ .item = @intCast(item), .per_minute = rate });
+    }
+    return list.items;
+}
+
 /// The plan as a tree: each goal on top, in the order asked, each item's
 /// inputs below it, an item that feeds several others shown in full once
 /// and referred back to after, so the tree grows with the plan's edges,
@@ -1010,7 +1040,7 @@ pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]
             const default = d.sources[output.item];
             if (default == .recipe and default.recipe == step.recipe) continue;
             // An exported byproduct leaves, and feeds nothing here.
-            if (d.exports(output.item)) continue;
+            if (d.leaves(output.item)) continue;
             byproduct[output.item] = try byproduct[output.item].add(output.per_minute);
         }
     }

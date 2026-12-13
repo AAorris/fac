@@ -105,7 +105,13 @@ exit: 0
         "x": -104000,
         "y": -203000
       },
-      "takes": []
+      "takes": [],
+      "choices": {
+        "byproducts": [],
+        "passed": [],
+        "in": null,
+        "out": null
+      }
     }
   ],
   "built_power_mw": 12.625,
@@ -232,7 +238,13 @@ exit: 0
         "x": -104000,
         "y": -203000
       },
-      "takes": []
+      "takes": [],
+      "choices": {
+        "byproducts": [],
+        "passed": [],
+        "in": null,
+        "out": null
+      }
     }
   ],
   "factories": [

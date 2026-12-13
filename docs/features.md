@@ -181,6 +181,21 @@ the floor is not a tree. Rough by design: ports are sides only, one row of
 machines a block, and a cell is a 2 m belt lane. It lays out a plan that
 does not fit your state too, and says so.
 
+Each floor has a score, in cells, lower is better: the cells belts take
+plus the open cells inside its rectangle. fac lays the blocks out two ways,
+each as near the input side as it goes and each as near what it feeds as it
+goes, and keeps the lower score; the ports stay on the sides you picked.
+
+<!-- golden: layout-floor-no-rate-fits -->
+```text
+$ fac layout floor computer max
+...
+Takes 144 m west to east by 44 m north to south, on 108 foundations.
+Belts: 12, 1 crossing, 0 loops.
+Score: 1126 cells, lower is better: 182 of belt and 944 empty. Blocks stand as near what they feed as they go.
+...
+```
+
 <!-- golden: layout-floor-loop -->
 ```text
 $ fac layout floor 'aluminum scrap' 1
@@ -228,8 +243,8 @@ refined first; fac names the recipe that turns it into items that sink.
 An item with no points and no such recipe, like Uranium Waste, cannot be
 sunk: export it or use it. The recipe named may be one you have not unlocked,
 and may need more than the item, like the canisters Packaged Water takes.
-`--export` is not kept yet: `fac state commit` and `fac state built` plan
-with every byproduct recycled.
+`fac state commit` and `fac state built` keep the picks with the factory
+(see Plan, adjust, commit, below).
 
 A recycled byproduct can lock a factory. When the block it feeds takes
 less than comes, the byproduct backs up and its maker stops, and with it
@@ -247,10 +262,12 @@ Floor plan: 120 Aluminum Scrap per minute.
 Belts: 7, 1 crossing, 0 loops.
 ...
 Comes in: 40 Coal, 80 Bauxite, 120 m3 of Water.
-Goes out: 120 Aluminum Scrap, 33.333333 Silica (surplus), 40 m3 of Water (surplus).
+Goes out: 120 Aluminum Scrap, 33.333333 Silica (surplus), 40 m3 of Water (surplus, exported).
   to sink Silica: as is, 20 points each
   to sink Water: not as is; run Packaged Water in a Packager first
-Exported byproducts: Water; what the floor uses of them is made fresh.
+Byproducts (--byproduct <item>=<picks> to change):
+  Silica 33.333333: recycle; 33.333333 more than is used, out the output side, unpicked
+  Water 40 m3: export; 40 m3 exported
 ```
 
 Without `--export water`, the same floor recycles the water:
@@ -284,6 +301,72 @@ Play it: `fac layout floor 'aluminum scrap' 120`, then again with
 `fac plan plastic 20 rubber 20` for residue that needs a Refinery to sink.
 
 Cases: `plan-sinks`, `plan-export`, `plan-export-json`, `plan-export-fed`, `plan-export-two`, `layout-floor-loop-json`, `layout-floor-export`, `layout-floor-sinks`, `layout-floor-export-not-found`
+
+## Plan, adjust, commit: picks per byproduct, pass-through lines
+
+A floor is a black box with lines through it, like a train line with
+through lines and stops: what comes in, what goes out, and what each
+block taps. Plan it, adjust it, then commit it.
+
+`--byproduct <item>=<picks>` picks what each byproduct does, several at
+once joined by `+`: `recycle` (the default) feeds the steps that use it,
+`export` lets it leave on the output side, `store` sends it to storage, and
+`sink` to the AWESOME Sink. With `recycle` and one of the others, the rest
+overflows there: the floor gets an output port that takes up to all of
+the byproduct, so the line never backs up. `--export <item>` is the same
+as `--byproduct <item>=export`. A pick to sink an item the sink cannot
+take, or an item picked twice, is refused.
+
+<!-- golden: layout-floor-overflow -->
+```text
+$ fac layout floor 'aluminum scrap' 120 --byproduct water=recycle+sink --byproduct silica=store
+...
+Comes in: 40 Coal, 80 Bauxite, 80 m3 of Water.
+Goes out: 120 Aluminum Scrap, 33.333333 Silica (surplus, to storage), up to 40 m3 of Water (overflow to the sink).
+...
+Byproducts (--byproduct <item>=<picks> to change):
+  Silica 33.333333: store; 33.333333 to storage, no overflow: when storage fills, its maker stops
+  Water 40 m3: recycle+sink; 40 m3 used again, overflow to the sink, to sink it, run Packaged Water in a Packager first
+...
+```
+
+`--pass <raw item>` runs that item's extractors at full clock, so a miner
+is never clocked down, and passes what the plan does not use straight
+through the floor: a through line from the input side to the output side.
+An intermediate is tapped off the line as a goal of its own, such as
+`rip 5` beside `hmf 1`.
+
+<!-- golden: layout-floor-pass -->
+```text
+$ fac layout floor hmf 1 rip 5 --pass "iron ore"
+...
+Comes in: 90 Coal, 360 Iron Ore (60 items passed through), 90 Limestone.
+Goes out: 5 Reinforced Iron Plate, 1 Heavy Modular Frame, 60 Iron Ore (passed through).
+...
+```
+
+`fac state commit` and `fac state built` keep the picks, passes, and
+sides with the factory's line in the log. A later `plan` or `layout floor`
+of the same goals at the same origin uses them and says so; flags change
+them for that plan, and the log keeps its own.
+
+<!-- golden: state-commit-choices-plan -->
+```text
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 3000
+# setup: fac state commit 'aluminum scrap' 120 --byproduct water=recycle+sink --byproduct silica=store+sink --in south --out north
+$ fac plan "aluminum scrap" 120
+...
+- Kept with this factory in your log: Silica store+sink, Water recycle+sink; in south; out north. Give --byproduct, --export, --pass, --in, or --out to change them.
+...
+```
+
+Play it: `fac layout floor 'aluminum scrap' 120 --byproduct
+water=recycle+sink`, then `--byproduct water=store`, and compare the ports
+and the risk; `fac plan hmf 1 rip 5 --pass "iron ore"` and look at the
+miners' clock; commit one with picks and sides and plan it again.
+
+Cases: `plan-byproduct`, `plan-byproduct-json`, `plan-byproduct-sulfuric`, `plan-byproduct-unused`, `plan-byproduct-bad`, `plan-byproduct-twice`, `plan-byproduct-cannot-sink`, `plan-pass`, `plan-pass-json`, `plan-pass-full`, `plan-pass-not-raw`, `layout-floor-pass`, `layout-floor-overflow`, `layout-floor-overflow-json`, `state-commit-choices`, `state-commit-choices-plan`, `state-commit-choices-floor`, `state-commit-choices-show`, `state-commit-choices-show-json`, `state-commit-choices-built`, `state-commit-choices-built-side`, `state-commit-choices-change`
 
 ## Your state as an event log
 

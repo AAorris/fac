@@ -34,7 +34,8 @@ Totals:
   Surplus per minute    Silica 33.333333, Water 40 m3
   To sink               Silica: as is, 20 points each
                         Water: not as is; run Packaged Water in a Packager first
-  Exported byproducts   Water
+  Byproducts            Silica 33.333333: recycle; 33.333333 more than is used, out the output side, unpicked
+                        Water 40 m3: export; 40 m3 exported
   Machines              4, all whole
                         2 x Miner Mk.1
                         2 x Refinery
@@ -45,7 +46,6 @@ Notes:
 - Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
 - Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
 - Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; 'fac state origin' and 'fac state radius' plan on the real nodes near you.
-- --export is not kept yet: 'fac state commit' and 'fac state built' plan these goals with every byproduct recycled.
 - Your built lines (1) keep their power, up to 33.333333 MW, and their 0 nodes: this plan gets what is left. What you freed of their output for other factories ('fac state free') this plan takes first, never more than is freed or than their factory makes, and plans only the rest; the rest of what they make is spoken for.
 --- stderr
 --- file fac.state

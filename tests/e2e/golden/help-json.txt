@@ -14,7 +14,9 @@ exit: 0
       "flags": [
         "--json",
         "--state",
-        "--export"
+        "--export",
+        "--byproduct",
+        "--pass"
       ],
       "example": "fac plan heavy modular frame 1 --state example.state --json"
     },
@@ -165,7 +167,9 @@ exit: 0
         "--state",
         "--in",
         "--out",
-        "--export"
+        "--export",
+        "--byproduct",
+        "--pass"
       ],
       "example": "fac layout floor heavy modular frame 1 --in south --out north --json"
     },
@@ -260,11 +264,16 @@ exit: 0
     {
       "name": "state commit",
       "usage": "state commit <item> <rate>",
-      "summary": "Log the plan you will build next, at your origin: its power and nodes are held for it",
+      "summary": "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept",
       "query": "<item> <rate>",
       "flags": [
         "--json",
-        "--state"
+        "--state",
+        "--export",
+        "--byproduct",
+        "--pass",
+        "--in",
+        "--out"
       ],
       "example": "fac state commit rip 5 --state example.state --json"
     },
@@ -276,7 +285,12 @@ exit: 0
       "flags": [
         "--json",
         "--state",
-        "--part"
+        "--part",
+        "--export",
+        "--byproduct",
+        "--pass",
+        "--in",
+        "--out"
       ],
       "example": "fac state built rip 5 --part screws --state example.state --json"
     },
@@ -522,7 +536,9 @@ exit: 0
       "value": "<north|east|south|west>",
       "help": "the side where what the floor needs comes in (default west)",
       "commands": [
-        "layout floor"
+        "layout floor",
+        "state commit",
+        "state built"
       ]
     },
     {
@@ -530,16 +546,42 @@ exit: 0
       "value": "<north|east|south|west>",
       "help": "the side where what the floor makes leaves (default east)",
       "commands": [
-        "layout floor"
+        "layout floor",
+        "state commit",
+        "state built"
       ]
     },
     {
       "name": "--export",
       "value": "<item>",
-      "help": "let this item's byproducts leave the factory, and make what the plan uses of it fresh; repeat for more",
+      "help": "let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more",
       "commands": [
         "plan",
-        "layout floor"
+        "layout floor",
+        "state commit",
+        "state built"
+      ]
+    },
+    {
+      "name": "--byproduct",
+      "value": "<item>=<recycle|export|store|sink, joined by +>",
+      "help": "where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more",
+      "commands": [
+        "plan",
+        "layout floor",
+        "state commit",
+        "state built"
+      ]
+    },
+    {
+      "name": "--pass",
+      "value": "<raw item>",
+      "help": "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
+      "commands": [
+        "plan",
+        "layout floor",
+        "state commit",
+        "state built"
       ]
     }
   ],

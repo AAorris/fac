@@ -144,7 +144,11 @@ exit: 0
         "y": 2
       },
       "surplus": false,
-      "sink": null
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
     }
   ],
   "outputs": [
@@ -161,7 +165,11 @@ exit: 0
         "y": 5
       },
       "surplus": false,
-      "sink": null
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
     }
   ],
   "belts": [
@@ -190,6 +198,7 @@ exit: 0
       },
       "loop": false,
       "byproduct": false,
+      "overflow": false,
       "path": [
         {
           "x": 10,
@@ -234,6 +243,7 @@ exit: 0
       },
       "loop": false,
       "byproduct": false,
+      "overflow": false,
       "path": [
         {
           "x": 20,
@@ -278,6 +288,7 @@ exit: 0
       },
       "loop": false,
       "byproduct": false,
+      "overflow": false,
       "path": [
         {
           "x": 0,
@@ -300,8 +311,14 @@ exit: 0
   ],
   "risks": [],
   "exported": [],
+  "byproducts": [],
   "crossings": 0,
   "loops": 0,
+  "fitness": 86,
+  "belt_cells": 14,
+  "empty_cells": 72,
+  "columns_by": "early",
+  "choices_from_log": false,
   "map": [
     "...AAAAAAA...BBBBBBB...",
     "...AAAAAAA...BBBBBBB...",

@@ -189,10 +189,12 @@ const Flag = enum {
     in,
     out,
     @"export",
+    byproduct,
+    pass,
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export" => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass => true,
             .json, .alternate => false,
         };
     }
@@ -218,6 +220,8 @@ const Flag = enum {
             .floors => "<n>",
             .in, .out => "<north|east|south|west>",
             .@"export" => "<item>",
+            .byproduct => "<item>=<recycle|export|store|sink, joined by +>",
+            .pass => "<raw item>",
         };
     }
 
@@ -242,7 +246,9 @@ const Flag = enum {
             .floors => "stack the layout this many floors high (default 1)",
             .in => "the side where what the floor needs comes in (default west)",
             .out => "the side where what the floor makes leaves (default east)",
-            .@"export" => "let this item's byproducts leave the factory, and make what the plan uses of it fresh; repeat for more",
+            .@"export" => "let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more",
+            .byproduct => "where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more",
+            .pass => "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
         };
     }
 };
@@ -262,7 +268,7 @@ const Spec = struct {
 };
 
 const specs = [_]Spec{
-    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .@"export" }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
+    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .@"export", .byproduct, .pass }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
     .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json}, .example = "fac items --json" },
     .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
     .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
@@ -275,7 +281,7 @@ const specs = [_]Spec{
     .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
     .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
     .{ .command = .layout_pair, .usage = "layout pair <machine> <n>", .summary = "Lay out two rows of n machines facing each other across an aisle", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .aisle, .floors }, .example = "fac layout pair assembler 6 --aisle 4 --json" },
-    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .in, .out, .@"export" }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
+    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .in, .out, .@"export", .byproduct, .pass }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
     .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
     .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
     .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
@@ -284,8 +290,8 @@ const specs = [_]Spec{
     .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --state example.state --json" },
     .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
     .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
-    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state }, .example = "fac state commit rip 5 --state example.state --json" },
-    .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .part }, .example = "fac state built rip 5 --part screws --state example.state --json" },
+    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state, .@"export", .byproduct, .pass, .in, .out }, .example = "fac state commit rip 5 --state example.state --json" },
+    .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .part, .@"export", .byproduct, .pass, .in, .out }, .example = "fac state built rip 5 --part screws --state example.state --json" },
     .{ .command = .state_free, .usage = "state free <item> <rate>", .summary = "Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first", .takes_query = true, .operand = state.expected(.free), .flags = &.{ .json, .state }, .example = "fac state free screws 60 --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
@@ -529,8 +535,11 @@ const Parsed = struct {
     floors: ?[]const u8 = null,
     in: ?[]const u8 = null,
     out: ?[]const u8 = null,
-    /// `--export`, each time it is given, in order.
-    exports: []const []const u8 = &.{},
+    /// `--export` and `--byproduct`, each time one is given, in order:
+    /// `--export <item>` is `--byproduct <item>=export`.
+    byproducts: []const ByproductPick = &.{},
+    /// `--pass`, each time it is given, in order.
+    passes: []const []const u8 = &.{},
     /// For `layout floor`: `in` and `out`, read.
     sides: floor.Options = .{},
     /// For `layout` commands: the arguments, read.
@@ -580,6 +589,20 @@ const default_state_path = "fac.state";
 const default_radius_m = 300;
 /// The largest `--within` accepted, in meters: wider than the whole map.
 const max_radius_m = 20_000;
+
+/// One `--byproduct` or `--export`: an item by name or key, and where it goes.
+const ByproductPick = struct {
+    item: []const u8,
+    handling: resolve.Handling,
+
+    /// `<item>=<words>`, split at the last '='.
+    fn parse(spec: []const u8) ?ByproductPick {
+        const at = std.mem.findScalarLast(u8, spec, '=') orelse return null;
+        const item = std.mem.trim(u8, spec[0..at], " ");
+        if (item.len == 0) return null;
+        return .{ .item = item, .handling = resolve.Handling.parse(spec[at + 1 ..]) orelse return null };
+    }
+};
 
 /// Why arguments were refused. Fields borrow the arguments.
 const UsageError = union(enum) {
@@ -707,7 +730,8 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     var parsed: Parsed = .{ .command = spec.command };
     var words: std.ArrayList(u8) = .empty;
     var parts: std.ArrayList([]const u8) = .empty;
-    var exports: std.ArrayList([]const u8) = .empty;
+    var byproducts: std.ArrayList(ByproductPick) = .empty;
+    var passes: std.ArrayList([]const u8) = .empty;
     var index: usize = name_words;
     while (index < args.len) : (index += 1) {
         const arg: []const u8 = args[index];
@@ -769,7 +793,19 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             .in => setValue(&parsed.in, value.?),
             .out => setValue(&parsed.out, value.?),
             .@"export" => repeatable: {
-                try exports.append(arena, value.?);
+                try byproducts.append(arena, .{ .item = value.?, .handling = .{ .recycle = false, .@"export" = true } });
+                break :repeatable false;
+            },
+            .byproduct => repeatable: {
+                const picked = ByproductPick.parse(value.?) orelse {
+                    usage_error.* = .{ .invalid_value = .{ .flag = flag_name, .value = value.?, .expected = "<item>=<words>: an item, '=', then one or more of recycle, export, store and sink joined by +, each once, such as 'water=recycle+sink'" } };
+                    return error.Usage;
+                };
+                try byproducts.append(arena, picked);
+                break :repeatable false;
+            },
+            .pass => repeatable: {
+                try passes.append(arena, value.?);
                 break :repeatable false;
             },
         };
@@ -785,7 +821,8 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     }
     parsed.query = words.items;
     parsed.parts = parts.items;
-    parsed.exports = exports.items;
+    parsed.byproducts = byproducts.items;
+    parsed.passes = passes.items;
     if (spec.command == .plan or spec.command == .layout_floor or spec.command == .state_commit or spec.command == .state_free or (spec.command == .state_built and words.items.len > 0)) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
@@ -799,7 +836,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     if (spec.command == .layout_row or spec.command == .layout_grid or spec.command == .layout_pair) {
         parsed.layout, parsed.query = try parseLayout(parsed, spec, command_name, usage_error);
     }
-    if (spec.command == .layout_floor) {
+    if (spec.command == .layout_floor or spec.command == .state_commit or spec.command == .state_built) {
         inline for (.{ "in", "out" }) |field| {
             if (@field(parsed, field)) |text| {
                 @field(parsed.sides, field) = parseSide(text) orelse {
@@ -841,6 +878,41 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         };
     }
     return parsed;
+}
+
+/// A floor side as the log keeps it.
+fn sideOf(side: floor.Side) state.Side {
+    return switch (side) {
+        inline else => |tag| @field(state.Side, @tagName(tag)),
+    };
+}
+
+fn floorSide(side: state.Side) floor.Side {
+    return switch (side) {
+        inline else => |tag| @field(floor.Side, @tagName(tag)),
+    };
+}
+
+/// `Water recycle+sink, Silica sink; pass Iron Ore; in north`, or `none`.
+fn choicesText(arena: Allocator, c: Catalog, choices: state.Choices) Allocator.Error![]const u8 {
+    var parts: std.ArrayList([]const u8) = .empty;
+    if (choices.picks.len > 0) {
+        var picks: std.ArrayList([]const u8) = .empty;
+        for (choices.picks) |pick| {
+            var buffer: [32]u8 = undefined;
+            try picks.append(arena, try arena.print("{s} {s}", .{ c.items[pick.item].name, pick.handling.text(&buffer) }));
+        }
+        try parts.append(arena, try std.mem.join(arena, ", ", picks.items));
+    }
+    if (choices.passed.len > 0) {
+        var names: std.ArrayList([]const u8) = .empty;
+        for (choices.passed) |item| try names.append(arena, c.items[item].name);
+        try parts.append(arena, try arena.print("pass {s}", .{try std.mem.join(arena, ", ", names.items)}));
+    }
+    if (choices.in) |side| try parts.append(arena, try arena.print("in {t}", .{side}));
+    if (choices.out) |side| try parts.append(arena, try arena.print("out {t}", .{side}));
+    if (parts.items.len == 0) return "none";
+    return std.mem.join(arena, "; ", parts.items);
 }
 
 /// A side of the floor, as `--in` and `--out` take it, in any case.
@@ -1784,6 +1856,8 @@ const StateSnapshot = struct {
         /// factory it comes from, as committed; empty when none. Until
         /// lines of its factory take it over, no other plan takes it.
         takes: []const Freed,
+        /// Its byproduct picks, passes, and floor sides, as logged.
+        choices: ChoicesRow = .{},
     };
 
     const CommittedStepRow = struct {
@@ -1794,6 +1868,41 @@ const StateSnapshot = struct {
         machine: Ref,
         machines: u32,
         clock_percent: Rational,
+    };
+
+    /// A line's `state.Choices`, by name.
+    const ChoicesRow = struct {
+        byproducts: []const PickRow = &.{},
+        passed: []const Ref = &.{},
+        in: ?state.Side = null,
+        out: ?state.Side = null,
+
+        const PickRow = struct { item: Ref, handling: []const u8 };
+
+        fn of(arena: Allocator, c: Catalog, choices: state.Choices) Allocator.Error!ChoicesRow {
+            const picks = try arena.alloc(PickRow, choices.picks.len);
+            for (picks, choices.picks) |*row, pick| {
+                var buffer: [32]u8 = undefined;
+                row.* = .{ .item = .of(c.items[pick.item]), .handling = try arena.dupe(u8, pick.handling.text(&buffer)) };
+            }
+            const passed = try arena.alloc(Ref, choices.passed.len);
+            for (passed, choices.passed) |*ref, item| ref.* = .of(c.items[item]);
+            return .{ .byproducts = picks, .passed = passed, .in = choices.in, .out = choices.out };
+        }
+
+        /// `Water recycle+sink; pass Iron Ore; in north`, or empty.
+        fn text(row: ChoicesRow, out: *Output) Error![]const u8 {
+            var parts: std.ArrayList([]const u8) = .empty;
+            for (row.byproducts) |pick| try parts.append(out.arena, try out.arena.print("{s} {s}", .{ pick.item.name, pick.handling }));
+            if (row.passed.len > 0) {
+                const names = try out.arena.alloc([]const u8, row.passed.len);
+                for (names, row.passed) |*name, ref| name.* = ref.name;
+                try parts.append(out.arena, try out.arena.print("pass {s}", .{try std.mem.join(out.arena, ", ", names)}));
+            }
+            if (row.in) |side| try parts.append(out.arena, try out.arena.print("in {t}", .{side}));
+            if (row.out) |side| try parts.append(out.arena, try out.arena.print("out {t}", .{side}));
+            return std.mem.join(out.arena, "; ", parts.items);
+        }
     };
 
     const BuiltLine = struct {
@@ -1823,6 +1932,8 @@ const StateSnapshot = struct {
         /// goals, by the line it comes from, which no later plan takes
         /// again; empty when none.
         takes: []const Freed,
+        /// Its byproduct picks, passes, and floor sides, as logged.
+        choices: ChoicesRow = .{},
     };
 
     /// `whole`: the plan, logged with nothing of it built; `parts`: the
@@ -1894,6 +2005,7 @@ const StateSnapshot = struct {
                     try takesText(out, share, line.takes),
                     try out.arena.print("up to {f} MW", .{line.power_mw}),
                     try out.arena.print("{f}", .{count(line.nodes.len, "node")}),
+                    try line.choices.text(out),
                 });
             }
             try table.finish();
@@ -1910,6 +2022,7 @@ const StateSnapshot = struct {
                     try out.arena.print("{s} per minute", .{try PlanSnapshot.listText(out, goals)}),
                     try out.arena.print("up to {f} MW, {f}", .{ line.power_mw, count(line.nodes.len, "node") }),
                     try out.arena.print("holding up to {f} MW, {f}", .{ line.held_power_mw, count(line.held_nodes, "node") }),
+                    try line.choices.text(out),
                 });
             }
             try table.finish();
@@ -2127,6 +2240,94 @@ const SinkRow = struct {
     }
 };
 
+/// A byproduct and where it goes: `made_per_minute` is `recycled` plus
+/// `leaving` plus `extra`.
+const ByproductRow = struct {
+    item: Ref,
+    unit: []const u8,
+    made_per_minute: Rational,
+    /// Used again in the factory.
+    recycled_per_minute: Rational,
+    /// Leaving by `to`, since recycle is not picked.
+    leaving_per_minute: Rational,
+    /// Recycled but beyond what the factory uses: it overflows from the
+    /// start.
+    extra_per_minute: Rational,
+    /// The picks, `recycle+sink` and the like.
+    handling: []const u8,
+    /// Where what leaves goes first: export, store, or sink; null when
+    /// recycled.
+    to: ?[]const u8,
+    /// Where the overflow goes when the first way backs up: storage
+    /// fills, and a recycled byproduct backs up whenever its user takes
+    /// less. Null when nothing takes it, and the line can stop.
+    overflow: ?[]const u8,
+    /// With sink picked: what it takes to sink it.
+    sink: ?SinkRow,
+
+    fn of(arena: Allocator, c: Catalog, d: resolve.Defaults, made: resolve.ItemRate, r: resolve.Resolution) Error!ByproductRow {
+        const item = c.items[made.item];
+        const h = d.handlingOf(made.item);
+        var leaving = Rational.zero;
+        for (r.exported) |out| {
+            if (out.item == made.item) leaving = try leaving.add(out.per_minute);
+        }
+        var surplus = Rational.zero;
+        for (r.surplus) |out| {
+            if (out.item == made.item) surplus = try surplus.add(out.per_minute);
+        }
+        // What leaves can be more than this step's share when other makers
+        // add to it: never below zero.
+        const extra = try surplus.sub(leaving);
+        const recycled = try made.per_minute.sub(surplus);
+        var buffer: [32]u8 = undefined;
+        const first = if (h.recycle) null else h.destination();
+        const overflow = if (h.recycle) h.destination() else if (first) |f| h.after(f) else null;
+        return .{
+            .item = .of(item),
+            .unit = item.form.unit(),
+            .made_per_minute = made.per_minute,
+            .recycled_per_minute = if (recycled.isPositive()) recycled else .zero,
+            .leaving_per_minute = leaving,
+            .extra_per_minute = if (extra.isPositive()) extra else .zero,
+            .handling = try arena.dupe(u8, h.text(&buffer)),
+            .to = if (first) |f| destinationWord(f) else null,
+            .overflow = if (overflow) |o| destinationWord(o) else null,
+            .sink = if (h.sink) try .of(arena, c, d, made.item) else null,
+        };
+    }
+
+    /// `Water 40 m3: recycle+sink; 40 used again, overflow to the sink`.
+    fn text(row: ByproductRow, out: *Output) Error![]const u8 {
+        const fluid = std.mem.eql(u8, row.unit, catalog.Form.liquid.unit());
+        const m3 = if (fluid) " m3" else "";
+        var parts: std.ArrayList([]const u8) = .empty;
+        if (row.recycled_per_minute.isPositive()) try parts.append(out.arena, try out.arena.print("{f}{s} used again", .{ row.recycled_per_minute, m3 }));
+        if (row.leaving_per_minute.isPositive()) try parts.append(out.arena, try out.arena.print("{f}{s} {s}", .{ row.leaving_per_minute, m3, destinationPhrase(row.to.?) }));
+        if (row.extra_per_minute.isPositive()) try parts.append(out.arena, try out.arena.print("{f}{s} more than is used, {s}", .{ row.extra_per_minute, m3, if (row.overflow) |o| destinationPhrase(o) else "out the output side, unpicked" }));
+        if (row.overflow) |o| {
+            try parts.append(out.arena, try out.arena.print("overflow {s}", .{destinationPhrase(o)}));
+        } else if (row.recycled_per_minute.isPositive()) {
+            try parts.append(out.arena, "no overflow: if its user takes less, it backs up and stops its maker");
+        } else if (row.to != null and std.mem.eql(u8, row.to.?, "store")) {
+            try parts.append(out.arena, "no overflow: when storage fills, its maker stops");
+        }
+        if (row.sink) |sink| if (sink.sink == .process) try parts.append(out.arena, try out.arena.print("to sink it, run {s} in a {s} first", .{ sink.recipe.?.name, sink.machine.?.name }));
+        return out.arena.print("{s} {f}{s}: {s}; {s}", .{ row.item.name, row.made_per_minute, m3, row.handling, try std.mem.join(out.arena, ", ", parts.items) });
+    }
+};
+
+fn destinationWord(destination: resolve.Destination) []const u8 {
+    return @tagName(destination);
+}
+
+/// `exported`, `to storage`, `to the sink`.
+fn destinationPhrase(word: []const u8) []const u8 {
+    if (std.mem.eql(u8, word, "export")) return "exported";
+    if (std.mem.eql(u8, word, "store")) return "to storage";
+    return "to the sink";
+}
+
 /// A plan (`fac plan`, ROADMAP.md step 6): the flow tree, the steps and
 /// extraction behind it, every limit the state sets, and the totals. When
 /// it does not fit, `--json` puts this whole object in the failure's
@@ -2174,6 +2375,13 @@ const PlanSnapshot = struct {
     /// the plan makes what it uses of them fresh. Only those it makes as
     /// a byproduct.
     exported: []const Ref = &.{},
+    /// Each byproduct the plan makes, in key order: how much, and where it
+    /// goes, as picked with `--byproduct` (default recycle).
+    byproducts: []const ByproductRow = &.{},
+    /// Whether picks, passes, or sides come from the factory's latest
+    /// committed or built line in the log, not from flags: `notes` says
+    /// which.
+    choices_from_log: bool = false,
     /// What it takes of what other factories free (`fac state free`),
     /// before it plans the rest: never more than is freed or than
     /// the lines make.
@@ -2433,6 +2641,12 @@ const PlanSnapshot = struct {
         /// Without a reach, extractors counted on the map's other nodes
         /// by purity, richest first, for the player to pick.
         assumed_nodes: catalog.PurityCounts,
+        /// With `--pass`: made at 100% clock beyond `per_minute`, passing
+        /// through.
+        passed_per_minute: Rational = .zero,
+        /// With `--pass`: the line that carries all the extractors make,
+        /// used and passed, into the factory; null without a pass.
+        through_line: ?plan.Line = null,
     };
 
     const NodeRow = struct {
@@ -2452,6 +2666,9 @@ const PlanSnapshot = struct {
         power_mw: Rational,
         /// Each raw resource extracted.
         raw: []const ItemFlow,
+        /// Each raw resource passed through with `--pass`: what its
+        /// extractors make at 100% clock beyond `raw`, out the output side.
+        passed: []const ItemFlow = &.{},
         /// Whole machines by kind, in name order.
         machines: []const MachineTotal,
         /// The fastest belt and pipe Mk any edge takes; null when none.
@@ -2616,7 +2833,9 @@ const PlanSnapshot = struct {
         if (s.extraction.len > 0) {
             try w.writeAll("\nExtraction. Node rates are at 100% clock; every extractor runs at the clock shown.\n");
             for (s.extraction) |e| {
-                try w.print("{s}: {s} per minute, {d} x {s}", .{ e.resource.name, try amountText(out, e.per_minute, e.unit, ""), e.machines, e.machine.name });
+                try w.print("{s}: {s} per minute", .{ e.resource.name, try amountText(out, e.per_minute, e.unit, "") });
+                if (e.through_line) |line| try w.print(" and {s} passed through, all {s} in on {s}", .{ try amountText(out, e.passed_per_minute, e.unit, ""), try amountText(out, try e.per_minute.add(e.passed_per_minute), e.unit, ""), try lineText(out, line) });
+                try w.print(", {d} x {s}", .{ e.machines, e.machine.name });
                 if (e.machines > 0) try w.print(" at {f}%", .{e.clock_percent});
                 switch (e.scope) {
                     .unlimited => try w.writeAll(", on any water.\n"),
@@ -2673,14 +2892,11 @@ const PlanSnapshot = struct {
         try w.writeAll("\nTotals:\n");
         var totals = try out.table(null);
         try totals.row(&.{ "Raw input per minute", try flowList(out, s.totals.raw) });
+        if (s.totals.passed.len > 0) try totals.row(&.{ "Passed through", try flowList(out, s.totals.passed) });
         if (s.taken_in.len > 0) try totals.row(&.{ "Taken in per minute", try flowList(out, s.taken_in) });
         try totals.row(&.{ "Surplus per minute", try flowList(out, s.surplus) });
         for (s.sinks, 0..) |sink, index| try totals.row(&.{ if (index == 0) "To sink" else "", try sink.text(out) });
-        if (s.exported.len > 0) {
-            const names = try out.arena.alloc([]const u8, s.exported.len);
-            for (names, s.exported) |*name, ref| name.* = ref.name;
-            try totals.row(&.{ "Exported byproducts", try listText(out, names) });
-        }
+        for (s.byproducts, 0..) |row, index| try totals.row(&.{ if (index == 0) "Byproducts" else "", try row.text(out) });
         var machines: usize = 0;
         for (s.totals.machines) |m| machines += @intCast(m.count);
         try totals.row(&.{ "Machines", try out.arena.print("{d}, all whole", .{machines}) });
@@ -3011,10 +3227,26 @@ const FloorSnapshot = struct {
     risks: []const RiskRow,
     /// Items whose byproducts leave the factory (`--export`), by name.
     exported: []const Ref,
+    /// Each byproduct and where it goes, as `fac plan` gives them.
+    byproducts: []const ByproductRow = &.{},
     /// Cells where two belts cross.
     crossings: u64,
     /// Belts that run back against the flow.
     loops: u64,
+    /// What the floor is scored by, fewer the better: `belt_cells` plus
+    /// `empty_cells`. fac tries each way of putting blocks in columns and
+    /// keeps the lowest, then the fewest crossings.
+    fitness: u64 = 0,
+    /// Cells belts cover, each once.
+    belt_cells: u64 = 0,
+    /// Cells inside the floor that nothing covers.
+    empty_cells: u64 = 0,
+    /// `early`: blocks as near the input side as they go; `late`: as near
+    /// what they feed.
+    columns_by: floor.Columns = .early,
+    /// Whether byproduct picks, passes, or sides come from the factory's
+    /// latest line in the log, as `fac plan` notes.
+    choices_from_log: bool = false,
     /// The floor drawn, a row of cells a line, north up.
     map: []const []const u8,
 
@@ -3052,6 +3284,15 @@ const FloorSnapshot = struct {
         surplus: bool,
         /// For a surplus: what it takes to sink it.
         sink: ?SinkRow,
+        /// For a surplus: where it goes, as picked with `--byproduct`:
+        /// export, store, or sink; null when nothing is picked.
+        to: ?[]const u8 = null,
+        /// A recycled byproduct's overflow, at up to `per_minute`: none
+        /// while its users take it all.
+        overflow: bool = false,
+        /// A raw item passed through (`--pass`): of an input, the part that
+        /// runs straight to the output side; of an output, all of it.
+        passed_per_minute: Rational = .zero,
     };
 
     /// A recycled byproduct into a block's input. When the block takes
@@ -3065,6 +3306,9 @@ const FloorSnapshot = struct {
         recycled: Rational,
         fresh: Rational,
         loop: bool,
+        /// Where it overflows to, so it never backs up: export, store, or
+        /// sink, picked with recycle. Null when nothing takes it.
+        overflow: ?[]const u8 = null,
     };
 
     const BeltRow = struct {
@@ -3078,6 +3322,9 @@ const FloorSnapshot = struct {
         /// Whether it carries a byproduct, made by a step that is not the
         /// item's default.
         byproduct: bool,
+        /// Whether it carries a recycled byproduct's overflow out, at up
+        /// to `per_minute`.
+        overflow: bool = false,
         /// The cells where it turns, in the order it flows.
         path: []const floor.Point,
     };
@@ -3100,8 +3347,13 @@ const FloorSnapshot = struct {
             try w.print("It does not fit your state ({s}); laid out anyway.\n", .{try std.mem.join(out.arena, "; ", s.limits)});
         }
         try w.print("In on the {t} side, out on the {t} side (--in and --out to change).\n", .{ s.in, s.out });
+        if (s.choices_from_log) try w.writeAll("Picks or sides kept with this factory in your log; flags change them ('fac plan' names them).\n");
         try w.print("Takes {d} m west to east by {d} m north to south, on {f}.\n", .{ s.width * s.cell_m, s.height * s.cell_m, count(s.foundations, "foundation") });
         try w.print("Belts: {d}, {f}, {f}.\n", .{ s.belts.len, count(s.crossings, "crossing"), count(s.loops, "loop") });
+        try w.print("Score: {d} cells, lower is better: {d} of belt and {d} empty. Blocks stand {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, switch (s.columns_by) {
+            .early => "as near the input side as they go",
+            .late => "as near what they feed as they go",
+        } });
 
         try w.writeAll("\nBlocks, from the input side:\n");
         const order = try out.arena.dupe(BlockRow, s.blocks);
@@ -3131,10 +3383,9 @@ const FloorSnapshot = struct {
             } else false;
             if (!seen) try w.print("  to sink {s}\n", .{try sink.text(out)});
         }
-        if (s.exported.len > 0) {
-            const names = try out.arena.alloc([]const u8, s.exported.len);
-            for (names, s.exported) |*name, ref| name.* = ref.name;
-            try w.print("Exported byproducts: {s}; what the floor uses of them is made fresh.\n", .{try PlanSnapshot.listText(out, names)});
+        if (s.byproducts.len > 0) {
+            try w.writeAll("Byproducts (--byproduct <item>=<picks> to change):\n");
+            for (s.byproducts) |row| try w.print("  {s}\n", .{try row.text(out)});
         }
         if (s.loops > 0) {
             try w.writeAll("Loops back:\n");
@@ -3144,11 +3395,12 @@ const FloorSnapshot = struct {
             }
         }
         if (s.risks.len > 0) {
-            try w.writeAll("Overflow risks, where a recycled byproduct feeds a block. If the block takes\nless than comes, the byproduct backs up and stops its maker. Give the\nrecycled belt priority and overflow the rest out, or --export the item:\n");
+            try w.writeAll("Overflow risks, where a recycled byproduct feeds a block. If the block takes\nless than comes, the byproduct backs up and stops its maker. Give the\nrecycled belt priority and pick where the rest overflows, such as\n--byproduct water=recycle+sink, or let it leave with --export:\n");
             for (s.risks) |risk| {
                 try w.print("  {s}  {s} recycled", .{ risk.block.label.?, try PlanSnapshot.amountText(out, risk.recycled, risk.unit, risk.item.name) });
                 if (risk.fresh.isPositive()) try w.print(", {s} fresh on the same input", .{try PlanSnapshot.amountText(out, risk.fresh, risk.unit, risk.item.name)});
                 if (risk.loop) try w.writeAll(", in a loop");
+                if (risk.overflow) |o| try w.print("; overflows {s}, so it never backs up", .{destinationPhrase(o)});
                 try w.writeAll("\n");
             }
         }
@@ -3161,7 +3413,18 @@ const FloorSnapshot = struct {
         const parts = try out.arena.alloc([]const u8, list.len);
         for (list, parts) |t, *part| {
             const amount = try PlanSnapshot.amountText(out, t.per_minute, t.unit, t.item.name);
-            part.* = if (t.surplus) try out.arena.print("{s} (surplus)", .{amount}) else amount;
+            part.* = if (t.passed_per_minute.isPositive() and t.surplus)
+                try out.arena.print("{s} (passed through)", .{amount})
+            else if (t.passed_per_minute.isPositive())
+                try out.arena.print("{s} ({s} passed through)", .{ amount, try PlanSnapshot.amountText(out, t.passed_per_minute, t.unit, "") })
+            else if (t.overflow)
+                try out.arena.print("up to {s} (overflow {s})", .{ amount, destinationPhrase(t.to.?) })
+            else if (t.surplus and t.to != null)
+                try out.arena.print("{s} (surplus, {s})", .{ amount, destinationPhrase(t.to.?) })
+            else if (t.surplus)
+                try out.arena.print("{s} (surplus)", .{amount})
+            else
+                amount;
         }
         try out.w.print("{s}: {s}.\n", .{ title, try std.mem.join(out.arena, ", ", parts) });
     }
@@ -3732,7 +3995,7 @@ const Session = struct {
         const log = try session.decodeLog(path, bytes) orelse return exit_failed;
         const event = given orelse switch (kind) {
             .free => try session.freeEvent(log.events, goals.?, parsed.query),
-            else => try session.builtEvent(kind, log.events, goals, parsed.query, parsed.parts),
+            else => try session.builtEvent(kind, log.events, goals, parsed),
         } orelse return exit_failed;
 
         const events = try std.mem.concat(ctx.arena, state.Event, &.{ log.events, &.{event} });
@@ -3840,11 +4103,14 @@ const Session = struct {
     /// logged: a part id the plan does not have, nothing left to build,
     /// the line does not fit, or its extractors stand on nodes it did not
     /// pick, since the state sets no origin and radius.
-    fn builtEvent(session: Session, kind: state.Kind, events: []const state.Event, given: ?Goals, typed: []const u8, part_queries: []const []const u8) Error!?state.Event {
+    fn builtEvent(session: Session, kind: state.Kind, events: []const state.Event, given: ?Goals, parsed: Parsed) Error!?state.Event {
+        const typed = parsed.query;
+        const part_queries = parsed.parts;
         const arena = session.ctx.arena;
         const c = session.data;
         var now = try state.replay(arena, events);
-        const defaults = try session.defaultRule() orelse return null;
+        const flagged = try session.picking(try session.defaultRule() orelse return null, parsed.byproducts, parsed.passes) orelse return null;
+        const pick_flag = parsed.byproducts.len > 0 or parsed.passes.len > 0;
         var query = typed;
         const rated: []resolve.ItemRate = if (given) |goals| rated: {
             const rated = try arena.alloc(resolve.ItemRate, goals.targets.len);
@@ -3874,7 +4140,7 @@ const Session = struct {
             // Nothing of it built since, and all of it built now: the line
             // is the plan as committed, on the nodes the player built on,
             // whatever moved since.
-            if (part_queries.len == 0 and commit.since.len == 0) {
+            if (part_queries.len == 0 and commit.since.len == 0 and !pick_flag) {
                 var draws = state.Draws.of(events) catch unreachable; // the log decoded, so its lines are in bounds
                 draws.add(latest.power) catch {
                     _ = try session.fail(.{
@@ -3885,7 +4151,11 @@ const Session = struct {
                     });
                     return null;
                 };
-                return .{ .built = latest };
+                // A side flag changes only the side it names.
+                var built = latest;
+                if (parsed.in != null) built.choices.in = sideOf(parsed.sides.in);
+                if (parsed.out != null) built.choices.out = sideOf(parsed.sides.out);
+                return .{ .built = built };
             }
             const rated = try arena.alloc(resolve.ItemRate, latest.goals.len);
             var words: std.ArrayList(u8) = .empty;
@@ -3910,6 +4180,8 @@ const Session = struct {
         };
         const built_goals = try arena.alloc(state.Goal, rated.len);
         for (rated, built_goals) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+        const chosen = try session.choose(flagged, parsed, now, built_goals);
+        const defaults = chosen.defaults;
         if (kind == .commit) for (now.committed) |commit| {
             if (!commit.line.isOf(now.origin, built_goals)) continue;
             _ = try session.fail(.{
@@ -4067,6 +4339,7 @@ const Session = struct {
             .makes = planned.makes,
             .steps = steps,
             .takes = takes,
+            .choices = chosen.choices,
         };
         return if (kind == .commit) .{ .commit = line } else .{ .built = line };
     }
@@ -4350,6 +4623,7 @@ const Session = struct {
                 .steps = steps,
                 .origin = line.origin,
                 .takes = try session.freedRows(line.takes),
+                .choices = try .of(arena, session.data, line.choices),
             };
         }
         const committed = try arena.alloc(StateSnapshot.CommittedPlan, now.committed.len);
@@ -4377,7 +4651,7 @@ const Session = struct {
             }
             var held_nodes: usize = 0;
             for (line.nodes) |node| held_nodes += @intFromBool(!now.isOccupied(node));
-            row.* = .{ .goals = goals, .power_mw = line.power, .held_power_mw = try now.heldPower(commit), .nodes = ids, .held_nodes = held_nodes, .steps = steps, .origin = line.origin, .takes = try session.freedRows(line.takes) };
+            row.* = .{ .goals = goals, .power_mw = line.power, .held_power_mw = try now.heldPower(commit), .nodes = ids, .held_nodes = held_nodes, .steps = steps, .origin = line.origin, .takes = try session.freedRows(line.takes), .choices = try .of(arena, session.data, line.choices) };
         }
         // Factories: a place and goals, each line and plan in the first
         // whose place is the same point, or no origin for both, and whose
@@ -4597,7 +4871,7 @@ const Session = struct {
         const path = parsed.state_file orelse default_state_path;
         const log = try session.readLog(path) orelse return .{ .exit = exit_failed };
         const now = try state.replay(arena, log.events);
-        const defaults = try session.exporting(try session.defaultRule() orelse return .{ .exit = exit_failed }, parsed.exports) orelse return .{ .exit = exit_failed };
+        const flagged = try session.picking(try session.defaultRule() orelse return .{ .exit = exit_failed }, parsed.byproducts, parsed.passes) orelse return .{ .exit = exit_failed };
         const too_big = tooBig(parsed);
         // Committed plans of other goals hold their power and nodes; with
         // max, every committed plan does, since a plan at its most is of
@@ -4607,6 +4881,9 @@ const Session = struct {
         } else true;
         const named = try arena.alloc(state.Goal, if (at_rates) targets.len else 0);
         for (named, 0..) |*goal, index| goal.* = .{ .item = targets[index], .per_minute = rates[index].? };
+        // The factory's choices from the log, unless flags give them.
+        const chosen = try session.choose(flagged, parsed, now, named);
+        const defaults = chosen.defaults;
         const seen = now.seenBy(arena, named) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return .{ .exit = try session.fail(too_big) },
@@ -4621,24 +4898,147 @@ const Session = struct {
             error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
             else => |e| return e,
         };
-        return .{ .planned = .{ .plan = planned.plan, .defaults = defaults, .snapshot = snapshot, .none_fits = planned.none_fits } };
-    }
-
-    /// `d` with `--export`'s items exported; null after explaining.
-    fn exporting(session: Session, d: resolve.Defaults, names: []const []const u8) Error!?resolve.Defaults {
-        if (names.len == 0) return d;
-        const exported = try session.ctx.arena.alloc(bool, session.data.items.len);
-        @memset(exported, false);
-        for (names) |name| {
-            const item = try session.lookup(catalog.Item, "item", "items", session.data.items, name) orelse return null;
-            exported[item] = true;
+        if (chosen.from_log or !chosen.replaced.isEmpty()) {
+            var notes: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(snapshot.notes));
+            if (chosen.from_log) try notes.append(arena, try arena.print("Kept with this factory in your log: {s}. Give --byproduct, --export, --pass, --in, or --out to change them.", .{try choicesText(arena, session.data, chosen.kept)}));
+            if (!chosen.replaced.isEmpty()) try notes.append(arena, try arena.print("Your flags replace these kept with this factory in your log, in this plan only: {s}.", .{try choicesText(arena, session.data, chosen.replaced)}));
+            snapshot.notes = notes.items;
+            snapshot.choices_from_log = chosen.from_log;
         }
-        var with = d;
-        with.exported = exported;
-        return with;
+        return .{ .planned = .{ .plan = planned.plan, .defaults = defaults, .snapshot = snapshot, .none_fits = planned.none_fits, .choices = chosen.choices } };
     }
 
-    const Planned = struct { plan: plan.Plan, defaults: resolve.Defaults, snapshot: *PlanSnapshot, none_fits: bool };
+    const Chosen = struct {
+        defaults: resolve.Defaults,
+        choices: state.Choices,
+        from_log: bool,
+        /// The parts of `choices` taken from the log.
+        kept: state.Choices = .{},
+        /// The log's picks and passes that flags replace.
+        replaced: state.Choices = .{},
+    };
+
+    /// The choices a plan of `goals` at the state's origin is made with:
+    /// the flags' (`picking`) over those of the latest line of the factory
+    /// in the log, committed or built. A byproduct flag replaces its item's
+    /// picks, `--pass` all the passes, and a side flag its side.
+    fn choose(session: Session, flagged: Flagged, parsed: Parsed, now: state.State, goals: []const state.Goal) Error!Chosen {
+        const arena = session.ctx.arena;
+        const n = session.data.items.len;
+        const d = flagged.defaults;
+        const stored: state.Choices = if (goals.len == 0) .{} else latestChoices(now, goals);
+        var with = d;
+        var kept: state.Choices = .{};
+        var replaced: state.Choices = .{};
+
+        // Byproduct picks, item by item.
+        const handling = try arena.alloc(resolve.Handling, n);
+        for (handling, 0..) |*h, item| h.* = d.handlingOf(@intCast(item));
+        var kept_picks: std.ArrayList(state.Pick) = .empty;
+        var replaced_picks: std.ArrayList(state.Pick) = .empty;
+        for (stored.picks) |pick| {
+            if (flagged.named.len > 0 and flagged.named[pick.item]) {
+                try replaced_picks.append(arena, pick);
+            } else {
+                handling[pick.item] = pick.handling;
+                try kept_picks.append(arena, pick);
+            }
+        }
+        with.handling = handling;
+        kept.picks = kept_picks.items;
+        replaced.picks = replaced_picks.items;
+        var picks: std.ArrayList(state.Pick) = .empty;
+        for (handling, 0..) |h, item| if (h != resolve.Handling{}) try picks.append(arena, .{ .item = @intCast(item), .handling = h });
+
+        // Passes, all at once.
+        var passed: []const catalog.ItemIndex = stored.passed;
+        if (parsed.passes.len > 0) {
+            replaced.passed = stored.passed;
+            var list: std.ArrayList(catalog.ItemIndex) = .empty;
+            for (d.passed, 0..) |is_passed, item| if (is_passed) try list.append(arena, @intCast(item));
+            passed = list.items;
+        } else if (stored.passed.len > 0) {
+            kept.passed = stored.passed;
+            const mask = try arena.alloc(bool, n);
+            @memset(mask, false);
+            for (stored.passed) |item| mask[item] = true;
+            with.passed = mask;
+        }
+
+        if (parsed.in == null) kept.in = stored.in;
+        if (parsed.out == null) kept.out = stored.out;
+        const choices: state.Choices = .{
+            .picks = picks.items,
+            .passed = passed,
+            .in = if (parsed.in != null) sideOf(parsed.sides.in) else stored.in,
+            .out = if (parsed.out != null) sideOf(parsed.sides.out) else stored.out,
+        };
+        return .{ .defaults = with, .choices = choices, .from_log = !kept.isEmpty(), .kept = kept, .replaced = replaced };
+    }
+
+    /// The choices of the latest line of the factory of `goals` at the
+    /// state's origin: a committed plan first, else a built line.
+    fn latestChoices(now: state.State, goals: []const state.Goal) state.Choices {
+        var k = now.committed.len;
+        while (k > 0) {
+            k -= 1;
+            if (now.committed[k].line.isOf(now.origin, goals)) return now.committed[k].line.choices;
+        }
+        k = now.built.len;
+        while (k > 0) {
+            k -= 1;
+            if (now.built[k].isOf(now.origin, goals)) return now.built[k].choices;
+        }
+        return .{};
+    }
+
+    /// `d` with `--byproduct` and `--export`'s picks; null after
+    /// explaining.
+    /// Defaults with the byproduct and pass flags' picks, and which items
+    /// the byproduct flags name.
+    const Flagged = struct { defaults: resolve.Defaults, named: []const bool = &.{} };
+
+    fn picking(session: Session, d: resolve.Defaults, picks: []const ByproductPick, passes: []const []const u8) Error!?Flagged {
+        if (picks.len == 0 and passes.len == 0) return .{ .defaults = d };
+        var with = d;
+        if (passes.len > 0) {
+            const passed = try session.ctx.arena.alloc(bool, session.data.items.len);
+            @memset(passed, false);
+            for (passes) |name| {
+                const item = try session.lookup(catalog.Item, "item", "items", session.data.items, name) orelse return null;
+                const it = session.data.items[item];
+                if (!it.raw) {
+                    _ = try session.fail(.{ .@"error" = .not_raw, .exit_code = exit_failed, .query = name, .candidates = try session.ctx.arena.dupe(Ref, &.{.of(it)}), .message = try session.ctx.arena.print("{s} is not a raw resource: --pass runs extractors at full clock, so it takes only what they extract.", .{it.name}) });
+                    return null;
+                }
+                passed[item] = true;
+            }
+            with.passed = passed;
+        }
+        if (picks.len == 0) return .{ .defaults = with };
+        const handling = try session.ctx.arena.alloc(resolve.Handling, session.data.items.len);
+        @memset(handling, .{});
+        const named = try session.ctx.arena.alloc(bool, session.data.items.len);
+        @memset(named, false);
+        for (picks) |pick| {
+            const item = try session.lookup(catalog.Item, "item", "items", session.data.items, pick.item) orelse return null;
+            const it = session.data.items[item];
+            if (named[item]) {
+                _ = try session.fail(.{ .@"error" = .failed, .exit_code = exit_failed, .query = pick.item, .message = try session.ctx.arena.print("{s} is picked twice: give it once, with all its picks joined by +, such as '{s}=recycle+sink'.", .{ it.name, it.name }) });
+                return null;
+            }
+            named[item] = true;
+            if (pick.handling.sink and plan.sinkOf(session.data, d, item) == .cannot) {
+                _ = try session.fail(.{ .@"error" = .failed, .exit_code = exit_failed, .query = pick.item, .message = try session.ctx.arena.print("{s} cannot go to the sink: the sink takes it neither as is nor after one recipe fac knows. Pick export or store.", .{it.name}) });
+                return null;
+            }
+            handling[item] = pick.handling;
+        }
+        with.handling = handling;
+        return .{ .defaults = with, .named = named };
+    }
+
+    const Planned = struct { plan: plan.Plan, defaults: resolve.Defaults, snapshot: *PlanSnapshot, none_fits: bool, choices: state.Choices = .{} };
 
     /// The failure when a plan's numbers pass what fac computes exactly.
     fn tooBig(parsed: Parsed) Failure {
@@ -4702,7 +5102,11 @@ const Session = struct {
             .exit_code = exit_failed,
             .query = parsed.query,
         });
-        const laid = floor_plan.lay(arena, c, planned.defaults, planned.plan, parsed.sides) catch |err| switch (err) {
+        const sides: floor.Options = .{
+            .in = if (planned.choices.in) |side| floorSide(side) else parsed.sides.in,
+            .out = if (planned.choices.out) |side| floorSide(side) else parsed.sides.out,
+        };
+        const laid = floor_plan.lay(arena, c, planned.defaults, planned.plan, sides) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Overflow, error.DivisionByZero => return session.fail(tooBig(parsed)),
             error.NoSize => return session.fail(.{
@@ -4750,6 +5154,7 @@ const Session = struct {
                 .to = floorEnd(belt.to, letters),
                 .loop = belt.loop,
                 .byproduct = belt.byproduct,
+                .overflow = belt.overflow,
                 .path = belt.path,
             };
         }
@@ -4772,13 +5177,19 @@ const Session = struct {
                 const rows = try arena.alloc(FloorSnapshot.RiskRow, laid.risks.len);
                 for (rows, laid.risks) |*row, risk| {
                     const item = c.items[risk.item];
-                    row.* = .{ .block = floorEnd(.{ .block = risk.block }, letters), .item = .of(item), .unit = item.form.unit(), .recycled = risk.recycled, .fresh = risk.fresh, .loop = risk.loop };
+                    row.* = .{ .block = floorEnd(.{ .block = risk.block }, letters), .item = .of(item), .unit = item.form.unit(), .recycled = risk.recycled, .fresh = risk.fresh, .loop = risk.loop, .overflow = if (risk.overflow) |o| destinationWord(o) else null };
                 }
                 break :risks rows;
             },
             .exported = snapshot.exported,
+            .byproducts = snapshot.byproducts,
             .crossings = laid.crossings,
             .loops = laid.loops,
+            .fitness = laid.belt_cells + laid.empty_cells,
+            .belt_cells = laid.belt_cells,
+            .empty_cells = laid.empty_cells,
+            .columns_by = laid.columns_by,
+            .choices_from_log = snapshot.choices_from_log,
             .map = laid.map,
         });
     }
@@ -4796,7 +5207,9 @@ const Session = struct {
         const rows = try arena.alloc(FloorSnapshot.TerminalRow, terminals.len);
         for (rows, terminals) |*row, t| {
             const item = c.items[t.item];
-            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = t.per_minute, .at = t.at, .surplus = t.surplus, .sink = if (t.surplus) try .of(arena, c, d, t.item) else null };
+            const leftover = t.surplus and !t.passed.isPositive();
+            const to = if (leftover) d.handlingOf(t.item).destination() else null;
+            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = t.per_minute, .at = t.at, .surplus = t.surplus, .sink = if (leftover) try .of(arena, c, d, t.item) else null, .to = if (to) |dest| destinationWord(dest) else null, .overflow = t.overflow, .passed_per_minute = t.passed };
         }
         return rows;
     }
@@ -4938,6 +5351,7 @@ const Session = struct {
         const origin: ?catalog.Position = if (now.origin) |o| .{ .x = o.x, .y = o.y, .z = 0 } else null;
         const extraction = try arena.alloc(PlanSnapshot.ExtractionRow, p.extraction.len);
         const raw = try arena.alloc(ItemFlow, p.extraction.len);
+        var passed: std.ArrayList(ItemFlow) = .empty;
         var wells = false;
         var assumed = false;
         for (p.extraction, extraction, raw) |e, *row, *total| {
@@ -4957,8 +5371,11 @@ const Session = struct {
                 .available_per_minute = e.available,
                 .nodes = nodes,
                 .assumed_nodes = e.assumed,
+                .passed_per_minute = e.passed,
+                .through_line = if (e.passed.isPositive()) try .of(resource.form, try e.per_minute.add(e.passed), if (resource.form.isFluid()) p.pipe else p.belt) else null,
             };
             total.* = .{ .item = .of(resource), .unit = resource.form.unit(), .per_minute = e.per_minute };
+            if (e.passed.isPositive()) try passed.append(arena, .{ .item = .of(resource), .unit = resource.form.unit(), .per_minute = e.passed });
             if (e.site == .well) wells = true;
             if (e.assumed.total() > 0) assumed = true;
         }
@@ -5006,6 +5423,13 @@ const Session = struct {
             const fastest = if (row.line.carrier == .belt) &belt_mk else &pipe_mk;
             fastest.* = @max(fastest.* orelse 0, row.line.mk);
             if (row.line.count > 1) several_lines = true;
+        }
+        // A through line carries what passes too, so it may need more.
+        for (extraction) |e| {
+            const line = e.through_line orelse continue;
+            const fastest = if (line.carrier == .belt) &belt_mk else &pipe_mk;
+            fastest.* = @max(fastest.* orelse 0, line.mk);
+            if (line.count > 1) several_lines = true;
         }
 
         const fed_rows = try arena.alloc(PlanSnapshot.FedRow, p.fed.len);
@@ -5056,7 +5480,25 @@ const Session = struct {
         if (wells) try notes.append(arena, "Resource Well Extractors draw 0 MW in the game data; " ++
             "the Resource Well Pressurizer each well needs is not counted in power yet.");
         if (p.taken_in.len > 0) try notes.append(arena, "No recipe fac knows makes what is taken in: gather it, or bring it in.");
-        if (p.resolution.exported.len > 0) try notes.append(arena, "--export is not kept yet: 'fac state commit' and 'fac state built' plan these goals with every byproduct recycled.");
+        for (d.passed, 0..) |is_passed, index| {
+            if (!is_passed) continue;
+            const extracted = for (p.extraction) |e| {
+                if (e.resource == index) break e;
+            } else null;
+            if (extracted == null) {
+                try notes.append(arena, try arena.print("{s} is passed, with --pass or as kept in your log, but the plan extracts none, so the pass changes nothing.", .{c.items[index].name}));
+            } else if (!extracted.?.passed.isPositive()) {
+                try notes.append(arena, try arena.print("{s}'s extractors already run at full clock, so nothing is left to pass through.", .{c.items[index].name}));
+            }
+        }
+        const made_byproducts = try plan.byproducts(arena, c, d, p);
+        for (d.handling, 0..) |h, index| {
+            if (@as(u4, @bitCast(h)) == @as(u4, @bitCast(resolve.Handling{}))) continue;
+            const made = for (made_byproducts) |one| {
+                if (one.item == index) break true;
+            } else false;
+            if (!made) try notes.append(arena, try arena.print("{s} is picked, with --byproduct or --export or as kept in your log, but the plan makes none as a byproduct, so the pick changes nothing.", .{c.items[index].name}));
+        }
         if (now.built.len > 0 and p.built.len == 0 and p.fed.len == 0) try notes.append(arena, try arena.print(
             "Your built lines ({d}) keep their power, up to {f} MW, and their {f}: this plan gets what is left. " ++
                 "What they make is spoken for, so this plan makes everything it needs anew.",
@@ -5190,10 +5632,17 @@ const Session = struct {
                 }
                 break :exported names.items;
             },
+            .byproducts = byproducts: {
+                const made = try plan.byproducts(arena, c, d, p);
+                const byproduct_rows = try arena.alloc(ByproductRow, made.len);
+                for (byproduct_rows, made) |*row, one| row.* = try .of(arena, c, d, one, p.resolution);
+                break :byproducts byproduct_rows;
+            },
             .fed = fed_rows,
             .totals = .{
                 .power_mw = p.power,
                 .raw = raw,
+                .passed = passed.items,
                 .machines = machines,
                 .belt_mk = belt_mk,
                 .pipe_mk = pipe_mk,

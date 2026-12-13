@@ -83,6 +83,9 @@ pub const Belt = struct {
     /// Whether it carries a byproduct: made by a step that is not the
     /// item's default, recycled into the floor or leaving it.
     byproduct: bool,
+    /// Whether it carries a recycled byproduct's overflow out, at up to
+    /// `per_minute`: none while its users take it all.
+    overflow: bool = false,
     /// The cells where it turns, in the order it flows.
     path: []const floor.Point,
 };
@@ -94,6 +97,12 @@ pub const Terminal = struct {
     at: ?floor.Point,
     /// For an output: made beyond what the plan uses, not a goal.
     surplus: bool = false,
+    /// For an output: where a recycled byproduct overflows to, at up to
+    /// all of it, when its user takes less (`resolve.Handling`).
+    overflow: bool = false,
+    /// For an input, the part of `per_minute` that passes straight through
+    /// (`--pass`); for an output, that it is such a through line.
+    passed: Rational = .zero,
 };
 
 /// A block's input fed with a recycled byproduct. When that input takes
@@ -110,6 +119,9 @@ pub const Risk = struct {
     fresh: Rational,
     /// Whether a recycled belt into it runs back against the flow.
     loop: bool,
+    /// Where the item overflows to, so the line never backs up: picked
+    /// with recycle (`resolve.Handling`). Null when nothing takes it.
+    overflow: ?resolve.Destination = null,
 };
 
 pub const Floor = struct {
@@ -124,6 +136,10 @@ pub const Floor = struct {
     belts: []const Belt,
     crossings: u64,
     loops: u64,
+    /// Cells belts cover, and cells nothing covers: `floor.Floor`.
+    belt_cells: u64,
+    empty_cells: u64,
+    columns_by: floor.Columns,
     /// Block inputs a recycled byproduct feeds, where the floor can back
     /// up and stop, in block order.
     risks: []const Risk,
@@ -202,7 +218,7 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
             for (block.outputs, 0..) |port, k| {
                 const source = d.sources[port.item];
                 const byproduct = !(source == .recipe and source.recipe == recipe_index);
-                const want: usize = if (!byproduct) 1 else if (d.exports(port.item)) 2 else 0;
+                const want: usize = if (!byproduct) 1 else if (d.leaves(port.item)) 2 else 0;
                 if (want != pass) continue;
                 try made[port.item].append(arena, .{ .block = @intCast(index), .port = @intCast(k), .left = port.per_minute, .byproduct = byproduct, .exported = want == 2 });
             }
@@ -217,7 +233,7 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
     // what is made leaves, and the rest of what is used comes in.
     var inputs: std.ArrayList(Terminal) = .empty;
     var outputs: std.ArrayList(Terminal) = .empty;
-    const Flow = struct { item: ItemIndex, per_minute: Rational, from: End, to: End, byproduct: bool, port_from: u32 = 0, port_to: u32 = 0 };
+    const Flow = struct { item: ItemIndex, per_minute: Rational, from: End, to: End, byproduct: bool, port_from: u32 = 0, port_to: u32 = 0, overflow: bool = false };
     var flows: std.ArrayList(Flow) = .empty;
     for (made, used, 0..) |suppliers, consumers, item_index| {
         const item: ItemIndex = @intCast(item_index);
@@ -260,6 +276,53 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
                 .port_to = if (consumer.to == .block) consumer.to.block.port else 0,
                 .byproduct = false,
             });
+        }
+    }
+
+    // A raw item passed through (`--pass`) is a through line: it comes in
+    // with what the blocks take, runs the whole floor, and leaves on the
+    // output side, the blocks tapping it on the way.
+    for (p.extraction) |e| {
+        if (!e.passed.isPositive()) continue;
+        const terminal: u32 = for (inputs.items, 0..) |t, index| {
+            if (t.item == e.resource) break @intCast(index);
+        } else terminal: {
+            try inputs.append(arena, .{ .item = e.resource, .per_minute = .zero, .at = null });
+            break :terminal @intCast(inputs.items.len - 1);
+        };
+        const input = &inputs.items[terminal];
+        input.per_minute = try input.per_minute.add(e.passed);
+        input.passed = e.passed;
+        try outputs.append(arena, .{ .item = e.resource, .per_minute = e.passed, .at = null, .surplus = true, .passed = e.passed });
+        try flows.append(arena, .{ .item = e.resource, .per_minute = e.passed, .from = .{ .input = terminal }, .to = .{ .output = @intCast(outputs.items.len - 1) }, .byproduct = false });
+    }
+
+    // A recycled byproduct with somewhere to overflow gets an output port
+    // of its own: a splitter on its maker's line sends there what its
+    // users do not take, up to all of it, so the line never backs up.
+    for (0..c.items.len) |item_index| {
+        const item: ItemIndex = @intCast(item_index);
+        const h = d.handlingOf(item);
+        if (!h.recycle or h.destination() == null) continue;
+        // One overflow belt from each maker's port, at what that port
+        // recycles, all to one output port.
+        var recycled = Rational.zero;
+        var makers: std.ArrayList(Flow) = .empty;
+        for (flows.items) |flow| {
+            if (flow.item != item or !flow.byproduct or flow.to != .block) continue;
+            recycled = try recycled.add(flow.per_minute);
+            for (makers.items) |*maker| {
+                if (std.meta.eql(maker.from, flow.from) and maker.port_from == flow.port_from) {
+                    maker.per_minute = try maker.per_minute.add(flow.per_minute);
+                    break;
+                }
+            } else try makers.append(arena, flow);
+        }
+        if (makers.items.len == 0) continue;
+        try outputs.append(arena, .{ .item = item, .per_minute = recycled, .at = null, .surplus = true, .overflow = true });
+        const port: u32 = @intCast(outputs.items.len - 1);
+        for (makers.items) |maker| {
+            try flows.append(arena, .{ .item = item, .per_minute = maker.per_minute, .from = maker.from, .port_from = maker.port_from, .to = .{ .output = port }, .byproduct = true, .overflow = true });
         }
     }
 
@@ -307,6 +370,7 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
             .to = flow.to,
             .loop = loop,
             .byproduct = flow.byproduct,
+            .overflow = flow.overflow,
             .path = path,
         };
         loops += @intFromBool(loop);
@@ -319,7 +383,8 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
                 if (earlier.item == port.item) break true;
             } else false;
             if (again) continue;
-            var risk: Risk = .{ .block = @intCast(index), .item = port.item, .recycled = .zero, .fresh = .zero, .loop = false };
+            const h = d.handlingOf(port.item);
+            var risk: Risk = .{ .block = @intCast(index), .item = port.item, .recycled = .zero, .fresh = .zero, .loop = false, .overflow = if (h.recycle) h.destination() else null };
             for (belts) |belt| {
                 if (belt.item != port.item or belt.to != .block or belt.to.block != index) continue;
                 if (belt.byproduct) {
@@ -345,6 +410,9 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
         .belts = belts,
         .crossings = laid.crossings,
         .loops = loops,
+        .belt_cells = laid.belt_cells,
+        .empty_cells = laid.empty_cells,
+        .columns_by = laid.columns_by,
         .risks = risks.items,
         .map = try floor.draw(arena, laid, letters),
     };

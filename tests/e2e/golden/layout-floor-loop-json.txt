@@ -200,7 +200,11 @@ exit: 0
         "y": 8
       },
       "surplus": false,
-      "sink": null
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
     },
     {
       "item": {
@@ -215,7 +219,11 @@ exit: 0
         "y": 2
       },
       "surplus": false,
-      "sink": null
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
     },
     {
       "item": {
@@ -230,7 +238,11 @@ exit: 0
         "y": 4
       },
       "surplus": false,
-      "sink": null
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
     }
   ],
   "outputs": [
@@ -247,7 +259,11 @@ exit: 0
         "y": 7
       },
       "surplus": false,
-      "sink": null
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
     },
     {
       "item": {
@@ -272,7 +288,11 @@ exit: 0
         "recipe": null,
         "machine": null,
         "makes": []
-      }
+      },
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
     }
   ],
   "belts": [
@@ -301,6 +321,7 @@ exit: 0
       },
       "loop": false,
       "byproduct": false,
+      "overflow": false,
       "path": [
         {
           "x": 21,
@@ -345,6 +366,7 @@ exit: 0
       },
       "loop": false,
       "byproduct": false,
+      "overflow": false,
       "path": [
         {
           "x": 42,
@@ -389,6 +411,7 @@ exit: 0
       },
       "loop": false,
       "byproduct": false,
+      "overflow": false,
       "path": [
         {
           "x": 0,
@@ -449,6 +472,7 @@ exit: 0
       },
       "loop": false,
       "byproduct": false,
+      "overflow": false,
       "path": [
         {
           "x": 0,
@@ -493,6 +517,7 @@ exit: 0
       },
       "loop": false,
       "byproduct": false,
+      "overflow": false,
       "path": [
         {
           "x": 0,
@@ -537,6 +562,7 @@ exit: 0
       },
       "loop": false,
       "byproduct": true,
+      "overflow": false,
       "path": [
         {
           "x": 21,
@@ -597,6 +623,7 @@ exit: 0
       },
       "loop": true,
       "byproduct": true,
+      "overflow": false,
       "path": [
         {
           "x": 42,
@@ -665,12 +692,58 @@ exit: 0
       "recycled_fraction": "40",
       "fresh": 80,
       "fresh_fraction": "80",
-      "loop": true
+      "loop": true,
+      "overflow": null
     }
   ],
   "exported": [],
+  "byproducts": [
+    {
+      "item": {
+        "key": "Desc_Silica_C",
+        "name": "Silica"
+      },
+      "unit": "items",
+      "made_per_minute": 33.333333,
+      "made_per_minute_fraction": "100/3",
+      "recycled_per_minute": 0,
+      "recycled_per_minute_fraction": "0",
+      "leaving_per_minute": 0,
+      "leaving_per_minute_fraction": "0",
+      "extra_per_minute": 33.333333,
+      "extra_per_minute_fraction": "100/3",
+      "handling": "recycle",
+      "to": null,
+      "overflow": null,
+      "sink": null
+    },
+    {
+      "item": {
+        "key": "Desc_Water_C",
+        "name": "Water"
+      },
+      "unit": "m3",
+      "made_per_minute": 40,
+      "made_per_minute_fraction": "40",
+      "recycled_per_minute": 40,
+      "recycled_per_minute_fraction": "40",
+      "leaving_per_minute": 0,
+      "leaving_per_minute_fraction": "0",
+      "extra_per_minute": 0,
+      "extra_per_minute_fraction": "0",
+      "handling": "recycle",
+      "to": null,
+      "overflow": null,
+      "sink": null
+    }
+  ],
   "crossings": 2,
   "loops": 1,
+  "fitness": 478,
+  "belt_cells": 149,
+  "empty_cells": 329,
+  "columns_by": "early",
+  "choices_from_log": false,
   "map": [
     "......AAAAAAAAAAAAAAA.....>>>>>>>>>>>>>>>>>v...",
     "......AAAAAAAAAAAAAAA..>>>^................>>>>",

@@ -80,7 +80,8 @@ Totals:
   Surplus per minute    Silica 31.25, Water 37.5 m3
   To sink               Silica: as is, 20 points each
                         Water: not as is; run Packaged Water in a Packager first
-  Exported byproducts   Silica and Water
+  Byproducts            Silica 31.25: export; 31.25 exported
+                        Water 37.5 m3: export; 37.5 m3 exported
   Machines              51, all whole
                         6 x Assembler
                         1 x Blender
@@ -100,5 +101,4 @@ Notes:
 - Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
 - Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; 'fac state origin' and 'fac state radius' plan on the real nodes near you.
 - Resource Well Extractors draw 0 MW in the game data; the Resource Well Pressurizer each well needs is not counted in power yet.
-- --export is not kept yet: 'fac state commit' and 'fac state built' plan these goals with every byproduct recycled.
 --- stderr
