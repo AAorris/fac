@@ -188,10 +188,11 @@ const Flag = enum {
     floors,
     in,
     out,
+    @"export",
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export" => true,
             .json, .alternate => false,
         };
     }
@@ -216,6 +217,7 @@ const Flag = enum {
             .yaw => "<0|90|180|270>",
             .floors => "<n>",
             .in, .out => "<north|east|south|west>",
+            .@"export" => "<item>",
         };
     }
 
@@ -240,6 +242,7 @@ const Flag = enum {
             .floors => "stack the layout this many floors high (default 1)",
             .in => "the side where what the floor needs comes in (default west)",
             .out => "the side where what the floor makes leaves (default east)",
+            .@"export" => "let this item's byproducts leave the factory, and make what the plan uses of it fresh; repeat for more",
         };
     }
 };
@@ -259,7 +262,7 @@ const Spec = struct {
 };
 
 const specs = [_]Spec{
-    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
+    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .@"export" }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
     .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json}, .example = "fac items --json" },
     .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
     .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
@@ -272,7 +275,7 @@ const specs = [_]Spec{
     .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
     .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
     .{ .command = .layout_pair, .usage = "layout pair <machine> <n>", .summary = "Lay out two rows of n machines facing each other across an aisle", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .aisle, .floors }, .example = "fac layout pair assembler 6 --aisle 4 --json" },
-    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .in, .out }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
+    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .in, .out, .@"export" }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
     .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
     .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
     .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
@@ -526,6 +529,8 @@ const Parsed = struct {
     floors: ?[]const u8 = null,
     in: ?[]const u8 = null,
     out: ?[]const u8 = null,
+    /// `--export`, each time it is given, in order.
+    exports: []const []const u8 = &.{},
     /// For `layout floor`: `in` and `out`, read.
     sides: floor.Options = .{},
     /// For `layout` commands: the arguments, read.
@@ -702,6 +707,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     var parsed: Parsed = .{ .command = spec.command };
     var words: std.ArrayList(u8) = .empty;
     var parts: std.ArrayList([]const u8) = .empty;
+    var exports: std.ArrayList([]const u8) = .empty;
     var index: usize = name_words;
     while (index < args.len) : (index += 1) {
         const arg: []const u8 = args[index];
@@ -762,6 +768,10 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             .floors => setValue(&parsed.floors, value.?),
             .in => setValue(&parsed.in, value.?),
             .out => setValue(&parsed.out, value.?),
+            .@"export" => repeatable: {
+                try exports.append(arena, value.?);
+                break :repeatable false;
+            },
         };
         if (repeated) {
             usage_error.* = .{ .repeated_flag = flag.name() };
@@ -775,6 +785,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     }
     parsed.query = words.items;
     parsed.parts = parts.items;
+    parsed.exports = exports.items;
     if (spec.command == .plan or spec.command == .layout_floor or spec.command == .state_commit or spec.command == .state_free or (spec.command == .state_built and words.items.len > 0)) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
@@ -2082,6 +2093,40 @@ const ItemFlow = struct {
     per_minute: Rational,
 };
 
+/// What it takes to put an item in the AWESOME Sink (`plan.sinkOf`):
+/// `as_is` for `points` an item; `process` through `recipe` in `machine`,
+/// which makes `makes`, all of which sink; or `cannot`.
+const SinkRow = struct {
+    item: Ref,
+    sink: enum { as_is, process, cannot },
+    points: ?u32,
+    recipe: ?Ref,
+    machine: ?Ref,
+    makes: []const Ref,
+
+    fn of(arena: Allocator, c: Catalog, d: resolve.Defaults, item: catalog.ItemIndex) Allocator.Error!SinkRow {
+        return switch (plan.sinkOf(c, d, item)) {
+            .points => |points| .{ .item = .of(c.items[item]), .sink = .as_is, .points = points, .recipe = null, .machine = null, .makes = &.{} },
+            .cannot => .{ .item = .of(c.items[item]), .sink = .cannot, .points = null, .recipe = null, .machine = null, .makes = &.{} },
+            .process => |index| process: {
+                const recipe = c.recipes[index];
+                const makes = try arena.alloc(Ref, recipe.outputs.len);
+                for (makes, recipe.outputs) |*ref, output| ref.* = .of(c.items[output.item]);
+                break :process .{ .item = .of(c.items[item]), .sink = .process, .points = null, .recipe = .of(recipe), .machine = .of(c.machines[recipe.machine]), .makes = makes };
+            },
+        };
+    }
+
+    /// `Heavy Oil Residue: not as is; Petroleum Coke in a Refinery first`.
+    fn text(row: SinkRow, out: *Output) Error![]const u8 {
+        return switch (row.sink) {
+            .as_is => out.arena.print("{s}: as is, {d} points each", .{ row.item.name, row.points.? }),
+            .cannot => out.arena.print("{s}: cannot be sunk; export it or use it", .{row.item.name}),
+            .process => out.arena.print("{s}: not as is; run {s} in a {s} first", .{ row.item.name, row.recipe.?.name, row.machine.?.name }),
+        };
+    }
+};
+
 /// A plan (`fac plan`, ROADMAP.md step 6): the flow tree, the steps and
 /// extraction behind it, every limit the state sets, and the totals. When
 /// it does not fit, `--json` puts this whole object in the failure's
@@ -2123,6 +2168,12 @@ const PlanSnapshot = struct {
     taken_in: []const ItemFlow,
     /// Made beyond what the plan uses, such as byproducts, in key order.
     surplus: []const ItemFlow,
+    /// What it takes to sink each item of `surplus`, in its order.
+    sinks: []const SinkRow = &.{},
+    /// Items whose byproducts leave the factory (`--export`), by name:
+    /// the plan makes what it uses of them fresh. Only those it makes as
+    /// a byproduct.
+    exported: []const Ref = &.{},
     /// What it takes of what other factories free (`fac state free`),
     /// before it plans the rest: never more than is freed or than
     /// the lines make.
@@ -2624,6 +2675,12 @@ const PlanSnapshot = struct {
         try totals.row(&.{ "Raw input per minute", try flowList(out, s.totals.raw) });
         if (s.taken_in.len > 0) try totals.row(&.{ "Taken in per minute", try flowList(out, s.taken_in) });
         try totals.row(&.{ "Surplus per minute", try flowList(out, s.surplus) });
+        for (s.sinks, 0..) |sink, index| try totals.row(&.{ if (index == 0) "To sink" else "", try sink.text(out) });
+        if (s.exported.len > 0) {
+            const names = try out.arena.alloc([]const u8, s.exported.len);
+            for (names, s.exported) |*name, ref| name.* = ref.name;
+            try totals.row(&.{ "Exported byproducts", try listText(out, names) });
+        }
         var machines: usize = 0;
         for (s.totals.machines) |m| machines += @intCast(m.count);
         try totals.row(&.{ "Machines", try out.arena.print("{d}, all whole", .{machines}) });
@@ -2949,6 +3006,11 @@ const FloorSnapshot = struct {
     inputs: []const TerminalRow,
     outputs: []const TerminalRow,
     belts: []const BeltRow,
+    /// Block inputs a recycled byproduct feeds, where the floor can back
+    /// up and stop, in block order.
+    risks: []const RiskRow,
+    /// Items whose byproducts leave the factory (`--export`), by name.
+    exported: []const Ref,
     /// Cells where two belts cross.
     crossings: u64,
     /// Belts that run back against the flow.
@@ -2988,6 +3050,21 @@ const FloorSnapshot = struct {
         at: ?floor.Point,
         /// Made beyond what the plan uses, not a goal.
         surplus: bool,
+        /// For a surplus: what it takes to sink it.
+        sink: ?SinkRow,
+    };
+
+    /// A recycled byproduct into a block's input. When the block takes
+    /// less than comes, the byproduct backs up and its maker stops; fresh
+    /// input of the same item can fill the belt first, and a loop waits
+    /// on itself.
+    const RiskRow = struct {
+        block: EndRow,
+        item: Ref,
+        unit: []const u8,
+        recycled: Rational,
+        fresh: Rational,
+        loop: bool,
     };
 
     const BeltRow = struct {
@@ -2998,6 +3075,9 @@ const FloorSnapshot = struct {
         from: EndRow,
         to: EndRow,
         loop: bool,
+        /// Whether it carries a byproduct, made by a step that is not the
+        /// item's default.
+        byproduct: bool,
         /// The cells where it turns, in the order it flows.
         path: []const floor.Point,
     };
@@ -3043,11 +3123,33 @@ const FloorSnapshot = struct {
         }
         try terminals(out, "Comes in", s.inputs);
         try terminals(out, "Goes out", s.outputs);
+        // One line an item, though it may leave by more than one belt.
+        for (s.outputs, 0..) |t, index| {
+            const sink = t.sink orelse continue;
+            const seen = for (s.outputs[0..index]) |earlier| {
+                if (earlier.sink != null and std.mem.eql(u8, earlier.item.key, t.item.key)) break true;
+            } else false;
+            if (!seen) try w.print("  to sink {s}\n", .{try sink.text(out)});
+        }
+        if (s.exported.len > 0) {
+            const names = try out.arena.alloc([]const u8, s.exported.len);
+            for (names, s.exported) |*name, ref| name.* = ref.name;
+            try w.print("Exported byproducts: {s}; what the floor uses of them is made fresh.\n", .{try PlanSnapshot.listText(out, names)});
+        }
         if (s.loops > 0) {
             try w.writeAll("Loops back:\n");
             for (s.belts) |belt| {
                 if (!belt.loop) continue;
                 try w.print("  {s} from {s} to {s}\n", .{ try PlanSnapshot.amountText(out, belt.per_minute, belt.unit, belt.item.name), try endText(out, belt.from), try endText(out, belt.to) });
+            }
+        }
+        if (s.risks.len > 0) {
+            try w.writeAll("Overflow risks, where a recycled byproduct feeds a block. If the block takes\nless than comes, the byproduct backs up and stops its maker. Give the\nrecycled belt priority and overflow the rest out, or --export the item:\n");
+            for (s.risks) |risk| {
+                try w.print("  {s}  {s} recycled", .{ risk.block.label.?, try PlanSnapshot.amountText(out, risk.recycled, risk.unit, risk.item.name) });
+                if (risk.fresh.isPositive()) try w.print(", {s} fresh on the same input", .{try PlanSnapshot.amountText(out, risk.fresh, risk.unit, risk.item.name)});
+                if (risk.loop) try w.writeAll(", in a loop");
+                try w.writeAll("\n");
             }
         }
         try w.writeAll("\nMap: a character a 2 m cell, north up. Letters are blocks, arrows belts,\n+ a crossing or a split, . open floor.\n\n");
@@ -4495,7 +4597,7 @@ const Session = struct {
         const path = parsed.state_file orelse default_state_path;
         const log = try session.readLog(path) orelse return .{ .exit = exit_failed };
         const now = try state.replay(arena, log.events);
-        const defaults = try session.defaultRule() orelse return .{ .exit = exit_failed };
+        const defaults = try session.exporting(try session.defaultRule() orelse return .{ .exit = exit_failed }, parsed.exports) orelse return .{ .exit = exit_failed };
         const too_big = tooBig(parsed);
         // Committed plans of other goals hold their power and nodes; with
         // max, every committed plan does, since a plan at its most is of
@@ -4520,6 +4622,20 @@ const Session = struct {
             else => |e| return e,
         };
         return .{ .planned = .{ .plan = planned.plan, .defaults = defaults, .snapshot = snapshot, .none_fits = planned.none_fits } };
+    }
+
+    /// `d` with `--export`'s items exported; null after explaining.
+    fn exporting(session: Session, d: resolve.Defaults, names: []const []const u8) Error!?resolve.Defaults {
+        if (names.len == 0) return d;
+        const exported = try session.ctx.arena.alloc(bool, session.data.items.len);
+        @memset(exported, false);
+        for (names) |name| {
+            const item = try session.lookup(catalog.Item, "item", "items", session.data.items, name) orelse return null;
+            exported[item] = true;
+        }
+        var with = d;
+        with.exported = exported;
+        return with;
     }
 
     const Planned = struct { plan: plan.Plan, defaults: resolve.Defaults, snapshot: *PlanSnapshot, none_fits: bool };
@@ -4633,6 +4749,7 @@ const Session = struct {
                 .from = floorEnd(belt.from, letters),
                 .to = floorEnd(belt.to, letters),
                 .loop = belt.loop,
+                .byproduct = belt.byproduct,
                 .path = belt.path,
             };
         }
@@ -4648,9 +4765,18 @@ const Session = struct {
             .height = laid.height,
             .foundations = @intCast(@divFloor(laid.width + foundation_cells - 1, foundation_cells) * @divFloor(laid.height + foundation_cells - 1, foundation_cells)),
             .blocks = blocks,
-            .inputs = try floorTerminals(arena, c, laid.inputs),
-            .outputs = try floorTerminals(arena, c, laid.outputs),
+            .inputs = try floorTerminals(arena, c, planned.defaults, laid.inputs),
+            .outputs = try floorTerminals(arena, c, planned.defaults, laid.outputs),
             .belts = belts,
+            .risks = risks: {
+                const rows = try arena.alloc(FloorSnapshot.RiskRow, laid.risks.len);
+                for (rows, laid.risks) |*row, risk| {
+                    const item = c.items[risk.item];
+                    row.* = .{ .block = floorEnd(.{ .block = risk.block }, letters), .item = .of(item), .unit = item.form.unit(), .recycled = risk.recycled, .fresh = risk.fresh, .loop = risk.loop };
+                }
+                break :risks rows;
+            },
+            .exported = snapshot.exported,
             .crossings = laid.crossings,
             .loops = laid.loops,
             .map = laid.map,
@@ -4666,11 +4792,11 @@ const Session = struct {
         return rows;
     }
 
-    fn floorTerminals(arena: Allocator, c: Catalog, terminals: []const floor_plan.Terminal) Allocator.Error![]const FloorSnapshot.TerminalRow {
+    fn floorTerminals(arena: Allocator, c: Catalog, d: resolve.Defaults, terminals: []const floor_plan.Terminal) Allocator.Error![]const FloorSnapshot.TerminalRow {
         const rows = try arena.alloc(FloorSnapshot.TerminalRow, terminals.len);
         for (rows, terminals) |*row, t| {
             const item = c.items[t.item];
-            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = t.per_minute, .at = t.at, .surplus = t.surplus };
+            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = t.per_minute, .at = t.at, .surplus = t.surplus, .sink = if (t.surplus) try .of(arena, c, d, t.item) else null };
         }
         return rows;
     }
@@ -4930,6 +5056,7 @@ const Session = struct {
         if (wells) try notes.append(arena, "Resource Well Extractors draw 0 MW in the game data; " ++
             "the Resource Well Pressurizer each well needs is not counted in power yet.");
         if (p.taken_in.len > 0) try notes.append(arena, "No recipe fac knows makes what is taken in: gather it, or bring it in.");
+        if (p.resolution.exported.len > 0) try notes.append(arena, "--export is not kept yet: 'fac state commit' and 'fac state built' plan these goals with every byproduct recycled.");
         if (now.built.len > 0 and p.built.len == 0 and p.fed.len == 0) try notes.append(arena, try arena.print(
             "Your built lines ({d}) keep their power, up to {f} MW, and their {f}: this plan gets what is left. " ++
                 "What they make is spoken for, so this plan makes everything it needs anew.",
@@ -5046,6 +5173,23 @@ const Session = struct {
             .parts = parts.items,
             .taken_in = try session.itemFlows(p.taken_in),
             .surplus = try session.itemFlows(p.resolution.surplus),
+            .sinks = sinks: {
+                const sink_rows = try arena.alloc(SinkRow, p.resolution.surplus.len);
+                for (sink_rows, p.resolution.surplus) |*row, sur| row.* = try .of(arena, c, d, sur.item);
+                break :sinks sink_rows;
+            },
+            .exported = exported: {
+                var names: std.ArrayList(Ref) = .empty;
+                // Only what leaves: an item named but made as no byproduct
+                // is not listed.
+                for (try byName(catalog.Item, arena, c.items)) |index| {
+                    const leaves = for (p.resolution.exported) |out| {
+                        if (out.item == index) break true;
+                    } else false;
+                    if (leaves) try names.append(arena, .of(c.items[index]));
+                }
+                break :exported names.items;
+            },
             .fed = fed_rows,
             .totals = .{
                 .power_mw = p.power,

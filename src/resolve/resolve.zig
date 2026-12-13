@@ -149,6 +149,15 @@ pub const Defaults = struct {
     /// makes, so when the resolver reaches a recipe, all demand for and all
     /// byproduct supply of what it makes is already known.
     order: []const RecipeIndex,
+    /// By item index, or empty: items whose byproducts leave the factory
+    /// (`--export`) instead of feeding what uses them, which their own
+    /// default recipe makes instead.
+    exported: []const bool = &.{},
+
+    /// Whether `item`'s byproducts leave the factory.
+    pub fn exports(d: Defaults, item: ItemIndex) bool {
+        return item < d.exported.len and d.exported[item];
+    }
 
     pub const Error = Allocator.Error || Rational.Error || error{
         /// Two or more candidates in one tier, and no preference.
@@ -350,6 +359,10 @@ pub const Resolution = struct {
     imports: []const ItemRate,
     /// Items made beyond what is used, such as byproducts, by item index.
     surplus: []const ItemRate,
+    /// The exported byproducts (`Defaults.exported`) in `surplus`, each at
+    /// what left as a byproduct, by item index: part of the item's surplus
+    /// or all of it.
+    exported: []const ItemRate = &.{},
 };
 
 /// Resolves `per_minute` of `target` with the default recipes: `goals`
@@ -396,8 +409,11 @@ pub fn goalsWith(
     // the runs use plus the targets.
     const made = try arena.alloc(Rational, c.items.len);
     const used = try arena.alloc(Rational, c.items.len);
+    // Exported byproducts, which leave as surplus whatever is used.
+    const left = try arena.alloc(Rational, c.items.len);
     @memset(made, .zero);
     @memset(used, .zero);
+    @memset(left, .zero);
     for (supply) |given| {
         if (!given.per_minute.isPositive()) return error.NotPositive;
         made[given.item] = try made[given.item].add(given.per_minute);
@@ -431,14 +447,33 @@ pub fn goalsWith(
         }
         if (!machines.isPositive()) continue;
         for (recipe.inputs) |input| used[input.item] = try used[input.item].add(try machines.mul(try recipe.perMinute(input.amount)));
-        for (recipe.outputs) |output| made[output.item] = try made[output.item].add(try machines.mul(try recipe.perMinute(output.amount)));
+        for (recipe.outputs) |output| {
+            const amount = try machines.mul(try recipe.perMinute(output.amount));
+            // An exported byproduct leaves: nothing here uses it.
+            const source = d.sources[output.item];
+            const byproduct = !(source == .recipe and source.recipe == recipe_index);
+            if (byproduct and d.exports(output.item)) {
+                left[output.item] = try left[output.item].add(amount);
+            } else {
+                made[output.item] = try made[output.item].add(amount);
+            }
+        }
         try runs.append(arena, .{ .recipe = recipe_index, .machines = machines });
     }
 
     var imports: std.ArrayList(ItemRate) = .empty;
     var surplus: std.ArrayList(ItemRate) = .empty;
-    for (made, used, 0..) |made_rate, used_rate, item| {
-        const net = try made_rate.sub(used_rate);
+    var exported: std.ArrayList(ItemRate) = .empty;
+    for (made, used, left, 0..) |made_rate, used_rate, left_rate, item| {
+        if (left_rate.isPositive()) try exported.append(arena, .{ .item = @intCast(item), .per_minute = left_rate });
+        // An exported byproduct is surplus even when the item is short:
+        // the shortfall is taken in.
+        if (left_rate.isPositive() and made_rate.order(used_rate) == .lt) {
+            try imports.append(arena, .{ .item = @intCast(item), .per_minute = try used_rate.sub(made_rate) });
+            try surplus.append(arena, .{ .item = @intCast(item), .per_minute = left_rate });
+            continue;
+        }
+        const net = try (try made_rate.add(left_rate)).sub(used_rate);
         switch (net.order(.zero)) {
             .eq => {},
             .gt => try surplus.append(arena, .{ .item = @intCast(item), .per_minute = net }),
@@ -451,6 +486,7 @@ pub fn goalsWith(
         .runs = try runs.toOwnedSlice(arena),
         .imports = try imports.toOwnedSlice(arena),
         .surplus = try surplus.toOwnedSlice(arena),
+        .exported = try exported.toOwnedSlice(arena),
     };
 }
 
@@ -642,6 +678,38 @@ test "a resolution balances and nets byproducts" {
     const gift = try resolve(a, c, d, F.gift, .int(3));
     try testing.expectEqual(@as(usize, 0), gift.runs.len);
     try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.gift, .per_minute = .int(3) }}, gift.imports);
+}
+
+test "an exported byproduct leaves, and its default recipe makes what is used" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // An ornament makes an ingot on the side; plates use ingots.
+    const c = try F.catalogWith(a, &.{
+        F.recipe("Recipe_Ingot_C", 0, &.{F.amount(F.ore, 1)}, &.{F.amount(F.ingot, 1)}),
+        F.recipe("Recipe_Ornament_C", 0, &.{F.amount(F.gift, 1)}, &.{ F.amount(F.ornament, 1), F.amount(F.ingot, 1) }),
+        F.recipe("Recipe_Plate_C", 0, &.{F.amount(F.ingot, 3)}, &.{F.amount(F.plate, 2)}),
+    });
+    var diagnostic: Defaults.Diagnostic = .{};
+    var d = try Defaults.init(a, c, &diagnostic);
+    const targets: []const ItemRate = &.{ .{ .item = F.ornament, .per_minute = .int(3) }, .{ .item = F.plate, .per_minute = .int(2) } };
+
+    // Recycled: the ornaments' 3 ingots cover the plates, and no ore comes in.
+    const recycled = try goals(a, c, d, targets);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.gift, .per_minute = .int(3) }}, recycled.imports);
+    try testing.expectEqualSlices(ItemRate, &.{}, recycled.surplus);
+
+    // Exported: the 3 ingots leave, and 3 more are smelted from ore.
+    const exported = try a.alloc(bool, c.items.len);
+    @memset(exported, false);
+    exported[F.ingot] = true;
+    d.exported = exported;
+    const out = try goals(a, c, d, targets);
+    try testing.expectEqualSlices(ItemRate, &.{ .{ .item = F.gift, .per_minute = .int(3) }, .{ .item = F.ore, .per_minute = .int(3) } }, out.imports);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(3) }}, out.surplus);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(3) }}, out.exported);
+    try testing.expectEqualSlices(ItemRate, &.{}, recycled.exported);
 }
 
 test "an unsettled choice and a loop are errors that name the item" {

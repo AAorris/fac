@@ -21,6 +21,7 @@ Crude Oil: 30 m3 per minute, 1 x Oil Extractor at 12.5%, on 1 pure node of your 
 Totals:
   Raw input per minute  Crude Oil 30 m3
   Surplus per minute    Heavy Oil Residue 10 m3
+  To sink               Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
   Machines              2, all whole
                         1 x Oil Extractor
                         1 x Refinery

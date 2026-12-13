@@ -60,6 +60,47 @@ const ItemRate = resolve.ItemRate;
 
 pub const Error = Rational.Error || Allocator.Error;
 
+/// What it takes to put an item in the AWESOME Sink, which takes items
+/// off a belt and refuses those it gives no points: fluids and gases never
+/// reach it, and an item worth no points clogs it.
+pub const Sink = union(enum) {
+    /// Sinks as is, for these points an item.
+    points: u32,
+    /// Not as is, but this recipe makes from it only items that sink: the
+    /// first of those with the fewest inputs, standard recipes before
+    /// alternates, by name.
+    process: catalog.RecipeIndex,
+    /// Nothing fac knows turns it into an item that sinks in one step.
+    cannot,
+};
+
+pub fn sinkOf(c: Catalog, d: resolve.Defaults, item: ItemIndex) Sink {
+    const it = c.items[item];
+    if (!it.form.isFluid()) if (it.sink_points) |points| if (points > 0) return .{ .points = points };
+    var best: ?catalog.RecipeIndex = null;
+    for (c.consumers[item]) |index| {
+        const recipe = c.recipes[index];
+        if (d.roles[index] == .event) continue;
+        const sinks = for (recipe.outputs) |output| {
+            const made = c.items[output.item];
+            if (made.form.isFluid() or (made.sink_points orelse 0) == 0) break false;
+        } else recipe.outputs.len > 0;
+        if (!sinks) continue;
+        if (best) |b| {
+            const other = c.recipes[b];
+            const before = if (recipe.alternate != other.alternate)
+                !recipe.alternate
+            else if (recipe.inputs.len != other.inputs.len)
+                recipe.inputs.len < other.inputs.len
+            else
+                std.mem.order(u8, recipe.name, other.name) == .lt;
+            if (!before) continue;
+        }
+        best = index;
+    }
+    return if (best) |b| .{ .process = b } else .cannot;
+}
+
 /// A plan laid out as a floor plan (ROADMAP.md step 9): `floor_plan.zig`.
 pub const floor_plan = @import("floor_plan.zig");
 
@@ -666,9 +707,14 @@ fn takeFeeds(arena: Allocator, c: Catalog, d: resolve.Defaults, goals: []const I
         for (factory.feeds) |other| {
             if (other.item == feed.item) offered = try offered.add(other.per_minute);
         }
+        // An exported byproduct of the item leaves whatever is fed, so
+        // only the rest of its surplus is feed left untaken.
         var left: Rational = .zero;
         for (all.surplus) |surplus| {
             if (surplus.item == feed.item) left = surplus.per_minute;
+        }
+        for (all.exported) |out| {
+            if (out.item == feed.item) left = try left.sub(out.per_minute);
         }
         // What the plan uses of the item's feeds, less what the earlier
         // ones give.
@@ -963,6 +1009,8 @@ pub fn flow(arena: Allocator, c: Catalog, d: resolve.Defaults, p: Plan) Error![]
         for (try flows(arena, c, step, .outputs)) |output| {
             const default = d.sources[output.item];
             if (default == .recipe and default.recipe == step.recipe) continue;
+            // An exported byproduct leaves, and feeds nothing here.
+            if (d.exports(output.item)) continue;
             byproduct[output.item] = try byproduct[output.item].add(output.per_minute);
         }
     }

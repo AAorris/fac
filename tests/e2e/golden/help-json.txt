@@ -13,7 +13,8 @@ exit: 0
       "query": "<item> <rate|max> ...",
       "flags": [
         "--json",
-        "--state"
+        "--state",
+        "--export"
       ],
       "example": "fac plan heavy modular frame 1 --state example.state --json"
     },
@@ -163,7 +164,8 @@ exit: 0
         "--json",
         "--state",
         "--in",
-        "--out"
+        "--out",
+        "--export"
       ],
       "example": "fac layout floor heavy modular frame 1 --in south --out north --json"
     },
@@ -528,6 +530,15 @@ exit: 0
       "value": "<north|east|south|west>",
       "help": "the side where what the floor makes leaves (default east)",
       "commands": [
+        "layout floor"
+      ]
+    },
+    {
+      "name": "--export",
+      "value": "<item>",
+      "help": "let this item's byproducts leave the factory, and make what the plan uses of it fresh; repeat for more",
+      "commands": [
+        "plan",
         "layout floor"
       ]
     }

@@ -213,6 +213,78 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 
 Cases: `layout-floor`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
 
+## Byproducts: recycle, export, or sink
+
+Each factory decides what to do with each byproduct. By default fac
+recycles it: a byproduct feeds the steps that use its item before that
+item's own recipe runs, and what is left is surplus. `--export <item>`
+(repeat it for more) lets that item's byproducts leave instead, on `plan`
+and `layout floor`: the factory makes or takes in all it uses of the item
+fresh, and the byproduct goes out as surplus.
+
+Every surplus says how it sinks. The AWESOME Sink takes only what a belt
+carries, so a fluid, whatever points the data gives it, is packaged or
+refined first; fac names the recipe that turns it into items that sink.
+An item with no points and no such recipe, like Uranium Waste, cannot be
+sunk: export it or use it. The recipe named may be one you have not unlocked,
+and may need more than the item, like the canisters Packaged Water takes.
+`--export` is not kept yet: `fac state commit` and `fac state built` plan
+with every byproduct recycled.
+
+A recycled byproduct can lock a factory. When the block it feeds takes
+less than comes, the byproduct backs up and its maker stops, and with it
+all the maker makes; when fresh input of the same item feeds the same
+block, the fresh input can fill the belt first. A floor plan lists each
+block input a recycled byproduct feeds, how much is recycled and how much
+fresh, and whether it loops back. Give the recycled belt priority and
+overflow the rest out, or export the item.
+
+<!-- golden: layout-floor-export -->
+```text
+$ fac layout floor 'aluminum scrap' 120 --export water
+Floor plan: 120 Aluminum Scrap per minute.
+...
+Belts: 7, 1 crossing, 0 loops.
+...
+Comes in: 40 Coal, 80 Bauxite, 120 m3 of Water.
+Goes out: 120 Aluminum Scrap, 33.333333 Silica (surplus), 40 m3 of Water (surplus).
+  to sink Silica: as is, 20 points each
+  to sink Water: not as is; run Packaged Water in a Packager first
+Exported byproducts: Water; what the floor uses of them is made fresh.
+```
+
+Without `--export water`, the same floor recycles the water:
+
+<!-- golden: layout-floor-loop-json -->
+```text
+$ fac layout floor 'aluminum scrap' 120 --json
+...
+  "risks": [
+    {
+      "block": {
+        "kind": "block",
+        "index": 0,
+        "label": "A"
+      },
+      "item": {
+        "key": "Desc_Water_C",
+        "name": "Water"
+      },
+      "unit": "m3",
+      "recycled": 40,
+      "fresh": 80,
+      "loop": true
+    }
+  ],
+...
+```
+
+Play it: `fac layout floor 'aluminum scrap' 120`, then again with
+`--export water`, and compare the water in, the loops, and the risks;
+`fac plan plastic 20 rubber 20` for residue that needs a Refinery to sink.
+
+Cases: `plan-sinks`, `plan-export`, `plan-export-json`, `plan-export-fed`, `plan-export-two`, `layout-floor-loop-json`, `layout-floor-export`, `layout-floor-sinks`, `layout-floor-export-not-found`
+
 ## Your state as an event log
 
 `fac state` logs your limits one line at a time in `fac.state`: tier,

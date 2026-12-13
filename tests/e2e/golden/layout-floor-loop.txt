@@ -19,8 +19,13 @@ Blocks, from the input side:
     out  0.333333 m3 of Water             pipe Mk 1
 Comes in: 0.333333 Coal, 0.666667 Bauxite, 0.666667 m3 of Water.
 Goes out: 1 Aluminum Scrap, 0.277778 Silica (surplus).
+  to sink Silica: as is, 20 points each
 Loops back:
   0.333333 m3 of Water from block B to block A
+Overflow risks, where a recycled byproduct feeds a block. If the block takes
+less than comes, the byproduct backs up and stops its maker. Give the
+recycled belt priority and overflow the rest out, or --export the item:
+  A  0.333333 m3 of Water recycled, 0.666667 m3 of Water fresh on the same input, in a loop
 
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.

@@ -281,6 +281,8 @@ exit: 0
   ],
   "taken_in": [],
   "surplus": [],
+  "sinks": [],
+  "exported": [],
   "fed": [
     {
       "item": {

@@ -13,6 +13,7 @@ Blocks, from the input side:
     out  10 m3 of Heavy Oil Residue  pipe Mk 1
 Comes in: 30 m3 of Crude Oil.
 Goes out: 10 m3 of Heavy Oil Residue (surplus), 20 Plastic.
+  to sink Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
 
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.

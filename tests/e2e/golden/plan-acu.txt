@@ -86,6 +86,7 @@ Limestone: 90 items per minute, 1 x Miner Mk.1 at 75%, on 1 pure node of your ch
 Totals:
   Raw input per minute  Coal 112.5, Crude Oil 126 m3, Copper Ore 188, Iron Ore 262.5, Limestone 90
   Surplus per minute    Heavy Oil Residue 42 m3
+  To sink               Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
   Machines              79, all whole
                         11 x Assembler
                         37 x Constructor

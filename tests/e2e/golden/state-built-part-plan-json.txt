@@ -577,6 +577,8 @@ exit: 0
   ],
   "taken_in": [],
   "surplus": [],
+  "sinks": [],
+  "exported": [],
   "fed": [],
   "totals": {
     "power_mw": 28.875,

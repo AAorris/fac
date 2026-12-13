@@ -28,6 +28,7 @@ Crude Oil: 1500 m3 per minute, 7 x Oil Extractor at 89.285714%, on 7 pure nodes 
 Totals:
   Raw input per minute  Crude Oil 1500 m3
   Surplus per minute    Polymer Resin 750
+  To sink               Polymer Resin: as is, 12 points each
   Machines              32, all whole
                         7 x Oil Extractor
                         25 x Refinery

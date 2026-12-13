@@ -55,6 +55,7 @@ Flags:
   --floors <n>                        layout row, layout grid, layout pair: stack the layout this many floors high (default 1)
   --in <north|east|south|west>        layout floor: the side where what the floor needs comes in (default west)
   --out <north|east|south|west>       layout floor: the side where what the floor makes leaves (default east)
+  --export <item>                     plan, layout floor: let this item's byproducts leave the factory, and make what the plan uses of it fresh; repeat for more
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate, and when no name matches, initials do: "hmf" finds Heavy

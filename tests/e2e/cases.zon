@@ -100,6 +100,10 @@
     .{ .name = "layout-floor-no-rate-fits", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "layout", "floor", "computer", "max" } },
     .{ .name = "error-layout-floor-too-big", .args = .{ "layout", "floor", "iron plate", "100000" } },
     .{ .name = "error-layout-floor-bad-rate", .args = .{ "layout", "floor", "rotor", "x5" } },
+    .{ .name = "layout-floor-loop-json", .args = .{ "layout", "floor", "aluminum scrap", "120", "--json" } },
+    .{ .name = "layout-floor-export", .args = .{ "layout", "floor", "aluminum scrap", "120", "--export", "water" } },
+    .{ .name = "layout-floor-sinks", .args = .{ "layout", "floor", "plastic", "20", "rubber", "20" } },
+    .{ .name = "layout-floor-export-not-found", .args = .{ "layout", "floor", "rotor", "4", "--export", "rotr" } },
     .{ .name = "error-bad-near", .args = .{ "nodes", "--near", "north" } },
 
     // State: each case runs in a fresh directory, so fac.state starts
@@ -292,6 +296,11 @@
     .{ .name = "plan-acu-fits-json", .setup = .{ .{ "state", "power", "800" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" } }, .args = .{ "plan", "adaptive control unit", "1", "--json" } },
     .{ .name = "plan-acu-claims", .setup = .{ .{ "state", "power", "2000" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "500" }, .{ "state", "claim", "BP_ResourceNode122" }, .{ "state", "claim", "BP_ResourceNode7_380" } }, .args = .{ "plan", "adaptive control unit", "1" } },
     .{ .name = "plan-fluid", .args = .{ "plan", "plastic", "20" } },
+    .{ .name = "plan-sinks", .args = .{ "plan", "plastic", "20", "rubber", "20" } },
+    .{ .name = "plan-export", .args = .{ "plan", "aluminum scrap", "120", "--export", "water" } },
+    .{ .name = "plan-export-json", .args = .{ "plan", "aluminum scrap", "120", "--export=water", "--json" } },
+    .{ .name = "plan-export-fed", .setup = .{ .{ "state", "built", "water", "200" }, .{ "state", "free", "water", "200" } }, .args = .{ "plan", "aluminum scrap", "120", "--export", "water" } },
+    .{ .name = "plan-export-two", .args = .{ "plan", "fused modular frame", "1", "--export", "water", "--export", "silica" } },
     .{ .name = "plan-fluid-json", .args = .{ "plan", "plastic", "20", "--json" } },
     .{ .name = "plan-well", .args = .{ "plan", "nitrogen gas", "30" } },
     .{ .name = "plan-water", .args = .{ "plan", "water", "10" } },

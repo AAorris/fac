@@ -1,0 +1,38 @@
+$ fac plan plastic 20 rubber 20
+exit: 0
+--- stdout
+Plan: 20 Plastic and 20 Rubber per minute.
+State: fac.state does not exist yet, so only the map limits the plan.
+
+Fits, up to 1320 Plastic and 1320 Rubber per minute, together.
+  fits  Crude Oil: needs 60 m3 per minute, 3960 on the whole map with Oil Extractor
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item         Made by            Clock  Line
+20          Plastic      1 x Refinery       100%   belt Mk 1
+30 of 60      Crude Oil  1 x Oil Extractor  25%    pipe Mk 1
+20          Rubber       1 x Refinery       100%   belt Mk 1
+30            Crude Oil  (above)                   pipe Mk 1
+
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Plastic 20 Rubber 20 --part <id>
+  planned  plastic            1 x Refinery at 100%
+  planned  heavy-oil-residue  1 x Refinery at 100%
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Crude Oil: 60 m3 per minute, 1 x Oil Extractor at 25%, on 1 pure node of your choice (the whole map gives 3960).
+
+Totals:
+  Raw input per minute  Crude Oil 60 m3
+  Surplus per minute    Heavy Oil Residue 30 m3
+  To sink               Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
+  Machines              3, all whole
+                        1 x Oil Extractor
+                        2 x Refinery
+  Power                 up to 70 MW
+  Fastest line          belt Mk 1, pipe Mk 1
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
+- Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; 'fac state origin' and 'fac state radius' plan on the real nodes near you.
+--- stderr

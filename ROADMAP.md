@@ -379,6 +379,14 @@ from them, and `fac layout` to show them (`src/space/`).
   exactly. `fac layout floor` makes a plan's steps blocks (one row of
   machines each, a manifold an item down each side) and lays them out;
   every item in the game lays out. Rough: ports are sides only.
+- **Byproducts**: each factory recycles a byproduct (the default) or
+  exports it (`--export <item>` on `plan` and `layout floor`), and every
+  surplus says how the AWESOME Sink takes it: as is, after one recipe (a
+  fluid is packaged or refined first), or not at all. A floor lists each
+  block input a recycled byproduct feeds, recycled against fresh, as an
+  overflow risk. Tested on the real data: every item's sink answer, and
+  with every byproduct exported, no floor has a risk. The choice is not
+  kept yet: a state event per factory (`fac state byproduct`) is next.
 
 Next comes each machine's port positions, which no public source gives,
 so a floor's manifolds sit on real ports, then denser floors (blocks

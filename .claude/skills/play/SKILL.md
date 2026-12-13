@@ -191,7 +191,9 @@ Players build machines, belts, and miners, not JSON. From a plan, give:
 3. **Belts and pipes**: `flow[].line` per edge; `totals.belt_mk` and
    `pipe_mk` are the fastest needed.
 4. **Power**: `totals.power_mw`, an upper bound. Byproducts to deal with:
-   `surplus` (Heavy Oil Residue from Plastic).
+   `surplus` (Heavy Oil Residue from Plastic), and `sinks` says how each
+   goes in the AWESOME Sink. Recycle (the default) or `--export <item>`;
+   a floor's `risks` are recycled inputs that can back up and lock it.
 5. **Floor**, when they ask what fits: `fac layout row <machine> <n>
    --json` for a step's machines (or `pair` for two rows on one belt)
    gives `bounds_cm` and `foundations_per_floor`. Boxes only: fac does

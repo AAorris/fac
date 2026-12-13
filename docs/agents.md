@@ -105,11 +105,11 @@ an item, recipe, or machine.
 | `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor, size_cm, unlock` |
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
-| `plan <item> <rate\|max> [<item> <rate> ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, fed, totals, notes` |
+| `plan <item> <rate\|max> [<item> <rate> ...] [--export item ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, sinks, exported, fed, totals, notes` |
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
-| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus}], belts: [{item, unit, per_minute, line, from, to, loop, path: [{x, y}]}], crossings, loops, map` |
+| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--export item ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink}], belts: [{item, unit, per_minute, line, from, to, loop, byproduct, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop}], exported, crossings, loops, map` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
@@ -682,6 +682,15 @@ Fields, from real runs:
   of it.
 - `taken_in` and `surplus`: `{item, unit, per_minute}` that no recipe makes
   (gathered) and byproducts left over.
+- `sinks`: for each `surplus`, in its order, how the AWESOME Sink takes it:
+  `{item, sink: as_is|process|cannot, points, recipe, machine, makes}`.
+  `as_is` gives `points` an item; `process` names the `recipe` (in
+  `machine`) that turns it into `makes`, all of which sink as is, as a
+  fluid needs, since the sink takes only what a belt carries; `cannot`
+  means no ordinary recipe does: export it or use it.
+- `exported`: `{key, name}` of each item `--export` let leave that the plan
+  makes as a byproduct. Repeat `--export <item>` for more; by default
+  byproducts are recycled into the steps that use them.
 - `fed`: what the plan takes from built lines' freed output (see Freed
   output); `[]` when none.
 - `totals: {power_mw, raw, machines: [{machine, count}], belt_mk, pipe_mk}`.
@@ -915,6 +924,15 @@ byproducts first. What the floor needs and does not make comes in on
 columns from the input side (`column`, from 0), ordered to cut
 crossings; a byproduct fed back to an earlier step is a `loop` belt that
 runs back against the flow.
+
+Byproducts: `byproduct` marks a belt that carries one. Each block input a
+recycled byproduct feeds is a `risks` row: `recycled` and `fresh` per
+minute on that input, and `loop` when the recycled belt runs back. When
+the block takes less than comes, the byproduct backs up and its maker
+stops; fresh input can fill the belt first. `--export <item>` lets the
+item's byproducts leave as surplus instead, so the floor takes all it uses
+fresh and has no risk for it. A surplus output carries `sink` (as in
+`fac plan`'s `sinks`), `null` on a goal.
 
 Everything is in cells of `cell_m` (2 m, one belt lane): `x` east and `y`
 south from the northwest corner. `path` lists the cells where a belt

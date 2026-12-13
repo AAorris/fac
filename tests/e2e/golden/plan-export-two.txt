@@ -1,0 +1,104 @@
+$ fac plan 'fused modular frame' 1 --export water --export silica
+exit: 0
+--- stdout
+Plan: 1 Fused Modular Frame per minute.
+State: fac.state does not exist yet, so only the map limits the plan.
+
+Fits, up to 16.4 Fused Modular Frame per minute.
+  fits  Coal: needs 127.5 items per minute, 4230 on the whole map with Miner Mk.1
+  fits  Nitrogen Gas: needs 25 m3 per minute, 4800 on the whole map with Resource Well Extractor
+  fits  Bauxite: needs 75 items per minute, 1230 on the whole map with Miner Mk.1
+  fits  Iron Ore: needs 240 items per minute, 9210 on the whole map with Miner Mk.1
+  fits  Raw Quartz: needs 56.25 items per minute, 1350 on the whole map with Miner Mk.1
+  fits  Limestone: needs 90 items per minute, 6930 on the whole map with Miner Mk.1
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute    Item                         Made by                      Clock       Line
+1             Fused Modular Frame          1 x Blender                  66.666667%  belt Mk 1
+1               Heavy Modular Frame        1 x Manufacturer             50%         belt Mk 1
+5                 Modular Frame            3 x Assembler                83.333333%  belt Mk 1
+7.5                 Reinforced Iron Plate  2 x Assembler                75%         belt Mk 1
+45                    Iron Plate           3 x Constructor              75%         belt Mk 1
+67.5 of 150             Iron Ingot         5 x Smelter                  100%        belt Mk 2
+150 of 240                Iron Ore         2 x Miner Mk.1               100%        belt Mk 3
+90 of 210             Screws               6 x Constructor              87.5%       belt Mk 2
+52.5 of 82.5            Iron Rod           6 x Constructor              91.666667%  belt Mk 1
+82.5                      Iron Ingot       (above)                                  belt Mk 2
+30                  Iron Rod               (above)                                  belt Mk 1
+20                Steel Pipe               1 x Constructor              100%        belt Mk 1
+30 of 90            Steel Ingot            2 x Foundry                  100%        belt Mk 1
+90                    Iron Ore             (above)                                  belt Mk 2
+90 of 127.5           Coal                 2 x Miner Mk.1               53.125%     belt Mk 2
+5                 Encased Industrial Beam  1 x Assembler                83.333333%  belt Mk 1
+15                  Steel Beam             1 x Constructor              100%        belt Mk 1
+60                    Steel Ingot          (above)                                  belt Mk 1
+30                  Concrete               2 x Constructor              100%        belt Mk 1
+90                    Limestone            1 x Miner Mk.1               75%         belt Mk 2
+120               Screws                   (above)                                  belt Mk 2
+50              Aluminum Casing            1 x Constructor              83.333333%  belt Mk 1
+75                Aluminum Ingot           2 x Foundry                  62.5%       belt Mk 2
+112.5               Aluminum Scrap         1 x Refinery                 31.25%      belt Mk 2
+75                    Alumina Solution     1 x Refinery                 62.5%       pipe Mk 1
+75                      Bauxite            1 x Miner Mk.1               62.5%       belt Mk 2
+112.5                   Water              1 x Water Extractor          93.75%      pipe Mk 1
+37.5                  Coal                 (above)                                  belt Mk 1
+93.75               Silica                 3 x Constructor              83.333333%  belt Mk 2
+56.25                 Raw Quartz           1 x Miner Mk.1               46.875%     belt Mk 1
+25              Nitrogen Gas               1 x Resource Well Extractor  20.833333%  pipe Mk 1
+
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Fused Modular Frame 1 --part <id>
+  planned  fused-modular-frame      1 x Blender at 66.666667%
+  planned  heavy-modular-frame      1 x Manufacturer at 50%
+  planned  encased-industrial-beam  1 x Assembler at 83.333333%
+  planned  modular-frame            3 x Assembler at 83.333333%
+  planned  aluminum-casing          1 x Constructor at 83.333333%
+  planned  steel-beam               1 x Constructor at 100%
+  planned  steel-pipe               1 x Constructor at 100%
+  planned  steel-ingot              2 x Foundry at 100%
+  planned  aluminum-ingot           2 x Foundry at 62.5%
+  planned  aluminum-scrap           1 x Refinery at 31.25%
+  planned  alumina-solution         1 x Refinery at 62.5%
+  planned  reinforced-iron-plate    2 x Assembler at 75%
+  planned  iron-plate               3 x Constructor at 75%
+  planned  screws                   6 x Constructor at 87.5%
+  planned  iron-rod                 6 x Constructor at 91.666667%
+  planned  silica                   3 x Constructor at 83.333333%
+  planned  concrete                 2 x Constructor at 100%
+  planned  iron-ingot               5 x Smelter at 100%
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Coal: 127.5 items per minute, 2 x Miner Mk.1 at 53.125%, on 2 pure nodes of your choice (the whole map gives 4230).
+Nitrogen Gas: 25 m3 per minute, 1 x Resource Well Extractor at 20.833333%, on 1 pure node of your choice (the whole map gives 4800).
+Bauxite: 75 items per minute, 1 x Miner Mk.1 at 62.5%, on 1 pure node of your choice (the whole map gives 1230).
+Iron Ore: 240 items per minute, 2 x Miner Mk.1 at 100%, on 2 pure nodes of your choice (the whole map gives 9210).
+Raw Quartz: 56.25 items per minute, 1 x Miner Mk.1 at 46.875%, on 1 pure node of your choice (the whole map gives 1350).
+Limestone: 90 items per minute, 1 x Miner Mk.1 at 75%, on 1 pure node of your choice (the whole map gives 6930).
+Water: 112.5 m3 per minute, 1 x Water Extractor at 93.75%, on any water.
+
+Totals:
+  Raw input per minute  Coal 127.5, Nitrogen Gas 25 m3, Bauxite 75, Iron Ore 240, Raw Quartz 56.25, Limestone 90, Water 112.5 m3
+  Surplus per minute    Silica 31.25, Water 37.5 m3
+  To sink               Silica: as is, 20 points each
+                        Water: not as is; run Packaged Water in a Packager first
+  Exported byproducts   Silica and Water
+  Machines              51, all whole
+                        6 x Assembler
+                        1 x Blender
+                        23 x Constructor
+                        4 x Foundry
+                        1 x Manufacturer
+                        7 x Miner Mk.1
+                        2 x Refinery
+                        1 x Resource Well Extractor
+                        5 x Smelter
+                        1 x Water Extractor
+  Power                 up to 374.739583 MW
+  Fastest line          belt Mk 3, pipe Mk 1
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
+- Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; 'fac state origin' and 'fac state radius' plan on the real nodes near you.
+- Resource Well Extractors draw 0 MW in the game data; the Resource Well Pressurizer each well needs is not counted in power yet.
+- --export is not kept yet: 'fac state commit' and 'fac state built' plan these goals with every byproduct recycled.
+--- stderr

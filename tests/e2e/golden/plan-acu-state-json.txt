@@ -3211,6 +3211,31 @@ exit: 1
         "per_minute_fraction": "42"
       }
     ],
+    "sinks": [
+      {
+        "item": {
+          "key": "Desc_HeavyOilResidue_C",
+          "name": "Heavy Oil Residue"
+        },
+        "sink": "process",
+        "points": null,
+        "recipe": {
+          "key": "Recipe_PetroleumCoke_C",
+          "name": "Petroleum Coke"
+        },
+        "machine": {
+          "key": "Build_OilRefinery_C",
+          "name": "Refinery"
+        },
+        "makes": [
+          {
+            "key": "Desc_PetroleumCoke_C",
+            "name": "Petroleum Coke"
+          }
+        ]
+      }
+    ],
+    "exported": [],
     "fed": [],
     "totals": {
       "power_mw": 706.0125,

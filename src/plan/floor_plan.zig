@@ -80,6 +80,9 @@ pub const Belt = struct {
     /// Whether it goes back against the flow, as a byproduct fed to an
     /// earlier step or a step feeding itself.
     loop: bool,
+    /// Whether it carries a byproduct: made by a step that is not the
+    /// item's default, recycled into the floor or leaving it.
+    byproduct: bool,
     /// The cells where it turns, in the order it flows.
     path: []const floor.Point,
 };
@@ -91,6 +94,22 @@ pub const Terminal = struct {
     at: ?floor.Point,
     /// For an output: made beyond what the plan uses, not a goal.
     surplus: bool = false,
+};
+
+/// A block's input fed with a recycled byproduct. When that input takes
+/// less than the byproduct's maker makes, the byproduct backs up, its maker
+/// stops, and so does all it makes; with fresh input of the same item
+/// mixed in, the fresh input can fill the line first. Loops lock outright:
+/// the maker waits on the block that waits on the maker.
+pub const Risk = struct {
+    block: u32,
+    item: ItemIndex,
+    /// Recycled, from byproduct makers.
+    recycled: Rational,
+    /// Fresh, from the input side or the item's default maker.
+    fresh: Rational,
+    /// Whether a recycled belt into it runs back against the flow.
+    loop: bool,
 };
 
 pub const Floor = struct {
@@ -105,6 +124,9 @@ pub const Floor = struct {
     belts: []const Belt,
     crossings: u64,
     loops: u64,
+    /// Block inputs a recycled byproduct feeds, where the floor can back
+    /// up and stop, in block order.
+    risks: []const Risk,
     /// The floor drawn, a line a row of cells (`floor.draw`), each block by
     /// its letter in `labels`.
     map: []const []const u8,
@@ -162,7 +184,9 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
 
     // Who makes and who uses each item, in block order: byproducts before
     // the step it defaults to, as the plan counted them, and goals last.
-    const Supplier = struct { block: u32, port: u32, left: Rational, byproduct: bool };
+    // An exported supplier feeds no one: it leaves, and what its item is
+    // used for comes in or from its default maker.
+    const Supplier = struct { block: u32, port: u32, left: Rational, byproduct: bool, exported: bool };
     const Consumer = struct { to: union(enum) { block: struct { block: u32, port: u32 }, goal }, left: Rational };
     const made = try arena.alloc(std.ArrayList(Supplier), c.items.len);
     const used = try arena.alloc(std.ArrayList(Consumer), c.items.len);
@@ -170,14 +194,17 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
         m.* = .empty;
         u.* = .empty;
     }
-    for (0..2) |pass| {
+    // Byproducts first, as the plan counted them, then the default maker;
+    // exported byproducts last, so they leave.
+    for (0..3) |pass| {
         for (blocks.items, 0..) |block, index| {
             const recipe_index = p.steps[block.step].recipe;
             for (block.outputs, 0..) |port, k| {
                 const source = d.sources[port.item];
                 const byproduct = !(source == .recipe and source.recipe == recipe_index);
-                if (byproduct != (pass == 0)) continue;
-                try made[port.item].append(arena, .{ .block = @intCast(index), .port = @intCast(k), .left = port.per_minute, .byproduct = byproduct });
+                const want: usize = if (!byproduct) 1 else if (d.exports(port.item)) 2 else 0;
+                if (want != pass) continue;
+                try made[port.item].append(arena, .{ .block = @intCast(index), .port = @intCast(k), .left = port.per_minute, .byproduct = byproduct, .exported = want == 2 });
             }
         }
     }
@@ -196,7 +223,7 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
         const item: ItemIndex = @intCast(item_index);
         var i: usize = 0;
         for (consumers.items) |*consumer| {
-            while (consumer.left.isPositive() and i < suppliers.items.len) {
+            while (consumer.left.isPositive() and i < suppliers.items.len and !suppliers.items[i].exported) {
                 const supplier = &suppliers.items[i];
                 const amount = if (supplier.left.order(consumer.left) == .lt) supplier.left else consumer.left;
                 supplier.left = try supplier.left.sub(amount);
@@ -279,9 +306,31 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
             .from = flow.from,
             .to = flow.to,
             .loop = loop,
+            .byproduct = flow.byproduct,
             .path = path,
         };
         loops += @intFromBool(loop);
+    }
+    var risks: std.ArrayList(Risk) = .empty;
+    for (blocks.items, 0..) |block, index| {
+        for (block.inputs, 0..) |port, k| {
+            // An item on two ports of a block is one input here.
+            const again = for (block.inputs[0..k]) |earlier| {
+                if (earlier.item == port.item) break true;
+            } else false;
+            if (again) continue;
+            var risk: Risk = .{ .block = @intCast(index), .item = port.item, .recycled = .zero, .fresh = .zero, .loop = false };
+            for (belts) |belt| {
+                if (belt.item != port.item or belt.to != .block or belt.to.block != index) continue;
+                if (belt.byproduct) {
+                    risk.recycled = try risk.recycled.add(belt.per_minute);
+                    risk.loop = risk.loop or belt.loop;
+                } else {
+                    risk.fresh = try risk.fresh.add(belt.per_minute);
+                }
+            }
+            if (risk.recycled.isPositive()) try risks.append(arena, risk);
+        }
     }
     const letters = try arena.alloc(u8, blocks.items.len);
     for (letters, 0..) |*letter, index| letter.* = label(index);
@@ -296,6 +345,7 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
         .belts = belts,
         .crossings = laid.crossings,
         .loops = loops,
+        .risks = risks.items,
         .map = try floor.draw(arena, laid, letters),
     };
 }

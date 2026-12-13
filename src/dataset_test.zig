@@ -645,6 +645,138 @@ test "every item in the game lays out as a floor that carries its plan" {
     }
 }
 
+test "a surplus sinks as is, after one recipe, or not at all, as the game's sink takes it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    // A solid with points sinks as is; a fluid's points are never paid,
+    // since the sink takes only what a belt carries, so a fluid is
+    // packaged or refined first; spent fuel has no points at all.
+    try testing.expectEqual(fac.plan.Sink{ .points = 6 }, fac.plan.sinkOf(c, d, try itemIndex(c, "Desc_IronPlate_C")));
+    try testing.expectEqual(fac.plan.Sink{ .process = try recipeIndex(c, "Recipe_PetroleumCoke_C") }, fac.plan.sinkOf(c, d, try itemIndex(c, "Desc_HeavyOilResidue_C")));
+    try testing.expectEqual(fac.plan.Sink{ .process = try recipeIndex(c, "Recipe_PackagedWater_C") }, fac.plan.sinkOf(c, d, try itemIndex(c, "Desc_Water_C")));
+    try testing.expectEqual(fac.plan.Sink.cannot, fac.plan.sinkOf(c, d, try itemIndex(c, "Desc_NuclearWaste_C")));
+    // Every item: a process uses the item and makes only what sinks as
+    // is; `cannot` means no ordinary recipe does.
+    for (c.items, 0..) |item, index| {
+        const sinks = struct {
+            fn asIs(i: fac.catalog.Item) bool {
+                return !i.form.isFluid() and (i.sink_points orelse 0) > 0;
+            }
+        };
+        switch (fac.plan.sinkOf(c, d, @intCast(index))) {
+            .points => |points| {
+                try testing.expect(sinks.asIs(item));
+                try testing.expectEqual(item.sink_points.?, points);
+            },
+            .process => |r| {
+                try testing.expect(!sinks.asIs(item));
+                const recipe = c.recipes[r];
+                const uses = for (recipe.inputs) |input| {
+                    if (input.item == index) break true;
+                } else false;
+                try testing.expect(uses);
+                for (recipe.outputs) |output| try testing.expect(sinks.asIs(c.items[output.item]));
+            },
+            .cannot => {
+                try testing.expect(!sinks.asIs(item));
+                for (c.consumers[index]) |r| {
+                    if (d.roles[r] == .event) continue;
+                    const all = for (c.recipes[r].outputs) |output| {
+                        if (!sinks.asIs(c.items[output.item])) break false;
+                    } else c.recipes[r].outputs.len > 0;
+                    try testing.expect(!all);
+                }
+            },
+        }
+    }
+}
+
+test "a recycled byproduct that meets fresh input is a risk; exported, it leaves and the floor takes all it uses fresh" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    const scrap = try itemIndex(c, "Desc_AluminumScrap_C");
+    const water = try itemIndex(c, "Desc_Water_C");
+    const options: fac.floor.Options = .{ .in = .west, .out = .east };
+
+    // 120 scrap: the scrap refinery's 40 m3 of water loops back to the
+    // solution refinery, which takes 80 m3 more from outside on the same
+    // input. If that input takes less, the fresh water fills it and the
+    // scrap line stops.
+    const p = try fac.plan.plan(a, c, d, dataset.map, .{}, scrap, .int(120));
+    const f = try fac.floor_plan.lay(a, c, d, p, options);
+    try testing.expectEqual(@as(usize, 1), f.risks.len);
+    const risk = f.risks[0];
+    try testing.expectEqual(water, risk.item);
+    try testing.expectEqual(Rational.int(40), risk.recycled);
+    try testing.expectEqual(Rational.int(80), risk.fresh);
+    try testing.expect(risk.loop);
+    try testing.expectEqual(Rational.int(80), try takenIn(f, water));
+
+    // Exported, the 40 m3 leaves as surplus, and all 120 m3 comes in.
+    var with = d;
+    const exported = try a.alloc(bool, c.items.len);
+    @memset(exported, false);
+    exported[water] = true;
+    with.exported = exported;
+    const q = try fac.plan.plan(a, c, with, dataset.map, .{}, scrap, .int(120));
+    try testing.expectEqualSlices(fac.resolve.ItemRate, &.{.{ .item = water, .per_minute = .int(40) }}, surplusOf(q, water));
+    const g = try fac.floor_plan.lay(a, c, with, q, options);
+    try testing.expectEqual(@as(usize, 0), g.risks.len);
+    try testing.expectEqual(Rational.int(120), try takenIn(g, water));
+    var out = Rational.zero;
+    for (g.outputs) |t| {
+        if (t.item == water) out = try out.add(t.per_minute);
+    }
+    try testing.expectEqual(Rational.int(40), out);
+}
+
+test "property: with every byproduct exported, no item's floor feeds a block a recycled byproduct" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    var d = try defaults(a, c);
+    const exported = try a.alloc(bool, c.items.len);
+    @memset(exported, true);
+    d.exported = exported;
+    for (0..c.items.len) |index| {
+        const item: fac.catalog.ItemIndex = @intCast(index);
+        const p = try fac.plan.plan(a, c, d, dataset.map, .{}, item, .one);
+        const f = fac.floor_plan.lay(a, c, d, p, .{ .in = .west, .out = .east }) catch |err| {
+            std.debug.print("laying out {s}: {t}\n", .{ c.items[index].key, err });
+            return err;
+        };
+        try testing.expectEqual(@as(usize, 0), f.risks.len);
+        for (f.belts) |belt| try testing.expect(!(belt.byproduct and belt.to == .block));
+        var goal = Rational.zero;
+        for (f.outputs) |terminal| {
+            if (!terminal.surplus) goal = try goal.add(terminal.per_minute);
+        }
+        try testing.expectEqual(Rational.one, goal);
+    }
+}
+
+fn takenIn(f: fac.floor_plan.Floor, item: fac.catalog.ItemIndex) !Rational {
+    var sum = Rational.zero;
+    for (f.inputs) |t| {
+        if (t.item == item) sum = try sum.add(t.per_minute);
+    }
+    return sum;
+}
+
+fn surplusOf(p: fac.plan.Plan, item: fac.catalog.ItemIndex) []const fac.resolve.ItemRate {
+    for (p.resolution.surplus, 0..) |s, i| {
+        if (s.item == item) return p.resolution.surplus[i .. i + 1];
+    }
+    return &.{};
+}
+
 test "machines bind above the state's tier: Reinforced Iron Plate needs the tier 2 Assembler, and at tier 9 every item fits" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

@@ -1,0 +1,39 @@
+$ fac layout floor plastic 20 rubber 20
+exit: 0
+--- stdout
+Floor plan: 20 Plastic and 20 Rubber per minute.
+In on the west side, out on the east side (--in and --out to change).
+Takes 48 m west to east by 28 m north to south, on 24 foundations.
+Belts: 6, 0 crossings, 0 loops.
+
+Blocks, from the input side:
+  A  1 x Refinery at 100%, Rubber: 28 x 12 m, column 1
+    in   30 m3 of Crude Oil          pipe Mk 1
+    out  20 Rubber                   belt Mk 1
+    out  20 m3 of Heavy Oil Residue  pipe Mk 1
+  B  1 x Refinery at 100%, Plastic: 28 x 12 m, column 1
+    in   30 m3 of Crude Oil          pipe Mk 1
+    out  20 Plastic                  belt Mk 1
+    out  10 m3 of Heavy Oil Residue  pipe Mk 1
+Comes in: 60 m3 of Crude Oil.
+Goes out: 10 m3 of Heavy Oil Residue (surplus), 20 m3 of Heavy Oil Residue (surplus), 20 Plastic, 20 Rubber.
+  to sink Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ....AAAAAAAAAAAAAA......
+  ....AAAAAAAAAAAAAA......
+  >+v.AAAAAAAAAAAAAA>v....
+  .v>>AAAAAAAAAAAAAA.>>>>>
+  .v..AAAAAAAAAAAAAA>>v...
+  .v..AAAAAAAAAAAAAA..>>>>
+  .v......................
+  .v......................
+  .v..BBBBBBBBBBBBBB......
+  .v..BBBBBBBBBBBBBB......
+  .v..BBBBBBBBBBBBBB>>>v..
+  .>>>BBBBBBBBBBBBBB...>>>
+  ....BBBBBBBBBBBBBB>>>>v.
+  ....BBBBBBBBBBBBBB....>>
+--- stderr

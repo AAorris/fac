@@ -37,6 +37,7 @@ Blocks, from the input side:
     out  1 Computer       belt Mk 1
 Comes in: 48 m3 of Crude Oil, 24 Copper Ore.
 Goes out: 1 Computer, 16 m3 of Heavy Oil Residue (surplus).
+  to sink Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
 
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.
