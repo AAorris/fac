@@ -19,6 +19,8 @@ const cmToMeters = map_point.cmToMeters;
 const state = @import("../state/state.zig");
 const plan = @import("../plan/plan.zig");
 const space = @import("../space/space.zig");
+const floor = @import("../floor/floor.zig");
+const floor_plan = plan.floor_plan;
 const json_out = @import("json.zig");
 /// What follows a JSON field's name to name its exact fraction: `per_minute_fraction`.
 pub const fraction_suffix = json_out.fraction_suffix;
@@ -115,6 +117,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .resource => session.showResource(parsed.query),
         .nodes => session.listNodes(parsed),
         .layout_row, .layout_grid, .layout_pair => session.showLayout(parsed),
+        .layout_floor => session.showFloor(parsed),
         .plan => session.showPlan(parsed),
         .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_commit, .state_built, .state_free, .state_undo => session.logEvent(parsed),
         .state_show => session.showState(parsed),
@@ -142,6 +145,7 @@ const Command = enum {
     layout_row,
     layout_grid,
     layout_pair,
+    layout_floor,
     state_tier,
     state_power,
     state_belt,
@@ -182,10 +186,12 @@ const Flag = enum {
     yaw,
     aisle,
     floors,
+    in,
+    out,
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out => true,
             .json, .alternate => false,
         };
     }
@@ -209,6 +215,7 @@ const Flag = enum {
             .pitch, .aisle => "<meters>",
             .yaw => "<0|90|180|270>",
             .floors => "<n>",
+            .in, .out => "<north|east|south|west>",
         };
     }
 
@@ -231,6 +238,8 @@ const Flag = enum {
             .yaw => "which way every machine turns, in degrees (default 0)",
             .aisle => "the clear floor between the two rows (default 4)",
             .floors => "stack the layout this many floors high (default 1)",
+            .in => "the side where what the floor needs comes in (default west)",
+            .out => "the side where what the floor makes leaves (default east)",
         };
     }
 };
@@ -263,6 +272,7 @@ const specs = [_]Spec{
     .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
     .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
     .{ .command = .layout_pair, .usage = "layout pair <machine> <n>", .summary = "Lay out two rows of n machines facing each other across an aisle", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .aisle, .floors }, .example = "fac layout pair assembler 6 --aisle 4 --json" },
+    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .in, .out }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
     .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
     .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
     .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
@@ -514,6 +524,10 @@ const Parsed = struct {
     yaw: ?[]const u8 = null,
     aisle: ?[]const u8 = null,
     floors: ?[]const u8 = null,
+    in: ?[]const u8 = null,
+    out: ?[]const u8 = null,
+    /// For `layout floor`: `in` and `out`, read.
+    sides: floor.Options = .{},
     /// For `layout` commands: the arguments, read.
     layout: LayoutWords = .{},
 };
@@ -746,6 +760,8 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             .yaw => setValue(&parsed.yaw, value.?),
             .aisle => setValue(&parsed.aisle, value.?),
             .floors => setValue(&parsed.floors, value.?),
+            .in => setValue(&parsed.in, value.?),
+            .out => setValue(&parsed.out, value.?),
         };
         if (repeated) {
             usage_error.* = .{ .repeated_flag = flag.name() };
@@ -759,7 +775,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     }
     parsed.query = words.items;
     parsed.parts = parts.items;
-    if (spec.command == .plan or spec.command == .state_commit or spec.command == .state_free or (spec.command == .state_built and words.items.len > 0)) {
+    if (spec.command == .plan or spec.command == .layout_floor or spec.command == .state_commit or spec.command == .state_free or (spec.command == .state_built and words.items.len > 0)) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
                 usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
@@ -771,6 +787,16 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     }
     if (spec.command == .layout_row or spec.command == .layout_grid or spec.command == .layout_pair) {
         parsed.layout, parsed.query = try parseLayout(parsed, spec, command_name, usage_error);
+    }
+    if (spec.command == .layout_floor) {
+        inline for (.{ "in", "out" }) |field| {
+            if (@field(parsed, field)) |text| {
+                @field(parsed.sides, field) = parseSide(text) orelse {
+                    usage_error.* = .{ .invalid_value = .{ .flag = "--" ++ field, .value = text, .expected = "a side: north, east, south, or west" } };
+                    return error.Usage;
+                };
+            }
+        }
     }
     if (spec.command.eventKind()) |kind| switch (kind) {
         .claim, .unlock, .built, .commit, .free => {}, // looked up in the data
@@ -806,6 +832,14 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     return parsed;
 }
 
+/// A side of the floor, as `--in` and `--out` take it, in any case.
+fn parseSide(text: []const u8) ?floor.Side {
+    inline for (@typeInfo(floor.Side).@"enum".field_names) |name| {
+        if (std.ascii.eqlIgnoreCase(text, name)) return @field(floor.Side, name);
+    }
+    return null;
+}
+
 /// Reads `fac plan`'s words as goals, each an item's words and then its
 /// rate: `rip 5 rotor 4` is two. A word ends a goal when it is a rate
 /// after at least one word of a name: `max`, or a number as typed (it
@@ -821,6 +855,7 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
         .state_built => "state built rate",
         .state_commit => "state commit rate",
         .state_free => "state free rate",
+        .layout_floor => "layout floor rate",
         else => "plan rate",
     };
     // A line is built, committed, and freed at a rate.
@@ -2888,6 +2923,161 @@ const LayoutSnapshot = struct {
     }
 };
 
+/// `fac layout floor`: a plan laid out as a floor plan (`floor_plan`), each
+/// step a block of machines, belts between them, inputs and outputs on the
+/// sides asked for. Cells are 2 m; `x` runs east and `y` south from the
+/// floor's northwest corner.
+const FloorSnapshot = struct {
+    /// Every goal, in the order asked.
+    goals: []const PlanSnapshot.GoalRow,
+    /// Whether the plan fits the state. The floor is laid out either way.
+    fits: bool,
+    /// With `max`: no rate fits, so the floor is the plan at 1 a minute.
+    no_rate_fits: bool,
+    /// What binds when it does not fit, as `fac plan` says it.
+    limits: []const []const u8,
+    in: floor.Side,
+    out: floor.Side,
+    cell_m: u32 = floor_plan.cell_cm / map_point.cm_per_meter,
+    /// In cells.
+    width: i64,
+    height: i64,
+    /// 8 m foundations that cover it, set from its corner.
+    foundations: u64,
+    blocks: []const BlockRow,
+    /// What comes in on `in`, and what leaves by `out`.
+    inputs: []const TerminalRow,
+    outputs: []const TerminalRow,
+    belts: []const BeltRow,
+    /// Cells where two belts cross.
+    crossings: u64,
+    /// Belts that run back against the flow.
+    loops: u64,
+    /// The floor drawn, a row of cells a line, north up.
+    map: []const []const u8,
+
+    const BlockRow = struct {
+        /// Its letter on the map.
+        label: []const u8,
+        /// Counted from the input side, from 0.
+        column: u32,
+        recipe: Ref,
+        machine: Ref,
+        machines: u64,
+        clock_percent: Rational,
+        /// The cells it covers.
+        at: floor.Rect,
+        /// A manifold an item down its input side, then its output side,
+        /// with one tap a machine.
+        inputs: []const PortRow,
+        outputs: []const PortRow,
+    };
+
+    const PortRow = struct {
+        item: Ref,
+        unit: []const u8,
+        per_minute: Rational,
+        line: plan.Line,
+    };
+
+    const TerminalRow = struct {
+        item: Ref,
+        unit: []const u8,
+        per_minute: Rational,
+        /// The edge cell its first belt starts or ends at.
+        at: ?floor.Point,
+        /// Made beyond what the plan uses, not a goal.
+        surplus: bool,
+    };
+
+    const BeltRow = struct {
+        item: Ref,
+        unit: []const u8,
+        per_minute: Rational,
+        line: plan.Line,
+        from: EndRow,
+        to: EndRow,
+        loop: bool,
+        /// The cells where it turns, in the order it flows.
+        path: []const floor.Point,
+    };
+
+    /// A block by its index and letter, or an input or output by index.
+    const EndRow = struct {
+        kind: enum { input, block, output },
+        index: u32,
+        label: ?[]const u8,
+    };
+
+    fn text(s: FloorSnapshot, out: *Output) Error!void {
+        const w = out.w;
+        const goals = try out.arena.alloc([]const u8, s.goals.len);
+        for (s.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+        try w.print("Floor plan: {s} per minute.\n", .{try PlanSnapshot.listText(out, goals)});
+        if (s.no_rate_fits) {
+            try w.print("No rate fits your state ({s}); this is the floor at 1 per minute.\n", .{try std.mem.join(out.arena, "; ", s.limits)});
+        } else if (!s.fits) {
+            try w.print("It does not fit your state ({s}); laid out anyway.\n", .{try std.mem.join(out.arena, "; ", s.limits)});
+        }
+        try w.print("In on the {t} side, out on the {t} side (--in and --out to change).\n", .{ s.in, s.out });
+        try w.print("Takes {d} m west to east by {d} m north to south, on {f}.\n", .{ s.width * s.cell_m, s.height * s.cell_m, count(s.foundations, "foundation") });
+        try w.print("Belts: {d}, {f}, {f}.\n", .{ s.belts.len, count(s.crossings, "crossing"), count(s.loops, "loop") });
+
+        try w.writeAll("\nBlocks, from the input side:\n");
+        const order = try out.arena.dupe(BlockRow, s.blocks);
+        std.mem.sort(BlockRow, order, {}, struct {
+            fn less(_: void, a: BlockRow, b: BlockRow) bool {
+                return a.column < b.column;
+            }
+        }.less);
+        for (order) |b| {
+            try w.print("  {s}  {d} x ", .{ b.label, b.machines });
+            try out.safe(b.machine.name);
+            try w.print(" at {f}%, ", .{b.clock_percent});
+            try out.safe(b.recipe.name);
+            try w.print(": {d} x {d} m, column {d}\n", .{ b.at.width * s.cell_m, b.at.height * s.cell_m, b.column + 1 });
+            var ports = try out.table(null);
+            for (b.inputs) |port| try ports.row(&.{ "  in", try PlanSnapshot.amountText(out, port.per_minute, port.unit, port.item.name), try PlanSnapshot.lineText(out, port.line) });
+            for (b.outputs) |port| try ports.row(&.{ "  out", try PlanSnapshot.amountText(out, port.per_minute, port.unit, port.item.name), try PlanSnapshot.lineText(out, port.line) });
+            try ports.finish();
+        }
+        try terminals(out, "Comes in", s.inputs);
+        try terminals(out, "Goes out", s.outputs);
+        if (s.loops > 0) {
+            try w.writeAll("Loops back:\n");
+            for (s.belts) |belt| {
+                if (!belt.loop) continue;
+                try w.print("  {s} from {s} to {s}\n", .{ try PlanSnapshot.amountText(out, belt.per_minute, belt.unit, belt.item.name), try endText(out, belt.from), try endText(out, belt.to) });
+            }
+        }
+        try w.writeAll("\nMap: a character a 2 m cell, north up. Letters are blocks, arrows belts,\n+ a crossing or a split, . open floor.\n\n");
+        for (s.map) |row| try w.print("  {s}\n", .{row});
+    }
+
+    fn terminals(out: *Output, title: []const u8, list: []const TerminalRow) Error!void {
+        if (list.len == 0) return;
+        const parts = try out.arena.alloc([]const u8, list.len);
+        for (list, parts) |t, *part| {
+            const amount = try PlanSnapshot.amountText(out, t.per_minute, t.unit, t.item.name);
+            part.* = if (t.surplus) try out.arena.print("{s} (surplus)", .{amount}) else amount;
+        }
+        try out.w.print("{s}: {s}.\n", .{ title, try std.mem.join(out.arena, ", ", parts) });
+    }
+
+    fn endText(out: *Output, end: EndRow) Error![]const u8 {
+        return switch (end.kind) {
+            .block => out.arena.print("block {s}", .{end.label.?}),
+            .input => "the input side",
+            .output => "the output side",
+        };
+    }
+};
+
+/// The most machines `fac layout floor` lays out, all blocks together, so
+/// its map stays a size to print: a late-game goal at 1 a minute needs a
+/// few hundred.
+const max_floor_machines = 2000;
+
 /// `space.boxes` for a layout of one machine that has a size, which
 /// `showLayout` looked up and checked.
 fn layoutBoxes(arena: Allocator, machines: []const catalog.Machine, layout: space.Layout) Allocator.Error![]space.Box {
@@ -4292,28 +4482,21 @@ const Session = struct {
 
     // ------------------------------------------------------- plan
 
-    /// `fac plan <item> <rate> ...`: the plan of every goal at once under
-    /// the state. A plan that does not fit is a failure (exit 1): text
-    /// prints the plan and then the binding limits on stderr; `--json`
-    /// prints one failure object that holds the limits and the whole plan.
-    fn showPlan(session: Session, parsed: Parsed) Error!u8 {
+    /// `fac plan` and `fac layout floor`: the plan of `parsed.goals` under
+    /// the state, and its snapshot; or, after explaining, the exit code.
+    fn planGoals(session: Session, parsed: Parsed) Error!union(enum) { planned: Planned, exit: u8 } {
         const arena = session.ctx.arena;
         const looked = switch (try session.lookupGoals(parsed)) {
             .goals => |goals| goals,
-            .exit => |code| return code,
+            .exit => |code| return .{ .exit = code },
         };
         const targets = looked.targets;
         const rates = looked.rates;
         const path = parsed.state_file orelse default_state_path;
-        const log = try session.readLog(path) orelse return exit_failed;
+        const log = try session.readLog(path) orelse return .{ .exit = exit_failed };
         const now = try state.replay(arena, log.events);
-        const defaults = try session.defaultRule() orelse return exit_failed;
-        const too_big: Failure = .{
-            .@"error" = .failed,
-            .message = "the plan's numbers grow past what fac computes exactly; try a simpler rate",
-            .exit_code = exit_failed,
-            .query = parsed.query,
-        };
+        const defaults = try session.defaultRule() orelse return .{ .exit = exit_failed };
+        const too_big = tooBig(parsed);
         // Committed plans of other goals hold their power and nodes; with
         // max, every committed plan does, since a plan at its most is of
         // no rate yet.
@@ -4324,19 +4507,45 @@ const Session = struct {
         for (named, 0..) |*goal, index| goal.* = .{ .item = targets[index], .per_minute = rates[index].? };
         const seen = now.seenBy(arena, named) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return session.fail(too_big),
+            else => return .{ .exit = try session.fail(too_big) },
         };
         const planned = session.planAndSuggest(defaults, seen, targets, rates) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.NotPositive => unreachable, // parseRate refuses it, and maxRate gives none
-            error.Overflow, error.DivisionByZero => return session.fail(too_big),
+            error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
         };
-        const p = planned.plan;
         const snapshot = try arena.create(PlanSnapshot);
-        snapshot.* = session.planSnapshot(p, planned.lift, defaults, now, seen, path, log) catch |err| switch (err) {
-            error.Overflow, error.DivisionByZero => return session.fail(too_big),
+        snapshot.* = session.planSnapshot(planned.plan, planned.lift, defaults, now, seen, path, log) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
             else => |e| return e,
         };
+        return .{ .planned = .{ .plan = planned.plan, .defaults = defaults, .snapshot = snapshot, .none_fits = planned.none_fits } };
+    }
+
+    const Planned = struct { plan: plan.Plan, defaults: resolve.Defaults, snapshot: *PlanSnapshot, none_fits: bool };
+
+    /// The failure when a plan's numbers pass what fac computes exactly.
+    fn tooBig(parsed: Parsed) Failure {
+        return .{
+            .@"error" = .failed,
+            .message = "the plan's numbers grow past what fac computes exactly; try a simpler rate",
+            .exit_code = exit_failed,
+            .query = parsed.query,
+        };
+    }
+
+    /// `fac plan <item> <rate> ...`: the plan of every goal at once under
+    /// the state. A plan that does not fit is a failure (exit 1): text
+    /// prints the plan and then the binding limits on stderr; `--json`
+    /// prints one failure object that holds the limits and the whole plan.
+    fn showPlan(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const planned = switch (try session.planGoals(parsed)) {
+            .planned => |planned| planned,
+            .exit => |code| return code,
+        };
+        const p = planned.plan;
+        const snapshot = planned.snapshot;
         if (snapshot.fits) return session.emit(snapshot.*);
 
         var binding: std.ArrayList(PlanSnapshot.LimitRow) = .empty;
@@ -4362,6 +4571,118 @@ const Session = struct {
         });
     }
 
+    fn showFloor(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        const planned = switch (try session.planGoals(parsed)) {
+            .planned => |planned| planned,
+            .exit => |code| return code,
+        };
+        var machines: u64 = 0;
+        for (planned.plan.steps) |step| machines +|= step.whole.count;
+        if (machines > max_floor_machines) return session.fail(.{
+            .@"error" = .failed,
+            .message = try arena.print("the floor would hold {d} machines, past the {d} fac lays out; try a lower rate", .{ machines, max_floor_machines }),
+            .exit_code = exit_failed,
+            .query = parsed.query,
+        });
+        const laid = floor_plan.lay(arena, c, planned.defaults, planned.plan, parsed.sides) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Overflow, error.DivisionByZero => return session.fail(tooBig(parsed)),
+            error.NoSize => return session.fail(.{
+                .@"error" = .failed,
+                .message = "a machine in the plan has no size in fac, so it cannot be laid out",
+                .exit_code = exit_failed,
+                .query = parsed.query,
+            }),
+        };
+        const snapshot = planned.snapshot;
+        var limits: std.ArrayList([]const u8) = .empty;
+        for (snapshot.limits) |limit| {
+            if (limit.binding) try limits.append(arena, limit.message);
+        }
+        const letters = try arena.alloc([]const u8, laid.blocks.len);
+        // Past the map's letters, `#` on the map and its number here.
+        for (letters, 0..) |*letter, index| letter.* = if (index < floor_plan.labels.len)
+            try arena.dupe(u8, &.{floor_plan.label(index)})
+        else
+            try arena.print("#{d}", .{index + 1});
+        const blocks = try arena.alloc(FloorSnapshot.BlockRow, laid.blocks.len);
+        for (blocks, laid.blocks, letters) |*row, block, letter| {
+            const recipe = c.recipes[planned.plan.steps[block.step].recipe];
+            row.* = .{
+                .label = letter,
+                .column = block.column,
+                .recipe = .of(recipe),
+                .machine = .of(c.machines[block.machine]),
+                .machines = block.machines,
+                .clock_percent = block.clock.mul(.int(100)) catch return session.fail(tooBig(parsed)),
+                .at = block.at,
+                .inputs = try floorPorts(arena, c, block.inputs),
+                .outputs = try floorPorts(arena, c, block.outputs),
+            };
+        }
+        const belts = try arena.alloc(FloorSnapshot.BeltRow, laid.belts.len);
+        for (belts, laid.belts) |*row, belt| {
+            const item = c.items[belt.item];
+            row.* = .{
+                .item = .of(item),
+                .unit = item.form.unit(),
+                .per_minute = belt.per_minute,
+                .line = belt.line,
+                .from = floorEnd(belt.from, letters),
+                .to = floorEnd(belt.to, letters),
+                .loop = belt.loop,
+                .path = belt.path,
+            };
+        }
+        const foundation_cells = 8 * map_point.cm_per_meter / floor_plan.cell_cm;
+        return session.emit(FloorSnapshot{
+            .goals = snapshot.goals,
+            .fits = snapshot.fits,
+            .no_rate_fits = planned.none_fits,
+            .limits = limits.items,
+            .in = laid.in,
+            .out = laid.out,
+            .width = laid.width,
+            .height = laid.height,
+            .foundations = @intCast(@divFloor(laid.width + foundation_cells - 1, foundation_cells) * @divFloor(laid.height + foundation_cells - 1, foundation_cells)),
+            .blocks = blocks,
+            .inputs = try floorTerminals(arena, c, laid.inputs),
+            .outputs = try floorTerminals(arena, c, laid.outputs),
+            .belts = belts,
+            .crossings = laid.crossings,
+            .loops = laid.loops,
+            .map = laid.map,
+        });
+    }
+
+    fn floorPorts(arena: Allocator, c: Catalog, ports: []const floor_plan.Port) Allocator.Error![]const FloorSnapshot.PortRow {
+        const rows = try arena.alloc(FloorSnapshot.PortRow, ports.len);
+        for (rows, ports) |*row, port| {
+            const item = c.items[port.item];
+            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = port.per_minute, .line = port.line };
+        }
+        return rows;
+    }
+
+    fn floorTerminals(arena: Allocator, c: Catalog, terminals: []const floor_plan.Terminal) Allocator.Error![]const FloorSnapshot.TerminalRow {
+        const rows = try arena.alloc(FloorSnapshot.TerminalRow, terminals.len);
+        for (rows, terminals) |*row, t| {
+            const item = c.items[t.item];
+            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = t.per_minute, .at = t.at, .surplus = t.surplus };
+        }
+        return rows;
+    }
+
+    fn floorEnd(end: floor_plan.End, letters: []const []const u8) FloorSnapshot.EndRow {
+        return switch (end) {
+            .input => |i| .{ .kind = .input, .index = i, .label = null },
+            .block => |b| .{ .kind = .block, .index = b, .label = letters[b] },
+            .output => |o| .{ .kind = .output, .index = o, .label = null },
+        };
+    }
+
     /// `fac plan` and `fac state built`: the items of `parsed.goals`, with
     /// their rates, null for `max`. An item named twice is one goal, at
     /// the sum of its rates, which stays within what fac plans. Only one
@@ -4382,6 +4703,7 @@ const Session = struct {
                 .state_built => "state built",
                 .state_commit => "state commit",
                 .state_free => "state free",
+                .layout_floor => "layout floor",
                 else => "plan",
             };
             if (sum.order(.int(plan.max_rate)) == .gt) return .{ .exit = try session.fail(.{
@@ -5628,7 +5950,7 @@ test "help lists every command and flag in the spec table" {
     for (specs) |spec| try testing.expect(std.mem.find(u8, help_text, spec.usage) != null);
     for (std.enums.values(Flag)) |flag| try testing.expect(std.mem.find(u8, help_text, flag.name()) != null);
     // A group that takes a flag in every command is named once.
-    try testing.expectEqualStrings("plan, state: the log to use (default fac.state)", comptime flagLine(.state));
+    try testing.expectEqualStrings("plan, layout floor, state: the log to use (default fac.state)", comptime flagLine(.state));
     try testing.expectEqualStrings("state show: replay only the first n events", comptime flagLine(.at));
     try testing.expectEqualStrings("recipes: only alternate recipes", comptime flagLine(.alternate));
 }

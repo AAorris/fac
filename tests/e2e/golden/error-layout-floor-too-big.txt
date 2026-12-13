@@ -1,0 +1,5 @@
+$ fac layout floor 'iron plate' 100000
+exit: 1
+--- stdout
+--- stderr
+fac: the floor would hold 10000 machines, past the 2000 fac lays out; try a lower rate

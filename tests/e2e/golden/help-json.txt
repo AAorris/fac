@@ -155,6 +155,19 @@ exit: 0
       "example": "fac layout pair assembler 6 --aisle 4 --json"
     },
     {
+      "name": "layout floor",
+      "usage": "layout floor <item> <rate|max> ...",
+      "summary": "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick",
+      "query": "<item> <rate|max> ...",
+      "flags": [
+        "--json",
+        "--state",
+        "--in",
+        "--out"
+      ],
+      "example": "fac layout floor heavy modular frame 1 --in south --out north --json"
+    },
+    {
       "name": "state tier",
       "usage": "state tier <0-9>",
       "summary": "Log the highest milestone tier you have unlocked",
@@ -350,6 +363,7 @@ exit: 0
         "layout row",
         "layout grid",
         "layout pair",
+        "layout floor",
         "state tier",
         "state power",
         "state belt",
@@ -430,6 +444,7 @@ exit: 0
       "help": "the log to use (default fac.state)",
       "commands": [
         "plan",
+        "layout floor",
         "state tier",
         "state power",
         "state belt",
@@ -498,6 +513,22 @@ exit: 0
         "layout row",
         "layout grid",
         "layout pair"
+      ]
+    },
+    {
+      "name": "--in",
+      "value": "<north|east|south|west>",
+      "help": "the side where what the floor needs comes in (default west)",
+      "commands": [
+        "layout floor"
+      ]
+    },
+    {
+      "name": "--out",
+      "value": "<north|east|south|west>",
+      "help": "the side where what the floor makes leaves (default east)",
+      "commands": [
+        "layout floor"
       ]
     }
   ],

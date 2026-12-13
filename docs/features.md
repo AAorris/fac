@@ -168,6 +168,51 @@ fac: 2 pairs of machines overlap; the least pitch that fits is 8 m
 
 Cases: `layout-row`, `layout-row-json`, `layout-row-yaw`, `layout-row-pitch`, `layout-overlap`, `layout-overlap-json`, `layout-grid`, `layout-pair`, `layout-floors`, `layout-not-found`, `error-layout-no-subcommand`, `error-layout-no-count`, `error-layout-zero`, `error-layout-too-many`, `error-layout-bad-yaw`, `error-layout-bad-pitch`, `error-layout-bad-aisle`, `error-layout-bad-floors`, `error-layout-aisle-on-row`
 
+## Floor plans
+
+Lay a plan out as a floor plan, like a circuit: each step a block of its
+machines in one row, with a manifold for each item down its input side and
+its output side, and belts between blocks like traces. What the floor
+needs comes in on one side (`--in`, default west) and what it makes leaves
+by another (`--out`, default east): the same side, opposite sides, or a
+corner. Blocks are ordered to cut crossings and packed into a rectangle.
+A byproduct fed back to an earlier step loops back against the flow, so
+the floor is not a tree. Rough by design: ports are sides only, one row of
+machines a block, and a cell is a 2 m belt lane. It lays out a plan that
+does not fit your state too, and says so.
+
+<!-- golden: layout-floor-loop -->
+```text
+$ fac layout floor 'aluminum scrap' 1
+Floor plan: 1 Aluminum Scrap per minute.
+In on the west side, out on the east side (--in and --out to change).
+Takes 94 m west to east by 28 m north to south, on 48 foundations.
+Belts: 7, 2 crossings, 1 loop.
+...
+Loops back:
+  0.333333 m3 of Water from block B to block A
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ......AAAAAAAAAAAAAAA.....>>>>>>>>>>>>>>>>>v...
+  ......AAAAAAAAAAAAAAA..>>>^................>>>>
+  >v....AAAAAAAAAAAAAAA>v^.......................
+  .>>>>>AAAAAAAAAAAAAAA.v^.......................
+  >>v...AAAAAAAAAAAAAAA>+^...BBBBBBBBBBBBBBB.....
+  ..>>>>AAAAAAAAAAAAAAA.v....BBBBBBBBBBBBBBB.....
+  ....^.................v....BBBBBBBBBBBBBBB>>v..
+  ....^.................>>>>>BBBBBBBBBBBBBBB..>>>
+  >>>v^>>>>>>>>>>>>>>>>>>>v..BBBBBBBBBBBBBBB>>>v.
+  ...>+^..................>>>BBBBBBBBBBBBBBB...v.
+  ....^........................................v.
+  ....^........................................v.
+  ....^v<<<<<<<<<<<<<<<<<<<<v<<<<<<<<<<<<<<<<<<<.
+  ....^<...................^<....................
+```
+
+Cases: `layout-floor`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
+
 ## Your state as an event log
 
 `fac state` logs your limits one line at a time in `fac.state`: tier,

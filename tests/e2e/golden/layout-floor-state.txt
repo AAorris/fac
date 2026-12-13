@@ -1,0 +1,34 @@
+# setup: fac state power 10 --state mine.state
+$ fac layout floor 'iron plate' 30 --state mine.state
+exit: 0
+--- stdout
+Floor plan: 30 Iron Plate per minute.
+It does not fit your state (power: needs up to 13.875 MW, budget 10 MW); laid out anyway.
+In on the west side, out on the east side (--in and --out to change).
+Takes 46 m west to east by 16 m north to south, on 12 foundations.
+Belts: 3, 0 crossings, 0 loops.
+
+Blocks, from the input side:
+  A  2 x Smelter at 75%, Iron Ingot: 14 x 12 m, column 1
+    in   45 Iron Ore    belt Mk 1
+    out  45 Iron Ingot  belt Mk 1
+  B  2 x Constructor at 75%, Iron Plate: 14 x 16 m, column 2
+    in   45 Iron Ingot  belt Mk 1
+    out  30 Iron Plate  belt Mk 1
+Comes in: 45 Iron Ore.
+Goes out: 30 Iron Plate.
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ...AAAAAAA...BBBBBBB...
+  ...AAAAAAA...BBBBBBB...
+  >v.AAAAAAA>v.BBBBBBB...
+  .>>AAAAAAA.v.BBBBBBB...
+  ...AAAAAAA.v.BBBBBBB>v.
+  ...AAAAAAA.>>BBBBBBB.>>
+  .............BBBBBBB...
+  .............BBBBBBB...
+--- stderr
+--- file mine.state
+power 10

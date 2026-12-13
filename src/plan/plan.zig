@@ -60,6 +60,9 @@ const ItemRate = resolve.ItemRate;
 
 pub const Error = Rational.Error || Allocator.Error;
 
+/// A plan laid out as a floor plan (ROADMAP.md step 9): `floor_plan.zig`.
+pub const floor_plan = @import("floor_plan.zig");
+
 const suggestions = @import("suggest.zig");
 /// What makes a plan fit (ROADMAP.md step 7): `suggest.zig`.
 pub const Suggestions = suggestions.Suggestions;

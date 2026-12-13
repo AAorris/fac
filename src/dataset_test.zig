@@ -597,6 +597,54 @@ test "every item in the game plans at 1 a minute with no state, and fits the map
     }
 }
 
+test "every item in the game lays out as a floor that carries its plan" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    const sides = std.enums.values(fac.floor.Side);
+    for (0..c.items.len) |index| {
+        const item: fac.catalog.ItemIndex = @intCast(index);
+        const p = try fac.plan.plan(a, c, d, dataset.map, .{}, item, .one);
+        // Turn the sides item by item, so every pair is tried.
+        const options: fac.floor.Options = .{ .in = sides[index % 4], .out = sides[(index / 4) % 4] };
+        const f = fac.floor_plan.lay(a, c, d, p, options) catch |err| {
+            std.debug.print("laying out {s}: {t}\n", .{ c.items[index].key, err });
+            return err;
+        };
+        var with_machines: usize = 0;
+        for (p.steps) |step| with_machines += @intFromBool(step.whole.count > 0);
+        try testing.expectEqual(with_machines, f.blocks.len);
+        // Every port's belts carry its rate, and the goal leaves whole.
+        for (f.blocks, 0..) |block, b| {
+            for (block.inputs) |port| {
+                var sum = Rational.zero;
+                for (f.belts) |belt| {
+                    if (belt.to == .block and belt.to.block == b and belt.item == port.item) sum = try sum.add(belt.per_minute);
+                }
+                try testing.expectEqual(port.per_minute, sum);
+            }
+            for (block.outputs) |port| {
+                var sum = Rational.zero;
+                for (f.belts) |belt| {
+                    if (belt.from == .block and belt.from.block == b and belt.item == port.item) sum = try sum.add(belt.per_minute);
+                }
+                try testing.expectEqual(port.per_minute, sum);
+            }
+        }
+        var goal = Rational.zero;
+        for (f.outputs) |terminal| {
+            if (!terminal.surplus) {
+                try testing.expectEqual(item, terminal.item);
+                goal = try goal.add(terminal.per_minute);
+            }
+        }
+        try testing.expectEqual(Rational.one, goal);
+        try testing.expectEqual(@as(usize, @intCast(f.height)), f.map.len);
+    }
+}
+
 test "machines bind above the state's tier: Reinforced Iron Plate needs the tier 2 Assembler, and at tier 9 every item fits" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

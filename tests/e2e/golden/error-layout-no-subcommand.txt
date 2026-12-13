@@ -2,5 +2,5 @@ $ fac layout
 exit: 2
 --- stdout
 --- stderr
-fac: 'layout' needs a subcommand right after it: row, grid, pair
+fac: 'layout' needs a subcommand right after it: row, grid, pair, floor
 Run 'fac help' for usage.

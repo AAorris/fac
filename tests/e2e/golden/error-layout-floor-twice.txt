@@ -1,0 +1,6 @@
+$ fac layout floor rotor 4 --out east --out west
+exit: 2
+--- stdout
+--- stderr
+fac: --out is given twice
+Run 'fac help' for usage.

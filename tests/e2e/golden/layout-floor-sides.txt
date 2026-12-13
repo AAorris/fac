@@ -1,0 +1,41 @@
+$ fac layout floor plastic 20 --in north --out north
+exit: 0
+--- stdout
+Floor plan: 20 Plastic per minute.
+In on the north side, out on the north side (--in and --out to change).
+Takes 16 m west to east by 42 m north to south, on 12 foundations.
+Belts: 3, 0 crossings, 0 loops.
+
+Blocks, from the input side:
+  A  1 x Refinery at 100%, Plastic: 12 x 28 m, column 1
+    in   30 m3 of Crude Oil          pipe Mk 1
+    out  20 Plastic                  belt Mk 1
+    out  10 m3 of Heavy Oil Residue  pipe Mk 1
+Comes in: 30 m3 of Crude Oil.
+Goes out: 10 m3 of Heavy Oil Residue (surplus), 20 Plastic.
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ^^...v..
+  ^^..v<..
+  ^^..v...
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^AAAAAA
+  ^^.v.v..
+  ^^<<.v..
+  ^<<<<<..
+  ........
+--- stderr

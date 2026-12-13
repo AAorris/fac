@@ -6,52 +6,55 @@ fac: an exact planner for Satisfactory factories
 Usage: fac <command> [<name or key>] [flags]
 
 Commands:
-  plan <item> <rate|max> ...        Plan making items, each at a rate per minute, under your state
-  items                             List every item
-  item <name or key>                Describe an item and the recipes that make and use it
-  recipes                           List production recipes
-  recipe <name or key>              Describe a recipe and its rates
-  machines                          List manufacturers and extractors, with power, size, and the tier that unlocks each
-  machine <name or key>             Describe a machine: power, size, the milestone that unlocks it, and what it makes or extracts
-  resources                         List raw resources, their map nodes, and map limits
-  resource <name or key>            Describe a raw resource: nodes by purity, extraction
-  nodes                             List map nodes and wells with their positions
-  layout row <machine> <n>          Lay out n machines in a row at their real size: the floor they take, and any overlaps
-  layout grid <machine> <n> <rows>  Lay out rows of n machines side by side, each row as 'layout row' sets it
-  layout pair <machine> <n>         Lay out two rows of n machines facing each other across an aisle
-  state tier <0-9>                  Log the highest milestone tier you have unlocked
-  state power <MW>                  Log your power budget
-  state belt <Mk>                   Log the fastest conveyor belt you have unlocked
-  state pipe <Mk>                   Log the fastest pipeline you have unlocked
-  state origin "<x> / <y>"          Log where you build, as the map shows it: a new place starts a new factory
-  state radius <meters>             Log how far from the origin nodes are in reach
-  state claim <node id>             Log a map node you use, by its id in 'fac nodes'
-  state unlock <name or key>        Log an alternate recipe you have unlocked
-  state commit <item> <rate>        Log the plan you will build next, at your origin: its power and nodes are held for it
-  state built [<item> <rate>]       Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere
-  state free <item> <rate>          Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first
-  state undo                        Log an undo of the latest event still in effect
-  state show                        Replay the log and show your state, built and committed parts by factory
-  state log                         List the log's events, numbered, with their undos
-  help                              Show this help
-  version                           Show fac's version
+  plan <item> <rate|max> ...          Plan making items, each at a rate per minute, under your state
+  items                               List every item
+  item <name or key>                  Describe an item and the recipes that make and use it
+  recipes                             List production recipes
+  recipe <name or key>                Describe a recipe and its rates
+  machines                            List manufacturers and extractors, with power, size, and the tier that unlocks each
+  machine <name or key>               Describe a machine: power, size, the milestone that unlocks it, and what it makes or extracts
+  resources                           List raw resources, their map nodes, and map limits
+  resource <name or key>              Describe a raw resource: nodes by purity, extraction
+  nodes                               List map nodes and wells with their positions
+  layout row <machine> <n>            Lay out n machines in a row at their real size: the floor they take, and any overlaps
+  layout grid <machine> <n> <rows>    Lay out rows of n machines side by side, each row as 'layout row' sets it
+  layout pair <machine> <n>           Lay out two rows of n machines facing each other across an aisle
+  layout floor <item> <rate|max> ...  Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick
+  state tier <0-9>                    Log the highest milestone tier you have unlocked
+  state power <MW>                    Log your power budget
+  state belt <Mk>                     Log the fastest conveyor belt you have unlocked
+  state pipe <Mk>                     Log the fastest pipeline you have unlocked
+  state origin "<x> / <y>"            Log where you build, as the map shows it: a new place starts a new factory
+  state radius <meters>               Log how far from the origin nodes are in reach
+  state claim <node id>               Log a map node you use, by its id in 'fac nodes'
+  state unlock <name or key>          Log an alternate recipe you have unlocked
+  state commit <item> <rate>          Log the plan you will build next, at your origin: its power and nodes are held for it
+  state built [<item> <rate>]         Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere
+  state free <item> <rate>            Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first
+  state undo                          Log an undo of the latest event still in effect
+  state show                          Replay the log and show your state, built and committed parts by factory
+  state log                           List the log's events, numbered, with their undos
+  help                                Show this help
+  version                             Show fac's version
 
 Flags:
-  --json                            Print JSON instead of text
-  --machine <name or key>           recipes: only those made in this machine
-  --produces <name or key>          recipes: only those that output this item
-  --consumes <name or key>          recipes: only those that take this item
-  --alternate                       recipes: only alternate recipes
-  --resource <name or key>          nodes: only nodes of this resource
-  --near "<x> / <y>"                nodes: only those near this map position, nearest first
-  --within <meters>                 nodes: the radius for --near (default 300)
-  --state <path>                    plan, state: the log to use (default fac.state)
-  --at <n>                          state show: replay only the first n events
-  --part <id>                       state built: log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more
-  --pitch <meters>                  layout: how far apart machines stand along a row (default the least that fits, in whole meters)
-  --yaw <0|90|180|270>              layout: which way every machine turns, in degrees (default 0)
-  --aisle <meters>                  layout pair: the clear floor between the two rows (default 4)
-  --floors <n>                      layout: stack the layout this many floors high (default 1)
+  --json                              Print JSON instead of text
+  --machine <name or key>             recipes: only those made in this machine
+  --produces <name or key>            recipes: only those that output this item
+  --consumes <name or key>            recipes: only those that take this item
+  --alternate                         recipes: only alternate recipes
+  --resource <name or key>            nodes: only nodes of this resource
+  --near "<x> / <y>"                  nodes: only those near this map position, nearest first
+  --within <meters>                   nodes: the radius for --near (default 300)
+  --state <path>                      plan, layout floor, state: the log to use (default fac.state)
+  --at <n>                            state show: replay only the first n events
+  --part <id>                         state built: log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more
+  --pitch <meters>                    layout row, layout grid, layout pair: how far apart machines stand along a row (default the least that fits, in whole meters)
+  --yaw <0|90|180|270>                layout row, layout grid, layout pair: which way every machine turns, in degrees (default 0)
+  --aisle <meters>                    layout pair: the clear floor between the two rows (default 4)
+  --floors <n>                        layout row, layout grid, layout pair: stack the layout this many floors high (default 1)
+  --in <north|east|south|west>        layout floor: the side where what the floor needs comes in (default west)
+  --out <north|east|south|west>       layout floor: the side where what the floor makes leaves (default east)
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate, and when no name matches, initials do: "hmf" finds Heavy

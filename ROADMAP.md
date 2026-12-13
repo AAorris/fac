@@ -60,7 +60,7 @@ cases, and its properties are tested.
 | 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; machines are checked against the tier from a table fac owns until step 4; recipe unlocks wait for step 4 |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, power, and the tier for the plan's machines; recipe unlocks wait for step 4 |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
-| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | Started: machine sizes, space's observations, and `fac layout` (rows, grids, pairs, floors) |
+| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | Started: machine sizes, space's observations, `fac layout` (rows, grids, pairs, floors), and floor plans of a plan (`fac layout floor`) |
 
 ### Why step 3 comes before any planner
 
@@ -368,8 +368,21 @@ from them, and `fac layout` to show them (`src/space/`).
   line up. Property tested with a made-up machine: a manifold moves and
   turns with its row.
 
+- **Floor plans**: `src/floor/` lays out any graph of blocks with ports
+  as a layered drawing, like a circuit: inputs on one side, outputs on
+  any side, columns from the input side, blocks ordered to cut crossings,
+  each net its own track in the channels between columns, and edges that
+  run against the flow (a byproduct fed back) found and routed as loops.
+  Property tested on 1000 random graphs with every pair of sides: belts
+  stay axis-aligned, inside the floor and out of blocks, meet only to
+  cross straight or where they split or merge, and crossings are counted
+  exactly. `fac layout floor` makes a plan's steps blocks (one row of
+  machines each, a manifold an item down each side) and lays them out;
+  every item in the game lays out. Rough: ports are sides only.
+
 Next comes each machine's port positions, which no public source gives,
-then a manifold in `fac layout`, then laying out a plan's steps.
+so a floor's manifolds sit on real ports, then denser floors (blocks
+sharing a column's height, shorter channels).
 
 ### Known gaps in the data
 
@@ -484,7 +497,8 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 
 - **Q4.1** Dependencies point one way: `core` ← `catalog` ← `docs`,
   `mapdata`, `resolve`, and `state` ← `plan` ← `cli` ← `main.zig`;
-  `space` depends on `core` and `catalog` only.
+  `space` depends on `core` and `catalog` only; `floor` depends on
+  nothing of fac's, and `plan`'s floor plan on `floor` and `space`.
   `catalog` never parses bytes; decoders never print and never import each
   other; `cli` never decodes a file's format itself: it reads and appends
   the state log's bytes, and `state` decodes them.

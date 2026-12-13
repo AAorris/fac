@@ -195,7 +195,9 @@ Players build machines, belts, and miners, not JSON. From a plan, give:
 5. **Floor**, when they ask what fits: `fac layout row <machine> <n>
    --json` for a step's machines (or `pair` for two rows on one belt)
    gives `bounds_cm` and `foundations_per_floor`. Boxes only: fac does
-   not know where ports are, so leave room for belts.
+   not know where ports are, so leave room for belts. For the whole
+   plan as a floor plan, `fac layout floor <goals> --in <side> --out
+   <side>`: blocks, belts, loops, and a map.
 
 From the quick start's plan (`fac plan heavy modular frame 1`, text):
 

@@ -109,6 +109,7 @@ an item, recipe, or machine.
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
+| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus}], belts: [{item, unit, per_minute, line, from, to, loop, path: [{x, y}]}], crossings, loops, map` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
@@ -893,6 +894,41 @@ each pair by number (up to 100; `overlap_count` has them all), text
 prints the layout and then the failure, and `--json` gives exit 1 with
 `error: "overlap"` and the layout in `layout`. Ports, belts between
 machines, and manifolds come later (ROADMAP.md step 9).
+
+`fac layout floor` lays a plan out as a floor plan, like a circuit board:
+
+```
+$ fac layout floor heavy modular frame 1
+$ fac layout floor rotor 4 --in south --out east --json
+```
+
+It plans the goals as `fac plan` does, then makes each step a block: its
+machines in one row, with a manifold down its input side for each input
+item and down the far side for each output item, one tap a machine (west
+and east with the default `--in west`; the whole floor turns with
+`--in`). Belts join blocks like traces, one belt a flow:
+each item goes from the steps that make it to the steps that use it,
+byproducts first. What the floor needs and does not make comes in on
+`in` (`--in`, default west); what it makes and nothing uses leaves by
+`out` (`--out`, default east), `surplus` when it is not a goal. `in` and
+`out` may be the same side, opposite, or a corner. Blocks stand in
+columns from the input side (`column`, from 0), ordered to cut
+crossings; a byproduct fed back to an earlier step is a `loop` belt that
+runs back against the flow.
+
+Everything is in cells of `cell_m` (2 m, one belt lane): `x` east and `y`
+south from the northwest corner. `path` lists the cells where a belt
+turns, in the order it flows; `from` and `to` are `{kind: input|block|output,
+index, label}`. `crossings` counts cells where two belts cross; `map` draws
+it all, a string a row: letters are blocks, `> < v ^` belts, `+` a crossing
+or a split, `.` open floor. `foundations` counts 8 m foundations from the
+corner. `fits` is false, with `limits` saying why, when the plan does not
+fit your state; the floor is laid out anyway, exit 0. With `max` and no
+rate that fits, `no_rate_fits` is true and the floor is the plan at 1 a
+minute. A block past the 52nd is `#` on the map and `#53` and on in
+`label`. A floor of more than 2000 machines fails (exit 1): try a lower
+rate. Rough by design:
+ports are sides only, not each machine's real port positions.
 
 ## Not built yet
 
