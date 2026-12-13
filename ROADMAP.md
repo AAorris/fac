@@ -361,8 +361,15 @@ from them, and `fac layout` to show them (`src/space/`).
   `--pitch`), its bounds, foundations a floor, and every placement;
   overlapping machines exit 1 with `error: "overlap"`.
 
-Next come ports and manifolds, which need port positions fac does not
-have, then laying out a plan's steps, which needs ports to place belts.
+- **Ports and manifolds** (library only): a port is a machine's belt or
+  pipe face in its own frame, turned and moved with its placement; a
+  manifold is the straight line `lane` out from one port of every machine
+  in a layout, with a tap for each, or `NotInLine` when the ports do not
+  line up. Property tested with a made-up machine: a manifold moves and
+  turns with its row.
+
+Next comes each machine's port positions, which no public source gives,
+then a manifold in `fac layout`, then laying out a plan's steps.
 
 ### Known gaps in the data
 

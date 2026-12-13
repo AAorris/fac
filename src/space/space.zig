@@ -355,8 +355,8 @@ pub fn grid(allocator: std.mem.Allocator, layout: Layout, rows: usize, row_pitch
 /// half turn about its own middle (halfway between its least and greatest
 /// point along x) so the two face each other, machine across from machine:
 /// the pair of rows that share a belt down the aisle between them. For a
-/// layout centred on the origin, such as a row, the pair is too. Which side of a
-/// machine holds its ports fac does not know yet, so facing means turned
+/// layout centred on the origin, such as a row, the pair is too. fac has no
+/// machine's port positions yet (see `Port`), so facing means turned
 /// toward each other, not that the ports meet.
 pub fn pair(allocator: std.mem.Allocator, layout: Layout, spacing: i64) std.mem.Allocator.Error![]Placement {
     const result = try repeat(allocator, layout, 2, .{ .x = 0, .y = spacing, .z = 0 });
@@ -392,6 +392,140 @@ fn centreAlong(layout: []Placement, axis: Axis, step: i64, n: usize) void {
         .x => .{ .x = -half, .y = 0, .z = 0 },
         .y => .{ .x = 0, .y = -half, .z = 0 },
     });
+}
+
+// ---------------------------------------------------------------- ports
+//
+// Where belts and pipes meet a machine. A port is data about a machine,
+// in its own frame at r0, like its footprint; where it lands in the world
+// follows from the placement, and a manifold is an observation of where
+// one belt along a row would meet each machine's port.
+
+/// What a port carries.
+pub const Carries = enum { belt, pipe };
+
+/// Whether a port takes items in or gives them out.
+pub const Flow = enum { input, output };
+
+/// One port of a machine at r0: what it carries, which way it flows,
+/// where its face is from the centre of the machine's base, and the way
+/// it points out of the machine (r0 toward +x, r90 toward +y).
+pub const Port = struct {
+    carries: Carries,
+    flow: Flow,
+    at: Vec3,
+    faces: Yaw,
+
+    /// Where the port's face is in the world for a machine at `p`.
+    pub fn of(port: Port, p: Placement) Vec3 {
+        return p.at.add(port.at.turned(@backingInt(p.yaw)));
+    }
+
+    /// The way the port points in the world for a machine at `p`.
+    pub fn facing(port: Port, p: Placement) Yaw {
+        return port.faces.turned(@backingInt(p.yaw));
+    }
+};
+
+/// One step of `distance` in the direction `yaw` points.
+pub fn toward(yaw: Yaw, distance: i64) Vec3 {
+    return (Vec3{ .x = distance, .y = 0, .z = 0 }).turned(@backingInt(yaw));
+}
+
+/// The `nth` port of `ports` that carries `carries` and flows `flow`,
+/// counting from 0, or null when there are fewer.
+pub fn nthPort(ports: []const Port, carries: Carries, flow: Flow, nth: usize) ?Port {
+    var seen: usize = 0;
+    for (ports) |port| {
+        if (port.carries != carries or port.flow != flow) continue;
+        if (seen == nth) return port;
+        seen += 1;
+    }
+    return null;
+}
+
+/// One straight belt or pipe that meets a port of every machine in a
+/// layout: its two ends, and where on it each machine is fed or drained.
+pub const Manifold = struct {
+    /// The line's ends, the lesser first along the axis it runs on.
+    from: Vec3,
+    to: Vec3,
+    /// One for each placement, in layout order.
+    taps: []Tap,
+
+    /// Where one machine meets the line: a splitter (for an input) or a
+    /// merger (for an output) at `on_line`, and a short run from there to
+    /// the machine's port.
+    pub const Tap = struct {
+        placement: usize,
+        on_line: Vec3,
+        port: Vec3,
+    };
+};
+
+pub const ManifoldError = error{
+    /// A placement names a machine past the end of `ports`.
+    UnknownMachine,
+    /// A machine has no `nth` port of the kind asked for.
+    NoSuchPort,
+    /// The taps do not fall on one straight horizontal line: the ports
+    /// do not line up, or point along the line rather than across it.
+    NotInLine,
+};
+
+/// The manifold that meets, for every placement of `layout`, its `nth`
+/// port that carries `carries` and flows `flow`, `lane` out from the
+/// port's face: the line runs across the way the ports point. `ports` holds
+/// each machine's ports, by machine index. The caller owns `taps`.
+///
+/// Ports facing each other across an aisle meet one line between them
+/// when `lane` is half the gap, as in a pair of rows. `lane` is at least
+/// 0, so the line is never behind a port.
+pub fn manifold(
+    allocator: std.mem.Allocator,
+    layout: Layout,
+    ports: []const []const Port,
+    carries: Carries,
+    flow: Flow,
+    nth: usize,
+    lane: i64,
+) (ManifoldError || std.mem.Allocator.Error)!Manifold {
+    std.debug.assert(lane >= 0);
+    const taps = try allocator.alloc(Manifold.Tap, layout.len);
+    errdefer allocator.free(taps);
+    var axis: ?Axis = null;
+    for (layout, taps, 0..) |p, *tap, index| {
+        if (p.machine >= ports.len) return error.UnknownMachine;
+        const port = nthPort(ports[p.machine], carries, flow, nth) orelse return error.NoSuchPort;
+        const face = port.of(p);
+        const facing = port.facing(p);
+        tap.* = .{ .placement = index, .on_line = face.add(toward(facing, lane)), .port = face };
+        // A port pointing along y feeds a line along x, and the other way.
+        const across: Axis = if (facing.across()) .x else .y;
+        if (axis) |a| {
+            if (a != across) return error.NotInLine;
+        } else axis = across;
+        const first = taps[0].on_line;
+        const off = switch (across) {
+            .x => tap.on_line.y != first.y,
+            .y => tap.on_line.x != first.x,
+        };
+        if (off or tap.on_line.z != first.z) return error.NotInLine;
+    }
+    if (layout.len == 0) return .{ .from = .zero, .to = .zero, .taps = taps };
+    var from = taps[0].on_line;
+    var to = from;
+    for (taps[1..]) |tap| switch (axis.?) {
+        .x => {
+            if (tap.on_line.x < from.x) from = tap.on_line;
+            if (tap.on_line.x > to.x) to = tap.on_line;
+        },
+        .y => {
+            if (tap.on_line.y < from.y) from = tap.on_line;
+            if (tap.on_line.y > to.y) to = tap.on_line;
+        },
+    };
+    return .{ .from = from, .to = to, .taps = taps };
 }
 
 const testing = std.testing;
@@ -786,6 +920,107 @@ test "property: translating and rotating a whole layout in place match each plac
         for (layout, moved, turned) |p, m, t| {
             try testing.expectEqual(p.translated(by), m);
             try testing.expectEqual(p.rotated(pivot, quarters), t);
+        }
+    }
+}
+
+// A made-up machine with a constructor's box and one belt port at each
+// end, a metre up: the input on the back (-y), the output on the front.
+const test_ports = [_]Port{
+    .{ .carries = .belt, .flow = .input, .at = .{ .x = 0, .y = -500, .z = 100 }, .faces = .r270 },
+    .{ .carries = .belt, .flow = .output, .at = .{ .x = 0, .y = 500, .z = 100 }, .faces = .r90 },
+};
+
+test "a port turns and moves with its machine" {
+    const p: Placement = .{ .machine = 0, .at = .{ .x = 1000, .y = 0, .z = 400 }, .yaw = .r90 };
+    // At r90 the back (-y) turns to +x.
+    try testing.expectEqual(Vec3{ .x = 1500, .y = 0, .z = 500 }, test_ports[0].of(p));
+    try testing.expectEqual(Yaw.r0, test_ports[0].facing(p));
+    try testing.expectEqual(Vec3{ .x = 0, .y = -300, .z = 0 }, toward(.r270, 300));
+    try testing.expectEqual(@as(?Port, null), nthPort(&test_ports, .belt, .input, 1));
+    try testing.expectEqual(@as(?Port, null), nthPort(&test_ports, .pipe, .input, 0));
+}
+
+test "a manifold behind a row meets every input" {
+    const ports = [_][]const Port{&test_ports};
+    const one = try row(testing.allocator, 0, 3, .r0, 800);
+    defer testing.allocator.free(one);
+    const m = try manifold(testing.allocator, one, &ports, .belt, .input, 0, 200);
+    defer testing.allocator.free(m.taps);
+    try testing.expectEqual(Vec3{ .x = -800, .y = -700, .z = 100 }, m.from);
+    try testing.expectEqual(Vec3{ .x = 800, .y = -700, .z = 100 }, m.to);
+    for (m.taps, one, 0..) |tap, p, index| {
+        try testing.expectEqual(index, tap.placement);
+        try testing.expectEqual(Vec3{ .x = p.at.x, .y = -500, .z = 100 }, tap.port);
+        try testing.expectEqual(Vec3{ .x = p.at.x, .y = -700, .z = 100 }, tap.on_line);
+    }
+    // The outputs meet a line on the other side.
+    const out = try manifold(testing.allocator, one, &ports, .belt, .output, 0, 200);
+    defer testing.allocator.free(out.taps);
+    try testing.expectEqual(@as(i64, 700), out.from.y);
+    try testing.expectError(error.NoSuchPort, manifold(testing.allocator, one, &ports, .belt, .input, 1, 200));
+    try testing.expectError(error.NoSuchPort, manifold(testing.allocator, one, &ports, .pipe, .input, 0, 200));
+    try testing.expectError(error.UnknownMachine, manifold(testing.allocator, one, &.{}, .belt, .input, 0, 200));
+}
+
+test "a pair whose outputs face the aisle shares one line down its middle" {
+    const ports = [_][]const Port{&test_ports};
+    const one = try row(testing.allocator, 0, 2, .r0, 800);
+    defer testing.allocator.free(one);
+    // 10 m deep, 14 m apart: a 4 m aisle between the fronts, so 2 m each.
+    const two = try pair(testing.allocator, one, 1400);
+    defer testing.allocator.free(two);
+    const m = try manifold(testing.allocator, two, &ports, .belt, .output, 0, 200);
+    defer testing.allocator.free(m.taps);
+    try testing.expectEqual(Vec3{ .x = -400, .y = 0, .z = 100 }, m.from);
+    try testing.expectEqual(Vec3{ .x = 400, .y = 0, .z = 100 }, m.to);
+    // A row turned a quarter has its ports pointing along the row.
+    const turned_row = try row(testing.allocator, 0, 2, .r90, 1000);
+    defer testing.allocator.free(turned_row);
+    try testing.expectError(error.NotInLine, manifold(testing.allocator, turned_row, &ports, .belt, .input, 0, 200));
+    // Any other lane leaves the two rows' taps on two lines.
+    try testing.expectError(error.NotInLine, manifold(testing.allocator, two, &ports, .belt, .output, 0, 100));
+    // The inputs point away from the aisle, to two lines.
+    try testing.expectError(error.NotInLine, manifold(testing.allocator, two, &ports, .belt, .input, 0, 200));
+}
+
+test "property: a manifold moves and turns with its row (seed 0x5BACE_0009)" {
+    var prng = std.Random.DefaultPrng.init(0x5BACE_0009);
+    const random = prng.random();
+    const ports = [_][]const Port{&test_ports};
+    for (0..200) |_| {
+        const n = random.intRangeAtMost(usize, 1, 6);
+        // Across the row; at r90 or r270 the ports point along it.
+        const yaw: Yaw = if (random.boolean()) .r0 else .r180;
+        const lane = random.intRangeAtMost(i64, 0, 1000);
+        const layout = try row(testing.allocator, 0, n, yaw, random.intRangeAtMost(i64, 100, 2000));
+        defer testing.allocator.free(layout);
+        const m = try manifold(testing.allocator, layout, &ports, .belt, .input, 0, lane);
+        defer testing.allocator.free(m.taps);
+        const by = randomVec(random, 100_000);
+        const quarters: u2 = @intCast(random.intRangeAtMost(u8, 0, 3));
+        const pivot = randomVec(random, 100_000);
+        translate(layout, by);
+        rotate(layout, pivot, quarters);
+        const moved = try manifold(testing.allocator, layout, &ports, .belt, .input, 0, lane);
+        defer testing.allocator.free(moved.taps);
+        // The ends move and turn too, though a turn may swap which is
+        // the lesser.
+        const ends = [2]Vec3{
+            pivot.add(m.from.add(by).sub(pivot).turned(quarters)),
+            pivot.add(m.to.add(by).sub(pivot).turned(quarters)),
+        };
+        try testing.expect((std.meta.eql(ends[0], moved.from) and std.meta.eql(ends[1], moved.to)) or
+            (std.meta.eql(ends[1], moved.from) and std.meta.eql(ends[0], moved.to)));
+        for (m.taps, moved.taps) |a, b| {
+            try testing.expectEqual(pivot.add(a.on_line.add(by).sub(pivot).turned(quarters)), b.on_line);
+            try testing.expectEqual(pivot.add(a.port.add(by).sub(pivot).turned(quarters)), b.port);
+        }
+        // Every tap is `lane` from its port.
+        for (moved.taps) |tap| {
+            const d = tap.on_line.sub(tap.port);
+            try testing.expectEqual(lane, @as(i64, @intCast(@abs(d.x) + @abs(d.y))));
+            try testing.expectEqual(@as(i64, 0), d.z);
         }
     }
 }
