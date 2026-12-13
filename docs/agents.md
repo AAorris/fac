@@ -984,6 +984,89 @@ minute. A block past the 52nd is `#` on the map and `#53` and on in
 rate. Rough by design:
 ports are sides only, not each machine's real port positions.
 
+Each block's `placements` says where its machines stand, in row order:
+`x_m` and `y_m`, each with its `_fraction`, the machine's middle in meters
+from the floor's northwest corner (x east, y south, as the cells), and
+`yaw_degrees`, which way it faces in quarter turns, a quarter taking east
+to south. Every machine's box from its size (`fac machine`) lies inside
+its block's cells, and no two overlap, for every item in the game and
+every pair of sides. From `fac layout floor 'iron plate' 30 --json`:
+
+```
+"placements": [
+  { "x_m": 13, "x_m_fraction": "13", "y_m": 2.5, "y_m_fraction": "5/2", "yaw_degrees": 270 },
+  { "x_m": 13, "x_m_fraction": "13", "y_m": 7.5, "y_m_fraction": "15/2", "yaw_degrees": 270 }
+]
+```
+
+## fac-view: the map and a floor in a window
+
+fac-view (`view/`, its own package) draws the map's nodes and a plan's
+floor in 3D. An agent drives it with a script, one command a line, and
+reads back JSON dumps on stdout and PNG shots. Everything a person does
+with the mouse is one of these commands, so a script can do it all.
+
+```
+cd view
+zig build                                  # zig-out/bin/fac-view
+zig-out/bin/fac-view --state <log> --script <file> [--record <file>]
+zig build shots                            # runs scripts/*.txt; PNGs in zig-out/shots
+```
+
+`--state <log>` is the state log, as for fac. `--new-state <log>` starts
+that log empty first, replacing any log there, so a script that saves
+logs the same every run; never give it the player's own log. `--record
+<file>` writes each thing a person does as a command line, so their
+session replays as a script.
+
+| Command | Does |
+|---|---|
+| `size <w> <h>` | The window's size in pixels; the first one in a script opens the window at it |
+| `scene map` | The map's nodes and wells |
+| `scene floor <args>` | The floor of `fac layout floor <args>`, any of its goals and flags; a failure shows fac's own message |
+| `camera top` / `camera fit` | Look straight down, north up / frame the whole scene |
+| `camera orbit <yaw> <pitch>` | Degrees; yaw 0 looks north, 90 east; pitch 5 to 89.5 |
+| `camera dist <m>` | Distance from the target |
+| `camera look <x> / <y>` | The target: a map position on the map, meters from the floor's northwest corner on a floor |
+| `drag <dx> <dy>` / `pan <dx> <dy>` / `scroll <ticks>` | What the mouse sends: orbit, pan, zoom (up zooms in) |
+| `click <px> <py>` | On the map, set the origin where the pixel meets the ground |
+| `radius <m>` | The factory's radius, up to 20,000 m |
+| `save` | Log the origin and radius with `fac state origin` and `fac state radius` |
+| `settle` / `wait <n>` | Frames pass until the camera reaches its goal / n frames pass |
+| `shot <path.png>` | Write the frame to a PNG |
+| `dump` | Print what the view shows as one JSON line |
+| `quit` | Close the window |
+
+The camera eases toward each goal at a fixed step in a script, so a
+script draws the same frames every run; `settle` ends exactly on the goal,
+so `click` at the middle of the screen (`639.5 359.5` at 1280 x 720) picks
+exactly the point `camera look` named. A bad line stops the script: stderr
+names the line and fac-view exits 2.
+
+`dump` gives `scene`, `frame`, `width`, `height`, `camera` (`target_m` in
+the game's frame, meters, x east and y south; `yaw`, `pitch`,
+`distance_m`, `settled`), `origin` (as the map writes it, or null),
+`radius_m`, `in_reach` (each node within the radius: `id`, `resource`,
+`purity`, `distance_m`), `message` (what the last command said, such as
+`logged origin -60,000 / -212,000; logged radius 400`, or why it changed
+nothing), and `floor`: `command`, `error` (fac's message, or null),
+`fits`, `width_m`, `height_m`, `blocks` (`label`, `machine`, `machines`,
+`placed`), `inputs` and `outputs` (`item`, `per_minute`, `surplus`,
+`passed_per_minute`), `belts` (a count), and `boxes` (each machine's box,
+`min_m` and `max_m`, in the floor's frame). The dump is for reading what
+is on screen; for exact numbers, ask fac itself.
+
+On Linux with no screen, run it under a virtual display with software GL
+(packages: `xvfb libgl1-mesa-dri libx11-dev libxi-dev libxcursor-dev
+libgl-dev`):
+
+```
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" zig build shots
+```
+
+Pixels differ between GPUs and software GL, so compare dumps, not PNGs;
+read the PNGs to see what a player would.
+
 ## Not built yet
 
 These are on the roadmap (ROADMAP.md, The ladder) and are not commands

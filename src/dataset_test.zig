@@ -642,6 +642,27 @@ test "every item in the game lays out as a floor that carries its plan" {
         }
         try testing.expectEqual(Rational.one, goal);
         try testing.expectEqual(@as(usize, @intCast(f.height)), f.map.len);
+        // Every machine stands inside its block, and no two overlap.
+        var all: std.ArrayList(fac.space.Placement) = .empty;
+        for (f.blocks) |block| {
+            const placed = try fac.floor_plan.placements(a, f, block);
+            try testing.expectEqual(block.machines, placed.len);
+            const cell = fac.floor_plan.cell_cm;
+            const area: fac.space.Box = .{
+                .min = .{ .x = block.at.x * cell, .y = block.at.y * cell, .z = 0 },
+                .max = .{ .x = (block.at.x + block.at.width) * cell, .y = (block.at.y + block.at.height) * cell, .z = std.math.maxInt(i32) },
+            };
+            const bs = try fac.space.boxes(a, c.machines, placed);
+            for (bs) |box| {
+                if (!area.contains(box)) {
+                    std.debug.print("{s}: a {s} stands outside its block, in from {t}\n", .{ c.items[index].key, c.machines[block.machine].name, f.in });
+                    return error.TestUnexpectedResult;
+                }
+            }
+            try all.appendSlice(a, placed);
+        }
+        const every = try fac.space.boxes(a, c.machines, all.items);
+        try testing.expectEqual(@as(usize, 0), (try fac.space.overlaps(a, every)).len);
     }
 }
 
@@ -1307,4 +1328,191 @@ test "a plan's fractions are the plan's own numbers, and chain exactly" {
         try testing.expect(total.eql(p.power));
         try testing.expect(total.eql(power));
     }
+}
+
+// fac-view's core on the real data (`src/view/`): the map, saving, and floors.
+
+const View = fac.view.View;
+
+/// A view whose state log is in `dir`, at a fixed size.
+fn testView(dir: std.Io.Dir) !View {
+    var v = try View.init(testing.allocator, testing.io, &dataset, dir, null);
+    v.width = 1280;
+    v.height = 720;
+    return v;
+}
+
+/// Runs script lines to the end the way the window does, a frame a tick.
+fn runScript(v: *View, arena: std.mem.Allocator, out: *std.Io.Writer, lines: []const []const u8) !usize {
+    var runner: fac.view.Runner = .{ .lines = lines };
+    var frames: usize = 0;
+    while (true) : (frames += 1) {
+        try testing.expect(frames < 10_000);
+        v.stepFrame(fac.view.frame_dt);
+        switch (try runner.tick(v, arena, out)) {
+            .draw, .shot => {},
+            .done, .quit => return frames,
+        }
+    }
+}
+
+test "a click in the middle of the map sets the origin the camera looks at, and its reach is fac nodes'" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var v = try testView(tmp.dir);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    const frames = try runScript(&v, a, &out.writer, &.{
+        "camera look -249,899 / -190,381",
+        "camera dist 900",
+        "settle",
+        "click 639.5 359.5",
+        "radius 300",
+        "dump",
+    });
+    try testing.expect(frames > 10); // the camera eased there
+    try testing.expectEqual(fac.view.command.Scene.map, v.scene);
+    try testing.expectEqual(@as(i32, -249899), v.origin.?.x);
+    try testing.expectEqual(@as(i32, -190381), v.origin.?.y);
+
+    const nodes = try runFac(a, &.{ "nodes", "--near", "-249,899 / -190,381", "--within", "300", "--json" });
+    const Near = struct { nodes: []const struct { id: []const u8 } };
+    const near = try std.json.parseFromSliceLeaky(Near, a, nodes.stdout, .{ .ignore_unknown_fields = true });
+    var in_reach: usize = 0;
+    for (v.in_reach, dataset.map.nodes) |in, node| {
+        if (!in) continue;
+        in_reach += 1;
+        for (near.nodes) |n| {
+            if (std.mem.eql(u8, n.id, node.id)) break;
+        } else {
+            std.debug.print("{s} is in the view's reach but not fac nodes'\n", .{node.id});
+            return error.TestUnexpectedResult;
+        }
+    }
+    try testing.expect(in_reach > 0);
+    try testing.expectEqual(near.nodes.len, in_reach);
+
+    // The dump is one JSON line that says the same.
+    const Dump = struct { scene: []const u8, origin: ?[]const u8, radius_m: f64, in_reach: []const struct { id: []const u8 } };
+    const line = std.mem.trimEnd(u8, out.written(), "\n");
+    try testing.expect(std.mem.findScalar(u8, line, '\n') == null);
+    const dump = try std.json.parseFromSliceLeaky(Dump, a, line, .{ .ignore_unknown_fields = true });
+    try testing.expectEqualStrings("map", dump.scene);
+    try testing.expectEqualStrings("-249,899 / -190,381", dump.origin.?);
+    try testing.expectEqual(@as(f64, 300), dump.radius_m);
+    try testing.expectEqual(in_reach, dump.in_reach.len);
+}
+
+test "save appends the origin and radius through fac state, once" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var v = try testView(tmp.dir);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    _ = try runScript(&v, a, &out.writer, &.{"save"});
+    try testing.expect(std.mem.startsWith(u8, v.message, "nothing to save"));
+    _ = try runScript(&v, a, &out.writer, &.{ "camera look 1,000 / 2,000", "settle", "click 639.5 359.5", "radius 512.25", "save" });
+    const log = try tmp.dir.readFileAlloc(testing.io, "fac.state", a, .limited(4096));
+    try testing.expectEqualStrings("origin 1,000 / 2,000\nradius 512.25\n", log);
+    try testing.expectEqualStrings("logged origin 1,000 / 2,000; logged radius 512.25", v.message);
+    // Saving the same again logs nothing, as fac state does.
+    _ = try runScript(&v, a, &out.writer, &.{"save"});
+    try testing.expect(std.mem.startsWith(u8, v.message, "unchanged:"));
+    try testing.expectEqualStrings(log, try tmp.dir.readFileAlloc(testing.io, "fac.state", a, .limited(4096)));
+    // A new view starts where the state says.
+    var again = try testView(tmp.dir);
+    defer again.deinit();
+    try testing.expectEqual(@as(i32, 1000), again.origin.?.x);
+    try testing.expectEqual(@as(u32, 51225), again.radius_cm);
+}
+
+test "a floor scene draws what fac layout floor answers, machines inside their blocks" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var v = try testView(tmp.dir);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    _ = try runScript(&v, a, &out.writer, &.{ "scene floor rip 5 --pass 'iron ore'", "settle", "dump" });
+    const laid = v.laidFloor() orelse {
+        std.debug.print("no floor: {s}\n", .{v.message});
+        return error.TestUnexpectedResult;
+    };
+    const answer = try runFacIn(a, tmp.dir, &.{ "layout", "floor", "rip", "5", "--pass", "iron ore", "--json" });
+    try testing.expectEqual(@as(u8, 0), answer.code);
+    const Counts = struct { blocks: []const struct { machines: u64 }, belts: []const std.json.Value, inputs: []const std.json.Value, outputs: []const std.json.Value };
+    const counts = try std.json.parseFromSliceLeaky(Counts, a, answer.stdout, .{ .ignore_unknown_fields = true });
+    try testing.expectEqual(counts.blocks.len, laid.blocks.len);
+    try testing.expectEqual(counts.belts.len, laid.belts.len);
+    try testing.expectEqual(counts.inputs.len, laid.inputs.len);
+    try testing.expectEqual(counts.outputs.len, laid.outputs.len);
+    // The excess ore passes through to the output side.
+    var passed = false;
+    for (laid.outputs) |t| passed = passed or (std.mem.eql(u8, t.item.key, "Desc_OreIron_C") and t.passed_per_minute > 0);
+    try testing.expect(passed);
+    // Every machine is a box inside its block's cells; none overlap.
+    const boxes = try v.machineBoxes(a);
+    var machines: usize = 0;
+    for (laid.blocks) |b| machines += b.machines;
+    try testing.expectEqual(machines, boxes.len);
+    const cell = laid.cell_m * 100;
+    var plain = try a.alloc(fac.space.Box, boxes.len);
+    for (boxes, 0..) |box, i| {
+        const b = laid.blocks[box.block];
+        const area: fac.space.Box = .{
+            .min = .{ .x = b.at.x * cell, .y = b.at.y * cell, .z = 0 },
+            .max = .{ .x = (b.at.x + b.at.width) * cell, .y = (b.at.y + b.at.height) * cell, .z = std.math.maxInt(i32) },
+        };
+        try testing.expect(area.contains(box.box));
+        plain[i] = box.box;
+    }
+    try testing.expectEqual(@as(usize, 0), (try fac.space.overlaps(a, plain)).len);
+    // The HUD and labels say it in words.
+    const lines = try v.hud(a);
+    try testing.expectEqualStrings("fac layout floor rip 5 --pass iron ore", lines[0]);
+    try testing.expect((try v.labels(a)).len >= laid.blocks.len);
+}
+
+test "a floor fac cannot lay out shows fac's own failure" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var v = try testView(tmp.dir);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    _ = try runScript(&v, a, &out.writer, &.{ "scene floor zzzz 1", "dump" });
+    try testing.expect(v.laidFloor() == null);
+    const answer = try runFacIn(a, tmp.dir, &.{ "layout", "floor", "zzzz", "1", "--json" });
+    const Failure = struct { message: []const u8 };
+    const failure = try std.json.parseFromSliceLeaky(Failure, a, answer.stderr, .{ .ignore_unknown_fields = true });
+    try testing.expectEqualStrings(failure.message, v.message);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "\"error\":") != null);
+}
+
+test "a script stops at a bad line and names it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var v = try testView(tmp.dir);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    var runner: fac.view.Runner = .{ .lines = &.{ "# a comment", "", "camera top", "fly 3" } };
+    try testing.expectError(error.Unknown, runner.tick(&v, a, &out.writer));
+    try testing.expectEqual(@as(usize, 4), runner.failed_line);
+    // shot and quit come back to the window.
+    runner = .{ .lines = &.{ "shot a.png", "quit" } };
+    try testing.expectEqualStrings("a.png", (try runner.tick(&v, a, &out.writer)).shot);
+    try testing.expectEqual(fac.view.Runner.Step.quit, try runner.tick(&v, a, &out.writer));
 }

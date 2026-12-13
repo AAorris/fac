@@ -418,6 +418,45 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
     };
 }
 
+/// Where each machine of `block` stands on `f`, in row order: whole
+/// centimeters from the floor's north-west corner, x east and y south as
+/// its cells, on the floor (z 0). Laid out facing west to east, the row
+/// runs north to south past the input manifolds, a machine's middle every
+/// `pitch_cm`; the floor's turn toward `f.in` turns the row and every yaw
+/// with it. The caller owns the slice.
+pub fn placements(arena: Allocator, f: Floor, block: Block) Allocator.Error![]const space.Placement {
+    const turns = floor.Side.west.turnsTo(f.in);
+    // The block's size before the floor turned.
+    var width = block.at.width * cell_cm;
+    var height = block.at.height * cell_cm;
+    if (turns % 2 == 1) std.mem.swap(i64, &width, &height);
+    const result = try arena.alloc(space.Placement, block.machines);
+    for (result, 0..) |*p, k| {
+        var at: space.Vec3 = .{
+            .x = lanes(block.inputs) * cell_cm + @divExact(block.depth_cm, 2),
+            .y = @as(i64, @intCast(k)) * block.pitch_cm + @divExact(block.pitch_cm, 2),
+            .z = 0,
+        };
+        // A quarter turn clockwise, as `floor` turns the whole floor: the
+        // block's west side becomes its north side.
+        var w = width;
+        var h = height;
+        for (0..turns) |_| {
+            // A new value, not `at = .{ ... }`, which would write `x`
+            // before it reads it for `y`.
+            const turned: space.Vec3 = .{ .x = h - at.y, .y = at.x, .z = 0 };
+            at = turned;
+            std.mem.swap(i64, &w, &h);
+        }
+        p.* = .{
+            .machine = block.machine,
+            .at = at.add(.{ .x = block.at.x * cell_cm, .y = block.at.y * cell_cm, .z = 0 }),
+            .yaw = yaw.turned(turns),
+        };
+    }
+    return result;
+}
+
 /// Where a flow to `consumer` ends: its block, or, for a goal, the output
 /// terminal of that goal's item, made the first time.
 fn consumerEnd(arena: Allocator, consumer: anytype, outputs: *std.ArrayList(Terminal), item: ItemIndex, amount: Rational) Error!End {

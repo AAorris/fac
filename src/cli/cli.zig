@@ -3265,6 +3265,17 @@ const FloorSnapshot = struct {
         /// with one tap a machine.
         inputs: []const PortRow,
         outputs: []const PortRow,
+        /// Where each machine stands, in row order (`floor_plan.placements`).
+        placements: []const PlacementRow = &.{},
+    };
+
+    /// A machine's middle, in meters from the floor's north-west corner, x
+    /// east and y south as the cells; and which way it faces, in degrees,
+    /// quarter turns only, a quarter taking east to south.
+    const PlacementRow = struct {
+        x_m: Rational,
+        y_m: Rational,
+        yaw_degrees: u16,
     };
 
     const PortRow = struct {
@@ -5140,6 +5151,16 @@ const Session = struct {
                 .at = block.at,
                 .inputs = try floorPorts(arena, c, block.inputs),
                 .outputs = try floorPorts(arena, c, block.outputs),
+                .placements = placements: {
+                    const placed = try floor_plan.placements(arena, laid, block);
+                    const rows = try arena.alloc(FloorSnapshot.PlacementRow, placed.len);
+                    for (rows, placed) |*placement, p| placement.* = .{
+                        .x_m = Rational.init(p.at.x, map_point.cm_per_meter) catch return session.fail(tooBig(parsed)),
+                        .y_m = Rational.init(p.at.y, map_point.cm_per_meter) catch return session.fail(tooBig(parsed)),
+                        .yaw_degrees = @as(u16, @backingInt(p.yaw)) * 90,
+                    };
+                    break :placements rows;
+                },
             };
         }
         const belts = try arena.alloc(FloorSnapshot.BeltRow, laid.belts.len);

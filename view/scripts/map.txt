@@ -1,0 +1,18 @@
+# Check 1: the map's nodes; a click sets the factory's origin, a radius
+# shows the nodes in reach, and save logs both to the state.
+size 1280 720
+scene map
+settle
+shot shots/map-whole.png
+camera look -60,000 / -212,000
+camera dist 1600
+camera orbit 20 55
+settle
+# The middle of the screen is the point the camera looks at.
+click 639.5 359.5
+radius 400
+wait 2
+shot shots/map-origin.png
+save
+dump
+quit

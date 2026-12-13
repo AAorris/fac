@@ -17,7 +17,19 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const update_golden = b.option(bool, "update-golden", "Rewrite e2e golden files from the current output") orelse false;
 
-    const fac_module = facModule(b, target, optimize);
+    // Named, so a package that depends on fac (`view/`, fac-view) imports
+    // the same `fac` and `dataset` modules the binary does.
+    const fac_module = b.addModule("fac", .{
+        .root_source_file = b.path("src/fac.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const dataset_module = b.addModule("dataset", .{
+        .root_source_file = b.path("src/data/dataset.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    dataset_module.addImport("fac", fac_module);
     const exe = facExe(b, fac_module, target, optimize);
     b.installArtifact(exe);
 

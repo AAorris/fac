@@ -60,7 +60,7 @@ cases, and its properties are tested.
 | 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; machines are checked against the tier from a table fac owns until step 4; recipe unlocks wait for step 4 |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, power, and the tier for the plan's machines; recipe unlocks wait for step 4 |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
-| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | Started: machine sizes, space's observations, `fac layout` (rows, grids, pairs, floors), and floor plans of a plan (`fac layout floor`) |
+| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | Started: machine sizes, space's observations, `fac layout` (rows, grids, pairs, floors), floor plans of a plan (`fac layout floor`), where each machine stands on them, and fac-view, a window on the map and a floor |
 
 ### Why step 3 comes before any planner
 
@@ -399,6 +399,21 @@ from them, and `fac layout` to show them (`src/space/`).
   blocks, sizes for sinks and storage, and changing a committed plan's
   picks in place (undo, then commit again).
 
+- **Where machines stand on a floor**: `floor_plan.placements` gives each
+  machine's middle and yaw, turned with the floor, and `layout floor
+  --json` gives them as `placements`. Tested on every item in the game and
+  every pair of sides: each machine's box inside its block, none
+  overlapping.
+- **fac-view** (`src/view/`, and its window in `view/`): the map's nodes
+  in 3D, a click for the origin, a radius showing the nodes in reach, and
+  save through `fac state`; and a floor as fac laid it out, drawn from
+  `layout floor --json`. It asks the dataset for facts and the CLI for
+  answers, so it shows what an agent reads. Every input is a text command,
+  so a script drives it as a person does and it writes PNGs and JSON
+  dumps: an agent with no screen checks it under a virtual display. Not
+  yet: terrain or map imagery, choosing goals in the window, editing a
+  floor, and the plan's flow beside the floor.
+
 Next comes each machine's port positions, which no public source gives,
 so a floor's manifolds sit on real ports, then denser floors (blocks
 sharing a column's height, shorter channels).
@@ -484,7 +499,9 @@ These rules hold for every change. Cite their IDs in plans and reviews.
   rounded (`src/cli/json.zig`). Two exceptions, both whole centimeters so
   distances compare exactly in integers: map positions, rounded once when
   mapdata.json is decoded (`Position` in `src/catalog/map.zig`), and
-  machine sizes (`machine_sizes` in `src/catalog/catalog.zig`).
+  machine sizes (`machine_sizes` in `src/catalog/catalog.zig`). fac-view
+  draws with floats, which only place pixels; a point picked on its map
+  is rounded to the centimeter once, as a map position is.
 - **Q1.2** Outside bytes never crash or hang fac. `docs.json`, command-line
   arguments, the player's state log, and any future input file are decoded
   with bounds and return errors with context. Every decoder of outside bytes has a property test that
@@ -517,7 +534,9 @@ These rules hold for every change. Cite their IDs in plans and reviews.
 - **Q4.1** Dependencies point one way: `core` ← `catalog` ← `docs`,
   `mapdata`, `resolve`, and `state` ← `plan` ← `cli` ← `main.zig`;
   `space` depends on `core` and `catalog` only; `floor` depends on
-  nothing of fac's, and `plan`'s floor plan on `floor` and `space`.
+  nothing of fac's, and `plan`'s floor plan on `floor` and `space`;
+  `view` sits beside `cli` and calls it, and only fac-view's window
+  (`view/`) imports `view`.
   `catalog` never parses bytes; decoders never print and never import each
   other; `cli` never decodes a file's format itself: it reads and appends
   the state log's bytes, and `state` decodes them.

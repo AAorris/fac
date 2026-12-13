@@ -228,6 +228,44 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 
 Cases: `layout-floor`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
 
+## The view: the map and a floor in 3D
+
+fac-view is a window on fac: the map's nodes as columns (color by resource,
+height by purity), where a click sets your factory's origin, a radius ring
+lights the nodes in reach, and saving logs both to your state; and a plan's
+floor from `fac layout floor`, its machines as boxes where fac placed them,
+belts as ribbons, inputs and outputs as posts on their sides. It draws what
+fac answers and lays nothing out itself. A script of commands drives it the
+same way the mouse does, and it writes PNGs, so an agent with no screen can
+play it under a virtual display.
+
+It is its own package, `view/`, so building fac needs nothing new. Play it
+from `view/`:
+
+```text
+$ zig build run
+```
+
+Left drag orbits, right drag pans, the wheel zooms, a click sets the
+origin, `[` and `]` change the radius, `S` saves, `F` frames the scene,
+`T` looks straight down, `F12` writes a PNG, `Esc` quits. Then the two
+checks, as scripts, with their PNGs in `view/zig-out/shots`:
+
+```text
+$ zig build shots
+fac-view: wrote shots/map-whole.png
+fac-view: wrote shots/map-origin.png
+{"scene":"map",...,"origin":"-60,000 / -212,000","radius_m":400,"in_reach":[...],...,"message":"logged origin -60,000 / -212,000; logged radius 400"}
+fac-view: wrote shots/floor.png
+fac-view: wrote shots/floor-top.png
+{"scene":"floor",...,"floor":{"command":"layout floor rip 5 --pass iron ore",...,"outputs":[{"item":"Reinforced Iron Plate","per_minute":5,...},{"item":"Iron Ore","per_minute":60,"surplus":true,"passed_per_minute":60}],...}}
+```
+
+Read `view/scripts/map.txt` and `floor.txt` for the commands, and
+`docs/agents.md` (fac-view) for each one and the dump. Tested without a
+window by the view tests in `src/dataset_test.zig` and the unit tests in
+`src/view/`.
+
 ## Byproducts: recycle, export, or sink
 
 Each factory decides what to do with each byproduct. By default fac
