@@ -28,7 +28,7 @@ It runs, in one command:
 | `zig fmt --check` | `build.zig`, `src/`, `tests/`, `bench/` are formatted. Fix with `zig fmt src build.zig tests bench`. |
 | build | `zig-out/bin/fac` and `zig-out/bin/fac-docs` compile, and the docs processor ran on `docs.json`. |
 | `zig build test` | Unit tests, property tests, and the real-dataset invariants in `src/dataset_test.zig`. |
-| `zig build e2e` | The built `fac` reproduces every transcript in `tests/e2e/golden/` byte for byte. |
+| `zig build e2e` | The built `fac` reproduces every transcript in `tests/e2e/golden/` byte for byte; and, run by a shell (cmd or sh), it appends to a log it shares and reads stdin from where the shell left it. |
 
 It must exit 0. If Zig is missing, it is installed with
 `winget install --id zig.zig --version 0.17.1 --exact` (ask first: it is a

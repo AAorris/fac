@@ -73,7 +73,7 @@ var record_buffer: [4 * 1024]u8 = undefined;
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);
-    var stderr = std.Io.File.stderr().writer(init.io, &stderr_buffer);
+    var stderr = std.Io.File.stderr().writerStreaming(init.io, &stderr_buffer);
     const cwd = std.Io.Dir.cwd();
 
     // fac-view's own flags come out; the rest are fac's.
@@ -143,7 +143,7 @@ pub fn main(init: std.process.Init) !u8 {
         .in = .{ .data = &dataset, .io = init.io, .dir = cwd },
         .s = undefined,
         .runner = if (options.script_path != null) .{ .lines = lines } else null,
-        .stdout = std.Io.File.stdout().writer(init.io, &stdout_buffer),
+        .stdout = std.Io.File.stdout().writerStreaming(init.io, &stdout_buffer),
         .stderr = stderr,
         .frame_arena = .init(init.gpa),
     };
@@ -205,7 +205,7 @@ pub fn main(init: std.process.Init) !u8 {
 }
 
 fn readStdin() void {
-    var reader = std.Io.File.stdin().reader(app.io, &stdin_buffer);
+    var reader = std.Io.File.stdin().readerStreaming(app.io, &stdin_buffer);
     while (true) {
         const typed = reader.interface.takeDelimiter('\n') catch return orelse return; // stdin ended or failed: the window goes on
         const copy = app.gpa.dupe(u8, typed) catch return;

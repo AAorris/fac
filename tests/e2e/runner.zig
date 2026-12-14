@@ -51,7 +51,7 @@ pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
     var stdout_buffer: [4096]u8 = undefined;
-    var stdout_writer = std.Io.File.stdout().writer(io, &stdout_buffer);
+    var stdout_writer = std.Io.File.stdout().writerStreaming(io, &stdout_buffer);
     const out = &stdout_writer.interface;
     defer out.flush() catch {}; // The exit code still reports the result.
 
@@ -153,13 +153,15 @@ pub fn main(init: std.process.Init) !u8 {
         if (feature_map) |path| _ = try checkFeatureMap(arena, io, out, cases, path);
         return 0;
     }
+    const stream_failures = try checkSharedStreams(arena, io, out, work, fac_path);
     var quote_failures: usize = 0;
     for (quoting.items) |path| quote_failures += try checkQuotes(arena, io, out, golden_dir, cases, path);
     const map_failures = if (feature_map) |path| try checkFeatureMap(arena, io, out, cases, path) else 0;
     if (failures > 0) try out.print("e2e: {d} of {d} cases failed\n", .{ failures, cases.len });
+    if (stream_failures > 0) try out.print("e2e: {d} shared stream checks failed\n", .{stream_failures});
     if (quote_failures > 0) try out.print("e2e: {d} quoted lines are not in their golden files\n", .{quote_failures});
     if (map_failures > 0) try out.print("e2e: the feature map has {d} problems\n", .{map_failures});
-    if (failures + quote_failures + map_failures > 0) return 1;
+    if (failures + stream_failures + quote_failures + map_failures > 0) return 1;
     return 0;
 }
 
@@ -341,6 +343,72 @@ fn runCase(arena: std.mem.Allocator, io: std.Io, work: std.Io.Dir, fac_path: []c
         try writeFileText(w, try dir.readFileAlloc(io, name, arena, .limited(max_output_bytes)));
     }
     return transcript.written();
+}
+
+/// fac's streams as a shell hands them over when one file takes several
+/// commands' output (`{ echo a; fac version; } > log`) and stdin is a file
+/// the shell has read part of. The cases run fac on pipes, which cannot
+/// seek, so they never see this. fac writes where the file has got to,
+/// never over it from the start, and reads stdin from where it stands.
+/// A shell runs it, cmd on Windows and sh elsewhere: Zig's spawn on
+/// Windows opens a passed file anew, at offset 0, so it cannot stand in.
+/// Returns the number of failures, each written to `out`.
+fn checkSharedStreams(arena: std.mem.Allocator, io: std.Io, out: *std.Io.Writer, work: std.Io.Dir, fac_path: []const u8) !usize {
+    var dir = try work.createDirPathOpen(io, "shared-streams", .{});
+    defer dir.close(io);
+
+    // What each command writes, read through pipes.
+    const version = try runFac(arena, io, dir, fac_path, &.{"version"});
+    const missing = try runFac(arena, io, dir, fac_path, &.{ "item", "zzz-no-such-item" });
+
+    const windows = @import("builtin").os.tag == .windows;
+    // cmd's `set /p` reads one line only when it ends in CRLF.
+    try dir.writeFile(io, .{ .sub_path = "in.txt", .data = if (windows) "radius 999\r\nradius 400\r\n" else "radius 999\nradius 400\n" });
+    const script = if (windows) try arena.print(
+        "@echo off\r\n" ++
+            "(echo before& \"{0s}\" version& \"{0s}\" item zzz-no-such-item) > log.txt 2>&1\r\n" ++
+            "(set /p first=& \"{0s}\" map) < in.txt > map.txt 2>&1\r\n",
+        .{fac_path},
+    ) else try arena.print(
+        "{{ echo before; '{0s}' version; '{0s}' item zzz-no-such-item; }} > log.txt 2>&1\n" ++
+            "{{ read -r first; '{0s}' map; }} < in.txt > map.txt 2>&1\n",
+        .{fac_path},
+    );
+    const script_name = if (windows) "streams.cmd" else "streams.sh";
+    try dir.writeFile(io, .{ .sub_path = script_name, .data = script });
+    // `.\`: cmd may not look in the current directory for a bare name.
+    const shell: []const []const u8 = if (windows) &.{ "cmd.exe", "/d", "/c", ".\\" ++ script_name } else &.{ "sh", script_name };
+    // Earlier runs' files would pass for this run's.
+    for ([_][]const u8{ "log.txt", "map.txt" }) |name| dir.deleteFile(io, name) catch |err| switch (err) {
+        error.FileNotFound => {},
+        else => return err,
+    };
+    const ran = try std.process.run(arena, io, .{
+        .argv = shell,
+        .cwd = .{ .dir = dir },
+        .stdout_limit = .limited(max_output_bytes),
+        .stderr_limit = .limited(max_output_bytes),
+    });
+
+    var failures: usize = 0;
+    const log = readOrEmpty(arena, io, dir, "log.txt");
+    const fac_part = try std.mem.concat(arena, u8, &.{ version.stdout, missing.stderr });
+    if (!std.mem.startsWith(u8, log, "before") or !std.mem.endsWith(u8, log, fac_part)) {
+        try out.print("FAIL shared streams: fac wrote over a log it shares; want 'before', then:\n{s}--- the log:\n{s}--- the shell said:\n{s}{s}---\n", .{ fac_part, log, ran.stdout, ran.stderr });
+        failures += 1;
+    }
+    const map = readOrEmpty(arena, io, dir, "map.txt");
+    if (std.mem.indexOf(u8, map, "radius 999") != null or std.mem.indexOf(u8, map, "radius 400 m") == null) {
+        try out.print("FAIL shared streams: fac map read stdin from its start, not where the shell left it; it wrote:\n{s}--- the shell said:\n{s}{s}---\n", .{ map, ran.stdout, ran.stderr });
+        failures += 1;
+    }
+    return failures;
+}
+
+/// A file the shell should have written, or "" when it did not: the check
+/// then fails and says what the shell said.
+fn readOrEmpty(arena: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, name: []const u8) []const u8 {
+    return dir.readFileAlloc(io, name, arena, .limited(max_output_bytes)) catch "";
 }
 
 fn runFac(arena: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, fac_path: []const u8, args: []const []const u8) !std.process.RunResult {
