@@ -273,7 +273,8 @@ exit: 0
         "--byproduct",
         "--pass",
         "--in",
-        "--out"
+        "--out",
+        "--design"
       ],
       "example": "fac state commit rip 5 --state example.state --json"
     },
@@ -340,6 +341,39 @@ exit: 0
       "example": "fac state log --state example.state --json"
     },
     {
+      "name": "map",
+      "usage": "map",
+      "summary": "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands",
+      "query": null,
+      "flags": [
+        "--json",
+        "--state",
+        "--ui",
+        "--script",
+        "--record"
+      ],
+      "example": "fac map --state example.state --json"
+    },
+    {
+      "name": "design",
+      "usage": "design <file> [<item> <rate> ...]",
+      "summary": "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state",
+      "query": "<file> [<item> <rate> ...]",
+      "flags": [
+        "--json",
+        "--state",
+        "--ui",
+        "--script",
+        "--record",
+        "--export",
+        "--byproduct",
+        "--pass",
+        "--in",
+        "--out"
+      ],
+      "example": "fac design example.design rip 5 --pass \"iron ore\" --state example.state --json"
+    },
+    {
       "name": "help",
       "usage": "help",
       "summary": "Show this help",
@@ -394,6 +428,8 @@ exit: 0
         "state undo",
         "state show",
         "state log",
+        "map",
+        "design",
         "help",
         "version"
       ]
@@ -474,7 +510,9 @@ exit: 0
         "state free",
         "state undo",
         "state show",
-        "state log"
+        "state log",
+        "map",
+        "design"
       ]
     },
     {
@@ -538,7 +576,8 @@ exit: 0
       "commands": [
         "layout floor",
         "state commit",
-        "state built"
+        "state built",
+        "design"
       ]
     },
     {
@@ -548,7 +587,8 @@ exit: 0
       "commands": [
         "layout floor",
         "state commit",
-        "state built"
+        "state built",
+        "design"
       ]
     },
     {
@@ -559,7 +599,8 @@ exit: 0
         "plan",
         "layout floor",
         "state commit",
-        "state built"
+        "state built",
+        "design"
       ]
     },
     {
@@ -570,7 +611,8 @@ exit: 0
         "plan",
         "layout floor",
         "state commit",
-        "state built"
+        "state built",
+        "design"
       ]
     },
     {
@@ -581,7 +623,43 @@ exit: 0
         "plan",
         "layout floor",
         "state commit",
-        "state built"
+        "state built",
+        "design"
+      ]
+    },
+    {
+      "name": "--design",
+      "value": "<file>",
+      "help": "commit what this design file says, in place of goals and flags (see 'design')",
+      "commands": [
+        "state commit"
+      ]
+    },
+    {
+      "name": "--ui",
+      "value": null,
+      "help": "open the session in fac-view's window too: what you do there is typed here as commands",
+      "commands": [
+        "map",
+        "design"
+      ]
+    },
+    {
+      "name": "--script",
+      "value": "<file>",
+      "help": "run these commands, one a line, then end (with --ui, the window stays open)",
+      "commands": [
+        "map",
+        "design"
+      ]
+    },
+    {
+      "name": "--record",
+      "value": "<file>",
+      "help": "write each command done to this file, the camera as where it ended: a script that replays the session",
+      "commands": [
+        "map",
+        "design"
       ]
     }
   ],

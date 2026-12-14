@@ -22,6 +22,8 @@ const space = @import("../space/space.zig");
 const floor = @import("../floor/floor.zig");
 const floor_plan = plan.floor_plan;
 const json_out = @import("json.zig");
+const view = @import("../view/view.zig");
+const session_mod = @import("../session/session.zig");
 /// What follows a JSON field's name to name its exact fraction: `per_minute_fraction`.
 pub const fraction_suffix = json_out.fraction_suffix;
 
@@ -43,9 +45,38 @@ pub const Context = struct {
     io: std.Io,
     /// Where a relative `--state` path, and the default log, are found.
     dir: std.Io.Dir,
+    /// What `fac map` and `fac design` read lines from, when no script is
+    /// given; null reads none.
+    stdin: ?*std.Io.Reader = null,
+    /// Whether stdin is a person at a terminal: a session asks for lines.
+    interactive: bool = false,
+    /// For a session, which lives longer than one command.
+    gpa: Allocator = std.heap.page_allocator,
 };
 
 pub const Error = Writer.Error || Allocator.Error || Rational.Error;
+
+/// Runs fac in this process for a session or fac-view (`view.Fac`): every
+/// answer they show is the CLI's own.
+pub const InProcess = struct {
+    data: *const catalog.Dataset,
+    io: std.Io,
+    dir: std.Io.Dir,
+
+    /// The runner. `in` must outlive it.
+    pub fn fac(in: *const InProcess) view.Fac {
+        return .{ .context = in, .runFn = runIn };
+    }
+
+    fn runIn(context: *const anyopaque, arena: Allocator, args: []const [:0]const u8, stdout: *Writer, stderr: *Writer) view.Fac.Error!u8 {
+        const in: *const InProcess = @ptrCast(@alignCast(context));
+        return run(.{ .arena = arena, .stdout = stdout, .stderr = stderr, .data = in.data, .io = in.io, .dir = in.dir }, args) catch |err| switch (err) {
+            error.OutOfMemory => error.OutOfMemory,
+            error.WriteFailed => error.WriteFailed,
+            else => error.FacFailed,
+        };
+    }
+};
 
 /// Runs one fac command. `args` excludes the program name. Returns the exit
 /// code; an error means fac itself failed, such as a closed stdout.
@@ -74,7 +105,9 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
         .version => return render(ctx, parsed.json, VersionSnapshot{}),
         else => {},
     }
-    if (!parsed.json) return dispatch(ctx, parsed, null);
+    // A session answers line by line as it goes, and it and `state commit
+    // --design` write their own failures.
+    if (!parsed.json or parsed.command == .map or parsed.command == .design or (parsed.command == .state_commit and parsed.design_file != null)) return dispatch(ctx, parsed, null);
 
     // With --json, every diagnostic is held back; a failure becomes one
     // JSON object: the one the command gave, or its text wrapped. Other
@@ -119,10 +152,209 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .layout_row, .layout_grid, .layout_pair => session.showLayout(parsed),
         .layout_floor => session.showFloor(parsed),
         .plan => session.showPlan(parsed),
-        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_commit, .state_built, .state_free, .state_undo => session.logEvent(parsed),
+        .state_commit => if (parsed.design_file) |path| commitDesign(ctx, parsed, path) else session.logEvent(parsed),
+        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_free, .state_undo => session.logEvent(parsed),
+        .map, .design => openSession(ctx, parsed),
         .state_show => session.showState(parsed),
         .state_log => session.listEvents(parsed),
     };
+}
+
+// -------------------------------------------------------------- sessions
+
+/// `fac map` and `fac design`: a session (`src/session/`) that reads lines
+/// from the script or stdin, or with `--ui`, fac-view's window.
+fn openSession(ctx: Context, parsed: Parsed) Error!u8 {
+    if (parsed.ui) return launchView(ctx, parsed);
+    // Read the script before the session opens, so one that cannot be read
+    // fails before anything is printed or a new design file is made.
+    const script: ?[]const u8 = if (parsed.script_file) |path|
+        ctx.dir.readFileAlloc(ctx.io, path, ctx.arena, .limited(1 << 20)) catch |err|
+            return sessionFailure(ctx, parsed, try ctx.arena.print("cannot read {s}: {t}", .{ path, err }))
+    else
+        null;
+    const in: InProcess = .{ .data = ctx.data, .io = ctx.io, .dir = ctx.dir };
+    const options = try sessionOptions(ctx.arena, parsed);
+    var why: []const u8 = "";
+    var s = session_mod.Session.init(ctx.gpa, ctx.io, ctx.dir, ctx.data, in.fac(), options, ctx.stdout, ctx.arena, &why) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.WriteFailed => return error.WriteFailed,
+        error.Refused => return sessionFailure(ctx, parsed, why),
+        else => |e| return sessionFailure(ctx, parsed, try ctx.arena.print("cannot open {s}: {t}", .{ parsed.design_file orelse "the session", e })),
+    };
+    defer s.deinit();
+    const code = runSession(ctx, parsed, &s, script) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.WriteFailed => return error.WriteFailed,
+        else => |e| return sessionFailure(ctx, parsed, try ctx.arena.print("the session stopped: {t}", .{e})),
+    };
+    try ctx.stdout.flush();
+    return code;
+}
+
+fn runSession(ctx: Context, parsed: Parsed, s: *session_mod.Session, script: ?[]const u8) !u8 {
+    var record_buffer: [4096]u8 = undefined;
+    var record_file: ?std.Io.File = null;
+    var record: std.Io.File.Writer = undefined;
+    if (parsed.record_file) |path| {
+        record_file = try ctx.dir.createFile(ctx.io, path, .{});
+        record = record_file.?.writer(ctx.io, &record_buffer);
+        // What the recording starts from: replay it with the same command,
+        // `--script` in place of `--record`.
+        try record.interface.writeAll("# recorded from: fac");
+        for (parsed.args) |arg| {
+            if (std.mem.findAny(u8, arg, " '\"") != null) try record.interface.print(" '{s}'", .{arg}) else try record.interface.print(" {s}", .{arg});
+        }
+        try record.interface.writeByte('\n');
+        s.startRecording(&record.interface);
+    }
+    defer if (record_file) |file| {
+        record.interface.flush() catch {}; // what was recorded is all there is to keep
+        file.close(ctx.io);
+    };
+    if (script) |text| {
+        const path = parsed.script_file.?; // script is read from it
+        var lines: std.ArrayList([]const u8) = .empty;
+        var it = std.mem.splitScalar(u8, text, '\n');
+        while (it.next()) |line| try lines.append(ctx.arena, line);
+        s.echo = true;
+        return s.runScript(lines.items, path, ctx.stdout, ctx.stderr);
+    }
+    if (ctx.stdin) |reader| try s.repl(reader, ctx.stdout, ctx.interactive and !parsed.json);
+    return exit_ok;
+}
+
+/// What a session's command line asks for, as `src/session/` takes it.
+fn sessionOptions(arena: Allocator, parsed: Parsed) Allocator.Error!session_mod.Options {
+    const Command_ = view.command.Command;
+    var decisions: std.ArrayList(Command_) = .empty;
+    if (parsed.command == .design) {
+        if (parsed.goal_words.len > 0) {
+            var words: std.ArrayList([]const u8) = .empty;
+            var it = std.mem.tokenizeScalar(u8, parsed.goal_words, ' ');
+            while (it.next()) |word| try words.append(arena, word);
+            try decisions.append(arena, .{ .goal = words.items });
+        }
+        for (parsed.passes) |item| try decisions.append(arena, .{ .pass = item });
+        for (parsed.byproducts) |pick| {
+            var buffer: [32]u8 = undefined;
+            const handling = pick.handling.text(&buffer);
+            try decisions.append(arena, if (std.mem.eql(u8, handling, "export")) .{ .@"export" = pick.item } else .{ .byproduct = try arena.print("{s}={s}", .{ pick.item, handling }) });
+        }
+        if (parsed.in) |text| try decisions.append(arena, .{ .in = view.command.parseSide(text).? }); // checked in parse
+        if (parsed.out) |text| try decisions.append(arena, .{ .out = view.command.parseSide(text).? });
+    }
+    return .{
+        .kind = if (parsed.command == .design) .design else .map,
+        .design_path = parsed.design_file,
+        .decisions = decisions.items,
+        .state_path = parsed.state_file,
+        .script_path = parsed.script_file,
+        .record_path = parsed.record_file,
+        .json = parsed.json,
+        .ui = parsed.ui,
+    };
+}
+
+/// For fac-view: reads `map` or `design` arguments as fac does. Null, with
+/// `message` set, on a usage error or another command.
+pub fn parseSession(arena: Allocator, args: []const [:0]const u8, message: *[]const u8) Allocator.Error!?session_mod.Options {
+    var usage_error: UsageError = undefined;
+    const parsed = parse(arena, args, &usage_error) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Usage => {
+            message.* = try arena.print("{f}", .{usage_error});
+            return null;
+        },
+    };
+    if (parsed.command != .map and parsed.command != .design) {
+        message.* = "fac-view opens a session: map, or design <file> [<item> <rate> ...]";
+        return null;
+    }
+    return try sessionOptions(arena, parsed);
+}
+
+fn sessionFailure(ctx: Context, parsed: Parsed, message: []const u8) Error!u8 {
+    const failure: Failure = .{ .@"error" = .failed, .message = message, .exit_code = exit_failed };
+    return failure.write(ctx.stderr, parsed.json);
+}
+
+/// `--ui`: runs fac-view, found beside fac or on PATH, with the same
+/// arguments, and answers with its exit code. fac itself draws nothing.
+fn launchView(ctx: Context, parsed: Parsed) Error!u8 {
+    const name = if (builtin.os.tag == .windows) "fac-view.exe" else "fac-view";
+    var argv: std.ArrayList([]const u8) = .empty;
+    try argv.append(ctx.arena, name);
+    for (parsed.args) |arg| try argv.append(ctx.arena, arg);
+    try ctx.stdout.flush();
+    try ctx.stderr.flush();
+    var candidates: std.ArrayList([]const u8) = .empty;
+    if (std.process.executableDirPathAlloc(ctx.io, ctx.arena)) |dir| {
+        try candidates.append(ctx.arena, try std.Io.Dir.path.join(ctx.arena, &.{ dir, name }));
+    } else |_| {} // with no path of its own, fac looks on PATH only
+    try candidates.append(ctx.arena, name);
+    for (candidates.items) |exe| {
+        argv.items[0] = exe;
+        var child = std.process.spawn(ctx.io, .{ .argv = argv.items }) catch |err| switch (err) {
+            error.FileNotFound, error.AccessDenied, error.InvalidExe => continue,
+            else => |e| return sessionFailure(ctx, parsed, try ctx.arena.print("cannot start {s}: {t}", .{ exe, e })),
+        };
+        const term = child.wait(ctx.io) catch |err| return sessionFailure(ctx, parsed, try ctx.arena.print("lost fac-view: {t}", .{err}));
+        return switch (term) {
+            .exited => |code| code,
+            else => exit_failed,
+        };
+    }
+    return sessionFailure(ctx, parsed, "fac-view not found beside fac or on PATH: build it in view/ ('cd view' then 'zig build'), which puts fac and fac-view side by side in view/zig-out/bin");
+}
+
+/// `fac state commit --design <file>`: `state commit` with the design's
+/// goals and choices. A design placed elsewhere than your origin is a
+/// failure: one command logs one event, and the place names the factory.
+fn commitDesign(ctx: Context, parsed: Parsed, path: []const u8) Error!u8 {
+    const text = ctx.dir.readFileAlloc(ctx.io, path, ctx.arena, .limited(1 << 20)) catch |err|
+        return sessionFailure(ctx, parsed, try ctx.arena.print("cannot read {s}: {t}", .{ path, err }));
+    var bad: usize = 0;
+    const log = session_mod.design.parseFile(ctx.arena, text, &bad) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return sessionFailure(ctx, parsed, try ctx.arena.print("{s} line {d} is not a decision; fix it and commit again", .{ path, bad })),
+    };
+    const d = session_mod.design.replay(ctx.arena, log) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.NothingToUndo => unreachable, // parseFile checked the undos
+    };
+    if (d.goal.len == 0) return sessionFailure(ctx, parsed, try ctx.arena.print("nothing to commit: {s} has no goal yet", .{path}));
+    var words: std.ArrayList([:0]const u8) = .empty;
+    if (parsed.state_file) |file| try words.appendSlice(ctx.arena, &.{ "--state", try ctx.arena.dupeSentinel(u8, file, 0) });
+    if (d.place) |place| {
+        // The state's origin, as `state show --json` gives it.
+        var show_out: Writer.Allocating = .init(ctx.arena);
+        var show_err: Writer.Allocating = .init(ctx.arena);
+        var show_args: std.ArrayList([:0]const u8) = .empty;
+        try show_args.appendSlice(ctx.arena, &.{ "state", "show", "--json" });
+        try show_args.appendSlice(ctx.arena, words.items);
+        var quiet = ctx;
+        quiet.stdout = &show_out.writer;
+        quiet.stderr = &show_err.writer;
+        if (try run(quiet, show_args.items) != exit_ok) {
+            try ctx.stderr.writeAll(show_err.written());
+            return exit_failed;
+        }
+        const Shown = struct { origin: ?struct { x: i32, y: i32 } = null };
+        const shown = std.json.parseFromSliceLeaky(Shown, ctx.arena, show_out.written(), .{ .ignore_unknown_fields = true }) catch Shown{};
+        const here = if (shown.origin) |o| MapPoint{ .x = o.x, .y = o.y } else null;
+        if (here == null or here.?.x != place.x or here.?.y != place.y) {
+            return sessionFailure(ctx, parsed, try ctx.arena.print("{s} places the factory at {f}, but your origin is {s}: log it first with fac state origin \"{f}\", as a place names its factory, then commit", .{
+                path, place, if (here) |h| try ctx.arena.print("{f}", .{h}) else "not set", place,
+            }));
+        }
+    }
+    var args: std.ArrayList([:0]const u8) = .empty;
+    try args.appendSlice(ctx.arena, &.{ "state", "commit" });
+    for (try d.args(ctx.arena)) |word| try args.append(ctx.arena, try ctx.arena.dupeSentinel(u8, word, 0));
+    try args.appendSlice(ctx.arena, words.items);
+    if (parsed.json) try args.append(ctx.arena, "--json");
+    return run(ctx, args.items);
 }
 
 // ------------------------------------------------------------- arguments
@@ -160,6 +392,8 @@ const Command = enum {
     state_undo,
     state_show,
     state_log,
+    map,
+    design,
 
     /// The kind of event a `state` command logs, if it logs one.
     fn eventKind(command: Command) ?state.Kind {
@@ -191,11 +425,15 @@ const Flag = enum {
     @"export",
     byproduct,
     pass,
+    design,
+    ui,
+    script,
+    record,
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass => true,
-            .json, .alternate => false,
+            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .design, .script, .record => true,
+            .json, .alternate, .ui => false,
         };
     }
 
@@ -208,7 +446,8 @@ const Flag = enum {
     /// What the flag's value looks like in help, or null for a switch.
     fn placeholder(flag: Flag) ?[]const u8 {
         return switch (flag) {
-            .json, .alternate => null,
+            .json, .alternate, .ui => null,
+            .design, .script, .record => "<file>",
             .machine, .produces, .consumes, .resource => "<name or key>",
             .near => "\"<x> / <y>\"",
             .within => "<meters>",
@@ -249,6 +488,10 @@ const Flag = enum {
             .@"export" => "let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more",
             .byproduct => "where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more",
             .pass => "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
+            .design => "commit what this design file says, in place of goals and flags (see 'design')",
+            .ui => "open the session in fac-view's window too: what you do there is typed here as commands",
+            .script => "run these commands, one a line, then end (with --ui, the window stays open)",
+            .record => "write each command done to this file, the camera as where it ended: a script that replays the session",
         };
     }
 };
@@ -290,12 +533,14 @@ const specs = [_]Spec{
     .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --state example.state --json" },
     .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
     .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
-    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state, .@"export", .byproduct, .pass, .in, .out }, .example = "fac state commit rip 5 --state example.state --json" },
+    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state, .@"export", .byproduct, .pass, .in, .out, .design }, .example = "fac state commit rip 5 --state example.state --json" },
     .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .part, .@"export", .byproduct, .pass, .in, .out }, .example = "fac state built rip 5 --part screws --state example.state --json" },
     .{ .command = .state_free, .usage = "state free <item> <rate>", .summary = "Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first", .takes_query = true, .operand = state.expected(.free), .flags = &.{ .json, .state }, .example = "fac state free screws 60 --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
+    .{ .command = .map, .usage = "map", .summary = "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands", .flags = &.{ .json, .state, .ui, .script, .record }, .example = "fac map --state example.state --json" },
+    .{ .command = .design, .usage = "design <file> [<item> <rate> ...]", .summary = "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state", .takes_query = true, .operand = "a design file, then any goals, such as 'rip.design rip 5'", .flags = &.{ .json, .state, .ui, .script, .record, .@"export", .byproduct, .pass, .in, .out }, .example = "fac design example.design rip 5 --pass \"iron ore\" --state example.state --json" },
     .{ .command = .help, .usage = "help", .summary = "Show this help", .flags = &.{.json}, .example = "fac help --json" },
     .{ .command = .version, .usage = "version", .summary = "Show fac's version", .flags = &.{.json}, .example = "fac version --json" },
 };
@@ -321,7 +566,7 @@ fn flagLabel(comptime flag: Flag) []const u8 {
 /// command takes it is named once, as `state`.
 fn flagLine(comptime flag: Flag) []const u8 {
     comptime {
-        @setEvalBranchQuota(200000);
+        @setEvalBranchQuota(1_000_000);
         const commands = commandsTaking(flag);
         if (commands.len == specs.len) return flag.help();
         var line: []const u8 = "";
@@ -402,7 +647,7 @@ const help_column = blk: {
 };
 
 const help_text = blk: {
-    @setEvalBranchQuota(50000);
+    @setEvalBranchQuota(1_000_000);
     var text: []const u8 = "fac: an exact planner for Satisfactory factories\n\nUsage: " ++ usage_line ++ "\n\nCommands:\n";
     for (specs) |spec| text = text ++ std.fmt.comptimePrint("  {[0]s: <[1]}{[2]s}\n", .{ spec.usage, help_column, spec.summary });
     text = text ++ "\nFlags:\n";
@@ -544,6 +789,16 @@ const Parsed = struct {
     sides: floor.Options = .{},
     /// For `layout` commands: the arguments, read.
     layout: LayoutWords = .{},
+    /// `--design`, or for `fac design` its file.
+    design_file: ?[]const u8 = null,
+    ui: bool = false,
+    script_file: ?[]const u8 = null,
+    record_file: ?[]const u8 = null,
+    /// The arguments as given, for `--ui` to hand to fac-view.
+    args: []const [:0]const u8 = &.{},
+    /// For `fac design`: the goals' words as typed, before `query` becomes
+    /// the first goal's item.
+    goal_words: []const u8 = "",
 };
 
 /// What a `layout` command asks for, read from its words and flags. The
@@ -740,6 +995,11 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
                 usage_error.* = .{ .unexpected_argument = .{ .argument = arg, .command = command_name } };
                 return error.Usage;
             }
+            // `fac design <file> <goals>`: the first word is the file.
+            if (spec.command == .design and parsed.design_file == null) {
+                parsed.design_file = arg;
+                continue;
+            }
             if (words.items.len > 0) try words.append(arena, ' ');
             try words.appendSlice(arena, arg);
             continue;
@@ -808,22 +1068,43 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
                 try passes.append(arena, value.?);
                 break :repeatable false;
             },
+            .design => setValue(&parsed.design_file, value.?),
+            .ui => set(&parsed.ui),
+            .script => setValue(&parsed.script_file, value.?),
+            .record => setValue(&parsed.record_file, value.?),
         };
         if (repeated) {
             usage_error.* = .{ .repeated_flag = flag.name() };
             return error.Usage;
         }
     }
-    // `state built` with no goals logs the latest committed plan.
-    if (spec.takes_query and words.items.len == 0 and spec.command != .state_built) {
+    parsed.args = args;
+    // `state built` with no goals logs the latest committed plan, `state
+    // commit --design` what the file says, and `design <file>` opens it.
+    const commit_design = spec.command == .state_commit and parsed.design_file != null;
+    if (commit_design and words.items.len > 0) {
+        usage_error.* = .{ .unexpected_argument = .{ .argument = words.items, .command = "state commit --design" } };
+        return error.Usage;
+    }
+    const goals_optional = spec.command == .state_built or commit_design or (spec.command == .design and parsed.design_file != null);
+    if (spec.takes_query and words.items.len == 0 and !goals_optional) {
         usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
         return error.Usage;
     }
+    if (spec.command == .design and (parsed.in != null or parsed.out != null)) {
+        inline for (.{ "in", "out" }) |field| {
+            if (@field(parsed, field)) |text| _ = parseSide(text) orelse {
+                usage_error.* = .{ .invalid_value = .{ .flag = "--" ++ field, .value = text, .expected = "a side: north, east, south, or west" } };
+                return error.Usage;
+            };
+        }
+    }
     parsed.query = words.items;
+    parsed.goal_words = words.items;
     parsed.parts = parts.items;
     parsed.byproducts = byproducts.items;
     parsed.passes = passes.items;
-    if (spec.command == .plan or spec.command == .layout_floor or spec.command == .state_commit or spec.command == .state_free or (spec.command == .state_built and words.items.len > 0)) {
+    if (spec.command == .plan or spec.command == .layout_floor or (spec.command == .state_commit and !commit_design) or spec.command == .state_free or (spec.command == .state_built and words.items.len > 0) or (spec.command == .design and words.items.len > 0)) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
                 usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
@@ -937,6 +1218,7 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
     const label = switch (command) {
         .state_built => "state built rate",
         .state_commit => "state commit rate",
+        .design => "design rate",
         .state_free => "state free rate",
         .layout_floor => "layout floor rate",
         else => "plan rate",
@@ -6564,7 +6846,7 @@ test "help lists every command and flag in the spec table" {
     for (specs) |spec| try testing.expect(std.mem.find(u8, help_text, spec.usage) != null);
     for (std.enums.values(Flag)) |flag| try testing.expect(std.mem.find(u8, help_text, flag.name()) != null);
     // A group that takes a flag in every command is named once.
-    try testing.expectEqualStrings("plan, layout floor, state: the log to use (default fac.state)", comptime flagLine(.state));
+    try testing.expectEqualStrings("plan, layout floor, state, map, design: the log to use (default fac.state)", comptime flagLine(.state));
     try testing.expectEqualStrings("state show: replay only the first n events", comptime flagLine(.at));
     try testing.expectEqualStrings("recipes: only alternate recipes", comptime flagLine(.alternate));
 }

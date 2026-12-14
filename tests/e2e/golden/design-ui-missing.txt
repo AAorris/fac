@@ -1,0 +1,5 @@
+$ fac design rip.design rip 5 --ui
+exit: 1
+--- stdout
+--- stderr
+fac: fac-view not found beside fac or on PATH: build it in view/ ('cd view' then 'zig build'), which puts fac and fac-view side by side in view/zig-out/bin

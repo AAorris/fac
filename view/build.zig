@@ -49,17 +49,25 @@ pub fn build(b: *std.Build) void {
     run.addPassthruArgs();
     b.step("run", "Build and run fac-view").dependOn(&run.step);
 
+    // fac beside fac-view, so `fac map --ui` in zig-out/bin finds it.
+    b.installArtifact(fac_dep.artifact("fac"));
+
     // Each script runs in zig-out, so its shots land in zig-out/shots, with
-    // a state log of its own started empty each run, so nothing touches
-    // the player's log and a save logs the same every run.
+    // a state log (and a design file) of its own started empty each run,
+    // so nothing touches the player's and a save logs the same every run.
     const shots = b.step("shots", "Run scripts/*.txt with fac-view; PNGs land in zig-out/shots");
-    for ([_][]const u8{ "map", "floor" }) |name| {
+    for ([_]struct { name: []const u8, args: []const []const u8 }{
+        .{ .name = "map", .args = &.{"map"} },
+        .{ .name = "floor", .args = &.{"map"} },
+        .{ .name = "design", .args = &.{ "design", "shots/rip.design", "rip", "5", "--new-design" } },
+    }) |script| {
         const shot = b.addRunArtifact(exe);
         shot.setCwd(.{ .relative = .{ .base = .install_prefix } });
+        shot.addArgs(script.args);
         shot.addArg("--new-state");
-        _ = shot.addOutputFileArg2(b.fmt("{s}.state", .{name}), .{});
+        _ = shot.addOutputFileArg2(b.fmt("{s}.state", .{script.name}), .{});
         shot.addArg("--script");
-        shot.addFileArg2(b.path(b.fmt("scripts/{s}.txt", .{name})), .{});
+        shot.addFileArg2(b.path(b.fmt("scripts/{s}.txt", .{script.name})), .{});
         shot.has_side_effects = true;
         shot.step.dependOn(b.getInstallStep());
         shots.dependOn(&shot.step);

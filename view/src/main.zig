@@ -1,36 +1,43 @@
-//! fac-view's window: sokol draws what `fac.view.View` holds, and turns the
-//! mouse and keyboard into the same commands a script gives. Everything the
-//! view does lives in fac (`src/view/`); this file only wires a window to it.
+//! fac-view's window: sokol draws what a session (`fac.session`) holds, and
+//! turns the mouse and keyboard into the same command lines a person types
+//! or a script gives. Everything the session does lives in fac; this file
+//! only wires a window and the terminal to it.
 //!
-//!   fac-view [--state <path> | --new-state <path>] [--script <file>] [--record <file>]
+//!   fac-view map [--state <path>] [--script <file>] [--record <file>] [--json]
+//!   fac-view design <file> [<item> <rate> ...] [flags]
 //!
-//! A script runs a command a frame as the window draws (`src/view/
-//! command.zig` lists them); one that ends in `quit` closes the window, so
-//! a machine with no screen can run it under a virtual display.
+//! The arguments are `fac map` and `fac design`'s, and `fac ... --ui` runs
+//! fac-view with them. Lines typed on stdin run as the window draws, and
+//! what the window does is answered there as a line, so the terminal reads
+//! as a transcript. A script runs a command a frame; one that ends in
+//! `quit` closes the window, so a machine with no screen can run it under
+//! a virtual display.
 
 const std = @import("std");
 const fac = @import("fac");
 const dataset = @import("dataset").dataset;
 const c = @import("c");
 const view = fac.view;
+const Session = fac.session.Session;
 
 const usage =
-    \\usage: fac-view [--state <path> | --new-state <path>] [--script <file>] [--record <file>]
-    \\  --state <path>      the state log, as for fac (default fac.state)
+    \\usage: fac-view map [--state <path>] [--script <file>] [--record <file>] [--json]
+    \\       fac-view design <file> [<item> <rate> ...] [--pass <item>] [--in <side>] ... [same flags]
+    \\  The arguments are fac's: see 'fac help map' and 'fac help design'.
     \\  --new-state <path>  start this state log empty, replacing any log there,
     \\                      so a script that saves logs the same every run
-    \\  --script <file>  run these commands, one a line (see docs/agents.md)
-    \\  --record <file>  write each thing you do as a command line
+    \\  --new-design        start the design file empty, likewise
     \\
 ;
 
 const App = struct {
     gpa: std.mem.Allocator,
     io: std.Io,
-    v: view.View,
+    in: fac.cli.InProcess,
+    s: Session,
     runner: ?view.Runner = null,
     record: ?std.Io.File = null,
-    record_writer: ?std.Io.File.Writer = null,
+    record_writer: std.Io.File.Writer = undefined,
     stdout: std.Io.File.Writer,
     stderr: std.Io.File.Writer,
     frame_arena: std.heap.ArenaAllocator,
@@ -42,56 +49,78 @@ const App = struct {
     button: ?c.sapp_mousebutton = null,
     down_at: [2]f32 = .{ 0, 0 },
     moved: bool = false,
-    /// A shot asked for by key, taken after the next frame draws.
+    /// A shot asked for by key or stdin, taken after the next frame draws.
     pending_shot: ?[]const u8 = null,
     pending_shot_buffer: [256]u8 = undefined,
-    /// `--record`: the view's frame count when the last command was
-    /// written, so the record waits as many frames between commands.
-    recorded_at: u64 = 0,
+    /// Seconds since the files were last checked for changes.
+    since_poll: f64 = 0,
+    /// Lines typed on stdin, queued by the reader thread for the next frame.
+    typed: std.ArrayList([]u8) = .empty,
+    typed_mutex: std.Io.Mutex = .init,
+    /// Set when the window closed: the reader thread keeps no more lines.
+    closed: bool = false,
 };
+
+/// How often a session looks at the state log and design file.
+const poll_seconds = 0.5;
 
 var app: App = undefined;
 var stdout_buffer: [64 * 1024]u8 = undefined;
 var stderr_buffer: [4 * 1024]u8 = undefined;
+var stdin_buffer: [4 * 1024]u8 = undefined;
 var record_buffer: [4 * 1024]u8 = undefined;
 
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);
-    var state_path: ?[]const u8 = null;
-    var script_path: ?[]const u8 = null;
-    var record_path: ?[]const u8 = null;
     var stderr = std.Io.File.stderr().writer(init.io, &stderr_buffer);
+    const cwd = std.Io.Dir.cwd();
+
+    // fac-view's own flags come out; the rest are fac's.
+    var fac_args: std.ArrayList([:0]const u8) = .empty;
+    var new_design = false;
+    var new_state: ?[]const u8 = null;
     var i: usize = 1;
     while (i < args.len) : (i += 1) {
         const arg: []const u8 = args[i];
-        const value = if (i + 1 < args.len) args[i + 1] else null;
-        if (std.mem.eql(u8, arg, "--state") and value != null) {
-            state_path = value;
-        } else if (std.mem.eql(u8, arg, "--new-state") and value != null) {
-            state_path = value;
-            const empty = std.Io.Dir.cwd().createFile(init.io, value.?, .{ .truncate = true }) catch |err| {
-                try stderr.interface.print("fac-view: cannot start {s}: {t}\n", .{ value.?, err });
+        if (std.mem.eql(u8, arg, "--new-state") and i + 1 < args.len) {
+            i += 1;
+            new_state = args[i];
+            try fac_args.appendSlice(arena, &.{ "--state", args[i] });
+        } else if (std.mem.eql(u8, arg, "--new-design")) {
+            new_design = true;
+        } else if (std.mem.eql(u8, arg, "--ui") or std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            if (!std.mem.eql(u8, arg, "--ui")) {
+                try stderr.interface.writeAll(usage);
                 try stderr.interface.flush();
-                return 2;
-            };
-            empty.close(init.io);
-        } else if (std.mem.eql(u8, arg, "--script") and value != null) {
-            script_path = value;
-        } else if (std.mem.eql(u8, arg, "--record") and value != null) {
-            record_path = value;
-        } else {
-            try stderr.interface.writeAll(usage);
+                return 0;
+            }
+        } else try fac_args.append(arena, args[i]);
+    }
+    if (fac_args.items.len == 0) try fac_args.append(arena, "map");
+    var message: []const u8 = "";
+    const options = try fac.cli.parseSession(arena, fac_args.items, &message) orelse {
+        try stderr.interface.print("fac-view: {s}\n{s}", .{ message, usage });
+        try stderr.interface.flush();
+        return 2;
+    };
+    var emptied: std.ArrayList([]const u8) = .empty;
+    if (new_state) |path| try emptied.append(arena, path);
+    if (new_design) if (options.design_path) |path| try emptied.append(arena, path);
+    for (emptied.items) |path| {
+        if (std.Io.Dir.path.dirname(path)) |parent| cwd.createDirPath(init.io, parent) catch {}; // createFile names the failure
+        const empty = cwd.createFile(init.io, path, .{ .truncate = true }) catch |err| {
+            try stderr.interface.print("fac-view: cannot start {s}: {t}\n", .{ path, err });
             try stderr.interface.flush();
             return 2;
-        }
-        i += 1;
+        };
+        empty.close(init.io);
     }
 
     var lines: []const []const u8 = &.{};
     var size: [2]u32 = .{ 1280, 720 };
-    if (script_path) |path| {
-        const text = std.Io.Dir.cwd().readFileAlloc(init.io, path, arena, .limited(1 << 20)) catch |err| {
+    if (options.script_path) |path| {
+        const text = cwd.readFileAlloc(init.io, path, arena, .limited(1 << 20)) catch |err| {
             try stderr.interface.print("fac-view: cannot read {s}: {t}\n", .{ path, err });
             try stderr.interface.flush();
             return 2;
@@ -111,27 +140,47 @@ pub fn main(init: std.process.Init) !u8 {
     app = .{
         .gpa = init.gpa,
         .io = init.io,
-        .v = try view.View.init(init.gpa, init.io, &dataset, std.Io.Dir.cwd(), state_path),
-        .runner = if (script_path != null) .{ .lines = lines } else null,
+        .in = .{ .data = &dataset, .io = init.io, .dir = cwd },
+        .s = undefined,
+        .runner = if (options.script_path != null) .{ .lines = lines } else null,
         .stdout = std.Io.File.stdout().writer(init.io, &stdout_buffer),
         .stderr = stderr,
         .frame_arena = .init(init.gpa),
     };
-    defer app.v.deinit();
     defer app.frame_arena.deinit();
-    app.v.width = size[0];
-    app.v.height = size[1];
-    if (record_path) |path| {
-        app.record = try std.Io.Dir.cwd().createFile(init.io, path, .{});
+    var why: []const u8 = "";
+    app.s = Session.init(init.gpa, init.io, cwd, &dataset, app.in.fac(), options, &app.stdout.interface, arena, &why) catch |err| {
+        try app.stderr.interface.print("fac-view: {s}\n", .{if (err == error.Refused) why else @errorName(err)});
+        try app.stderr.interface.flush();
+        return 1;
+    };
+    defer app.s.deinit();
+    app.s.echo = true;
+    app.s.view.width = size[0];
+    app.s.view.height = size[1];
+    if (options.record_path) |path| {
+        app.record = try cwd.createFile(init.io, path, .{});
         app.record_writer = app.record.?.writer(init.io, &record_buffer);
-        // A replay opens the window at the size the person had.
-        try view.command.format(.{ .size = .{ .width = size[0], .height = size[1] } }, &app.record_writer.?.interface);
-        try app.record_writer.?.interface.writeByte('\n');
+        const w = &app.record_writer.interface;
+        try w.writeAll("# recorded from: fac");
+        for (fac_args.items) |arg| {
+            if (std.mem.findAny(u8, arg, " '\"") != null) try w.print(" '{s}'", .{arg}) else try w.print(" {s}", .{arg});
+        }
+        try w.writeByte('\n');
+        app.s.startRecording(w);
     }
     defer if (app.record) |file| {
-        app.record_writer.?.interface.flush() catch {}; // the window is gone; nothing to tell
+        app.record_writer.interface.flush() catch {}; // the window is gone; nothing to tell
         file.close(init.io);
     };
+    try app.stdout.interface.flush();
+
+    // Lines typed while the window is open. The thread blocks on stdin
+    // until a line or its end; it outlives the window only as long as the
+    // process, which ends when the window closes.
+    if (std.Thread.spawn(.{}, readStdin, .{})) |thread| thread.detach() else |err| {
+        try app.stderr.interface.print("fac-view: no typed commands this run: {t}\n", .{err});
+    }
 
     c.sapp_run(&.{
         .init_cb = onInit,
@@ -145,11 +194,51 @@ pub fn main(init: std.process.Init) !u8 {
         .window_title = "fac-view",
         .logger = .{ .func = c.slog_func },
     });
-    app.stdout.interface.flush() catch {}; // stdout closed: the dumps had nowhere to go
+    app.typed_mutex.lockUncancelable(init.io);
+    app.closed = true;
+    for (app.typed.items) |typed| app.gpa.free(typed);
+    app.typed.deinit(app.gpa);
+    app.typed_mutex.unlock(init.io);
+    app.stdout.interface.flush() catch {}; // stdout closed: the answers had nowhere to go
     app.stderr.interface.flush() catch {}; // the last resort
     return app.exit_code;
 }
 
+fn readStdin() void {
+    var reader = std.Io.File.stdin().reader(app.io, &stdin_buffer);
+    while (true) {
+        const typed = reader.interface.takeDelimiter('\n') catch return orelse return; // stdin ended or failed: the window goes on
+        const copy = app.gpa.dupe(u8, typed) catch return;
+        app.typed_mutex.lockUncancelable(app.io);
+        defer app.typed_mutex.unlock(app.io);
+        if (app.closed) {
+            app.gpa.free(copy);
+            return;
+        }
+        app.typed.append(app.gpa, copy) catch app.gpa.free(copy);
+    }
+}
+
+/// Runs the lines typed since the last frame.
+fn runTyped(arena: std.mem.Allocator) !void {
+    app.typed_mutex.lockUncancelable(app.io);
+    const lines = try arena.dupe([]u8, app.typed.items);
+    app.typed.clearRetainingCapacity();
+    app.typed_mutex.unlock(app.io);
+    for (lines) |typed| {
+        defer app.gpa.free(typed);
+        try effect(try app.s.applyTyped(arena, typed, &app.stdout.interface));
+    }
+}
+
+fn effect(e: view.View.Effect) !void {
+    switch (e) {
+        .none, .wait, .settle => {},
+        // Taken after the next frame draws.
+        .shot => |path| app.pending_shot = std.fmt.bufPrint(&app.pending_shot_buffer, "{s}", .{path}) catch null,
+        .quit => c.sapp_request_quit(),
+    }
+}
 fn onInit() callconv(.c) void {
     c.sg_setup(&.{ .environment = c.sglue_environment(), .logger = .{ .func = c.slog_func } });
     c.sgl_setup(&.{ .max_vertices = 1 << 20, .max_commands = 1 << 14, .logger = .{ .func = c.slog_func } });
@@ -187,17 +276,24 @@ fn onFrame() callconv(.c) void {
 fn frame() !void {
     _ = app.frame_arena.reset(.retain_capacity);
     const arena = app.frame_arena.allocator();
-    const v = &app.v;
+    const v = &app.s.view;
     v.width = @intCast(c.sapp_width());
     v.height = @intCast(c.sapp_height());
     // A script's frames are fixed steps, so it gives the same frames every
     // run; a person's follow the clock.
     const scripted = app.runner != null;
-    v.stepFrame(if (scripted) view.frame_dt else std.math.clamp(c.sapp_frame_duration(), 0, 0.1));
+    const dt = if (scripted) view.frame_dt else std.math.clamp(c.sapp_frame_duration(), 0, 0.1);
+    v.stepFrame(dt);
+    app.since_poll += dt;
+    if (app.since_poll >= poll_seconds) {
+        app.since_poll = 0;
+        try app.s.poll(&app.stdout.interface);
+    }
+    try runTyped(arena);
 
     var step: view.Runner.Step = .draw;
     if (app.runner) |*runner| {
-        step = runner.tick(v, arena, &app.stdout.interface) catch |err| {
+        step = runner.tick(&app.s, arena, &app.stdout.interface) catch |err| {
             try app.stderr.interface.print("fac-view: script line {d}: {t}\n", .{ runner.failed_line, err });
             app.exit_code = 2;
             c.sapp_request_quit();
@@ -224,8 +320,8 @@ fn frame() !void {
 }
 
 fn shoot(arena: std.mem.Allocator, path: []const u8) !void {
-    const w = app.v.width;
-    const h = app.v.height;
+    const w = app.s.view.width;
+    const h = app.s.view.height;
     const rgba = try arena.alloc(u8, @as(usize, w) * h * 4);
     c.fv_read_pixels(@intCast(w), @intCast(h), rgba.ptr);
     // OpenGL gives the bottom row first; a PNG wants the top.
@@ -253,7 +349,7 @@ fn shoot(arena: std.mem.Allocator, path: []const u8) !void {
 const background = [3]f32{ 0.07, 0.08, 0.10 };
 
 fn draw(arena: std.mem.Allocator) void {
-    const v = &app.v;
+    const v = &app.s.view;
     var pass: c.sg_pass = .{ .swapchain = c.sglue_swapchain() };
     pass.action.colors[0] = .{ .load_action = c.SG_LOADACTION_CLEAR, .clear_value = .{ .r = background[0], .g = background[1], .b = background[2], .a = 1 } };
     c.sg_begin_pass(&pass);
@@ -449,7 +545,7 @@ fn cm(x: i64) f64 {
 fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     const w: f32 = @floatFromInt(v.width);
     const h: f32 = @floatFromInt(v.height);
-    const lines = v.hud(arena) catch &.{};
+    const lines = app.s.hud(arena) catch &.{};
 
     // A dark panel behind the HUD.
     var longest: usize = 0;
@@ -502,7 +598,7 @@ fn onEvent(event: [*c]const c.sapp_event) callconv(.c) void {
 
 fn handle(e: c.sapp_event) !void {
     const arena = app.frame_arena.allocator();
-    const v = &app.v;
+    const v = &app.s.view;
     // A person's input stops a script that is still running.
     if (app.runner != null and e.type != c.SAPP_EVENTTYPE_MOUSE_MOVE) {
         if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN or e.type == c.SAPP_EVENTTYPE_MOUSE_DOWN) app.runner = null else return;
@@ -536,32 +632,35 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_T => .camera_top,
             c.SAPP_KEYCODE_F12 => .{ .shot = try arena.print("fac-view-{d}.png", .{v.frames}) },
             c.SAPP_KEYCODE_ESCAPE => .quit,
+            // A design's decisions, as their lines.
+            c.SAPP_KEYCODE_P => passSelected(),
+            c.SAPP_KEYCODE_I => .{ .in = nextSide(app.s.design.in, .west) },
+            c.SAPP_KEYCODE_O => .{ .out = nextSide(app.s.design.out, .east) },
+            c.SAPP_KEYCODE_U => .undo,
+            c.SAPP_KEYCODE_C => .commit,
+            c.SAPP_KEYCODE_M => .{ .scene = .{ .kind = if (v.scene == .map) .floor else .map, .args = &.{} } },
             else => null,
         },
         else => null,
     };
     const cmd = command orelse return;
-    if (app.record_writer) |*writer| {
-        // The frames that passed, so the camera eases as far on replay; a
-        // click on a settled camera settles first, so it picks the same
-        // point whatever the frame times were.
-        const frames = v.frames - app.recorded_at;
-        app.recorded_at = v.frames;
-        if (frames > 0) {
-            try view.command.format(.{ .wait = std.math.cast(u32, frames) orelse std.math.maxInt(u32) }, &writer.interface);
-            try writer.interface.writeByte('\n');
-        }
-        if (cmd == .click and v.camera.settled()) try writer.interface.writeAll("settle\n");
-        try view.command.format(cmd, &writer.interface);
-        try writer.interface.writeByte('\n');
-    }
-    switch (try v.apply(cmd, &app.stdout.interface)) {
-        .none, .wait, .settle => {},
-        // A shot asked for by key: run it as a one-line script, so it is
-        // taken after the frame draws.
-        .shot => |path| {
-            app.pending_shot = std.mem.print(&app.pending_shot_buffer, "{s}", .{path}) catch null;
-        },
-        .quit => c.sapp_request_quit(),
-    }
+    try effect(try app.s.apply(arena, cmd, &app.stdout.interface));
+}
+
+/// `pass` for the selected input, when one is: the session says whether
+/// it can be passed.
+fn passSelected() ?view.Command {
+    const selected = app.s.view.selected orelse return null;
+    const laid = app.s.view.laidFloor() orelse return null;
+    return switch (selected) {
+        .input => |k| .{ .pass = laid.inputs[k].item.name },
+        .output => |k| .{ .pass = laid.outputs[k].item.name },
+        .block => null,
+    };
+}
+
+/// The side after `side` going clockwise, or `first` with none set.
+fn nextSide(side: ?view.command.Side, first: view.command.Side) view.command.Side {
+    const now = side orelse return first;
+    return @fromBackingInt(@intCast(@backingInt(now) +% 1));
 }

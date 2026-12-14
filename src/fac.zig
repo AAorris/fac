@@ -16,6 +16,7 @@ pub const plan = @import("plan/plan.zig");
 pub const floor_plan = @import("plan/floor_plan.zig");
 pub const cli = @import("cli/cli.zig");
 pub const view = @import("view/view.zig");
+pub const session = @import("session/session.zig");
 
 test {
     _ = @import("core/rational.zig");
@@ -42,4 +43,6 @@ test {
     _ = @import("view/command.zig");
     _ = @import("view/floor_scene.zig");
     _ = @import("view/png.zig");
+    _ = @import("session/session.zig");
+    _ = @import("session/design.zig");
 }

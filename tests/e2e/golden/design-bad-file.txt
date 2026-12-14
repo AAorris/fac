@@ -1,0 +1,11 @@
+--- file x.design
+goal rip 5
+fly away
+$ fac design x.design
+exit: 1
+--- stdout
+--- stderr
+fac: x.design line 2 is not a decision: 'fly away'. Fix or remove the line; 'help' in a session lists the decisions
+--- file x.design
+goal rip 5
+fly away

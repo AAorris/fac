@@ -1,0 +1,641 @@
+//! A session: `fac map` and `fac design`. One model, the view and a design,
+//! that every input drives with the same command lines: a line typed at the
+//! REPL, a script's line, and what the window's mouse and keys do. Each
+//! line gets one answer, as text or a JSON line, so the terminal shows what
+//! the window did, and a recording of the lines replays the session.
+//!
+//! Decisions (`goal`, `pass`, `in`, ...) go to the design file, an event log
+//! of command lines; the state goes through `fac state` as always. Nothing
+//! is kept anywhere else: a session watches both files and shows a change
+//! made from another shell or by an agent.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const Writer = std.Io.Writer;
+const map_point = @import("../core/map_point.zig");
+const catalog = @import("../catalog/catalog.zig");
+const view_mod = @import("../view/view.zig");
+const View = view_mod.View;
+const command = view_mod.command;
+const Command = command.Command;
+const camera = view_mod.camera;
+pub const design = @import("design.zig");
+const Design = design.Design;
+
+pub const Kind = enum { map, design };
+
+/// The state log when `--state` names none, as for `fac`.
+pub const default_state_path = "fac.state";
+
+pub const Options = struct {
+    kind: Kind,
+    /// The design file, for `fac design`.
+    design_path: ?[]const u8 = null,
+    /// Decisions from the command line, made after the file's.
+    decisions: []const Command = &.{},
+    state_path: ?[]const u8 = null,
+    script_path: ?[]const u8 = null,
+    record_path: ?[]const u8 = null,
+    json: bool = false,
+    ui: bool = false,
+};
+
+/// What a file looked like when last read: a change to either is a change.
+const Stamp = struct { size: u64, mtime: std.Io.Timestamp };
+
+pub const Session = struct {
+    gpa: Allocator,
+    io: std.Io,
+    dir: std.Io.Dir,
+    kind: Kind,
+    view: View,
+    json: bool,
+    /// Echo each line before its answer: for a script and the window, not
+    /// for lines a person types.
+    echo: bool = false,
+    design_path: ?[]const u8,
+    state_path: []const u8,
+    /// Holds the design's decisions for the whole session.
+    arena: std.heap.ArenaAllocator,
+    /// The design file's decisions, undos included, as replayed.
+    log: std.ArrayList(Command) = .empty,
+    design: Design = .{},
+    /// Where `--record` writes each line done.
+    record: ?*Writer = null,
+    /// The camera as the recording last left it.
+    recorded: ?camera.Pose = null,
+    /// The state log's and the design file's, as last read.
+    stamps: [2]?Stamp = .{ null, null },
+    /// The origin the state log sets: in a design, the view shows the
+    /// design's place instead.
+    state_origin: ?map_point.MapPoint = null,
+
+    pub const Error = error{Refused};
+
+    /// Opens a session: for a design, replays its file (an empty one when
+    /// there is none yet), then makes `options.decisions`, each answered on
+    /// `out`. `Refused` with `why` set, in `scratch`, when the design file
+    /// does not read.
+    pub fn init(gpa: Allocator, io: std.Io, dir: std.Io.Dir, data: *const catalog.Dataset, fac: view_mod.Fac, options: Options, out: *Writer, scratch: Allocator, why: *[]const u8) !Session {
+        var s: Session = .{
+            .gpa = gpa,
+            .io = io,
+            .dir = dir,
+            .kind = options.kind,
+            .view = try View.init(gpa, data, fac, options.state_path),
+            .json = options.json,
+            .design_path = options.design_path,
+            .state_path = options.state_path orelse default_state_path,
+            .arena = .init(gpa),
+        };
+        errdefer s.deinit();
+        if (s.kind == .design) {
+            const path = options.design_path.?; // `fac design` needs one
+            const a = s.arena.allocator();
+            const text = try s.readDesign(a);
+            var bad: usize = 0;
+            const log = design.parseFile(a, text, &bad) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.BadLine => {
+                    why.* = try scratch.print("{s} line {d} is not a decision: '{s}'. Fix or remove the line; 'help' in a session lists the decisions", .{ path, bad, lineAt(text, bad) });
+                    return error.Refused;
+                },
+                error.NothingToUndo => {
+                    why.* = try scratch.print("{s} has an undo with nothing left to undo, by line {d}", .{ path, bad });
+                    return error.Refused;
+                },
+            };
+            try s.log.appendSlice(a, log);
+            s.design = try design.replay(a, log);
+            s.state_origin = s.view.origin;
+            if (s.design.place) |p| s.view.setOrigin(p);
+            try s.view.setScene(.floor, try s.floorArgs(a));
+            if (s.design.goal.len == 0) s.view.message = no_goal;
+            try s.note(out, "opened", if (text.len == 0)
+                try scratch.print("new design {s}: each decision is a line in it", .{path})
+            else if (s.design.goal.len == 0)
+                try scratch.print("design {s}: {s}", .{ path, no_goal })
+            else
+                try scratch.print("design {s}: {s}; {s}", .{ path, try s.design.summary(scratch), try s.floorText(scratch) }));
+            for (options.decisions) |c| try s.decide(c, out);
+            s.view.fit();
+            s.view.camera.snap();
+        } else {
+            try s.note(out, "opened", try scratch.print("map: {d} nodes and well satellites; {s}; 'help' lists the commands", .{ s.view.data.map.nodes.len, try s.stateText(scratch) }));
+        }
+        s.stamps = .{ s.stampOf(s.state_path), if (s.design_path) |p| s.stampOf(p) else null };
+        return s;
+    }
+
+    pub fn deinit(s: *Session) void {
+        s.view.deinit();
+        s.arena.deinit();
+    }
+
+    /// Starts writing each line done to `writer`, from the camera as it is.
+    pub fn startRecording(s: *Session, writer: *Writer) void {
+        s.record = writer;
+        s.recorded = s.view.camera.goal;
+    }
+
+    /// Parses and does one line. A line that does not read is an error
+    /// (`Unknown`, `Invalid`), and blank lines and comments are `Empty`.
+    pub fn applyLine(s: *Session, arena: Allocator, line: []const u8, out: *Writer) !View.Effect {
+        return s.apply(arena, try command.parse(arena, line), out);
+    }
+
+    /// Does one command and answers it on `out`.
+    pub fn apply(s: *Session, arena: Allocator, c: Command, out: *Writer) !View.Effect {
+        const recorded = !(c.movesCamera() or c == .click or c == .help or c == .show);
+        if (recorded) try s.recordCamera();
+        const effect = try s.applyNow(arena, c, out);
+        if (recorded) try s.recordLine(c);
+        return effect;
+    }
+
+    fn applyNow(s: *Session, arena: Allocator, c: Command, out: *Writer) !View.Effect {
+        switch (c) {
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .undo => try s.decide(c, out),
+            .click => |p| switch (s.view.scene) {
+                .map => {
+                    const point = s.view.pickMap(p.x, p.y) orelse {
+                        try s.say(out, c, false, s.view.message);
+                        return .none;
+                    };
+                    // What a click means, as a line: the recording keeps it.
+                    const meant: Command = if (s.kind == .design) .{ .place = point } else .{ .origin = point };
+                    try s.recordCamera();
+                    try s.setOrigin(arena, meant, point, out);
+                    try s.recordLine(meant);
+                },
+                .floor => {
+                    s.view.select(p.x, p.y);
+                    try s.say(out, c, s.view.selected != null, s.view.message);
+                },
+            },
+            .origin => |p| try s.setOrigin(arena, c, p, out),
+            .radius => |cm| {
+                _ = try s.view.apply(c, out);
+                try s.say(out, c, true, try arena.print("radius {f} m: {s}", .{ try map_point.cmToMeters(cm), try s.reachText(arena) }));
+            },
+            .save => {
+                _ = try s.view.apply(c, out);
+                s.stamps[0] = s.stampOf(s.state_path);
+                s.state_origin = s.view.origin;
+                try s.say(out, c, std.mem.startsWith(u8, s.view.message, "logged") or std.mem.startsWith(u8, s.view.message, "unchanged"), s.view.message);
+            },
+            .scene => |scene| {
+                if (s.kind == .design and scene.kind == .floor and scene.args.len == 0) {
+                    try s.view.setScene(.floor, try s.floorArgs(arena));
+                    if (s.design.goal.len == 0) s.view.message = no_goal;
+                } else {
+                    _ = try s.view.apply(c, out);
+                }
+                try s.say(out, c, s.view.scene == .map or s.view.laidFloor() != null, try s.sceneText(arena));
+            },
+            .commit => try s.commit(arena, c, out),
+            .show => try s.say(out, c, true, try s.showText(arena)),
+            .help => try s.say(out, c, true, help_text),
+            .dump => _ = try s.view.apply(c, out),
+            .shot, .quit, .wait, .settle => {
+                if (c == .shot or c == .quit) try s.say(out, c, true, "");
+                return s.view.apply(c, out);
+            },
+            else => {
+                const effect = try s.view.apply(c, out);
+                if (!c.movesCamera()) try s.say(out, c, true, "");
+                return effect;
+            },
+        }
+        return .none;
+    }
+
+    /// `origin`, a map click in `fac map`: the origin to save; in a design,
+    /// `place`, a decision.
+    fn setOrigin(s: *Session, arena: Allocator, c: Command, p: map_point.MapPoint, out: *Writer) !void {
+        if (s.kind == .design or c == .place) return s.decide(.{ .place = p }, out);
+        s.view.setOrigin(p);
+        try s.say(out, c, true, try arena.print("origin {f}: {s}; 'save' logs it to your state", .{ p, try s.reachText(arena) }));
+    }
+
+    /// Makes a decision: logged to the design file only when it changes the
+    /// design and fac lays the design out, as fac logs a state event only
+    /// when it changes the state and reads.
+    fn decide(s: *Session, c: Command, out: *Writer) !void {
+        if (s.kind != .design) return s.say(out, c, false, "only a design session makes decisions: fac design <file> <item> <rate>");
+        var scratch: std.heap.ArenaAllocator = .init(s.gpa);
+        defer scratch.deinit();
+        const t = scratch.allocator();
+        const a = s.arena.allocator();
+        const kept = try dupeCommand(a, c);
+        var trial: std.ArrayList(Command) = .empty;
+        try trial.appendSlice(a, s.log.items);
+        try trial.append(a, kept);
+        const next = design.replay(a, trial.items) catch |err| switch (err) {
+            error.NothingToUndo => return s.say(out, c, false, "nothing to undo"),
+            else => |e| return e,
+        };
+        if (c != .undo and next.eql(s.design)) return s.say(out, c, true, try t.print("unchanged: the design already says so", .{}));
+        if (next.goal.len > 0) {
+            var words: std.ArrayList([]const u8) = .empty;
+            try words.appendSlice(t, &.{ "layout", "floor" });
+            try words.appendSlice(t, try next.args(t));
+            const result = try s.view.runFac(t, words.items);
+            if (result.code != view_mod.exit_ok) return s.say(out, c, false, try t.print("not logged: {s}", .{view_mod.messageOf(t, result.stderr)}));
+        }
+        const undone: ?Command = if (c == .undo) blk: {
+            const now = try design.effective(t, s.log.items);
+            break :blk now[now.len - 1];
+        } else null;
+        s.log = trial;
+        s.design = next;
+        try s.appendDesign(kept);
+        try s.refreshScene();
+        var line: Writer.Allocating = .init(t);
+        try command.format(undone orelse c, &line.writer);
+        const now = if (s.view.scene == .floor) try s.floorText(t) else try s.reachText(t);
+        try s.say(out, c, true, try t.print("{s} {s}: {s}", .{ if (undone != null) "undid" else "logged", line.written(), now }));
+    }
+
+    /// Reads the state's origin and radius again; a design's place stays
+    /// on the map.
+    fn loadState(s: *Session) !void {
+        try s.view.loadState();
+        s.state_origin = s.view.origin;
+        if (s.kind == .design) {
+            if (s.design.place) |p| s.view.setOrigin(p);
+        }
+    }
+
+    /// Lays the design's floor out again, the camera where it is, and puts
+    /// its place on the map.
+    fn refreshScene(s: *Session) !void {
+        if (s.kind == .design) {
+            if (s.design.place) |p| s.view.setOrigin(p);
+        }
+        if (s.view.scene != .floor) return;
+        // The view's own floor words are in the scene's memory, which laying
+        // out again resets: copy them first.
+        const a = s.arena.allocator();
+        const args = if (s.kind == .design) try s.floorArgs(a) else if (s.view.floor) |f| try dupeWords(a, f.args[2..]) else return;
+        try s.view.layOut(.floor, args);
+        if (s.kind == .design and s.design.goal.len == 0) s.view.message = no_goal;
+    }
+
+    fn floorArgs(s: *Session, arena: Allocator) Allocator.Error![]const []const u8 {
+        return s.design.args(arena);
+    }
+
+    /// Logs the design to the state: its place as the origin and the
+    /// radius, as `save` does, then the plan as `fac state commit` with its
+    /// choices. fac logs only what changes.
+    fn commit(s: *Session, arena: Allocator, c: Command, out: *Writer) !void {
+        if (s.kind != .design) return s.say(out, c, false, "commit needs a design: fac design <file> <item> <rate>");
+        if (s.design.goal.len == 0) return s.say(out, c, false, "nothing to commit: the design has no goal yet");
+        var said: std.ArrayList([]const u8) = .empty;
+        var ok = true;
+        const radius = try arena.print("{f}", .{try map_point.cmToMeters(s.view.radius_cm)});
+        if (s.design.place) |p| {
+            for ([_][]const []const u8{
+                &.{ "state", "origin", try arena.print("{f}", .{p}) },
+                &.{ "state", "radius", radius },
+            }) |words| {
+                const result = try s.view.runFac(arena, words);
+                ok = result.code == view_mod.exit_ok;
+                try said.append(arena, if (ok) try view_mod.loggedOf(arena, result.stdout) else view_mod.messageOf(arena, result.stderr));
+                if (!ok) break;
+            }
+        }
+        if (ok) {
+            var words: std.ArrayList([]const u8) = .empty;
+            try words.appendSlice(arena, &.{ "state", "commit" });
+            try words.appendSlice(arena, try s.design.args(arena));
+            const result = try s.view.runFac(arena, words.items);
+            ok = result.code == view_mod.exit_ok;
+            try said.append(arena, if (ok) try view_mod.loggedOf(arena, result.stdout) else view_mod.messageOf(arena, result.stderr));
+        }
+        try s.loadState();
+        s.stamps[0] = s.stampOf(s.state_path);
+        try s.say(out, c, ok, try std.mem.join(arena, "; ", said.items));
+    }
+
+    /// Notices a change to the state log or the design file made by
+    /// anything else, shows it, and says so on `out`.
+    pub fn poll(s: *Session, out: *Writer) !void {
+        var scratch: std.heap.ArenaAllocator = .init(s.gpa);
+        defer scratch.deinit();
+        const t = scratch.allocator();
+        const state_now = s.stampOf(s.state_path);
+        if (!std.meta.eql(state_now, s.stamps[0])) {
+            s.stamps[0] = state_now;
+            try s.loadState();
+            try s.refreshScene();
+            try s.note(out, "state_changed", try t.print("the state log changed: {s}", .{try s.stateText(t)}));
+        }
+        const path = s.design_path orelse return;
+        const design_now = s.stampOf(path);
+        if (std.meta.eql(design_now, s.stamps[1])) return;
+        s.stamps[1] = design_now;
+        const a = s.arena.allocator();
+        const text = try s.readDesign(a);
+        var bad: usize = 0;
+        const log = design.parseFile(a, text, &bad) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return s.note(out, "design_changed", try t.print("the design file changed, but line {d} is not a decision: kept the design as it was", .{bad})),
+        };
+        s.log = .empty;
+        try s.log.appendSlice(a, log);
+        s.design = try design.replay(a, log);
+        try s.refreshScene();
+        try s.note(out, "design_changed", try t.print("the design file changed: {s}; {s}", .{ try s.design.summary(t), try s.floorText(t) }));
+    }
+
+    /// Reads lines from `reader` until it ends or a line says `quit`,
+    /// answering each on `out`. With `prompt`, asks for each line.
+    pub fn repl(s: *Session, reader: *std.Io.Reader, out: *Writer, prompt: bool) !void {
+        var arena: std.heap.ArenaAllocator = .init(s.gpa);
+        defer arena.deinit();
+        while (true) {
+            _ = arena.reset(.retain_capacity);
+            try s.poll(out);
+            if (prompt) {
+                try out.writeAll("fac> ");
+                try out.flush();
+            }
+            const line = reader.takeDelimiter('\n') catch |err| switch (err) {
+                error.StreamTooLong => {
+                    try s.sayLine(out, "", false, "that line is too long");
+                    return;
+                },
+                error.ReadFailed => return,
+            } orelse return;
+            switch (try s.applyTyped(arena.allocator(), line, out)) {
+                .quit => return,
+                .settle => s.view.camera.snap(),
+                .shot => try s.sayLine(out, "", false, no_window),
+                .none, .wait => {},
+            }
+        }
+    }
+
+    /// As `applyLine`, but a line that does not read is answered, not an
+    /// error: what a person types.
+    pub fn applyTyped(s: *Session, arena: Allocator, line: []const u8, out: *Writer) !View.Effect {
+        return s.applyLine(arena, line, out) catch |err| switch (err) {
+            error.Empty => .none,
+            error.Unknown => {
+                try s.sayLine(out, line, false, "not a command: 'help' lists them");
+                return .none;
+            },
+            error.Invalid => {
+                try s.sayLine(out, line, false, "that does not read: 'help' shows how each command reads");
+                return .none;
+            },
+            else => |e| return e,
+        };
+    }
+
+    /// Runs a script with no window: frames pass as fast as they go, and
+    /// a shot says it needs the window. Exit 2, the line named on `err`,
+    /// when a line does not read.
+    pub fn runScript(s: *Session, lines: []const []const u8, name: []const u8, out: *Writer, err: *Writer) !u8 {
+        var arena: std.heap.ArenaAllocator = .init(s.gpa);
+        defer arena.deinit();
+        var runner: view_mod.Runner = .{ .lines = lines };
+        while (true) {
+            s.view.stepFrame(view_mod.frame_dt);
+            const step = runner.tick(s, arena.allocator(), out) catch |e| switch (e) {
+                error.Unknown, error.Invalid, error.SizeNotFirst => {
+                    const why = switch (e) {
+                        error.Unknown => "not a command",
+                        error.Invalid => "that does not read",
+                        else => "size opens the window, so it is the first command or not there",
+                    };
+                    try err.print("{s} line {d}: {s}: '{s}'\n", .{ name, runner.failed_line, why, std.mem.trim(u8, lines[runner.failed_line - 1], " \t\r") });
+                    return 2;
+                },
+                else => |other| return other,
+            };
+            switch (step) {
+                .draw => {},
+                .shot => try s.sayLine(out, "", false, no_window),
+                .done, .quit => return 0,
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ answers
+
+    fn say(s: *Session, out: *Writer, c: Command, ok: bool, message: []const u8) !void {
+        var line: [512]u8 = undefined;
+        var w: Writer = .fixed(&line);
+        command.format(c, &w) catch {}; // a longer line is cut short; the answer still reads
+        try s.sayLine(out, w.buffered(), ok, message);
+    }
+
+    fn sayLine(s: *Session, out: *Writer, line: []const u8, ok: bool, message: []const u8) !void {
+        if (message.len > 0) s.view.message = try s.view.keep(message);
+        if (s.json) {
+            try std.json.Stringify.value(.{ .command = line, .ok = ok, .message = message }, .{}, out);
+            try out.writeByte('\n');
+        } else {
+            if (s.echo and line.len > 0) try out.print("> {s}\n", .{line});
+            if (message.len > 0) try out.print("{s}\n", .{message});
+        }
+        try out.flush();
+    }
+
+    /// What changed outside the session.
+    fn note(s: *Session, out: *Writer, event: []const u8, message: []const u8) !void {
+        s.view.message = try s.view.keep(message);
+        if (s.json) {
+            try std.json.Stringify.value(.{ .event = event, .message = message }, .{}, out);
+            try out.writeByte('\n');
+        } else try out.print("{s}\n", .{message});
+        try out.flush();
+    }
+
+    fn reachText(s: *Session, arena: Allocator) ![]const u8 {
+        if (s.view.origin == null) return arena.print("no origin yet, so no nodes in reach within {f} m: click the map or type 'origin <x> / <y>'", .{try map_point.cmToMeters(s.view.radius_cm)});
+        return arena.print("{d} nodes in reach within {f} m", .{ s.view.reachCount(), try map_point.cmToMeters(s.view.radius_cm) });
+    }
+
+    fn stateText(s: *Session, arena: Allocator) ![]const u8 {
+        const origin = if (s.state_origin) |o| try arena.print("{f}", .{o}) else "none";
+        return arena.print("origin {s}, radius {f} m", .{ origin, try map_point.cmToMeters(s.view.radius_cm) });
+    }
+
+    /// The floor in a line, or why there is none.
+    fn floorText(s: *Session, arena: Allocator) ![]const u8 {
+        const f = s.view.laidFloor() orelse return if (s.kind == .design and s.design.goal.len == 0) no_goal else s.view.message;
+        return arena.print("{d} x {d} m, {d} block{s}, {d} belt{s}, {d} crossing{s}; {s}", .{
+            f.width * f.cell_m,                                           f.height * f.cell_m,
+            f.blocks.len,                                                 plural(f.blocks.len),
+            f.belts.len,                                                  plural(f.belts.len),
+            f.crossings,                                                  plural(f.crossings),
+            if (f.fits) "fits your state" else "does not fit your state",
+        });
+    }
+
+    fn sceneText(s: *Session, arena: Allocator) ![]const u8 {
+        return switch (s.view.scene) {
+            .map => if (s.view.origin != null) arena.print("map: {s}", .{try s.reachText(arena)}) else arena.print("map: {d} nodes and well satellites; click to set the origin", .{s.view.data.map.nodes.len}),
+            .floor => s.floorText(arena),
+        };
+    }
+
+    fn showText(s: *Session, arena: Allocator) ![]const u8 {
+        var lines: std.ArrayList([]const u8) = .empty;
+        if (s.kind == .design) {
+            try lines.append(arena, try arena.print("design {s}: {s}", .{ s.design_path.?, try s.design.summary(arena) }));
+            try lines.append(arena, try arena.print("{d} decisions in effect, {d} in the file", .{ (try design.effective(arena, s.log.items)).len, s.log.items.len }));
+            try lines.append(arena, if (s.view.scene == .floor)
+                try arena.print("floor: {s}", .{try s.floorText(arena)})
+            else
+                "floor: 'scene floor' lays it out");
+        }
+        try lines.append(arena, try arena.print("state: {s}", .{try s.stateText(arena)}));
+        if (s.view.origin != null) try lines.append(arena, try arena.print("map: {s}", .{try s.reachText(arena)}));
+        return std.mem.join(arena, "\n", lines.items);
+    }
+
+    /// The HUD: the design first, then what the view shows.
+    pub fn hud(s: *Session, arena: Allocator) ![]const []const u8 {
+        var lines: std.ArrayList([]const u8) = .empty;
+        if (s.kind == .design) {
+            try lines.append(arena, try arena.print("Design {s}: {s}", .{ s.design_path.?, try s.design.summary(arena) }));
+            try lines.append(arena, "Click a block or an input; P pass it, I/O turn the sides, U undo, M map/floor, C commit.");
+        }
+        try lines.appendSlice(arena, try s.view.hud(arena));
+        return lines.items;
+    }
+
+    // ------------------------------------------------------------ files
+
+    fn readDesign(s: *Session, arena: Allocator) ![]const u8 {
+        return s.dir.readFileAlloc(s.io, s.design_path.?, arena, .limited(1 << 20)) catch |err| switch (err) {
+            error.FileNotFound => "",
+            else => |e| return e,
+        };
+    }
+
+    /// Appends a decision's line to the design file, keeping what is there
+    /// (comments included); a new file starts with a header.
+    fn appendDesign(s: *Session, c: Command) !void {
+        var scratch: std.heap.ArenaAllocator = .init(s.gpa);
+        defer scratch.deinit();
+        const t = scratch.allocator();
+        const before = try s.readDesign(t);
+        var text: Writer.Allocating = .init(t);
+        try text.writer.writeAll(if (before.len == 0) design.header else before);
+        if (text.written().len > 0 and text.written()[text.written().len - 1] != '\n') try text.writer.writeByte('\n');
+        try command.format(c, &text.writer);
+        try text.writer.writeByte('\n');
+        try s.dir.writeFile(s.io, .{ .sub_path = s.design_path.?, .data = text.written() });
+        s.stamps[1] = s.stampOf(s.design_path.?);
+    }
+
+    fn stampOf(s: *Session, path: []const u8) ?Stamp {
+        const st = s.dir.statFile(s.io, path, .{}) catch return null; // no file is a stamp too
+        return .{ .size = st.size, .mtime = st.mtime };
+    }
+
+    // ------------------------------------------------------------ recording
+
+    /// Before a line is recorded: where the camera went since, as the lines
+    /// that put it there.
+    fn recordCamera(s: *Session) !void {
+        const w = s.record orelse return;
+        const pose = s.view.camera.goal;
+        if (s.recorded) |was| {
+            if (std.meta.eql(was, pose)) return;
+        }
+        const look: map_point.MapPoint = switch (s.view.scene) {
+            .map => blk: {
+                const cm = camera.fromRender(pose.target) orelse break :blk .{ .x = 0, .y = 0 };
+                break :blk .{ .x = cm[0], .y = cm[1] };
+            },
+            .floor => .{ .x = @intFromFloat(@round(std.math.clamp(pose.target[0], -1e6, 1e6))), .y = @intFromFloat(@round(std.math.clamp(-pose.target[1], -1e6, 1e6))) },
+        };
+        for ([_]Command{
+            .{ .camera_look = .{ .x = look.x, .y = look.y } },
+            .{ .camera_orbit = .{ .yaw = pose.yaw, .pitch = pose.pitch } },
+            .{ .camera_dist = pose.distance },
+            .settle,
+        }) |c| {
+            try command.format(c, w);
+            try w.writeByte('\n');
+        }
+        s.recorded = pose;
+    }
+
+    fn recordLine(s: *Session, c: Command) !void {
+        const w = s.record orelse return;
+        try command.format(c, w);
+        try w.writeByte('\n');
+        try w.flush();
+        // Replaying the line moves the camera as it did here.
+        s.recorded = s.view.camera.goal;
+    }
+};
+
+const no_goal = "no goal yet: type 'goal <item> <rate>', such as 'goal rip 5'";
+const no_window = "no window here, so no shot: open the session with --ui to write one";
+
+pub const help_text =
+    \\A session takes one command a line; the window's mouse and keys send the same.
+    \\Decisions, kept in the design file (fac design):
+    \\  goal <item> <rate> ...    what the factory makes, as 'fac plan' takes it
+    \\  pass <raw item>           run its extractors at full clock; pass the rest out
+    \\  export <item>             let its byproducts leave the factory
+    \\  byproduct <item>=<picks>  recycle, export, store, sink, joined by +
+    \\  in <side> / out <side>    north, east, south, or west
+    \\  place <x> / <y>           where the factory stands; a click on the map
+    \\  undo                      cancel the latest decision
+    \\Your state, through 'fac state':
+    \\  origin <x> / <y>          set the origin, as a click on the map does (fac map)
+    \\  radius <m>                how far nodes may be
+    \\  save                      log the origin and radius
+    \\  commit                    log the design: its place as your origin, then 'state commit'
+    \\The view:
+    \\  scene map | scene floor [<goals>]   show the map, or the floor
+    \\  camera top | fit | orbit <yaw> <pitch> | dist <m> | look <x> / <y>
+    \\  click <px> <py>           the map: set the origin or place; a floor: select
+    \\  settle | wait <n> | shot <file.png> | dump | size <w> <h>
+    \\  show, help, quit
+;
+
+/// A command with its words copied into `arena`, to keep past the line.
+fn dupeCommand(arena: Allocator, c: Command) Allocator.Error!Command {
+    return switch (c) {
+        .goal => |words| .{ .goal = try dupeWords(arena, words) },
+        .pass => |item| .{ .pass = try arena.dupe(u8, item) },
+        .@"export" => |item| .{ .@"export" = try arena.dupe(u8, item) },
+        .byproduct => |text| .{ .byproduct = try arena.dupe(u8, text) },
+        else => c,
+    };
+}
+
+fn plural(n: anytype) []const u8 {
+    return if (n == 1) "" else "s";
+}
+
+fn dupeWords(arena: Allocator, words: []const []const u8) Allocator.Error![]const []const u8 {
+    const copy = try arena.alloc([]const u8, words.len);
+    for (copy, words) |*to, from| to.* = try arena.dupe(u8, from);
+    return copy;
+}
+
+fn lineAt(text: []const u8, number: usize) []const u8 {
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var n: usize = 0;
+    while (lines.next()) |line| {
+        n += 1;
+        if (n == number) return std.mem.trim(u8, line, " \t\r");
+    }
+    return "";
+}
+
+test {
+    _ = design;
+}

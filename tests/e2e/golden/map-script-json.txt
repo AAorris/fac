@@ -1,0 +1,16 @@
+--- file m.txt
+origin -60,000 / -212,000
+save
+$ fac map --script m.txt --json
+exit: 0
+--- stdout
+{"event":"opened","message":"map: 577 nodes and well satellites; origin none, radius 300 m; 'help' lists the commands"}
+{"command":"origin -60,000 / -212,000","ok":true,"message":"origin -60,000 / -212,000: 5 nodes in reach within 300 m; 'save' logs it to your state"}
+{"command":"save","ok":true,"message":"logged origin -60,000 / -212,000; logged radius 300"}
+--- stderr
+--- file fac.state
+origin -60,000 / -212,000
+radius 300
+--- file m.txt
+origin -60,000 / -212,000
+save

@@ -62,7 +62,7 @@ fac-view builds in `view/`, its own package, so fac's build fetches nothing
 and needs no graphics libraries:
 
 ```sh
-cd view && zig build            # view/zig-out/bin/fac-view
+cd view && zig build            # view/zig-out/bin/fac-view, and fac beside it
 cd view && zig build shots      # run view/scripts/*.txt; PNGs in view/zig-out/shots
 ```
 
@@ -82,8 +82,9 @@ cd view && zig build shots      # run view/scripts/*.txt; PNGs in view/zig-out/s
 | `src/space/` | Where machines stand and the room they take: placements (a point and a quarter turn), boxes from `machine_sizes`, overlaps, bounds, foundations, row pitch, and floor height, in whole centimeters (ROADMAP.md step 9) | `std`, `core`, `catalog` |
 | `src/plan/` | The plan: whole machines, power, extraction on nodes in reach, belts and pipes, the state's limits, and what each surplus takes to sink, on top of the resolver (ROADMAP.md step 6); and its floor plan (`floor_plan.zig`, step 9) | `std`, `core`, `catalog`, `resolve`, `state`, `space`, `floor` |
 | `src/floor/` | Floor plans of any graph of blocks with ports, like a circuit: columns, order to cut crossings, a track a belt, loops against the flow, sides turned (ROADMAP.md step 9) | `std` |
-| `src/cli/` | Arguments, commands, snapshots, text and JSON output (`json.zig`: every number with its exact `_fraction`); reading and appending the state log | all of the above |
-| `src/view/` | fac-view's state and behaviour with no window: commands, the orbit camera and picking, the map scene, a floor read from `layout floor --json`, the JSON dump, and the PNG writer. Asks the dataset for facts and `cli.run` for answers | all of the above |
+| `src/cli/` | Arguments, commands, snapshots, text and JSON output (`json.zig`: every number with its exact `_fraction`); reading and appending the state log; running sessions and `--ui` | all of the above |
+| `src/view/` | fac-view's state and behaviour with no window: commands, the orbit camera and picking, the map scene, a floor read from `layout floor --json`, the JSON dump, and the PNG writer. Asks the dataset for facts and a runner it is handed (`view.Fac`) for fac's answers | `std`, `core`, `catalog`, `space` |
+| `src/session/` | `fac map` and `fac design`: a REPL over a view and a design file (an event log of decisions), its answers, recording, commit, and the watch on the state log and design file | `std`, `core`, `catalog`, `view` |
 | `src/fac.zig` | Library front door | |
 | `src/main.zig` | Wiring only: process, streams, exit code | `fac`, `dataset`, `console` |
 | `src/console/` | The Windows console's code page, set to UTF-8 for a run and put back after | `std` |
@@ -93,7 +94,7 @@ cd view && zig build shots      # run view/scripts/*.txt; PNGs in view/zig-out/s
 | `src/dataset_test.zig` | Invariants of the real data, run on the IR | `fac`, `dataset` |
 | `tests/e2e/` | Golden-transcript runner, cases, and golden files. Each case runs in a fresh directory, with optional `files` and `setup` commands | `std` |
 | `bench/` | Benchmark and budgets | `fac`, `dataset` |
-| `view/` | fac-view's window, its own package (depends on fac by path and on sokol): sokol draws what `src/view/` holds and turns input into its commands; `scripts/` holds the checks `zig build shots` runs | `fac`, `dataset`, sokol |
+| `view/` | fac-view's window, its own package (depends on fac by path and on sokol): sokol draws the session `src/session/` holds, turns input into its commands, and reads typed lines from stdin; `scripts/` holds the checks `zig build shots` runs | `fac`, `dataset`, sokol |
 
 `docs/agents.md` is the guide for an AI agent that drives fac: the JSON
 contract, failures, and a worked example. `docs/features.md` is the feature

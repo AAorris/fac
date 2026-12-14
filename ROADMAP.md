@@ -60,7 +60,7 @@ cases, and its properties are tested.
 | 6 | **The plan.** `fac plan <item> <rate> ...` (one goal or several) under the state: default recipes, whole machines at one clock, belt or pipe tier per edge, flow tree and totals, or the binding limit. | Done; machines are checked against the tier from a table fac owns until step 4; recipe unlocks wait for step 4 |
 | 7 | **Suggestions.** The smallest unlock, node, or lower target that makes an infeasible goal fit. | Done for the lower target (`fac plan <item> max`), the radius, the nodes to claim, power, and the tier for the plan's machines; recipe unlocks wait for step 4 |
 | 8 | **Optimization.** An exact rational linear program over alternates and objectives (raw use, power, machines). Later, since simple default plans come first. | |
-| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | Started: machine sizes, space's observations, `fac layout` (rows, grids, pairs, floors), floor plans of a plan (`fac layout floor`), where each machine stands on them, and fac-view, a window on the map and a floor |
+| 9 | **Modifiers and layout.** Overclocking and its power curve, Somersloops, subfactories, spatial arrangement. Research. | Started: machine sizes, space's observations, `fac layout` (rows, grids, pairs, floors), floor plans of a plan (`fac layout floor`), where each machine stands on them, fac-view, a window on the map and a floor, and sessions (`fac map`, `fac design`) that make a factory's decisions from the terminal or the window |
 
 ### Why step 3 comes before any planner
 
@@ -411,8 +411,17 @@ from them, and `fac layout` to show them (`src/space/`).
   answers, so it shows what an agent reads. Every input is a text command,
   so a script drives it as a person does and it writes PNGs and JSON
   dumps: an agent with no screen checks it under a virtual display. Not
-  yet: terrain or map imagery, choosing goals in the window, editing a
-  floor, and the plan's flow beside the floor.
+  yet: terrain or map imagery, editing a floor by hand, and the plan's
+  flow beside the floor.
+- **Sessions** (`src/session/`): `fac map` and `fac design <file>`, a REPL
+  over one model whose lines come from the terminal, a script, or the
+  window (`--ui`), each answered as text or JSON. A design file is an
+  event log of decisions (goal, pass, export, byproduct, sides, place,
+  undo), logged only when fac lays the design out; `commit` logs it to
+  the state through `fac state`. No daemon: the session watches the state
+  log and the design file. `--record` writes a script that replays the
+  session. Not yet: the floor's spot and turn on the map, recipes and
+  alternates as decisions, and a shared session (`--listen`).
 
 Next comes each machine's port positions, which no public source gives,
 so a floor's manifolds sit on real ports, then denser floors (blocks
@@ -535,8 +544,10 @@ These rules hold for every change. Cite their IDs in plans and reviews.
   `mapdata`, `resolve`, and `state` ← `plan` ← `cli` ← `main.zig`;
   `space` depends on `core` and `catalog` only; `floor` depends on
   nothing of fac's, and `plan`'s floor plan on `floor` and `space`;
-  `view` sits beside `cli` and calls it, and only fac-view's window
-  (`view/`) imports `view`.
+  `view` reaches fac through a runner it is handed (`view.Fac`), and
+  `session` holds a view and a design; `cli` runs sessions and hands them
+  `cli.InProcess`, and only fac-view's window (`view/`) imports `session`
+  and `view` besides `cli`.
   `catalog` never parses bytes; decoders never print and never import each
   other; `cli` never decodes a file's format itself: it reads and appends
   the state log's bytes, and `state` decodes them.

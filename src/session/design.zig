@@ -1,0 +1,227 @@
+//! A design: the decisions that shape a factory before it is committed, its
+//! goals, passes, byproduct picks, sides, and place. A design file keeps
+//! them as fac's state log keeps events: one command line a decision, in
+//! order, and `undo` cancels the latest still in effect. Replay is pure, so
+//! a person or an agent can edit the file and open it again.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const map_point = @import("../core/map_point.zig");
+const command = @import("../view/command.zig");
+const Command = command.Command;
+
+/// A byproduct pick: the item as typed, and its handling as
+/// `--byproduct` takes it (`recycle+sink`); `--export` is `export`.
+pub const Pick = struct { item: []const u8, handling: []const u8 };
+
+pub const Design = struct {
+    /// The goals' words, as `fac plan` takes them: `rip 5 rotor 4`.
+    goal: []const []const u8 = &.{},
+    passes: []const []const u8 = &.{},
+    picks: []const Pick = &.{},
+    in: ?command.Side = null,
+    out: ?command.Side = null,
+    place: ?map_point.MapPoint = null,
+
+    pub fn eql(a: Design, b: Design) bool {
+        if (!eqlWords(a.goal, b.goal) or !eqlWords(a.passes, b.passes)) return false;
+        if (a.picks.len != b.picks.len) return false;
+        for (a.picks, b.picks) |x, y| {
+            if (!std.ascii.eqlIgnoreCase(x.item, y.item) or !std.mem.eql(u8, x.handling, y.handling)) return false;
+        }
+        return a.in == b.in and a.out == b.out and std.meta.eql(a.place, b.place);
+    }
+
+    /// The words after `layout floor` or `state commit`: the goals, then a
+    /// flag for each choice.
+    pub fn args(d: Design, arena: Allocator) Allocator.Error![]const []const u8 {
+        var words: std.ArrayList([]const u8) = .empty;
+        try words.appendSlice(arena, d.goal);
+        for (d.passes) |item| try words.appendSlice(arena, &.{ "--pass", item });
+        for (d.picks) |pick| try words.appendSlice(arena, &.{ "--byproduct", try arena.print("{s}={s}", .{ pick.item, pick.handling }) });
+        if (d.in) |side| try words.appendSlice(arena, &.{ "--in", @tagName(side) });
+        if (d.out) |side| try words.appendSlice(arena, &.{ "--out", @tagName(side) });
+        return words.items;
+    }
+
+    /// The design in a line: `rip 5; pass iron ore; water recycle+sink; in
+    /// west; place -60,000 / -212,000`.
+    pub fn summary(d: Design, arena: Allocator) Allocator.Error![]const u8 {
+        var parts: std.ArrayList([]const u8) = .empty;
+        try parts.append(arena, if (d.goal.len > 0) try std.mem.join(arena, " ", d.goal) else "no goal yet");
+        for (d.passes) |item| try parts.append(arena, try arena.print("pass {s}", .{item}));
+        for (d.picks) |pick| try parts.append(arena, try arena.print("{s} {s}", .{ pick.item, pick.handling }));
+        if (d.in) |side| try parts.append(arena, try arena.print("in {t}", .{side}));
+        if (d.out) |side| try parts.append(arena, try arena.print("out {t}", .{side}));
+        if (d.place) |p| try parts.append(arena, try arena.print("place {f}", .{p}));
+        return std.mem.join(arena, "; ", parts.items);
+    }
+};
+
+fn eqlWords(a: []const []const u8, b: []const []const u8) bool {
+    if (a.len != b.len) return false;
+    for (a, b) |x, y| {
+        if (!std.ascii.eqlIgnoreCase(x, y)) return false;
+    }
+    return true;
+}
+
+pub const ReplayError = Allocator.Error || error{NothingToUndo};
+
+/// The decisions still in effect, in order: each `undo` cancels the latest
+/// one before it. `NothingToUndo` when an undo has nothing left.
+pub fn effective(arena: Allocator, log: []const Command) ReplayError![]const Command {
+    var kept: std.ArrayList(Command) = .empty;
+    for (log) |c| {
+        std.debug.assert(c.isDecision());
+        if (c == .undo) {
+            if (kept.items.len == 0) return error.NothingToUndo;
+            kept.items.len -= 1;
+        } else try kept.append(arena, c);
+    }
+    return kept.items;
+}
+
+/// What a log of decisions comes to.
+pub fn replay(arena: Allocator, log: []const Command) ReplayError!Design {
+    var d: Design = .{};
+    var passes: std.ArrayList([]const u8) = .empty;
+    var picks: std.ArrayList(Pick) = .empty;
+    for (try effective(arena, log)) |c| switch (c) {
+        .goal => |words| d.goal = words,
+        .pass => |item| if (!contains(passes.items, item)) try passes.append(arena, item),
+        .@"export" => |item| try addPick(arena, &picks, .{ .item = item, .handling = "export" }),
+        .byproduct => |text| {
+            const at = std.mem.findScalar(u8, text, '=').?; // the parser checked
+            try addPick(arena, &picks, .{ .item = text[0..at], .handling = text[at + 1 ..] });
+        },
+        .in => |side| d.in = side,
+        .out => |side| d.out = side,
+        .place => |p| d.place = p,
+        else => unreachable, // `effective` keeps decisions only
+    };
+    d.passes = passes.items;
+    d.picks = picks.items;
+    return d;
+}
+
+fn contains(items: []const []const u8, item: []const u8) bool {
+    for (items) |have| {
+        if (std.ascii.eqlIgnoreCase(have, item)) return true;
+    }
+    return false;
+}
+
+/// A later pick of the same item replaces the earlier.
+fn addPick(arena: Allocator, picks: *std.ArrayList(Pick), new: Pick) Allocator.Error!void {
+    for (picks.items) |*have| {
+        if (std.ascii.eqlIgnoreCase(have.item, new.item)) {
+            have.* = new;
+            return;
+        }
+    }
+    try picks.append(arena, new);
+}
+
+/// Reads a design file: a decision a line, `#` comments and blank lines
+/// skipped. `BadLine` with `bad_line` set, counted from 1, when a line is
+/// not a decision; nothing of such a file is used, as with the state log.
+pub fn parseFile(arena: Allocator, text: []const u8, bad_line: *usize) (Allocator.Error || error{ BadLine, NothingToUndo })![]const Command {
+    var log: std.ArrayList(Command) = .empty;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var number: usize = 0;
+    while (lines.next()) |line| {
+        number += 1;
+        const c = command.parse(arena, line) catch |err| switch (err) {
+            error.Empty => continue,
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                bad_line.* = number;
+                return error.BadLine;
+            },
+        };
+        if (!c.isDecision()) {
+            bad_line.* = number;
+            return error.BadLine;
+        }
+        try log.append(arena, c);
+    }
+    _ = effective(arena, log.items) catch |err| switch (err) {
+        error.NothingToUndo => {
+            bad_line.* = number;
+            return error.NothingToUndo;
+        },
+        else => |e| return e,
+    };
+    return log.items;
+}
+
+/// The first line of a new design file.
+pub const header = "# fac design: a decision a line, in order; 'fac design <file>' replays it\n";
+
+const testing = std.testing;
+
+fn parseAll(arena: Allocator, lines: []const []const u8) ![]const Command {
+    var log: std.ArrayList(Command) = .empty;
+    for (lines) |line| try log.append(arena, try command.parse(arena, line));
+    return log.items;
+}
+
+test "replay folds decisions; a later pick or side replaces the earlier" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try replay(a, try parseAll(a, &.{
+        "goal rip 5",
+        "pass iron ore",
+        "pass Iron Ore",
+        "export water",
+        "byproduct water=recycle+sink",
+        "in north",
+        "in west",
+        "place 1,000 / 2,000",
+        "goal rip 10",
+    }));
+    try testing.expectEqualStrings("rip 10; pass iron ore; water recycle+sink; in west; place 1,000 / 2,000", try d.summary(a));
+    const words = try d.args(a);
+    try testing.expectEqualStrings("rip 10 --pass iron ore --byproduct water=recycle+sink --in west", try std.mem.join(a, " ", words));
+}
+
+test "undo cancels the latest decision still in effect, one at a time" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try replay(a, try parseAll(a, &.{ "goal rip 5", "pass iron ore", "in north", "undo", "undo" }));
+    try testing.expect(d.eql(try replay(a, try parseAll(a, &.{"goal rip 5"}))));
+    try testing.expectError(error.NothingToUndo, replay(a, try parseAll(a, &.{ "goal rip 5", "undo", "undo" })));
+}
+
+test "a design file names its bad line; a file's replay equals applying its lines" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var bad: usize = 0;
+    const log = try parseFile(a, header ++ "goal rip 5\n\n# comment\npass iron ore\r\n", &bad);
+    try testing.expectEqual(@as(usize, 2), log.len);
+    try testing.expectError(error.BadLine, parseFile(a, "goal rip 5\ncamera top\n", &bad));
+    try testing.expectEqual(@as(usize, 2), bad);
+    try testing.expectError(error.BadLine, parseFile(a, "goal rip\n", &bad));
+    try testing.expectEqual(@as(usize, 1), bad);
+    try testing.expectError(error.NothingToUndo, parseFile(a, "undo\n", &bad));
+}
+
+test "random bytes never crash the design reader" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0xde5194);
+    const random = prng.random();
+    const alphabet = " \n#'=-.,/0123456789abcdefgilnoprstuvwx";
+    var text: [96]u8 = undefined;
+    for (0..20_000) |_| {
+        const len = random.uintLessThan(usize, text.len);
+        for (text[0..len]) |*ch| ch.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        var bad: usize = 0;
+        const log = parseFile(arena.allocator(), text[0..len], &bad) catch continue; // a refusal is an answer
+        _ = try replay(arena.allocator(), log);
+    }
+}

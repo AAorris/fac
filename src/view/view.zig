@@ -1,14 +1,14 @@
-//! fac-view's state and behaviour, with no window or GPU: the scene, the
-//! camera, the factory's origin and radius, a floor, and what each
-//! `Command` does to them. The sokol window (`view/`) only draws
-//! what this holds and turns input into commands, so everything here runs
-//! in `zig build test`.
+//! What a session shows, with no window or GPU: the scene, the camera, the
+//! factory's origin and radius, a floor, and what each view `Command` does
+//! to them. fac-view's window (`view/`) only draws what this holds, so
+//! everything here runs in `zig build test`. A session (`src/session/`)
+//! holds a View and adds the design and the REPL.
 //!
 //! What the view asks of fac follows one rule: facts from the dataset
 //! (nodes, positions, purities, machine sizes), answers from the CLI
-//! (`cli.run` with `--json`: the state, floors, saving), so the view shows
-//! exactly what an agent reads, and goal parsing, limits, and failures have
-//! one code path.
+//! (`fac.cli.run` with `--json`, through `Fac`: the state, floors,
+//! saving), so the view shows exactly what an agent reads, and goal
+//! parsing, limits, and failures have one code path.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -17,7 +17,23 @@ const Rational = @import("../core/rational.zig").Rational;
 const map_point = @import("../core/map_point.zig");
 const catalog = @import("../catalog/catalog.zig");
 const space = @import("../space/space.zig");
-const cli = @import("../cli/cli.zig");
+
+/// The CLI's exit codes, as `cli` names them.
+pub const exit_ok: u8 = 0;
+
+/// How the view runs a fac command: `fac.cli.inProcess` gives one that runs
+/// fac in this process. The view never imports the CLI, so the CLI can
+/// open sessions (Q4.1).
+pub const Fac = struct {
+    context: *const anyopaque,
+    runFn: *const fn (context: *const anyopaque, arena: Allocator, args: []const [:0]const u8, stdout: *Writer, stderr: *Writer) Error!u8,
+
+    pub const Error = Allocator.Error || Writer.Error || error{FacFailed};
+
+    pub fn run(fac: Fac, arena: Allocator, args: []const [:0]const u8, stdout: *Writer, stderr: *Writer) Error!u8 {
+        return fac.runFn(fac.context, arena, args, stdout, stderr);
+    }
+};
 
 pub const camera = @import("camera.zig");
 pub const command = @import("command.zig");
@@ -47,10 +63,8 @@ pub const Floor = struct {
 
 pub const View = struct {
     gpa: Allocator,
-    io: std.Io,
     data: *const catalog.Dataset,
-    /// Where the state log is found, as for `fac`.
-    dir: std.Io.Dir,
+    fac: Fac,
     /// `--state`, when given.
     state_path: ?[]const u8,
     width: u32 = 1280,
@@ -63,6 +77,8 @@ pub const View = struct {
     /// By node in `data.map.nodes`: within the radius of the origin.
     in_reach: []bool,
     floor: ?Floor = null,
+    /// On a floor: the block or terminal a click picked.
+    selected: ?Selection = null,
     /// What the last command said, for the HUD and `dump`.
     message: []const u8 = "",
     /// Frames drawn since the start.
@@ -72,12 +88,11 @@ pub const View = struct {
 
     /// Starts on the map, at the state's origin and radius when it sets
     /// them, else framing the whole map.
-    pub fn init(gpa: Allocator, io: std.Io, data: *const catalog.Dataset, dir: std.Io.Dir, state_path: ?[]const u8) !View {
+    pub fn init(gpa: Allocator, data: *const catalog.Dataset, fac: Fac, state_path: ?[]const u8) !View {
         var v: View = .{
             .gpa = gpa,
-            .io = io,
             .data = data,
-            .dir = dir,
+            .fac = fac,
             .state_path = state_path,
             .camera = .init(.{ .target = .{ 0, 0, 0 }, .yaw = 0, .pitch = camera.max_pitch, .distance = 1000 }),
             .in_reach = try gpa.alloc(bool, data.map.nodes.len),
@@ -103,11 +118,11 @@ pub const View = struct {
     }
 
     /// Reads the origin and radius from `fac state show --json`.
-    fn loadState(v: *View) !void {
+    pub fn loadState(v: *View) !void {
         var arena: std.heap.ArenaAllocator = .init(v.gpa);
         defer arena.deinit();
         const result = try v.runFac(arena.allocator(), &.{ "state", "show" });
-        if (result.code != cli.exit_ok) {
+        if (result.code != exit_ok) {
             v.message = try v.keep(firstLine(result.stderr));
             return;
         }
@@ -130,10 +145,10 @@ pub const View = struct {
         v.updateReach();
     }
 
-    const Result = struct { code: u8, stdout: []const u8, stderr: []const u8 };
+    pub const Result = struct { code: u8, stdout: []const u8, stderr: []const u8 };
 
-    /// Runs one fac command in process, with `--json` and `--state`.
-    fn runFac(v: *View, arena: Allocator, words: []const []const u8) !Result {
+    /// Runs one fac command, with `--json` and `--state`.
+    pub fn runFac(v: *View, arena: Allocator, words: []const []const u8) !Result {
         var args: std.ArrayList([:0]const u8) = .empty;
         for (words) |word| try args.append(arena, try arena.dupeSentinel(u8, word, 0));
         try args.append(arena, "--json");
@@ -143,19 +158,26 @@ pub const View = struct {
         }
         var stdout: Writer.Allocating = .init(arena);
         var stderr: Writer.Allocating = .init(arena);
-        const code = try cli.run(.{
-            .arena = arena,
-            .stdout = &stdout.writer,
-            .stderr = &stderr.writer,
-            .data = v.data,
-            .io = v.io,
-            .dir = v.dir,
-        }, args.items);
+        const code = try v.fac.run(arena, args.items, &stdout.writer, &stderr.writer);
         return .{ .code = code, .stdout = stdout.written(), .stderr = stderr.written() };
     }
 
-    fn keep(v: *View, text: []const u8) Allocator.Error![]const u8 {
+    /// Keeps a message until the scene changes.
+    pub fn keep(v: *View, text: []const u8) Allocator.Error![]const u8 {
         return v.scene_arena.allocator().dupe(u8, text);
+    }
+
+    /// Sets the factory's origin and works out the nodes in reach.
+    pub fn setOrigin(v: *View, origin: ?map_point.MapPoint) void {
+        v.origin = origin;
+        v.updateReach();
+    }
+
+    /// How many nodes are in reach.
+    pub fn reachCount(v: View) usize {
+        var count: usize = 0;
+        for (v.in_reach) |in| count += @intFromBool(in);
+        return count;
     }
 
     fn updateReach(v: *View) void {
@@ -210,6 +232,7 @@ pub const View = struct {
                 v.camera.zoom(std.math.pow(f64, 0.85, ticks), range[0], range[1]);
             },
             .click => |p| try v.click(p.x, p.y),
+            .origin => |p| v.setOrigin(p),
             .radius => |cm| {
                 v.radius_cm = cm;
                 v.updateReach();
@@ -224,15 +247,34 @@ pub const View = struct {
                 try out.flush();
             },
             .quit => return .quit,
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .undo, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }
 
-    fn setScene(v: *View, kind: Scene, args: []const []const u8) !void {
+    /// Parses and does one line, as a script's.
+    pub fn applyLine(v: *View, arena: Allocator, line: []const u8, out: *Writer) !Effect {
+        return v.apply(try command.parse(arena, line), out);
+    }
+
+    /// Shows the map, or the floor of `fac layout floor <args>`, framed.
+    pub fn setScene(v: *View, kind: Scene, args: []const []const u8) !void {
+        try v.layOut(kind, args);
+        v.fit();
+    }
+
+    /// As `setScene`, but the camera stays: a design's floor laid out
+    /// again after a decision.
+    pub fn layOut(v: *View, kind: Scene, args: []const []const u8) !void {
         _ = v.scene_arena.reset(.retain_capacity);
         v.message = "";
         v.floor = null;
+        v.selected = null;
         v.scene = kind;
+        if (kind == .floor and args.len == 0) {
+            v.message = "scene floor needs goals, such as 'scene floor rip 5'";
+            return;
+        }
         if (kind == .floor) {
             const a = v.scene_arena.allocator();
             var words: std.ArrayList([]const u8) = .empty;
@@ -249,11 +291,10 @@ pub const View = struct {
             v.floor = .{ .args = words.items, .answer = answer };
             if (answer == .failure) v.message = answer.failure.message;
         }
-        v.fit();
     }
 
     /// Frames the whole scene from above, north up.
-    fn fit(v: *View) void {
+    pub fn fit(v: *View) void {
         const box = v.sceneBounds();
         const center: Vec3 = .{ (box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2, 0 };
         const w = box[1][0] - box[0][0];
@@ -316,20 +357,95 @@ pub const View = struct {
     }
 
     /// On the map, a click sets the factory's origin where the pixel meets
-    /// the ground at the camera's height.
+    /// the ground at the camera's height; on a floor, it selects what is
+    /// there.
     fn click(v: *View, px: f64, py: f64) !void {
-        if (v.scene != .map) return;
+        switch (v.scene) {
+            .map => {
+                const point = v.pickMap(px, py) orelse return;
+                v.setOrigin(point);
+                v.message = "";
+            },
+            .floor => v.select(px, py),
+        }
+    }
+
+    /// The map point under a pixel, in whole centimeters; null with
+    /// `message` saying why when there is none.
+    pub fn pickMap(v: *View, px: f64, py: f64) ?map_point.MapPoint {
         const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), v.camera.goal.target[2]) orelse {
             v.message = "that pixel does not meet the ground";
-            return;
+            return null;
         };
         const cm = camera.fromRender(hit) orelse {
             v.message = "that point is off the map";
+            return null;
+        };
+        return .{ .x = cm[0], .y = cm[1] };
+    }
+
+    /// What a click on a floor picked: a block, or an input or output where
+    /// a belt meets the floor's side.
+    pub const Selection = union(enum) {
+        block: usize,
+        input: usize,
+        output: usize,
+    };
+
+    /// Selects the block under a pixel, or the input or output nearest it
+    /// within two cells, and says what it is in `message`.
+    pub fn select(v: *View, px: f64, py: f64) void {
+        v.selected = null;
+        const f = v.laidFloor() orelse return;
+        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) orelse {
+            v.message = "that pixel does not meet the floor";
             return;
         };
-        v.origin = .{ .x = cm[0], .y = cm[1] };
-        v.updateReach();
-        v.message = "";
+        const cell: f64 = @floatFromInt(f.cell_m);
+        // The floor's frame: cells, x east and y south.
+        const cx = hit[0] / cell;
+        const cy = -hit[1] / cell;
+        var best: ?Selection = null;
+        var best_d: f64 = 2.0 * 2.0;
+        for ([_][]const floor_scene.Terminal{ f.inputs, f.outputs }, 0..) |list, side| {
+            for (list, 0..) |t, index| {
+                const at = t.at orelse continue;
+                const dx = cx - (@as(f64, @floatFromInt(at.x)) + 0.5);
+                const dy = cy - (@as(f64, @floatFromInt(at.y)) + 0.5);
+                if (dx * dx + dy * dy < best_d) {
+                    best_d = dx * dx + dy * dy;
+                    best = if (side == 0) .{ .input = index } else .{ .output = index };
+                }
+            }
+        }
+        if (best == null) for (f.blocks, 0..) |b, index| {
+            const x0: f64 = @floatFromInt(b.at.x);
+            const y0: f64 = @floatFromInt(b.at.y);
+            if (cx >= x0 and cy >= y0 and cx < x0 + @as(f64, @floatFromInt(b.at.width)) and cy < y0 + @as(f64, @floatFromInt(b.at.height))) best = .{ .block = index };
+        };
+        v.selected = best;
+        v.message = v.selectionText() catch "";
+    }
+
+    /// The selection in words, kept with the scene.
+    pub fn selectionText(v: *View) Allocator.Error![]const u8 {
+        const f = v.laidFloor() orelse return "";
+        const a = v.scene_arena.allocator();
+        const s = v.selected orelse return "nothing there: click a block, or an input or output on the floor's edge";
+        return switch (s) {
+            .block => |i| blk: {
+                const b = f.blocks[i];
+                break :blk try a.print("block {s}: {d} x {s} at {s}%", .{ b.label, b.machines, b.machine.name, exact(a, b.clock_percent_fraction) });
+            },
+            .input => |i| blk: {
+                const t = f.inputs[i];
+                break :blk try a.print("input: {s} {s} per minute on the {s} side{s}", .{ exact(a, t.per_minute_fraction), t.item.name, f.in, if (t.passed_per_minute > 0) ", passing what the plan does not use" else "; P passes what the plan does not use, when it is raw" });
+            },
+            .output => |i| blk: {
+                const t = f.outputs[i];
+                break :blk try a.print("output: {s} {s} per minute on the {s} side{s}", .{ exact(a, t.per_minute_fraction), t.item.name, f.out, if (t.passed_per_minute > 0) " (passed)" else if (t.surplus) " (surplus)" else "" });
+            },
+        };
     }
 
     /// Appends the origin and radius to the state log, through
@@ -347,7 +463,7 @@ pub const View = struct {
         const meters = try a.print("{f}", .{try map_point.cmToMeters(v.radius_cm)});
         for ([_][2][]const u8{ .{ "origin", point }, .{ "radius", meters } }) |event| {
             const result = try v.runFac(a, &.{ "state", event[0], event[1] });
-            const text = if (result.code == cli.exit_ok) try loggedOf(a, result.stdout) else messageOf(a, result.stderr);
+            const text = if (result.code == exit_ok) try loggedOf(a, result.stdout) else messageOf(a, result.stderr);
             if (said.items.len > 0) try said.appendSlice(a, "; ");
             try said.appendSlice(a, text);
         }
@@ -479,8 +595,8 @@ pub const View = struct {
             .floor => {
                 if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
                 if (v.laidFloor()) |laid| {
-                    try lines.append(arena, try arena.print("{d} x {d} m, {d} foundations, {d} blocks, {d} belts, {d} crossings{s}.", .{
-                        laid.width * laid.cell_m, laid.height * laid.cell_m, laid.foundations, laid.blocks.len, laid.belts.len, laid.crossings, if (laid.fits) "" else ", does not fit",
+                    try lines.append(arena, try arena.print("{d} x {d} m, {d} foundations, {d} blocks, {d} belts, {d} crossing{s}{s}.", .{
+                        laid.width * laid.cell_m, laid.height * laid.cell_m, laid.foundations, laid.blocks.len, laid.belts.len, laid.crossings, if (laid.crossings == 1) "" else "s", if (laid.fits) "" else ", does not fit",
                     }));
                     try lines.append(arena, try arena.print("In ({s}): {s}", .{ laid.in, try flowText(arena, laid.inputs) }));
                     try lines.append(arena, try arena.print("Out ({s}): {s}", .{ laid.out, try flowText(arena, laid.outputs) }));
@@ -562,14 +678,14 @@ fn cmToMeters3(v: space.Vec3) [3]f64 {
     return .{ @as(f64, @floatFromInt(v.x)) / 100, @as(f64, @floatFromInt(v.y)) / 100, @as(f64, @floatFromInt(v.z)) / 100 };
 }
 
-fn firstLine(text: []const u8) []const u8 {
+pub fn firstLine(text: []const u8) []const u8 {
     const end = std.mem.findScalar(u8, text, '\n') orelse text.len;
     return text[0..end];
 }
 
 /// What a state command did, from its JSON: `logged origin 1 / 2`, or
 /// `unchanged` when the state already said so and fac logged nothing.
-fn loggedOf(arena: Allocator, json: []const u8) Allocator.Error![]const u8 {
+pub fn loggedOf(arena: Allocator, json: []const u8) Allocator.Error![]const u8 {
     const Logged = struct { logged: bool = false, event: ?[]const u8 = null };
     const said = std.json.parseFromSliceLeaky(Logged, arena, json, .{ .ignore_unknown_fields = true }) catch return firstLine(json);
     const event = said.event orelse return if (said.logged) "logged" else "unchanged";
@@ -577,7 +693,7 @@ fn loggedOf(arena: Allocator, json: []const u8) Allocator.Error![]const u8 {
 }
 
 /// What fac said in a failure.
-fn messageOf(arena: Allocator, json: []const u8) []const u8 {
+pub fn messageOf(arena: Allocator, json: []const u8) []const u8 {
     const Said = struct { message: ?[]const u8 = null };
     const said = std.json.parseFromSliceLeaky(Said, arena, json, .{ .ignore_unknown_fields = true }) catch return firstLine(json);
     return said.message orelse firstLine(json);
@@ -645,24 +761,33 @@ pub const Runner = struct {
         return r.next >= r.lines.len and r.wait == 0 and r.settle_left == 0;
     }
 
-    /// Call once a frame, after the camera stepped. `arena` holds the
-    /// commands parsed this frame and must live until the frame is drawn.
-    pub fn tick(r: *Runner, v: *View, arena: Allocator, out: *Writer) !Step {
+    /// Call once a frame, after the camera stepped. `target` is a `View`
+    /// or a session: anything with `applyLine(arena, line, out)` and a
+    /// `view` field or `camera`. `arena` holds the commands parsed this
+    /// frame and must live until the frame is drawn.
+    pub fn tick(r: *Runner, target: anytype, arena: Allocator, out: *Writer) !Step {
+        const cam = cameraOf(target);
         if (r.wait > 0) {
             r.wait -= 1;
             return .draw;
         }
         if (r.settle_left > 0) {
             r.settle_left -= 1;
-            if (!v.camera.settled() and r.settle_left > 0) return .draw;
+            if (!cam.settled() and r.settle_left > 0) return .draw;
             // Settled is within a hair; settling ends exactly on the goal.
-            v.camera.snap();
+            cam.snap();
             r.settle_left = 0;
         }
         while (r.next < r.lines.len) {
             const line = r.lines[r.next];
             r.next += 1;
-            const c = command.parse(arena, line) catch |err| switch (err) {
+            // Checked before the line runs, so a late size changes nothing.
+            var words = std.mem.tokenizeAny(u8, line, " \t\r");
+            if (r.ran and std.mem.eql(u8, words.next() orelse "", "size")) {
+                r.failed_line = r.next;
+                return error.SizeNotFirst;
+            }
+            const effect = target.applyLine(arena, line, out) catch |err| switch (err) {
                 error.Empty => continue,
                 error.OutOfMemory => return error.OutOfMemory,
                 else => {
@@ -670,26 +795,27 @@ pub const Runner = struct {
                     return err;
                 },
             };
-            if (c == .size and r.ran) {
-                r.failed_line = r.next;
-                return error.SizeNotFirst;
-            }
             r.ran = true;
-            switch (try v.apply(c, out)) {
+            switch (effect) {
                 .none => {},
                 .wait => |n| if (n > 0) {
                     r.wait = n - 1;
                     return .draw;
                 },
-                .settle => if (!v.camera.settled()) {
+                .settle => if (!cam.settled()) {
                     r.settle_left = max_settle_frames;
                     return .draw;
-                } else v.camera.snap(),
+                } else cam.snap(),
                 .shot => |path| return .{ .shot = path },
                 .quit => return .quit,
             }
         }
         return .done;
+    }
+
+    fn cameraOf(target: anytype) *Camera {
+        const T = @typeInfo(@TypeOf(target)).pointer.child;
+        return if (@hasField(T, "view")) &target.view.camera else &target.camera;
     }
 };
 

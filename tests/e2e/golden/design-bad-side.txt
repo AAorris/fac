@@ -1,0 +1,6 @@
+$ fac design rip.design rip 5 --in up
+exit: 2
+--- stdout
+--- stderr
+fac: --in 'up' is not a side: north, east, south, or west
+Run 'fac help' for usage.

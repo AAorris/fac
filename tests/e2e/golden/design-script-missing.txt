@@ -1,0 +1,5 @@
+$ fac design rip.design rip 5 --script s.txt
+exit: 1
+--- stdout
+--- stderr
+fac: cannot read s.txt: FileNotFound

@@ -1,0 +1,31 @@
+--- file m.txt
+origin -60,000 / -212,000
+radius 400
+save
+show
+goal rip 5
+$ fac map --script m.txt
+exit: 0
+--- stdout
+map: 577 nodes and well satellites; origin none, radius 300 m; 'help' lists the commands
+> origin -60,000 / -212,000
+origin -60,000 / -212,000: 5 nodes in reach within 300 m; 'save' logs it to your state
+> radius 400
+radius 400 m: 6 nodes in reach within 400 m
+> save
+logged origin -60,000 / -212,000; logged radius 400
+> show
+state: origin -60,000 / -212,000, radius 400 m
+map: 6 nodes in reach within 400 m
+> goal rip 5
+only a design session makes decisions: fac design <file> <item> <rate>
+--- stderr
+--- file fac.state
+origin -60,000 / -212,000
+radius 400
+--- file m.txt
+origin -60,000 / -212,000
+radius 400
+save
+show
+goal rip 5

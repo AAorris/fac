@@ -1,0 +1,18 @@
+--- file s.txt
+goal zzz 5
+show
+$ fac design x.design --script s.txt
+exit: 0
+--- stdout
+new design x.design: each decision is a line in it
+> goal zzz 5
+not logged: no item matches 'zzz'
+> show
+design x.design: no goal yet
+0 decisions in effect, 0 in the file
+floor: no goal yet: type 'goal <item> <rate>', such as 'goal rip 5'
+state: origin none, radius 300 m
+--- stderr
+--- file s.txt
+goal zzz 5
+show

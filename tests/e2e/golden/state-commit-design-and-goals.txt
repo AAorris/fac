@@ -1,0 +1,10 @@
+--- file rip.design
+goal rip 5
+$ fac state commit rip 5 --design rip.design
+exit: 2
+--- stdout
+--- stderr
+fac: 'state commit --design' takes no arguments, but got 'rip 5'
+Run 'fac help' for usage.
+--- file rip.design
+goal rip 5

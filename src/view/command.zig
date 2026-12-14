@@ -7,10 +7,14 @@ const map_point = @import("../core/map_point.zig");
 
 pub const Scene = enum { map, floor };
 
+/// A side of a floor, as `fac layout floor --in` takes it.
+pub const Side = enum { north, east, south, west };
+
 pub const Command = union(enum) {
     /// The window's size in pixels.
     size: struct { width: u32, height: u32 },
-    /// Show the map, or the floor of `fac layout floor <args>`.
+    /// Show the map, or the floor of `fac layout floor <args>`; in a
+    /// design session, `scene floor` alone is the design's floor.
     scene: struct { kind: Scene, args: []const []const u8 = &.{} },
     /// Look straight down, north up.
     camera_top,
@@ -44,6 +48,55 @@ pub const Command = union(enum) {
     /// Print what the view shows as one JSON line.
     dump,
     quit,
+    /// Set the factory's origin, as a click on the map does: saved with
+    /// `save`.
+    origin: map_point.MapPoint,
+
+    // A design's decisions: the lines of a design file (`src/session/`).
+
+    /// The goals, as `fac plan` takes them: `rip 5 rotor 4`.
+    goal: []const []const u8,
+    /// Pass this raw item through, as `--pass`.
+    pass: []const u8,
+    /// Let this item's byproducts leave, as `--export`.
+    @"export": []const u8,
+    /// Where a byproduct goes, as `--byproduct`: `water=recycle+sink`.
+    byproduct: []const u8,
+    /// The side the floor takes its inputs on, as `--in`.
+    in: Side,
+    /// The side it sends its outputs out of, as `--out`.
+    out: Side,
+    /// Where the factory stands on the map: its origin when committed.
+    place: map_point.MapPoint,
+    /// Cancel the latest decision still in effect.
+    undo,
+
+    // A session's own.
+
+    /// Log the design to the state: its place as the origin, then its goals
+    /// and choices as `fac state commit`.
+    commit,
+    /// Say what the session holds: the design and its floor.
+    show,
+    /// List the commands.
+    help,
+
+    /// Whether the line belongs in a design file.
+    pub fn isDecision(command: Command) bool {
+        return switch (command) {
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .undo => true,
+            else => false,
+        };
+    }
+
+    /// Whether the command only moves the camera or lets frames pass: a
+    /// recording keeps where the camera ended, not each step.
+    pub fn movesCamera(command: Command) bool {
+        return switch (command) {
+            .camera_top, .camera_fit, .camera_orbit, .camera_dist, .camera_look, .drag, .pan, .scroll, .settle, .wait => true,
+            else => false,
+        };
+    }
 };
 
 /// The widest radius the state takes, in meters, as `fac state radius`.
@@ -69,7 +122,7 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
     if (eql(verb, "scene")) {
         if (rest.len == 0) return error.Invalid;
         if (eql(rest[0], "map") and rest.len == 1) return .{ .scene = .{ .kind = .map } };
-        if (eql(rest[0], "floor") and rest.len > 1) return .{ .scene = .{ .kind = .floor, .args = rest[1..] } };
+        if (eql(rest[0], "floor")) return .{ .scene = .{ .kind = .floor, .args = rest[1..] } };
         return error.Invalid;
     }
     if (eql(verb, "camera")) {
@@ -119,13 +172,48 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (rest.len != 1) return error.Invalid;
         return .{ .shot = rest[0] };
     }
+    if (eql(verb, "origin") or eql(verb, "place")) {
+        if (rest.len == 0) return error.Invalid;
+        const p = map_point.MapPoint.parse(try std.mem.join(arena, " ", rest)) orelse return error.Invalid;
+        return if (eql(verb, "origin")) .{ .origin = p } else .{ .place = p };
+    }
+    if (eql(verb, "goal")) {
+        if (rest.len < 2) return error.Invalid;
+        return .{ .goal = rest };
+    }
+    if (eql(verb, "pass") or eql(verb, "export") or eql(verb, "byproduct")) {
+        if (rest.len == 0) return error.Invalid;
+        const item = try std.mem.join(arena, " ", rest);
+        if (eql(verb, "pass")) return .{ .pass = item };
+        if (eql(verb, "export")) return .{ .@"export" = item };
+        const equals = std.mem.findScalar(u8, item, '=') orelse return error.Invalid;
+        if (equals == 0 or equals == item.len - 1) return error.Invalid;
+        return .{ .byproduct = item };
+    }
+    if (eql(verb, "in") or eql(verb, "out")) {
+        if (rest.len != 1) return error.Invalid;
+        const side = parseSide(rest[0]) orelse return error.Invalid;
+        return if (eql(verb, "in")) .{ .in = side } else .{ .out = side };
+    }
     if (rest.len == 0) {
         if (eql(verb, "save")) return .save;
         if (eql(verb, "settle")) return .settle;
         if (eql(verb, "dump")) return .dump;
         if (eql(verb, "quit")) return .quit;
+        if (eql(verb, "undo")) return .undo;
+        if (eql(verb, "commit")) return .commit;
+        if (eql(verb, "show")) return .show;
+        if (eql(verb, "help")) return .help;
     }
     return error.Unknown;
+}
+
+/// A side in any case: `North`, `east`.
+pub fn parseSide(text: []const u8) ?Side {
+    inline for (@typeInfo(Side).@"enum".field_names) |name| {
+        if (std.ascii.eqlIgnoreCase(text, name)) return @field(Side, name);
+    }
+    return null;
 }
 
 /// The command as a line `parse` reads back: what `--record` writes.
@@ -134,10 +222,7 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .size => |s| try writer.print("size {d} {d}", .{ s.width, s.height }),
         .scene => |s| {
             try writer.print("scene {t}", .{s.kind});
-            for (s.args) |arg| {
-                try writer.writeByte(' ');
-                try word(writer, arg);
-            }
+            try writeWords(writer, s.args);
         },
         .camera_top => try writer.writeAll("camera top"),
         .camera_fit => try writer.writeAll("camera fit"),
@@ -158,6 +243,29 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         },
         .dump => try writer.writeAll("dump"),
         .quit => try writer.writeAll("quit"),
+        .origin => |p| try writer.print("origin {f}", .{p}),
+        .goal => |words| {
+            try writer.writeAll("goal");
+            try writeWords(writer, words);
+        },
+        .pass => |item| try writer.print("pass {s}", .{item}),
+        .@"export" => |item| try writer.print("export {s}", .{item}),
+        .byproduct => |pick| try writer.print("byproduct {s}", .{pick}),
+        .in => |side| try writer.print("in {t}", .{side}),
+        .out => |side| try writer.print("out {t}", .{side}),
+        .place => |p| try writer.print("place {f}", .{p}),
+        .undo => try writer.writeAll("undo"),
+        .commit => try writer.writeAll("commit"),
+        .show => try writer.writeAll("show"),
+        .help => try writer.writeAll("help"),
+    }
+}
+
+/// Words after a space each, as `word` writes them.
+fn writeWords(writer: *std.Io.Writer, words: []const []const u8) std.Io.Writer.Error!void {
+    for (words) |text| {
+        try writer.writeByte(' ');
+        try word(writer, text);
     }
 }
 
@@ -230,6 +338,20 @@ test "every command reads back as it writes" {
         "shot zig-out/shots/map.png",
         "dump",
         "quit",
+        "scene floor",
+        "origin -60,000 / -212,000",
+        "goal rip 5 rotor 4",
+        "goal 'iron plate' 30",
+        "pass iron ore",
+        "export water",
+        "byproduct water=recycle+sink",
+        "in north",
+        "out east",
+        "place 1,000 / -2,000",
+        "undo",
+        "commit",
+        "show",
+        "help",
     };
     for (lines) |line| {
         const command = try parse(a, line);
@@ -275,7 +397,11 @@ test "blank lines and comments are empty; bad lines name why" {
     try testing.expectError(error.Invalid, parse(a, "radius 20001"));
     try testing.expectError(error.Invalid, parse(a, "radius -1"));
     try testing.expectError(error.Invalid, parse(a, "camera look 12"));
-    try testing.expectError(error.Invalid, parse(a, "scene floor"));
+    try testing.expectError(error.Invalid, parse(a, "goal rip"));
+    try testing.expectError(error.Invalid, parse(a, "in up"));
+    try testing.expectError(error.Invalid, parse(a, "byproduct water"));
+    try testing.expectError(error.Invalid, parse(a, "place here"));
+    try testing.expectError(error.Unknown, parse(a, "undo 2"));
     try testing.expectError(error.Invalid, parse(a, "drag nan 3"));
     try testing.expectError(error.Invalid, parse(a, "scene floor 'unclosed"));
 }

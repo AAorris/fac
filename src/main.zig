@@ -17,6 +17,11 @@ pub fn main(init: std.process.Init) !u8 {
     var stderr_buffer: [4 * 1024]u8 = undefined;
     var stderr = std.Io.File.stderr().writer(init.io, &stderr_buffer);
 
+    // `fac map` and `fac design` read lines from stdin.
+    var stdin_buffer: [4 * 1024]u8 = undefined;
+    const stdin_file = std.Io.File.stdin();
+    var stdin = stdin_file.reader(init.io, &stdin_buffer);
+
     const args = try init.minimal.args.toSlice(arena);
     const code = fac.cli.run(.{
         .arena = arena,
@@ -25,6 +30,9 @@ pub fn main(init: std.process.Init) !u8 {
         .data = &dataset,
         .io = init.io,
         .dir = std.Io.Dir.cwd(),
+        .stdin = &stdin.interface,
+        .interactive = stdin_file.isTty(init.io) catch false,
+        .gpa = init.gpa,
     }, args[1..]) catch |err| switch (err) {
         // stdout closed early, such as by `fac items | head`: stop quietly.
         error.WriteFailed => return fac.cli.exit_failed,

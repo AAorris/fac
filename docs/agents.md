@@ -999,6 +999,79 @@ every pair of sides. From `fac layout floor 'iron plate' 30 --json`:
 ]
 ```
 
+## Sessions: fac map and fac design
+
+A session takes one command a line and answers each: from stdin, from
+`--script <file>`, or from fac-view's window with `--ui`. With `--json`,
+each answer is one JSON line, `{"command","ok","message"}`, and what a
+session notices on its own is `{"event","message"}`: `opened` first, then
+`state_changed` or `design_changed` when the state log or the design file
+changes outside it (it checks each time it reads a line, and every half
+second in the window).
+
+```
+fac map [--state <log>] [--script <file>] [--record <file>] [--json] [--ui]
+fac design <file> [<item> <rate> ...] [--pass <item>] [--export <item>] [--byproduct <item>=<picks>] [--in <side>] [--out <side>] [same flags]
+fac state commit --design <file> [--state <log>] [--json]
+```
+
+A design file is an event log of decisions, one a line, `#` comments
+kept; replay is pure, and `undo` is an event too, as in the state log.
+Opening a file replays it; the goals and flags on the command line are
+decisions made after it. You may write or edit the file yourself.
+
+| Decision | Means |
+|---|---|
+| `goal <item> <rate> ...` | What the factory makes, as `fac plan` takes goals |
+| `pass <raw item>` | `--pass` |
+| `export <item>` | `--export` |
+| `byproduct <item>=<picks>` | `--byproduct` |
+| `in <side>` / `out <side>` | `--in` / `--out`: north, east, south, or west |
+| `place <x> / <y>` | Where the factory stands: a click on the map in a design |
+| `undo` | Cancel the latest decision still in effect |
+
+A decision is logged only when `fac layout floor` takes the design with
+it (else `ok` is false and the message is fac's, after `not logged:`) and
+it changes the design (else `unchanged: ...`). The answer names the line
+and the floor after it: `logged pass iron ore: 110 x 36 m, 5 blocks, 8
+belts, 1 crossing; fits your state`.
+
+A session also takes every fac-view command (below) and these:
+
+| Command | Does |
+|---|---|
+| `origin <x> / <y>` | The origin to save (`fac map`); in a design, a `place` |
+| `radius <m>`, `save` | As in fac-view: `save` logs the origin and radius |
+| `commit` | Logs the design: `fac state origin <place>`, `fac state radius`, then `fac state commit` with its goals and choices; fac logs only what changes |
+| `show` | The design, the floor, the state, the nodes in reach |
+| `help` | The commands |
+| `quit` | Ends the session |
+
+`fac state commit --design <file>` commits the same way, but only when
+your origin is already the design's place: one command logs one event,
+and a place names its factory. Otherwise it fails and names the `fac state
+origin` command to run first.
+
+`--record <file>` writes each line done, first a `# recorded from: fac
+...` comment with the session's command line. A click is written as what
+it meant (`origin`, `place`), not where it was, and camera moves as one
+`camera look`, `camera orbit`, `camera dist`, `settle` before the next
+line, so a recording is short and replays with `--script` to the same
+design, place, and camera. `show` and `help` are not written.
+
+A script that cannot be read fails before the session opens, exit 1:
+`fac: cannot read s.txt: FileNotFound`, and nothing on stdout.
+A bad script line stops it: stderr names the line, exit 2. A line typed at
+the terminal that does not read is answered, and the session goes on. A
+design file that does not read fails the session, exit 1, naming the line.
+
+`--ui` runs fac-view, found beside fac and then on PATH, with the same
+arguments; without it, fac fails, exit 1. `cd view && zig build` puts fac
+and fac-view side by side in `view/zig-out/bin`. In the window a click on
+a floor selects a block or an input, and keys make decisions: `P` passes
+the selected item, `I` and `O` turn the sides, `U` undoes, `M` switches
+map and floor, `C` commits. Each is answered in the terminal, after its
+line, as if typed.
 ## fac-view: the map and a floor in a window
 
 fac-view (`view/`, its own package) draws the map's nodes and a plan's
@@ -1008,30 +1081,31 @@ with the mouse is one of these commands, so a script can do it all.
 
 ```
 cd view
-zig build                                  # zig-out/bin/fac-view
-zig-out/bin/fac-view --state <log> --script <file> [--record <file>]
+zig build                                  # zig-out/bin/fac-view, and fac beside it
+zig-out/bin/fac-view map --state <log> --script <file> [--record <file>]
+zig-out/bin/fac-view design <file> [<goals>] [flags] --script <file>
 zig build shots                            # runs scripts/*.txt; PNGs in zig-out/shots
 ```
 
-`--state <log>` is the state log, as for fac. `--new-state <log>` starts
-that log empty first, replacing any log there, so a script that saves
-logs the same every run; never give it the player's own log. `--record
-<file>` writes each thing a person does as a command line, so their
-session replays as a script: the window's size first, a `wait` for the
-frames between commands, and a `settle` before a click on a settled
-camera, so the click picks the same point.
+fac-view takes `fac map` and `fac design`'s arguments (Sessions, above),
+and `fac ... --ui` runs it with them. Two flags are its own:
+`--new-state <log>` starts that log empty first, replacing any log there,
+so a script that saves logs the same every run; never give it the
+player's own log. `--new-design` empties the design file likewise. Each
+line a script or the window runs is echoed on stdout, `> line`, then its
+answer.
 
 | Command | Does |
 |---|---|
 | `size <w> <h>` | The window's size in pixels: the window opens at it, so it is the script's first command or not there; a later one stops the script (`SizeNotFirst`) |
 | `scene map` | The map's nodes and wells |
-| `scene floor <args>` | The floor of `fac layout floor <args>`, any of its goals and flags; a failure shows fac's own message |
+| `scene floor <args>` | The floor of `fac layout floor <args>`, any of its goals and flags; a failure shows fac's own message. In a design, `scene floor` alone is the design's floor |
 | `camera top` / `camera fit` | Look straight down, north up / frame the whole scene |
 | `camera orbit <yaw> <pitch>` | Degrees; yaw 0 looks north, 90 east; pitch 5 to 89.5 |
 | `camera dist <m>` | Distance from the target |
 | `camera look <x> / <y>` | The target: a map position on the map, meters from the floor's northwest corner on a floor |
 | `drag <dx> <dy>` / `pan <dx> <dy>` / `scroll <ticks>` | What the mouse sends: orbit, pan, zoom (up zooms in) |
-| `click <px> <py>` | On the map, set the origin where the pixel meets the ground |
+| `click <px> <py>` | On the map, set the origin (a `place` in a design) where the pixel meets the ground; on a floor, select the block or input there |
 | `radius <m>` | The factory's radius, up to 20,000 m |
 | `save` | Log the origin and radius with `fac state origin` and `fac state radius` |
 | `settle` / `wait <n>` | Frames pass until the camera reaches its goal / n frames pass |
