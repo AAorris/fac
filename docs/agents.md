@@ -1101,6 +1101,7 @@ answer.
 | `scene map` | The map's nodes and wells |
 | `scene floor <args>` | The floor of `fac layout floor <args>`, any of its goals and flags; a failure shows fac's own message. In a design, `scene floor` alone is the design's floor |
 | `camera top` / `camera fit` | Look straight down, north up / frame the whole scene |
+| `camera iso` / `camera persp` | An orthographic view from the isometric angles (yaw -45, pitch 35.26: east runs down and right), framed by `camera fit` from then on / back to perspective, the camera where it is; `V` in the window switches between them |
 | `camera orbit <yaw> <pitch>` | Degrees; yaw 0 looks north, 90 east; pitch 5 to 89.5 |
 | `camera dist <m>` | Distance from the target |
 | `camera look <x> / <y>` | The target: a map position on the map, meters from the floor's northwest corner on a floor |
@@ -1121,7 +1122,7 @@ names the line and fac-view exits 2.
 
 `dump` gives `scene`, `frame`, `width`, `height`, `camera` (`target_m` in
 the game's frame, meters, x east and y south; `yaw`, `pitch`,
-`distance_m`, `settled`), `origin` (as the map writes it, or null),
+`distance_m`, `ortho`, `settled`), `origin` (as the map writes it, or null),
 `radius_m`, `in_reach` (each node within the radius: `id`, `resource`,
 `purity`, `distance_m`), `message` (what the last command said, such as
 `logged origin -60,000 / -212,000; logged radius 400`, or why it changed

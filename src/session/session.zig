@@ -557,6 +557,13 @@ pub const Session = struct {
             },
             .floor => .{ .x = @intFromFloat(@round(std.math.clamp(pose.target[0], -1e6, 1e6))), .y = @intFromFloat(@round(std.math.clamp(-pose.target[1], -1e6, 1e6))) },
         };
+        // The projection first: `camera iso` also turns the camera, and
+        // the lines after it put the camera where it is.
+        const was_ortho = if (s.recorded) |was| was.ortho else false;
+        if (pose.ortho != was_ortho) {
+            try command.format(if (pose.ortho) .camera_iso else .camera_persp, w);
+            try w.writeByte('\n');
+        }
         for ([_]Command{
             .{ .camera_look = .{ .x = look.x, .y = look.y } },
             .{ .camera_orbit = .{ .yaw = pose.yaw, .pitch = pose.pitch } },
@@ -599,7 +606,7 @@ pub const help_text =
     \\  commit                    log the design: its place as your origin, then 'state commit'
     \\The view:
     \\  scene map | scene floor [<goals>]   show the map, or the floor
-    \\  camera top | fit | orbit <yaw> <pitch> | dist <m> | look <x> / <y>
+    \\  camera top | fit | iso | persp | orbit <yaw> <pitch> | dist <m> | look <x> / <y>
     \\  click <px> <py>           the map: set the origin or place; a floor: select
     \\  settle | wait <n> | shot <file.png> | dump | size <w> <h>
     \\  show, help, quit

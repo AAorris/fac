@@ -362,7 +362,12 @@ fn draw(arena: std.mem.Allocator) void {
     c.sgl_defaults();
     c.sgl_load_pipeline(app.depth_pipeline);
     c.sgl_matrix_mode_projection();
-    c.sgl_perspective(@floatCast(view.camera.radians(cam.fov_y)), w / h, @floatCast(depth[0]), @floatCast(depth[1]));
+    if (cam.now.ortho) {
+        const hh: f32 = @floatCast(cam.halfHeight());
+        c.sgl_ortho(-hh * w / h, hh * w / h, -hh, hh, @floatCast(depth[0]), @floatCast(depth[1]));
+    } else {
+        c.sgl_perspective(@floatCast(view.camera.radians(cam.fov_y)), w / h, @floatCast(depth[0]), @floatCast(depth[1]));
+    }
     c.sgl_matrix_mode_modelview();
     c.sgl_lookat(f(eye[0]), f(eye[1]), f(eye[2]), f(cam.now.target[0]), f(cam.now.target[1]), f(cam.now.target[2]), 0, 0, 1);
 
@@ -630,6 +635,7 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_S => .save,
             c.SAPP_KEYCODE_F => .camera_fit,
             c.SAPP_KEYCODE_T => .camera_top,
+            c.SAPP_KEYCODE_V => if (v.camera.goal.ortho) .camera_persp else .camera_iso,
             c.SAPP_KEYCODE_F12 => .{ .shot = try arena.print("fac-view-{d}.png", .{v.frames}) },
             c.SAPP_KEYCODE_ESCAPE => .quit,
             // A design's decisions, as their lines.

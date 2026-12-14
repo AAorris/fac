@@ -1,0 +1,23 @@
+# Check 4: the floor of check 2 in an isometric view: orthographic, so
+# parallel belts stay parallel and every block is drawn to one scale.
+size 1280 720
+scene floor rip 5 --pass 'iron ore'
+camera iso
+camera fit
+settle
+shot shots/floor-iso.png
+# Straight down, still orthographic: a plan drawing.
+camera top
+settle
+shot shots/floor-plan.png
+# The map near an origin, isometric.
+scene map
+origin -60,000 / -212,000
+radius 400
+camera iso
+camera look -60,000 / -212,000
+camera dist 1600
+settle
+shot shots/map-iso.png
+dump
+quit

@@ -213,6 +213,12 @@ pub const View = struct {
                 v.camera.goal.pitch = camera.max_pitch;
             },
             .camera_fit => v.fit(),
+            .camera_iso => {
+                v.camera.goal.ortho = true;
+                v.camera.goal.yaw = camera.iso_yaw;
+                v.camera.goal.pitch = camera.iso_pitch;
+            },
+            .camera_persp => v.camera.goal.ortho = false,
             .camera_orbit => |o| {
                 v.camera.goal.yaw = o.yaw;
                 v.camera.goal.pitch = std.math.clamp(o.pitch, camera.min_pitch, camera.max_pitch);
@@ -301,12 +307,34 @@ pub const View = struct {
         const h = box[1][1] - box[0][1];
         const aspect = @as(f64, @floatFromInt(v.width)) / @as(f64, @floatFromInt(v.height));
         const half = @max(h / 2, w / 2 / aspect) * 1.3;
+        const ortho = v.camera.goal.ortho;
         v.camera.goal = .{
             .target = center,
             .yaw = 0,
             .pitch = if (v.scene == .floor) 55 else camera.max_pitch,
             .distance = @max(half / @tan(camera.radians(v.camera.fov_y) / 2), 10),
+            .ortho = ortho,
         };
+        if (ortho and v.scene == .floor) {
+            // Isometric: frame the floor's corners as the view will turn
+            // them, with room above it for the machines.
+            v.camera.goal.yaw = camera.iso_yaw;
+            v.camera.goal.pitch = camera.iso_pitch;
+            var probe: camera.Camera = .init(v.camera.goal);
+            probe.now.distance = 1;
+            // On a 2 by 2 screen at distance 1, a pixel is a unit of the
+            // view's own coordinates, so how far a corner lands from the
+            // middle (1/2, 1/2) is the distance it needs, before the aspect.
+            // (An orthographic view sees behind its eye, so none is lost.)
+            var ex: f64 = 0;
+            var ey: f64 = 0;
+            for ([_]f64{ box[0][0], box[1][0] }) |x| for ([_]f64{ box[0][1], box[1][1] }) |y| for ([_]f64{ 0, 12 }) |z| {
+                const p = probe.project(.{ x, y, z }, 2, 2) orelse continue;
+                ex = @max(ex, @abs(p[0] - 0.5));
+                ey = @max(ey, @abs(p[1] - 0.5));
+            };
+            v.camera.goal.distance = @max(@max(ex / aspect, ey) * 1.1, 10);
+        }
         if (v.scene == .map) {
             if (v.origin) |o| {
                 v.camera.goal.target = camera.toRender(o.x, o.y, 0);
@@ -538,6 +566,7 @@ pub const View = struct {
                 .yaw = v.camera.now.yaw,
                 .pitch = v.camera.now.pitch,
                 .distance_m = v.camera.now.distance,
+                .ortho = v.camera.now.ortho,
                 .settled = v.camera.settled(),
             },
             .origin = if (v.origin) |o| try a.print("{f}", .{o}) else null,
@@ -590,7 +619,7 @@ pub const View = struct {
                 } else {
                     try lines.append(arena, try arena.print("No origin yet: click the map. Radius {f} m.", .{try map_point.cmToMeters(v.radius_cm)}));
                 }
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, F fit, T top, F12 shot.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, F fit, T top, V iso, F12 shot.");
             },
             .floor => {
                 if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
@@ -601,7 +630,7 @@ pub const View = struct {
                     try lines.append(arena, try arena.print("In ({s}): {s}", .{ laid.in, try flowText(arena, laid.inputs) }));
                     try lines.append(arena, try arena.print("Out ({s}): {s}", .{ laid.out, try flowText(arena, laid.outputs) }));
                 }
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, T top, F12 shot.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, T top, V iso, F12 shot.");
             },
         }
         if (v.message.len > 0) try lines.append(arena, v.message);

@@ -59,6 +59,7 @@ pub fn build(b: *std.Build) void {
     for ([_]struct { name: []const u8, args: []const []const u8 }{
         .{ .name = "map", .args = &.{"map"} },
         .{ .name = "floor", .args = &.{"map"} },
+        .{ .name = "iso", .args = &.{"map"} },
         .{ .name = "design", .args = &.{ "design", "shots/rip.design", "rip", "5", "--new-design" } },
     }) |script| {
         const shot = b.addRunArtifact(exe);
