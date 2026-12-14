@@ -20,6 +20,10 @@ pub const Command = union(enum) {
     camera_top,
     /// Frame the whole scene.
     camera_fit,
+    /// An orthographic view from the isometric angles.
+    camera_iso,
+    /// Back to a perspective view, from where the camera is.
+    camera_persp,
     /// Turn to these angles, in degrees.
     camera_orbit: struct { yaw: f64, pitch: f64 },
     /// Stand this far from the target, in meters.
@@ -93,7 +97,7 @@ pub const Command = union(enum) {
     /// recording keeps where the camera ended, not each step.
     pub fn movesCamera(command: Command) bool {
         return switch (command) {
-            .camera_top, .camera_fit, .camera_orbit, .camera_dist, .camera_look, .drag, .pan, .scroll, .settle, .wait => true,
+            .camera_top, .camera_fit, .camera_iso, .camera_persp, .camera_orbit, .camera_dist, .camera_look, .drag, .pan, .scroll, .settle, .wait => true,
             else => false,
         };
     }
@@ -131,6 +135,8 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         const args = rest[1..];
         if (eql(how, "top") and args.len == 0) return .camera_top;
         if (eql(how, "fit") and args.len == 0) return .camera_fit;
+        if (eql(how, "iso") and args.len == 0) return .camera_iso;
+        if (eql(how, "persp") and args.len == 0) return .camera_persp;
         if (eql(how, "orbit") and args.len == 2) return .{ .camera_orbit = .{ .yaw = try float(args[0]), .pitch = try float(args[1]) } };
         if (eql(how, "dist") and args.len == 1) {
             const d = try float(args[0]);
@@ -226,6 +232,8 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         },
         .camera_top => try writer.writeAll("camera top"),
         .camera_fit => try writer.writeAll("camera fit"),
+        .camera_iso => try writer.writeAll("camera iso"),
+        .camera_persp => try writer.writeAll("camera persp"),
         .camera_orbit => |o| try writer.print("camera orbit {d} {d}", .{ o.yaw, o.pitch }),
         .camera_dist => |d| try writer.print("camera dist {d}", .{d}),
         .camera_look => |p| try writer.print("camera look {f}", .{map_point.MapPoint{ .x = p.x, .y = p.y }}),
@@ -324,6 +332,8 @@ test "every command reads back as it writes" {
         "scene floor rip 5 --pass 'iron ore'",
         "camera top",
         "camera fit",
+        "camera iso",
+        "camera persp",
         "camera orbit 30 45.5",
         "camera dist 1200",
         "camera look -249,899 / -190,381",

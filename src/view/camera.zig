@@ -31,7 +31,15 @@ pub const Pose = struct {
     pitch: f64,
     /// From the target, in meters.
     distance: f64,
+    /// Parallel lines stay parallel: an orthographic view, sized as the
+    /// perspective one is at the target, so zoom and pan feel the same.
+    ortho: bool = false,
 };
+
+/// The isometric view's angles: looking north-west, down the diagonal of
+/// a cube, so east runs down and to the right and north up and to the right.
+pub const iso_yaw = -45.0;
+pub const iso_pitch = 35.264389682754654; // atan(1 / sqrt 2), in degrees
 
 pub const Camera = struct {
     now: Pose,
@@ -51,6 +59,13 @@ pub const Camera = struct {
         c.now.pitch += (c.goal.pitch - c.now.pitch) * k;
         // Distance eases on a log scale, so a zoom feels the same near or far.
         c.now.distance = @exp(@log(c.now.distance) + (@log(c.goal.distance) - @log(c.now.distance)) * k);
+        c.now.ortho = c.goal.ortho;
+    }
+
+    /// Half the view's height at the target, in meters: what an
+    /// orthographic view shows above and below the middle.
+    pub fn halfHeight(c: Camera) f64 {
+        return c.now.distance * @tan(radians(c.fov_y) / 2);
     }
 
     /// Whether `now` is within a hair of `goal`: a centimeter, a hundredth
@@ -102,9 +117,13 @@ pub const Camera = struct {
         };
     }
 
-    /// The near and far planes for drawing, in meters.
+    /// The near and far planes for drawing, in meters from the eye.
     pub fn depthRange(c: Camera) [2]f64 {
-        return .{ @max(0.1, c.now.distance / 200), c.now.distance * 20 + 10_000 };
+        const far = c.now.distance * 20 + 10_000;
+        // Orthographic: the eye's distance only sizes the view, so what is
+        // behind the eye is drawn too.
+        if (c.now.ortho) return .{ -far, far };
+        return .{ @max(0.1, c.now.distance / 200), far };
     }
 
     /// The camera's right, up, and forward unit vectors, as
@@ -122,6 +141,13 @@ pub const Camera = struct {
         const t = @tan(radians(c.fov_y) / 2);
         const x = (2 * (px + 0.5) / width - 1) * t * width / height;
         const y = (1 - 2 * (py + 0.5) / height) * t;
+        if (c.now.ortho) {
+            // Every pixel looks the same way, from its own point on a plane
+            // through the eye.
+            var from = c.eye();
+            for (&from, b[0], b[1]) |*o, r, u| o.* += (r * x + u * y) * c.now.distance;
+            return .{ .from = from, .dir = b[2] };
+        }
         var dir: Vec3 = undefined;
         for (&dir, b[0], b[1], b[2]) |*d, r, u, f| d.* = f + r * x + u * y;
         return .{ .from = c.eye(), .dir = normalize(dir) };
@@ -133,7 +159,7 @@ pub const Camera = struct {
         const r = c.ray(px, py, width, height);
         if (@abs(r.dir[2]) < 1e-9) return null;
         const t = (z - r.from[2]) / r.dir[2];
-        if (t <= 0) return null;
+        if (t <= 0 and !c.now.ortho) return null;
         return .{ r.from[0] + r.dir[0] * t, r.from[1] + r.dir[1] * t, z };
     }
 
@@ -143,10 +169,12 @@ pub const Camera = struct {
         const b = c.basis();
         const d = sub(p, c.eye());
         const depth = dot(d, b[2]);
-        if (depth <= 1e-6) return null;
+        if (depth <= 1e-6 and !c.now.ortho) return null;
         const t = @tan(radians(c.fov_y) / 2);
-        const x = dot(d, b[0]) / depth / (t * width / height);
-        const y = dot(d, b[1]) / depth / t;
+        // Orthographic: the depth that scales an offset is the target's.
+        const scale = if (c.now.ortho) c.now.distance else depth;
+        const x = dot(d, b[0]) / scale / (t * width / height);
+        const y = dot(d, b[1]) / scale / t;
         return .{ (x + 1) * width / 2 - 0.5, (1 - y) * height / 2 - 0.5 };
     }
 };
@@ -235,6 +263,45 @@ test "project undoes pick" {
         try testing.expectApproxEqAbs(px, back[0], 1e-6);
         try testing.expectApproxEqAbs(py, back[1], 1e-6);
     }
+}
+
+test "orthographic: the middle picks the target, and project undoes pick" {
+    var prng: std.Random.DefaultPrng = .init(0x150);
+    const random = prng.random();
+    for (0..500) |_| {
+        const target: Vec3 = .{ random.float(f64) * 400, random.float(f64) * 400, 0 };
+        const cam: Camera = .init(.{
+            .target = target,
+            .yaw = random.float(f64) * 360 - 180,
+            .pitch = min_pitch + random.float(f64) * (max_pitch - min_pitch),
+            .distance = 20 + random.float(f64) * 800,
+            .ortho = true,
+        });
+        const mid = cam.pick(639.5, 359.5, 1280, 720, 0).?;
+        try testing.expectApproxEqAbs(target[0], mid[0], 1e-6);
+        try testing.expectApproxEqAbs(target[1], mid[1], 1e-6);
+        const px = random.float(f64) * 1280;
+        const py = random.float(f64) * 720;
+        const hit = cam.pick(px, py, 1280, 720, 0) orelse continue;
+        const back = cam.project(hit, 1280, 720).?;
+        try testing.expectApproxEqAbs(px, back[0], 1e-6);
+        try testing.expectApproxEqAbs(py, back[1], 1e-6);
+    }
+}
+
+test "orthographic: a thing's size on screen does not change with its depth" {
+    const cam: Camera = .init(.{ .target = .{ 0, 0, 0 }, .yaw = iso_yaw, .pitch = iso_pitch, .distance = 100, .ortho = true });
+    // Two meter-long east-west sticks, one near the camera, one far.
+    const near_a = cam.project(.{ 30, -30, 0 }, 1280, 720).?;
+    const near_b = cam.project(.{ 31, -30, 0 }, 1280, 720).?;
+    const far_a = cam.project(.{ -30, 30, 0 }, 1280, 720).?;
+    const far_b = cam.project(.{ -29, 30, 0 }, 1280, 720).?;
+    try testing.expectApproxEqAbs(near_b[0] - near_a[0], far_b[0] - far_a[0], 1e-9);
+    try testing.expectApproxEqAbs(near_b[1] - near_a[1], far_b[1] - far_a[1], 1e-9);
+    // East runs right and down, north right and up.
+    try testing.expect(near_b[0] > near_a[0] and near_b[1] > near_a[1]);
+    const north = cam.project(.{ 30, -29, 0 }, 1280, 720).?;
+    try testing.expect(north[0] > near_a[0] and north[1] < near_a[1]);
 }
 
 test "the camera settles on its goal at a fixed step" {
