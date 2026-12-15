@@ -505,8 +505,8 @@ exit: 0
     },
     {
       "name": "--toward",
-      "value": "\"<x> / <y>\"",
-      "help": "run the factory's transport line from your origin toward this map position, logging nothing: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first",
+      "value": "\"<x> / <y>\"|best",
+      "help": "run the factory's transport line from your origin toward this map position, logging nothing: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs",
       "commands": [
         "plan",
         "layout floor"

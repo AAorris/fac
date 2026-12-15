@@ -30,6 +30,11 @@ Extraction. Node rates are at 100% clock; every extractor runs at the clock show
 Iron Ore: 60 items per minute, 1 x Miner Mk.1 at 50%, on nodes in reach (480 per minute there).
   pure  120  -37,614 / -142,250  899.87 m  32.79 m off the line    BP_ResourceNode462
 
+Transport line from -104,000 / -203,000 toward -40,000 / -140,000: 898.05 m of line and 32.79 m of spurs, 2 stations.
+    0 m       -104,000 / -203,000  the factory  nothing joins               then in from further out: 60 Iron Ore on belt Mk 1
+    898.05 m  -40,000 / -140,000                60 Iron Ore (32.79 m spur)
+A line toward -58,996 / -224,575 costs less: 499.08 m of line and 0 m of spurs (499.08 m in all, against 930.84), the least of 127 lines toward the nodes the plan mines: --toward "-58,996 / -224,575", or --toward best.
+
 Totals:
   Raw input per minute  Iron Ore 60
   Surplus per minute    none

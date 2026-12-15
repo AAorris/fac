@@ -588,6 +588,93 @@ exit: 0
       "through_line": null
     }
   ],
+  "transport": {
+    "from": {
+      "x": -104000,
+      "y": -203000
+    },
+    "toward": {
+      "x": -40000,
+      "y": -140000
+    },
+    "chosen": false,
+    "length_m": 898.05,
+    "length_m_fraction": "17961/20",
+    "spur_m": 32.79,
+    "spur_m_fraction": "3279/100",
+    "cost_m": 930.84,
+    "cost_m_fraction": "23271/25",
+    "stations": [
+      {
+        "along_m": 0,
+        "along_m_fraction": "0",
+        "at": {
+          "x": -104000,
+          "y": -203000
+        },
+        "joins": []
+      },
+      {
+        "along_m": 898.05,
+        "along_m_fraction": "17961/20",
+        "at": {
+          "x": -40000,
+          "y": -140000
+        },
+        "joins": [
+          {
+            "id": "BP_ResourceNode462",
+            "resource": {
+              "key": "Desc_OreIron_C",
+              "name": "Iron Ore"
+            },
+            "unit": "items",
+            "per_minute": 60,
+            "per_minute_fraction": "60",
+            "spur_m": 32.79,
+            "spur_m_fraction": "3279/100"
+          }
+        ]
+      }
+    ],
+    "segments": [
+      {
+        "from_m": 0,
+        "from_m_fraction": "0",
+        "to_m": 898.05,
+        "to_m_fraction": "17961/20",
+        "load": [
+          {
+            "item": {
+              "key": "Desc_OreIron_C",
+              "name": "Iron Ore"
+            },
+            "unit": "items",
+            "per_minute": 60,
+            "per_minute_fraction": "60",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            }
+          }
+        ]
+      }
+    ],
+    "better": {
+      "toward": {
+        "x": -58996,
+        "y": -224575
+      },
+      "length_m": 499.08,
+      "length_m_fraction": "12477/25",
+      "spur_m": 0,
+      "spur_m_fraction": "0",
+      "cost_m": 499.08,
+      "cost_m_fraction": "12477/25",
+      "tried": 127
+    }
+  },
   "parts": [
     {
       "id": "reinforced-iron-plate",

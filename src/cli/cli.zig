@@ -454,7 +454,8 @@ const Flag = enum {
             .json, .alternate, .ui => null,
             .design, .script, .record => "<file>",
             .machine, .produces, .consumes, .resource => "<name or key>",
-            .near, .origin, .toward => "\"<x> / <y>\"",
+            .near, .origin => "\"<x> / <y>\"",
+            .toward => "\"<x> / <y>\"|best",
             .within => "<meters>",
             .state => "<path>",
             .at => "<n>",
@@ -482,7 +483,7 @@ const Flag = enum {
             .near => "only those near this map position, nearest first",
             .within => "the radius for --near (default 300)",
             .origin => "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place",
-            .toward => "run the factory's transport line from your origin toward this map position, logging nothing: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first",
+            .toward => "run the factory's transport line from your origin toward this map position, logging nothing: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs",
             .state => "the log to use (default " ++ default_state_path ++ ")",
             .at => "replay only the first n events",
             .part => "log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more",
@@ -771,6 +772,8 @@ const Parsed = struct {
     /// `--toward`, and read: which way the factory's line runs.
     toward: ?[]const u8 = null,
     toward_point: ?MapPoint = null,
+    /// `--toward best`: fac picks the line.
+    toward_best: bool = false,
     /// `near` and `within`, read: a map point in centimeters, and a radius.
     center: ?catalog.Position = null,
     radius_cm: u64 = default_radius_m * catalog.Position.cm_per_meter,
@@ -1170,8 +1173,10 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         };
     }
     if (parsed.toward) |text| {
-        parsed.toward_point = MapPoint.parse(text) orelse {
-            usage_error.* = .{ .invalid_value = .{ .flag = "--toward", .value = text, .expected = "a map position as the map shows it, such as \"-249,899 / -190,381\"" } };
+        if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, text, " "), "best")) {
+            parsed.toward_best = true;
+        } else parsed.toward_point = MapPoint.parse(text) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--toward", .value = text, .expected = "a map position as the map shows it, such as \"-249,899 / -190,381\", or best" } };
             return error.Usage;
         };
     }
@@ -2670,6 +2675,9 @@ const PlanSnapshot = struct {
     steps: []const StepRow,
     /// Each raw resource, in key order. `flow` rows point here by index.
     extraction: []const ExtractionRow,
+    /// The factory's transport line (`--toward`): where its nodes join it,
+    /// and what each stretch carries. Null without a line.
+    transport: ?TransportRow = null,
     /// Every part of the plan by id, each a step and the branch of the
     /// supply chain it roots: the planned ones, in step order, then the
     /// ones already built of the factory these goals name, in log order.
@@ -2698,6 +2706,35 @@ const PlanSnapshot = struct {
     totals: Totals,
     /// What the plan assumes or leaves out, in words.
     notes: []const []const u8,
+
+    const TransportRow = struct {
+        from: MapPoint,
+        toward: MapPoint,
+        /// Whether fac chose `toward` (`--toward best`).
+        chosen: bool = false,
+        /// From the origin to the farthest station, rounded down to the
+        /// centimeter: as far as the line runs.
+        length_m: Rational,
+        /// Every spur added up.
+        spur_m: Rational,
+        /// What a line is judged by: its length and its spurs.
+        cost_m: Rational,
+        /// Out from the factory; the first is the factory's own, where
+        /// nodes behind the line join.
+        stations: []const StationRow,
+        /// Between each station and the next out: what it carries in.
+        segments: []const SegmentRow,
+        /// A line from the same origin that costs less, of the lines toward
+        /// every node the plan mines (`fac plan` only); null when none does
+        /// or fac chose this one.
+        better: ?BetterRow = null,
+
+        const StationRow = struct { along_m: Rational, at: MapPoint, joins: []const JoinRow };
+        const JoinRow = struct { id: []const u8, resource: Ref, unit: []const u8, per_minute: Rational, spur_m: Rational };
+        const SegmentRow = struct { from_m: Rational, to_m: Rational, load: []const LoadRow };
+        const LoadRow = struct { item: Ref, unit: []const u8, per_minute: Rational, line: plan.Line };
+        const BetterRow = struct { toward: MapPoint, length_m: Rational, spur_m: Rational, cost_m: Rational, tried: usize };
+    };
 
     const GoalRow = struct {
         item: Ref,
@@ -3196,6 +3233,7 @@ const PlanSnapshot = struct {
                 try nodes.finish();
             }
         }
+        if (s.transport) |t| try transportText(out, t);
 
         var alternates = false;
         for (s.steps) |step| {
@@ -3397,6 +3435,34 @@ const PlanSnapshot = struct {
     }
 
     /// `belt Mk 2`, `3 x belt Mk 6`, `pipe Mk 1`.
+    fn transportText(out: *Output, t: TransportRow) Error!void {
+        const w = out.w;
+        try w.print("\nTransport line from {f} toward {f}{s}: {f} m of line and {f} m of spurs, {f}.\n", .{
+            t.from, t.toward, if (t.chosen) " (fac chose it)" else "", t.length_m, t.spur_m, count(t.stations.len, "station"),
+        });
+        var rows = try out.table(null);
+        for (t.stations, 0..) |station, index| {
+            var joins: std.ArrayList([]const u8) = .empty;
+            for (station.joins) |join| try joins.append(out.arena, try out.arena.print("{s} ({f} m spur)", .{ try amountText(out, join.per_minute, join.unit, join.resource.name), join.spur_m }));
+            const carried: []const u8 = if (index < t.segments.len) carried: {
+                var load: std.ArrayList([]const u8) = .empty;
+                for (t.segments[index].load) |row| try load.append(out.arena, try out.arena.print("{s} on {s}", .{ try amountText(out, row.per_minute, row.unit, row.item.name), try lineText(out, row.line) }));
+                break :carried try out.arena.print("then in from further out: {s}", .{try std.mem.join(out.arena, ", ", load.items)});
+            } else "";
+            try rows.row(&.{
+                try out.arena.print("  {f} m", .{station.along_m}),
+                try out.arena.print("{f}", .{station.at}),
+                if (index == 0) "the factory" else "",
+                if (joins.items.len == 0) "nothing joins" else try std.mem.join(out.arena, ", ", joins.items),
+                carried,
+            });
+        }
+        try rows.finish();
+        if (t.better) |b| try w.print("A line toward {f} costs less: {f} m of line and {f} m of spurs ({f} m in all, against {f}), the least of {d} lines toward the nodes the plan mines: --toward \"{f}\", or --toward best.\n", .{
+            b.toward, b.length_m, b.spur_m, b.cost_m, t.cost_m, b.tried, b.toward,
+        });
+    }
+
     fn lineText(out: *Output, line: plan.Line) Error![]const u8 {
         if (line.count == 1) return out.arena.print("{t} Mk {d}", .{ line.carrier, line.mk });
         return out.arena.print("{d} x {t} Mk {d}", .{ line.count, line.carrier, line.mk });
@@ -5223,10 +5289,32 @@ const Session = struct {
         // The factory's choices from the log, unless flags give them.
         const chosen = try session.choose(flagged, parsed, now, named);
         const defaults = chosen.defaults;
-        const seen = now.seenBy(arena, named) catch |err| switch (err) {
+        var seen = now.seenBy(arena, named) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return .{ .exit = try session.fail(too_big) },
         };
+        // `--toward best`: fac picks the line, of those toward every node
+        // the plan mines, that covers it with the least line and spurs.
+        var picked_line: ?plan.transport.Best = null;
+        if (parsed.toward_best) {
+            if (!at_rates) return .{ .exit = try session.fail(.{
+                .@"error" = .usage,
+                .message = "--toward best picks a line for goals at rates, not max: give a rate",
+                .exit_code = exit_usage,
+                .query = parsed.query,
+            }) };
+            const goals = try arena.alloc(resolve.ItemRate, named.len);
+            for (named, goals) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
+            picked_line = plan.transport.best(arena, session.data, defaults, session.map, seen, goals) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.NotPositive => unreachable, // parseRate refuses it
+                error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
+            };
+            if (picked_line) |b| {
+                now.toward = b.toward;
+                seen.toward = b.toward;
+            }
+        }
         const planned = session.planAndSuggest(defaults, seen, targets, rates) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.NotPositive => unreachable, // parseRate refuses it, and maxRate gives none
@@ -5237,6 +5325,36 @@ const Session = struct {
             error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
             else => |e| return e,
         };
+        if (snapshot.transport) |*line| {
+            if (picked_line) |b| {
+                line.chosen = true;
+                var notes: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(snapshot.notes));
+                try notes.append(arena, try arena.print("fac chose the line toward {f}: of {d} lines from your origin toward the nodes the plan mines, it covers the supply with the least line and spurs.", .{ b.toward, b.tried }));
+                snapshot.notes = notes.items;
+            } else if (parsed.command == .plan) better: {
+                // A line the player gave: say when another costs less.
+                const goals = try arena.alloc(resolve.ItemRate, planned.plan.goals.len);
+                @memcpy(goals, planned.plan.goals);
+                const b = plan.transport.best(arena, session.data, defaults, session.map, seen, goals) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    // No better line to offer: the plan stands as it is.
+                    error.NotPositive, error.Overflow, error.DivisionByZero => break :better,
+                } orelse break :better;
+                const cost = try cmToMeters(@intCast(b.transport.cost()));
+                if (cost.order(line.cost_m) != .lt) break :better;
+                line.better = .{
+                    .toward = b.toward,
+                    .length_m = try cmToMeters(@intCast(b.transport.length_cm)),
+                    .spur_m = try cmToMeters(@intCast(b.transport.spur_cm)),
+                    .cost_m = cost,
+                    .tried = b.tried,
+                };
+            }
+        } else if (parsed.toward_best) {
+            var notes: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(snapshot.notes));
+            try notes.append(arena, "--toward best found no line: it needs an origin and a radius, and a line from the origin toward a node the plan mines that covers the supply.");
+            snapshot.notes = notes.items;
+        }
         if (chosen.from_log or !chosen.replaced.isEmpty()) {
             var notes: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(snapshot.notes));
             if (chosen.from_log) try notes.append(arena, try arena.print("Kept with this factory in your log: {s}. Give --byproduct, --export, --pass, --in, or --out to change them.", .{try choicesText(arena, session.data, chosen.kept)}));
@@ -5968,6 +6086,7 @@ const Session = struct {
             .flow = flow,
             .steps = steps,
             .extraction = extraction,
+            .transport = if (try plan.transport.of(arena, session.map, seen, p)) |t| try session.transportRow(t, p) else null,
             .parts = parts.items,
             .taken_in = try session.itemFlows(p.taken_in),
             .surplus = try session.itemFlows(p.resolution.surplus),
@@ -6072,6 +6191,40 @@ const Session = struct {
             };
         }
         return limits;
+    }
+
+    /// A transport line as the plan's snapshot shows it, its loads on
+    /// belts and pipes no faster than the player's in `p`.
+    fn transportRow(session: Session, t: plan.transport.Transport, p: plan.Plan) Error!PlanSnapshot.TransportRow {
+        const arena = session.ctx.arena;
+        const Row = PlanSnapshot.TransportRow;
+        const stations = try arena.alloc(Row.StationRow, t.stations.len);
+        for (t.stations, stations) |station, *row| {
+            const joins = try arena.alloc(Row.JoinRow, station.joins.len);
+            for (station.joins, joins) |join, *out| {
+                const item = session.data.items[join.resource];
+                out.* = .{ .id = session.map.nodes[join.node].id, .resource = .of(item), .unit = item.form.unit(), .per_minute = join.per_minute, .spur_m = try cmToMeters(@intCast(join.spur_cm)) };
+            }
+            row.* = .{ .along_m = try cmToMeters(@intCast(station.along_cm)), .at = .{ .x = station.at.x, .y = station.at.y }, .joins = joins };
+        }
+        const segments = try arena.alloc(Row.SegmentRow, t.segments.len);
+        for (t.segments, segments) |segment, *row| {
+            const load = try arena.alloc(Row.LoadRow, segment.load.len);
+            for (segment.load, load) |rate, *out| {
+                const item = session.data.items[rate.item];
+                out.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = rate.per_minute, .line = try plan.Line.of(item.form, rate.per_minute, if (item.form.isFluid()) p.pipe else p.belt) };
+            }
+            row.* = .{ .from_m = try cmToMeters(@intCast(segment.from_cm)), .to_m = try cmToMeters(@intCast(segment.to_cm)), .load = load };
+        }
+        return .{
+            .from = .{ .x = t.from.x, .y = t.from.y },
+            .toward = .{ .x = t.toward.x, .y = t.toward.y },
+            .length_m = try cmToMeters(@intCast(t.length_cm)),
+            .spur_m = try cmToMeters(@intCast(t.spur_cm)),
+            .cost_m = try cmToMeters(@intCast(t.cost())),
+            .stations = stations,
+            .segments = segments,
+        };
     }
 
     fn nodeRows(session: Session, used: []const plan.UsedNode, origin: ?catalog.Position, line: bool) Error![]const PlanSnapshot.NodeRow {

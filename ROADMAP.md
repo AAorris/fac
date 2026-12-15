@@ -431,7 +431,11 @@ from them, and `fac layout` to show them (`src/space/`).
   reaches from that line, not the origin alone (a capsule; a circle is the
   line of one point), so fac picks nodes along it, the nearest the line
   first among nodes alike, exactly (`Position.lineDistanceSquared`), and
-  suggests the radius of the line that covers the demand. Not yet: recipes and
+  suggests the radius of the line that covers the demand. The plan shows
+  the line (`src/plan/transport.zig`): a station where each spur meets it,
+  what each stretch carries in, and its cost, line and spurs in meters;
+  `--toward best` picks the cheapest line toward a node the plan mines.
+  Not yet: recipes and
   alternates as decisions, nudging the ghost, a bus that routes around
   the box, and a shared session (`--listen`).
 

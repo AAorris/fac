@@ -40,6 +40,13 @@ Iron Ore: 600 items per minute, 4 x Miner Mk.1 at 100%, on nodes in reach (480 p
   pure  120  -47,085 / -141,055  841.21 m  42.18 m off the line    BP_ResourceNode55_1215
   pure  120  -43,382 / -136,820  897.45 m  46.38 m off the line    BP_ResourceNode454
 
+Transport line from -104,000 / -203,000 toward -40,000 / -140,000: 898.05 m of line and 159.21 m of spurs, 5 stations.
+    0 m       -104,000 / -203,000  the factory  nothing joins                then in from further out: 480 Iron Ore on belt Mk 4
+    840.16 m  -44,126 / -144,061                120 Iron Ore (42.18 m spur)  then in from further out: 360 Iron Ore on belt Mk 4
+    867 m     -42,213 / -142,178                120 Iron Ore (37.86 m spur)  then in from further out: 240 Iron Ore on belt Mk 3
+    896.25 m  -40,128 / -140,126                120 Iron Ore (46.38 m spur)  then in from further out: 120 Iron Ore on belt Mk 2
+    898.05 m  -40,000 / -140,000                120 Iron Ore (32.79 m spur)
+
 Totals:
   Raw input per minute  Iron Ore 600
   Surplus per minute    none

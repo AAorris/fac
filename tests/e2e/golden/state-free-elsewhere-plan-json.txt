@@ -239,6 +239,7 @@ exit: 0
     }
   ],
   "extraction": [],
+  "transport": null,
   "parts": [
     {
       "id": "smart-plating",

@@ -104,6 +104,8 @@ pub fn sinkOf(c: Catalog, d: resolve.Defaults, item: ItemIndex) Sink {
 /// A plan laid out as a floor plan (ROADMAP.md step 9): `floor_plan.zig`.
 pub const floor_plan = @import("floor_plan.zig");
 
+/// A factory's transport line (`--toward`): `transport.zig`.
+pub const transport = @import("transport.zig");
 const suggestions = @import("suggest.zig");
 /// What makes a plan fit (ROADMAP.md step 7): `suggest.zig`.
 pub const Suggestions = suggestions.Suggestions;

@@ -282,7 +282,21 @@ $ fac plan rip 50 --toward '-40,000 / -140,000'
   Iron Ore: a radius of 469.47 m covers 600 per minute, or claim 1 node:
 ```
 
-Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `layout-floor-toward`, `error-plan-toward-bad`
+The plan then shows the line: a station where each node's spur meets
+it (the factory's own first, where nodes behind the line join), how far
+out each stands, and what each stretch carries in, on what belt. When
+another line from your origin costs less (line and spurs added up), fac
+says so. `--toward best` lets fac pick: it tries a line toward every node
+of a resource the plan mines, and keeps the one that covers the supply
+with the least line and spurs.
+
+<!-- golden: plan-toward-best -->
+```text
+$ fac plan rip 5 --toward best
+Transport line from -104,000 / -203,000 toward -58,996 / -224,575 (fac chose it): 499.08 m of line and 0 m of spurs, 2 stations.
+```
+
+Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `plan-toward-best`, `plan-toward-best-json`, `plan-toward-best-none`, `layout-floor-toward`, `error-plan-toward-bad`, `error-plan-toward-best-max`
 
 ## The view: the map and a floor in 3D
 

@@ -726,6 +726,29 @@ Fields, from real runs:
   demand. With no origin (none logged and no `--origin`) there is no line,
   and a note says so; a value that is not a map position is a usage
   error, exit 2.
+- `--toward best`: fac picks the line. It plans a line toward every node
+  of a resource the plan mines (not one a built line stands on), and keeps
+  the one whose supply fits with the least `cost_m`, then the fewest
+  stations, then the first in the map's order; a note names it and how
+  many it tried. With no origin or radius, or no line that covers the
+  supply, the plan has no line and a note says so. With `max` it is a
+  usage error, exit 2: the line depends on the rate.
+- `transport` (with a line; else `null`): `{from, toward, chosen, length_m,
+  spur_m, cost_m, stations, segments, better}`. `stations: [{along_m, at,
+  joins: [{id, resource, unit, per_minute, spur_m}]}]` go out from the
+  factory, whose own station is first, at the origin: nodes behind the
+  line join there, and nodes past its end at its end. A join's
+  `per_minute` is what its extractor puts on the line, at the shared clock.
+  `segments: [{from_m, to_m, load: [{item, unit, per_minute, line}]}]`,
+  one between each station and the next out, carry what joined beyond
+  them, each item on the slowest belt or pipe that carries it (`line`, as
+  in `flow`). `length_m` runs to the farthest station; lengths and spurs
+  are rounded down to the centimeter, and a station's `at` to the nearest.
+  `cost_m` is `length_m` plus `spur_m`. `better` (`fac plan` with a given
+  toward only): a line toward a node the plan mines that costs less,
+  `{toward, length_m, spur_m, cost_m, tried}`, the one `--toward best`
+  would take; `null` when none does. `chosen` is true when `--toward best`
+  picked it.
 - `choices_from_log`: whether picks, passes, or sides came from the
   factory's line in the log (`fac state commit` or `fac state built` with
   the same goals at the same origin keep them); a note names them. A

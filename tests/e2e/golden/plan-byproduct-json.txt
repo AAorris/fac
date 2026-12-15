@@ -477,6 +477,7 @@ exit: 0
       "through_line": null
     }
   ],
+  "transport": null,
   "parts": [
     {
       "id": "aluminum-scrap",
