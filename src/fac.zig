@@ -37,6 +37,8 @@ test {
     _ = @import("floor/pack.zig");
     _ = @import("plan/plan.zig");
     _ = @import("plan/suggest.zig");
+    _ = @import("plan/transport.zig");
+    _ = @import("plan/scout.zig");
     _ = @import("plan/floor_plan.zig");
     _ = @import("cli/cli.zig");
     _ = @import("cli/json.zig");
@@ -45,6 +47,7 @@ test {
     _ = @import("view/command.zig");
     _ = @import("view/floor_scene.zig");
     _ = @import("view/png.zig");
+    _ = @import("view/scout_scene.zig");
     _ = @import("session/session.zig");
     _ = @import("session/design.zig");
 }

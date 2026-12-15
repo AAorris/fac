@@ -115,6 +115,7 @@ pub const Session = struct {
             try s.log.appendSlice(a, log);
             s.design = try design.replay(a, log);
             s.showOrigin();
+            try s.refreshFactory();
             try s.view.setScene(.floor, try s.floorArgs(a));
             if (s.design.goal.len == 0) s.view.message = no_goal;
             try s.note(out, "opened", if (text.len == 0)
@@ -165,15 +166,19 @@ pub const Session = struct {
 
     fn applyNow(s: *Session, arena: Allocator, c: Command, out: *Writer) !View.Effect {
         switch (c) {
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .undo => try s.decide(c, out),
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
             .click => |p| switch (s.view.scene) {
                 .map => {
                     const point = s.view.pickMap(p.x, p.y) orelse {
                         try s.say(out, c, false, s.view.message);
                         return .none;
                     };
-                    // What a click means, as a line: the recording keeps it.
-                    const meant: Command = if (s.kind == .design) .{ .place = point } else .{ .origin = point };
+                    // What a click means, as a line: the recording keeps it. In
+                    // a design it moves the factory's box and leaves the origin
+                    // its nodes are picked around, unless there is no origin yet
+                    // or the click asks to place it.
+                    // With a line the box stands on it, so a click moves the place.
+                    const meant: Command = if (s.kind != .design) .{ .origin = point } else if (p.place or s.view.origin == null or s.design.toward != null) .{ .place = point } else .{ .stand = point };
                     try s.recordCamera();
                     try s.setOrigin(arena, meant, point, out);
                     try s.recordLine(meant);
@@ -184,6 +189,20 @@ pub const Session = struct {
                 },
             },
             .origin => |p| try s.setOrigin(arena, c, p, out),
+            .turn_toward => |p| {
+                // Facing a point is the turn that does it: that is what the
+                // design file keeps.
+                const point: [2]f64 = .{ @as(f64, @floatFromInt(p.x)) / 100, @as(f64, @floatFromInt(p.y)) / 100 };
+                const degrees = if (s.view.factory) |g| g.turnToward(point) else null;
+                if (degrees) |d| {
+                    try s.decide(.{ .turn = d }, out);
+                } else {
+                    try s.say(out, c, false, if (s.view.factory == null)
+                        "no factory on the map to turn: it needs a goal and an origin"
+                    else
+                        "that point is the factory's middle: its input has no way to face it");
+                }
+            },
             .radius => |cm| {
                 _ = try s.view.apply(c, out);
                 try s.say(out, c, true, try arena.print("radius {f} m: {s}", .{ try map_point.cmToMeters(cm), try s.reachText(arena) }));
@@ -191,6 +210,8 @@ pub const Session = struct {
             .save => {
                 _ = try s.view.apply(c, out);
                 s.stamps[0] = s.stampOf(s.state_path);
+                // A saved radius changes which nodes fac picks for the ghost.
+                try s.refreshFactory();
                 try s.say(out, c, std.mem.startsWith(u8, s.view.message, "logged") or std.mem.startsWith(u8, s.view.message, "unchanged"), s.view.message);
             },
             .scene => |scene| {
@@ -203,6 +224,8 @@ pub const Session = struct {
                 try s.say(out, c, s.view.scene == .map or s.view.laidFloor() != null, try s.sceneText(arena));
             },
             .commit => try s.commit(arena, c, out),
+            .scout => |area| try s.scout(arena, c, area, out),
+            .pick => |rank| try s.pick(arena, c, rank, out),
             .show => try s.say(out, c, true, try s.showText(arena)),
             .help => try s.say(out, c, true, help_text),
             .dump => _ = try s.view.apply(c, out),
@@ -222,7 +245,7 @@ pub const Session = struct {
     /// `origin`, a map click in `fac map`: the origin to save; in a design,
     /// `place`, a decision.
     fn setOrigin(s: *Session, arena: Allocator, c: Command, p: map_point.MapPoint, out: *Writer) !void {
-        if (s.kind == .design or c == .place) return s.decide(.{ .place = p }, out);
+        if (s.kind == .design or c == .place) return s.decide(if (c == .stand) .{ .stand = p } else .{ .place = p }, out);
         s.view.setOrigin(p);
         try s.say(out, c, true, try arena.print("origin {f}: {s}; 'save' logs it to your state", .{ p, try s.reachText(arena) }));
     }
@@ -241,6 +264,8 @@ pub const Session = struct {
         try s.reloadDesign(out);
         if (s.file_bad) |problem| return s.say(out, c, false, try t.print("not logged: {s}; fix it first", .{problem}));
         if (c == .undo) return s.undo(t, out);
+        if ((c == .stand or c == .turn) and s.design.toward != null)
+            return s.say(out, c, false, "not logged: the transport line stands and turns the box, its ingress at the place and its input along the line; move the place or the line, or 'toward none' to place the box by hand");
         const kept = try dupeCommand(a, c);
         var trial: std.ArrayList(Command) = .empty;
         try trial.appendSlice(a, s.log.items);
@@ -298,6 +323,8 @@ pub const Session = struct {
         var words: std.ArrayList([]const u8) = .empty;
         try words.appendSlice(t, &.{ "layout", "floor" });
         try words.appendSlice(t, try next.args(t));
+        // The line runs from the design's place, not the state's origin.
+        if (next.place) |p| try words.appendSlice(t, &.{ "--origin", try t.print("{f}", .{p}) });
         const result = try s.view.runFac(t, words.items);
         if (result.code == view_mod.exit_ok) return null;
         return try t.print("not logged: {s}", .{view_mod.messageOf(t, result.stderr)});
@@ -313,6 +340,18 @@ pub const Session = struct {
     fn loadState(s: *Session) !void {
         try s.view.loadState();
         s.showOrigin();
+        try s.refreshFactory();
+    }
+
+    /// Lays the design's factory out on the map, at its place turned as it
+    /// says, or takes it off when there is no goal.
+    fn refreshFactory(s: *Session) !void {
+        if (s.kind != .design) return;
+        if (s.design.goal.len == 0) return s.view.clearFactory("");
+        var scratch: std.heap.ArenaAllocator = .init(s.gpa);
+        defer scratch.deinit();
+        const t = scratch.allocator();
+        try s.view.layFactory(try s.design.args(t), try s.design.planArgs(t), s.design.stand, s.design.turn);
     }
 
     /// In a design, the map shows its place, or the state's origin when it
@@ -325,6 +364,7 @@ pub const Session = struct {
     /// its place on the map.
     fn refreshScene(s: *Session) !void {
         s.showOrigin();
+        try s.refreshFactory();
         if (s.view.scene != .floor) return;
         // The view's own floor words are in the scene's memory, which laying
         // out again resets: copy them first.
@@ -334,8 +374,11 @@ pub const Session = struct {
         if (s.kind == .design and s.design.goal.len == 0) s.view.message = no_goal;
     }
 
+    /// The design's floor, as fac lays it out at the design's place.
     fn floorArgs(s: *Session, arena: Allocator) Allocator.Error![]const []const u8 {
-        return s.design.args(arena);
+        var words: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(try s.design.args(arena)));
+        if (s.design.place) |p| try words.appendSlice(arena, &.{ "--origin", try arena.print("{f}", .{p}) });
+        return words.items;
     }
 
     /// Logs the design to the state: its place as the origin and the
@@ -369,6 +412,91 @@ pub const Session = struct {
         try s.loadState();
         s.stamps[0] = s.stampOf(s.state_path);
         try s.say(out, c, ok, try std.mem.join(arena, "; ", said.items));
+    }
+
+    /// Scouts places for the design's goals with `fac scout --events`,
+    /// around its place (or the state's origin), and plays the search back
+    /// on the map. The answer is fac's front, ranked, so a script or an
+    /// agent reads what the window shows once it has played.
+    fn scout(s: *Session, arena: Allocator, c: Command, area: command.ScoutArea, out: *Writer) !void {
+        if (area == .off) {
+            s.view.clearScout();
+            return s.say(out, c, true, "the scout is off the map");
+        }
+        if (s.kind != .design) return s.say(out, c, false, "scout needs a design, for its goals: fac design <file> <item> <rate>");
+        if (s.design.goal.len == 0) return s.say(out, c, false, "nothing to scout for: the design has no goal yet");
+        var words: std.ArrayList([]const u8) = .empty;
+        try words.append(arena, "scout");
+        try words.appendSlice(arena, s.design.goal);
+        try words.append(arena, "--events");
+        const center = s.design.place orelse s.view.state_origin;
+        var where: []const u8 = "on the whole map";
+        switch (area) {
+            .around => |m| if (center) |p| {
+                try words.appendSlice(arena, &.{ "--near", try arena.print("{f}", .{p}), "--within", try arena.print("{d}", .{m}) });
+                where = try arena.print("within {d} m of {f}", .{ m, p });
+            } else {
+                where = "on the whole map (no place yet to look around)";
+            },
+            .map, .off => {},
+        }
+        const goals = try std.mem.join(arena, " ", s.design.goal);
+        if (try s.view.runScout(words.items, goals)) |why| return s.say(out, c, false, try arena.print("fac scout: {s}", .{why}));
+        const sc = s.view.scout.?; // set by a scout that ran
+        if (sc.ranked.len == 0) return s.say(out, c, true, try arena.print("scouted {d} places {s}: no candidate; a wider radius ('radius <m>', then 'save') or a wider area reaches more", .{ sc.places, where }));
+        var parts: std.ArrayList([]const u8) = .empty;
+        for (sc.ranked, 1..) |k, rank| {
+            const cand = sc.candidates[k];
+            try parts.append(arena, try arena.print("{d}: place {f}, toward {f}, {d:.2} m of line and spurs, {d} station{s}, longest spur {d:.2} m{s}{s}", .{
+                rank,
+                cand.place,
+                cand.toward,
+                cand.cost_m,
+                cand.stations,
+                plural(cand.stations),
+                cand.longest_spur_m,
+                if (cand.nearest_factory_m) |d| try arena.print(", {d:.2} m from a factory", .{d}) else "",
+                if (cand.fits) "" else try arena.print(", needs {s}", .{try std.mem.join(arena, ", ", cand.binds)}),
+            }));
+        }
+        try s.say(out, c, true, try arena.print("scouted {d} places {s}: {d} candidate{s} no other beats; {s}. 'pick <n>' takes one", .{
+            sc.places, where, sc.ranked.len, if (sc.ranked.len == 1) "" else "s", try std.mem.join(arena, "; ", parts.items),
+        }));
+    }
+
+    /// Takes the last scout's candidate of `rank`: its place and its line
+    /// become the design's `place` and `toward`, two decisions, each
+    /// logged as any other. The design file notes where they came from.
+    fn pick(s: *Session, arena: Allocator, c: Command, rank: u16, out: *Writer) !void {
+        if (s.kind != .design) return s.say(out, c, false, "pick needs a design: fac design <file> <item> <rate>");
+        const sc = if (s.view.scout) |*sc| sc else return s.say(out, c, false, "nothing to pick from: 'scout' first");
+        if (rank > sc.ranked.len) return s.say(out, c, false, try arena.print("the scout has {d} candidate{s}: pick 1 to {d}", .{ sc.ranked.len, if (sc.ranked.len == 1) "" else "s", sc.ranked.len }));
+        sc.finish();
+        const k = sc.ranked[rank - 1];
+        const cand = sc.candidates[k];
+        sc.picked = k;
+        try s.appendNote(try arena.print("# pick {d} of {d}, scouted for {s}: {d:.2} m of line and spurs, {d} station{s}, longest spur {d:.2} m", .{ rank, sc.ranked.len, sc.goals, cand.cost_m, cand.stations, plural(cand.stations), cand.longest_spur_m }), out);
+        try s.decide(.{ .place = cand.place }, out);
+        if (s.design.place == null or !std.meta.eql(s.design.place.?, cand.place)) return;
+        try s.decide(.{ .toward = .{ .point = cand.toward } }, out);
+    }
+
+    /// Adds a comment line to the design file: a note for whoever reads
+    /// it; replay skips it.
+    fn appendNote(s: *Session, line: []const u8, out: *Writer) !void {
+        var scratch: std.heap.ArenaAllocator = .init(s.gpa);
+        defer scratch.deinit();
+        const t = scratch.allocator();
+        // An edit made outside comes in first, as for a decision.
+        try s.reloadDesign(out);
+        const before = try s.readDesign(t);
+        var text: Writer.Allocating = .init(t);
+        try text.writer.writeAll(if (before.len == 0) design.header else before);
+        if (text.written().len > 0 and text.written()[text.written().len - 1] != '\n') try text.writer.writeByte('\n');
+        try text.writer.writeAll(line);
+        try text.writer.writeByte('\n');
+        try s.dir.writeFile(s.io, .{ .sub_path = s.design_path.?, .data = text.written() });
+        s.stamps[1] = s.stampOf(s.design_path.?);
     }
 
     /// Notices a change to the state log or the design file made by
@@ -576,7 +704,7 @@ pub const Session = struct {
         var lines: std.ArrayList([]const u8) = .empty;
         if (s.kind == .design) {
             try lines.append(arena, try arena.print("Design {s}: {s}", .{ s.design_path.?, try s.design.summary(arena) }));
-            try lines.append(arena, "Click a block or an input; P pass it, I/O turn the sides, U undo, M map/floor, C commit.");
+            try lines.append(arena, "Click a block or an input; P pass it, I/O turn the sides, R input toward the mouse, Shift-R 15 degrees, L line toward the mouse, Shift-L fac's line, U undo, M map/floor (a map click moves the factory, shift-click the origin), C commit.");
         }
         try lines.appendSlice(arena, try s.view.hud(arena));
         return lines.items;
@@ -669,8 +797,18 @@ pub const help_text =
     \\  export <item>             let its byproducts leave the factory
     \\  byproduct <item>=<picks>  recycle, export, store, sink, joined by +
     \\  in <side> / out <side>    north, east, south, or west
-    \\  place <x> / <y>           where the factory stands; a click on the map
+    \\  place <x> / <y>           the origin its nodes are picked around; a shift-click on the map
+    \\  stand <x> / <y>           where the factory's box stands on the map, apart from the place; a click
+    \\  turn <degrees>            how it faces on the map, clockwise, 0 to 359; Shift-R turns it 15 more
+    \\  turn toward <x> / <y>    turn it so its input faces that point; R faces it at the mouse
+    \\  toward <x> / <y>          run its transport line that way from the place: fac picks nodes along it, and the box
+    \\                            stands on it, its one ingress at the place; L at the mouse
+    \\  toward best|none          let fac pick the line (Shift-L), or none: the box placed by hand
     \\  undo                      take back this session's latest decision
+    \\Places, as 'fac scout' finds them (the window plays the search back):
+    \\  scout [<m>] | scout map   places for the goals within m of the place (1000), or the whole map; S
+    \\  scout off                 take the scout off the map
+    \\  pick <n>                  take candidate n: its place and line become place and toward; 1 to 9
     \\Your state, through 'fac state':
     \\  origin <x> / <y>          set the origin, as a click on the map does (fac map)
     \\  radius <m>                how far nodes may be
@@ -679,7 +817,7 @@ pub const help_text =
     \\The view:
     \\  scene map | scene floor [<goals>]   show the map, or the floor
     \\  camera top | fit | iso | persp | orbit <yaw> <pitch> | dist <m> | look <x> / <y>
-    \\  click <px> <py>           the map: set the origin or place; a floor: select
+    \\  click <px> <py> [place]   the map: set the origin (fac map); in a design move the factory, or with place its origin; a floor: select
     \\  settle | wait <n> | shot <file.png> | dump | size <w> <h>
     \\  show, help, quit
 ;

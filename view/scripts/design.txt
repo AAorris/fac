@@ -20,6 +20,29 @@ click 639.5 359.5
 radius 400
 wait 2
 shot shots/design-place.png
+# The ghost: the black box at the place, a quarter turn at a time, with a
+# bus out of each input and the plan's nodes projected onto it. Fac picks
+# nodes in the saved radius, so save it first.
+save
+turn 90
+settle
+shot shots/design-ghost.png
+turn 270
+settle
+shot shots/design-ghost-turned.png
+# The transport line: fac picks it, and the box stands on it, its one
+# ingress at the place, its input along the line. A turn is refused now.
+toward best
+turn 90
+dump
+# A line the player points at the pure iron 900 m out: fac picks the
+# nodes along it, and the box turns to face along it.
+toward -37,614 / -142,250
+camera look -49,000 / -177,000
+camera dist 1500
+settle
+shot shots/design-line.png
+dump
 commit
 show
 scene floor

@@ -55,6 +55,10 @@ pub const Belt = struct {
     path: []const Cell,
 };
 
+/// The one cell a transport line comes in at, and its station
+/// (`layout floor --toward`).
+pub const Ingress = struct { at: ?Cell, station: Rect };
+
 pub const Floor = struct {
     goals: []const Port,
     fits: bool,
@@ -70,6 +74,7 @@ pub const Floor = struct {
     belts: []const Belt,
     crossings: u64,
     loops: u64,
+    ingress: ?Ingress = null,
 };
 
 /// A failure fac gave in place of a floor.

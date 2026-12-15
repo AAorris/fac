@@ -39,6 +39,7 @@ exit: 0
     "belt": null,
     "pipe": null,
     "origin": null,
+    "toward": null,
     "radius_m": null,
     "radius_m_fraction": null,
     "claimed": 0,
@@ -719,6 +720,7 @@ exit: 0
       "through_line": null
     }
   ],
+  "transport": null,
   "parts": [
     {
       "id": "rotor",

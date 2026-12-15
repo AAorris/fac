@@ -228,6 +228,159 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 
 Cases: `layout-floor`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
 
+## Plan as if you stood elsewhere: --origin
+
+`--origin "<x> / <y>"` on `plan` and `layout floor` plans as if your origin
+were that map position: its nodes in reach, its radius, and the factory of
+those goals there. It logs nothing, so you can ask what a place gives
+before you go to it, or move a factory's ghost on the map (the view, below)
+and see which nodes it would take. Your log's radius, tier, power, and the
+rest still apply.
+
+Play it: the state says the origin you asked, not the one you logged.
+
+<!-- golden: plan-origin -->
+```text
+$ fac plan rip 1 --origin '-60,000 / -212,000'
+Plan: 1 Reinforced Iron Plate per minute.
+State: fac.state, 2 events: origin -60,000 / -212,000, radius 1000 m.
+  pure  120  -47,085 / -141,055  721.1 m    BP_ResourceNode55_1215
+```
+
+Cases: `plan-origin`, `plan-origin-json`, `layout-floor-origin`, `error-plan-origin-bad`
+
+## A transport line: --toward
+
+`--toward "<x> / <y>"` on `plan` and `layout floor` runs the factory's
+transport line from your origin toward that map position. Your radius
+then reaches from the line, not from the origin alone: every node within
+it of the line is in reach, so a factory can stand at its place and
+collect what it needs along one line with short spurs. Among nodes alike
+(the same purity, claimed or not) the nearest the line go first, and each
+node says how far off the line it is: the spur a belt runs to join it.
+With no line it plans as before, a circle being a line of one point. It
+logs nothing, like `--origin`, which it goes with.
+
+Play it: 100 m around the base reaches no iron, but 100 m along a line
+toward the pure nodes 900 m north-east does.
+
+<!-- golden: plan-toward -->
+```text
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 100
+$ fac plan rip 5 --toward '-40,000 / -140,000'
+State: fac.state, 2 events: origin -104,000 / -203,000, toward -40,000 / -140,000, radius 100 m.
+  pure  120  -37,614 / -142,250  899.87 m  32.79 m off the line    BP_ResourceNode462
+```
+
+Too little along the line: fac says the radius of the line that covers
+it, or the node to claim.
+
+<!-- golden: plan-toward-radius -->
+```text
+$ fac plan rip 50 --toward '-40,000 / -140,000'
+  Iron Ore: a radius of 469.47 m covers 600 per minute, or claim 1 node:
+```
+
+The plan then shows the line: a station where each node's spur meets
+it (the factory's own first, where nodes behind the line join), how far
+out each stands, and what each stretch carries in, on what belt. When
+another line from your origin costs less (line and spurs added up), fac
+says so. `--toward best` lets fac pick: it tries a line toward every node
+of a resource the plan mines, and keeps the one that covers the supply
+with the least line and spurs.
+
+<!-- golden: plan-toward-best -->
+```text
+$ fac plan rip 5 --toward best
+Transport line from -104,000 / -203,000 toward -58,996 / -224,575 (fac chose it): 499.08 m of line and 0 m of spurs, 2 stations.
+```
+
+With a line, the floor takes it in at one ingress instead of an input
+port an item: everything comes in on the line to a station, `=` on the
+map, which sends each item on to the blocks that use it.
+
+<!-- golden: layout-floor-toward -->
+```text
+$ fac layout floor rip 5 --toward '-40,000 / -140,000'
+Everything comes in on the transport line, to the station = in column 1, which sends each item on.
+  >v.==>v.AAAAAAA>+v.DDDDDDD....CCCCCCC.v..EEEEEEEEEEE>v.
+```
+
+Play it: `fac layout floor 'heavy modular frame' 1 --toward best` with a
+radius of 2000 brings coal, iron ore, and limestone in on one line.
+
+`fac state commit` and `fac state built` take `--toward` too (or `best`)
+and keep the line with the factory, after its origin in the log, as they
+keep picks and sides. Later plans of the factory run the same line and
+say so; a `--toward` flag replaces it for one plan.
+
+<!-- golden: state-places-toward -->
+```text
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+$ fac plan rip 5
+Transport line from -104,000 / -203,000 toward -40,000 / -140,000: 898.05 m of line and 32.79 m of spurs, 2 stations.
+- Kept with this factory in your log: toward -40,000 / -140,000. Give --byproduct, --export, --pass, --in, --out, or --toward to change them.
+```
+
+Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `plan-toward-best`, `plan-toward-best-json`, `plan-toward-best-none`, `layout-floor-toward`, `layout-floor-toward-json`, `state-commit-toward`, `state-built-toward`, `state-built-toward-none`, `state-places-toward`, `state-places-toward-show-json`, `error-plan-toward-bad`, `error-plan-toward-best-max`
+
+## Scout a place: fac scout
+
+`fac scout <goals>` asks where to stand a factory so one transport line
+collects what it needs. Each free node of a resource the plan mines is a
+place; at each, fac takes the line `--toward best` would, and keeps the
+candidates no other place beats on every count: fitting your state, line
+and spurs, stations, the longest spur, and how near your built and
+committed factories it stands. It ranks none of these above the others,
+so each candidate is best at something; the table lists them cheapest
+first, with what binds when a plan does not fit. `--near` and `--within`
+keep to an area. The radius is your state's, else 300 m. It logs nothing:
+take a candidate with `fac plan <goals> --origin <place> --toward
+<toward>`, or `place` and `toward` in a design. `docs/system-one.md` says
+how a player, an agent, or a decision model picks among them.
+
+Play it: 1 km around a coal node, five places each win somewhere. The
+third, with its 41 m longest spur, is the one found by hand for the demo.
+
+<!-- golden: scout -->
+```text
+$ fac state radius 350
+$ fac scout 'heavy modular frame' 1 --near '-113,216 / -44,145' --within 1000
+Tried 20 places; 20 with a line that covers the supply. 5 candidates that no other beats on line and spurs, stations, longest spur:
+1  -133,445 / -35,240   -166,731 / -26,566  606.63  343.97  262.66   221.02          3         Coal, Iron Ore, Limestone  yes
+3  -113,216 / -44,145   -166,731 / -26,566  623.98  563.28  60.7     41.1            4         Coal, Iron Ore, Limestone  yes
+```
+
+Build something nearby and nearness counts too: a place that lost on
+line and spurs alone can stand for being near it (`scout-near-factory`).
+
+Watch it search: `--events` prints the search as fac goes, a JSON line
+for each place tried (cheapest possible first), its line, and each
+candidate that joins the front or is beaten. In a design, `scout` (or
+`Shift`-`S` in the window) plays that back on the map: places light up,
+lines sweep out, candidates stand in gold and fade when beaten, and the
+HUD counts them down to fac's answer. `pick <n>` (or `1` to `9`) takes
+one: its place and its line become the design's `place` and `toward`,
+with a note in the design file of what was picked.
+
+<!-- golden: design-scout-script -->
+```text
+$ fac design rip.design rip 5 --script s.txt
+> pick 9
+the scout has 1 candidate: pick 1 to 1
+> toward -52,877 / -201,762
+# pick 1 of 1, scouted for rip 5: 0.00 m of line and spurs, 1 station, longest spur 0.00 m
+```
+
+Play it: `cd view && zig build`, then `zig-out/bin/fac design
+hmf.design 'heavy modular frame' 1 --ui`, `radius 350`, a shift-click
+on the map to place it, `save`, then `Shift`-`S`, and pick with `1` to
+`9`. `zig build shots` saves `scout-searching.png`, `scout-front.png`,
+and `scout-picked.png`.
+
+Cases: `scout`, `scout-json`, `scout-near-factory`, `scout-default-radius`, `scout-empty-area`, `scout-events`, `design-scout-script`, `error-scout-max`, `error-scout-events-max`, `error-scout-no-rate`, `error-scout-within-no-near`
+
 ## The view: the map and a floor in 3D
 
 fac-view is a window on fac: the map's nodes as columns (color by resource,
@@ -250,7 +403,24 @@ $ zig build run -- map
 
 Left drag orbits, right drag pans, the wheel zooms, a click sets the
 origin, `[` and `]` change the radius, `S` saves, `F` frames the scene,
-`T` looks straight down, `F12` writes a PNG, `Esc` quits. Then the
+`T` looks straight down, `F12` writes a PNG, `Esc` quits. In a design
+(below), the map also shows the factory as a ghost: a black box at its
+place, the size of fac's floor, with its input side in green and its
+output side in orange, a post at each input and output, and one trunk
+running out of the middle of the input side: a lane per resource the plan
+mines, 4 m apart and each only as long as its farthest node's junction,
+with a straight spur from every node the plan picked to its lane, the
+lanes in the order whose spurs cross the fewest others. `R` turns the ghost so its input face points at
+the mouse, `Shift`-`R` turns it on to the next multiple of 15 degrees
+clockwise, a click moves it, and the lines follow, so you can set it where the nodes line up
+along the trunk: the HUD gives each lane's nodes and the length of all
+its spurs, and a node behind the input is drawn dimmer, running to the
+lane's start. The box and the origin are apart: the origin (the pin and its
+radius ring, the `place` of the design) fixes which nodes fac picks, as
+if you stood there (`--origin`, above), and a click moves only the box
+(`stand`), so you can slide the factory back until its nodes all lie away
+from it without the picks changing. A shift-click moves the origin, and
+with no origin yet the first click sets it. Then the
 checks, as scripts, with their PNGs in `view/zig-out/shots` (and the
 design session's, `design-*.png`):
 
@@ -311,14 +481,55 @@ Then type the lines yourself (`fac design rip.design`, then `help`), or
 open the window: build `view/` (`cd view`, `zig build`), and run
 `view/zig-out/bin/fac design rip.design --ui`. Click an input and press
 `P` to pass it, `I` and `O` to turn the sides, `U` to undo, `M` for the
-map (click to place), `C` to commit; each shows in the terminal as its
-line. `zig build shots` in `view/` runs `view/scripts/design.txt`.
+map (click to place, `R` to turn the factory there), `C` to commit; each
+shows in the terminal as its line. A turn is a decision, `turn 90` (any
+whole degree below 360, clockwise from the floor as laid out; `turn toward
+<x> / <y>` turns the input to face a point, and is kept as the turn that
+does), and
+so is where the box stands, `stand <x> / <y>`; both are kept in the design
+file, and the state does not know either (a commit logs the place as the
+origin):
 
-Cases: `map-script`, `map-script-json`, `map-script-bad-line`, `map-script-bad-line-json`, `map-state-origin`, `map-no-input`, `design-script`, `design-script-json`, `design-replay`, `design-bad-goal`, `design-script-missing`, `design-undo-session`, `design-undo-place`, `design-bad-undo-file`, `design-bad-file`, `design-flags`, `design-bad-side`, `design-record`, `design-ui-missing`, `state-commit-design`, `state-commit-design-elsewhere`, `state-commit-design-bad-undo`, `state-commit-design-and-goals`
+<!-- golden: design-turn-script -->
+```text
+$ fac design rip.design rip 5 --script s.txt
+> turn 90
+logged turn 90: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn 90
+unchanged: the design already says so
+> turn 45
+logged turn 45: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+design rip.design: rip 5; place -60,000 / -212,000; turn 45
+```
+ `zig build shots` in `view/` runs `view/scripts/design.txt`.
+
+A design runs a transport line with `toward <x> / <y>` (`L` in the
+window, at the mouse), or lets fac pick it with `toward best`
+(`Shift`-`L`). fac then picks the nodes along the line, lays the floor
+out with one ingress, and the box stands with that ingress at the place,
+its input facing along the line, so `stand` and `turn` are refused until
+`toward none`. A commit keeps the line with the factory, as fac picked it.
+
+<!-- golden: design-toward-script -->
+```text
+> toward -40,000 / -140,000
+logged toward -40,000 / -140,000: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn 90
+not logged: the transport line stands and turns the box, its ingress at the place and its input along the line; move the place or the line, or 'toward none' to place the box by hand
+```
+
+Play it: in the window, place the factory, save a radius, then point `L`
+at a far node and watch the box turn onto the line and the HUD give its
+length, spurs, and stations; `Shift`-`L` for fac's own.
+
+Cases: `map-script`, `map-script-json`, `map-script-bad-line`, `map-script-bad-line-json`, `map-state-origin`, `map-no-input`, `design-script`, `design-script-json`, `design-replay`, `design-bad-goal`, `design-script-missing`, `design-undo-session`, `design-undo-place`, `design-bad-undo-file`, `design-bad-file`, `design-flags`, `design-bad-side`, `design-record`, `design-ui-missing`, `design-turn-script`, `design-turn-toward`, `design-toward-script`, `design-stand-script`, `state-commit-design`, `state-commit-design-elsewhere`, `state-commit-design-bad-undo`, `state-commit-design-and-goals`
 
 Also tested by the session tests in `src/dataset_test.zig` (the watch, and
 a recording that replays to the same design, place, and camera) and
-`src/session/design.zig` (replay, undo, and a fuzz test of the file).
+`src/session/design.zig` (replay, undo, and a fuzz test of the file), and
+the ghost's geometry and the factory on the map by `src/view/ghost.zig`
+(turns, the trunk's lanes and their order, and each spur at a right angle) and the session test of a
+design's factory in `src/dataset_test.zig`.
 ## Byproducts: recycle, export, or sink
 
 Each factory decides what to do with each byproduct. By default fac
@@ -448,7 +659,7 @@ them for that plan, and the log keeps its own.
 # setup: fac state commit 'aluminum scrap' 120 --byproduct water=recycle+sink --byproduct silica=store+sink --in south --out north
 $ fac plan "aluminum scrap" 120
 ...
-- Kept with this factory in your log: Silica store+sink, Water recycle+sink; in south; out north. Give --byproduct, --export, --pass, --in, or --out to change them.
+- Kept with this factory in your log: Silica store+sink, Water recycle+sink; in south; out north. Give --byproduct, --export, --pass, --in, --out, or --toward to change them.
 ...
 ```
 
@@ -511,7 +722,7 @@ anneal`, and compare the score, the fill, and the map; add `--fill 40`
 and `--fill 60`; try `--pack spring`; then a few `--use` alternates from
 `fac recipes --produces screws --alternate` and watch the score.
 
-Cases: `layout-floor-pack-anneal`, `layout-floor-pack-spring`, `layout-floor-pack-json`, `layout-floor-pack-fill`, `layout-floor-pack-too-full`, `layout-floor-use`, `layout-floor-use-pack`, `error-layout-floor-bad-pack`, `error-layout-floor-bad-fill`, `error-layout-floor-fill-needs-pack`, `error-layout-floor-use-not-alternate`
+Cases: `layout-floor-pack-anneal`, `layout-floor-pack-spring`, `layout-floor-pack-json`, `layout-floor-pack-fill`, `layout-floor-pack-too-full`, `layout-floor-use`, `layout-floor-use-pack`, `layout-floor-toward-pack`, `error-layout-floor-bad-pack`, `error-layout-floor-bad-fill`, `error-layout-floor-fill-needs-pack`, `error-layout-floor-use-not-alternate`
 
 ## Your state as an event log
 

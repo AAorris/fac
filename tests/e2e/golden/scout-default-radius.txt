@@ -1,0 +1,12 @@
+$ fac scout rip 5 --near '-113,216 / -44,145' --within 500
+exit: 0
+--- stdout
+Scout: places for 5 Reinforced Iron Plate per minute, each with the line from it that covers the most with least line and spurs, 300 m either side (fac's default; set yours with 'fac state radius').
+Places within 500 m of -113,216 / -44,145.
+Tried 1 place; 1 with a line that covers the supply. 1 candidate that no other beats on line and spurs, stations, longest spur:
+
+#  Place               Toward              Cost m  Line m  Spurs m  Longest spur m  Stations  Collects  Fits, or what binds
+1  -152,490 / -45,787  -166,731 / -26,566  0       0       0        0               1         Iron Ore  yes
+
+To take one: fac plan <goals> --origin <place> --toward <toward>, or in a design, place and toward.
+--- stderr

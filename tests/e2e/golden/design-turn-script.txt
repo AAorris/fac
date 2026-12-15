@@ -1,0 +1,50 @@
+--- file s.txt
+place -60,000 / -212,000
+turn 90
+turn 90
+undo
+turn 180
+turn 45
+show
+turn 360
+$ fac design rip.design rip 5 --script s.txt
+exit: 2
+--- stdout
+new design rip.design: each decision is a line in it
+logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> place -60,000 / -212,000
+logged place -60,000 / -212,000: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn 90
+logged turn 90: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn 90
+unchanged: the design already says so
+> undo
+undid turn 90: it had changed nothing
+> turn 180
+logged turn 180: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn 45
+logged turn 45: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> show
+design rip.design: rip 5; place -60,000 / -212,000; turn 45
+5 decisions in effect, 5 in the file
+floor: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+state: origin none, radius 300 m
+map: 5 nodes in reach within 300 m
+--- stderr
+s.txt line 8: that does not read: 'turn 360'
+--- file rip.design
+# fac design: a decision a line, in order; 'fac design <file>' replays it
+goal rip 5
+place -60,000 / -212,000
+turn 90
+turn 180
+turn 45
+--- file s.txt
+place -60,000 / -212,000
+turn 90
+turn 90
+undo
+turn 180
+turn 45
+show
+turn 360

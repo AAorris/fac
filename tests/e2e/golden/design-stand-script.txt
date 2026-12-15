@@ -1,0 +1,58 @@
+--- file s.txt
+place -60,000 / -212,000
+stand -59,000 / -212,000
+stand -59,000 / -212,000
+turn 90
+show
+undo
+undo
+show
+# setup: fac state radius 400
+$ fac design rip.design rip 5 --script s.txt
+exit: 0
+--- stdout
+new design rip.design: each decision is a line in it
+logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> place -60,000 / -212,000
+logged place -60,000 / -212,000: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> stand -59,000 / -212,000
+logged stand -59,000 / -212,000: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> stand -59,000 / -212,000
+unchanged: the design already says so
+> turn 90
+logged turn 90: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> show
+design rip.design: rip 5; place -60,000 / -212,000; stand -59,000 / -212,000; turn 90
+4 decisions in effect, 4 in the file
+floor: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+state: origin none, radius 400 m
+map: 6 nodes in reach within 400 m
+> undo
+undid turn 90: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> undo
+undid stand -59,000 / -212,000: it had changed nothing
+> show
+design rip.design: rip 5; place -60,000 / -212,000; stand -59,000 / -212,000
+3 decisions in effect, 5 in the file
+floor: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+state: origin none, radius 400 m
+map: 6 nodes in reach within 400 m
+--- stderr
+--- file fac.state
+radius 400
+--- file rip.design
+# fac design: a decision a line, in order; 'fac design <file>' replays it
+goal rip 5
+place -60,000 / -212,000
+stand -59,000 / -212,000
+turn 90
+undo
+--- file s.txt
+place -60,000 / -212,000
+stand -59,000 / -212,000
+stand -59,000 / -212,000
+turn 90
+show
+undo
+undo
+show

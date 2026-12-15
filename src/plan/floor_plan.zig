@@ -14,6 +14,10 @@
 //!   needs but does not make comes in at the input side.
 //! - Byproducts the plan feeds to an earlier step loop back, so the graph
 //!   is not a tree; `floor` finds those loops and routes them.
+//! - With a transport line (`--toward`), everything the floor needs comes
+//!   in on one line, at one ingress, to a station that sends each item on
+//!   to the blocks that use it (`layIngress`). The station is only a
+//!   block of ports: fac has no size for a real one.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -125,6 +129,18 @@ pub const Risk = struct {
     overflow: ?resolve.Destination = null,
 };
 
+/// The one line everything comes in on, and the station that sends each
+/// item on (`layIngress`).
+pub const Ingress = struct {
+    /// The edge cell the line comes in at; every input's `at` too.
+    at: ?floor.Point,
+    /// The station's cells, and its column (0: it is fed by the line only).
+    station: floor.Rect,
+    column: u32,
+    /// The line's cells from the edge to the station, where it turns.
+    path: []const floor.Point,
+};
+
 pub const Floor = struct {
     /// In cells of `cell_cm`.
     width: i64,
@@ -134,7 +150,12 @@ pub const Floor = struct {
     blocks: []const Block,
     inputs: []const Terminal,
     outputs: []const Terminal,
+    /// A belt from the input side, `from` `.input`, starts at the
+    /// station's port for its item when there is an ingress.
     belts: []const Belt,
+    /// With a transport line: one line in, and its station. Null when each
+    /// input comes in at its own place on the input side.
+    ingress: ?Ingress = null,
     crossings: u64,
     loops: u64,
     /// Cells belts cover, and cells nothing covers: `floor.Floor`.
@@ -170,6 +191,14 @@ pub const Error = plan.Error || error{
 /// Lays out `p`'s steps as a floor whose inputs come in on `options.in`
 /// and whose outputs leave by `options.out`.
 pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, options: floor.Options) Error!Floor {
+    return layIngress(arena, c, d, p, options, false);
+}
+
+/// As `lay`; with `station`, every input comes in on one line at one
+/// ingress, to a station whose port for each item feeds what the input
+/// fed. The station is a node like a block, so the floor routes its belts
+/// and counts their crossings as any other.
+pub fn layIngress(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, options: floor.Options, station: bool) Error!Floor {
     // Blocks, raw side first: the steps run in resolution order, users
     // before what feeds them.
     var blocks: std.ArrayList(Block) = .empty;
@@ -339,10 +368,17 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
     for (0..2) |pass| {
         for (flows.items) |flow| if (flow.byproduct == (pass == 1)) try ordered.append(arena, flow);
     }
-    const edges = try arena.alloc(floor.Edge, ordered.items.len);
-    for (edges, ordered.items) |*edge, flow| edge.* = .{
+    // With a station, it is the node after the blocks: the line comes in
+    // at the one input terminal to its port, and each input's flows leave
+    // from its port for that input instead of from the side.
+    const with_station = station and inputs.items.len > 0;
+    const station_node: u32 = @intCast(nodes.items.len);
+    if (with_station) try nodes.append(arena, .{ .width = 2, .height = 1, .inputs = 1, .outputs = @intCast(inputs.items.len) });
+    const edges = try arena.alloc(floor.Edge, ordered.items.len + @intFromBool(with_station));
+    if (with_station) edges[ordered.items.len] = .{ .from = .{ .terminal = 0 }, .to = .{ .port = .{ .node = station_node, .port = 0 } } };
+    for (edges[0..ordered.items.len], ordered.items) |*edge, flow| edge.* = .{
         .from = switch (flow.from) {
-            .input => |t| .{ .terminal = t },
+            .input => |t| if (with_station) .{ .port = .{ .node = station_node, .port = t } } else .{ .terminal = t },
             .block => |b| .{ .port = .{ .node = b, .port = flow.port_from } },
             .output => unreachable,
         },
@@ -354,21 +390,29 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
     };
     const graph: floor.Graph = .{
         .nodes = nodes.items,
-        .inputs = @intCast(inputs.items.len),
+        .inputs = if (with_station) 1 else @intCast(inputs.items.len),
         .outputs = @intCast(outputs.items.len),
         .edges = edges,
     };
     const laid = try pack.lay(arena, graph, options);
 
-    for (blocks.items, laid.nodes, laid.columns) |*block, rect, column| {
+    for (blocks.items, laid.nodes[0..blocks.items.len], laid.columns[0..blocks.items.len]) |*block, rect, column| {
         block.at = rect;
         block.column = column;
     }
-    for (inputs.items, laid.inputs) |*terminal, at| terminal.at = at;
+    const ingress: ?Ingress = if (with_station) .{
+        .at = laid.inputs[0],
+        .station = laid.nodes[station_node],
+        .column = laid.columns[station_node],
+        .path = laid.belts[ordered.items.len],
+    } else null;
+    if (ingress) |in| {
+        for (inputs.items) |*terminal| terminal.at = in.at;
+    } else for (inputs.items, laid.inputs) |*terminal, at| terminal.at = at;
     for (outputs.items, laid.outputs) |*terminal, at| terminal.at = at;
-    const belts = try arena.alloc(Belt, edges.len);
+    const belts = try arena.alloc(Belt, ordered.items.len);
     var loops: u64 = 0;
-    for (belts, ordered.items, laid.belts, laid.loops) |*belt, flow, path, loop| {
+    for (belts, ordered.items, laid.belts[0..ordered.items.len], laid.loops[0..ordered.items.len]) |*belt, flow, path, loop| {
         belt.* = .{
             .item = flow.item,
             .per_minute = flow.per_minute,
@@ -404,8 +448,9 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
             if (risk.recycled.isPositive()) try risks.append(arena, risk);
         }
     }
-    const letters = try arena.alloc(u8, blocks.items.len);
-    for (letters, 0..) |*letter, index| letter.* = label(index);
+    // The station draws as `=`, the line coming in.
+    const letters = try arena.alloc(u8, nodes.items.len);
+    for (letters, 0..) |*letter, index| letter.* = if (index < blocks.items.len) label(index) else '=';
     return .{
         .width = laid.width,
         .height = laid.height,
@@ -415,6 +460,7 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
         .inputs = inputs.items,
         .outputs = outputs.items,
         .belts = belts,
+        .ingress = ingress,
         .crossings = laid.crossings,
         .loops = loops,
         .belt_cells = laid.belt_cells,

@@ -34,6 +34,57 @@ pub const Position = struct {
         const radius: u128 = radius_cm;
         return a.horizontalDistanceSquared(center) <= radius * radius;
     }
+
+    /// A squared horizontal distance in cm², exactly, as `num / den` with
+    /// `den` above 0, not reduced. A distance to a line is a fraction even
+    /// between whole centimeters; `u256` holds every one between points of
+    /// the map, and the products that compare two.
+    pub const Squared = struct {
+        num: u256,
+        den: u256,
+
+        pub fn order(a: Squared, b: Squared) std.math.Order {
+            return std.math.order(a.num * b.den, b.num * a.den);
+        }
+
+        /// Whether the distance is at most `cm`: a point exactly that far
+        /// is within, as on a circle.
+        pub fn within(d: Squared, cm: u64) bool {
+            const r: u256 = cm;
+            return d.num <= r * r * d.den;
+        }
+
+        /// The distance in whole centimeters, rounded down.
+        pub fn floorCm(d: Squared) u128 {
+            return @intCast(std.math.sqrt(d.num / d.den));
+        }
+
+        /// The least whole centimeters at which the distance is `within`.
+        pub fn ceilCm(d: Squared) u128 {
+            // sqrt(x) <= r exactly when ceil(x) <= r², for whole r.
+            const at_least = (d.num + d.den - 1) / d.den;
+            const root = std.math.sqrt(at_least);
+            return @intCast(if (root * root == at_least) root else root + 1);
+        }
+    };
+
+    /// The squared horizontal distance from `p` to the segment from `a` to
+    /// `b`, exactly: to `a` before the segment starts, to `b` past its
+    /// end, else straight across. A segment of one point is that point.
+    pub fn lineDistanceSquared(p: Position, a: Position, b: Position) Squared {
+        const dx: i128 = @as(i128, b.x) - a.x;
+        const dy: i128 = @as(i128, b.y) - a.y;
+        const rx: i128 = @as(i128, p.x) - a.x;
+        const ry: i128 = @as(i128, p.y) - a.y;
+        const len2 = dx * dx + dy * dy;
+        const dot = rx * dx + ry * dy;
+        if (len2 == 0 or dot <= 0) return .{ .num = p.horizontalDistanceSquared(a), .den = 1 };
+        if (dot >= len2) return .{ .num = p.horizontalDistanceSquared(b), .den = 1 };
+        // Across: the cross product squared over the length squared. Each
+        // term is under 2^67, so the product fits i128 and its square u256.
+        const cross: u256 = @abs(rx * dy - ry * dx);
+        return .{ .num = cross * cross, .den = @intCast(len2) };
+    }
 };
 
 pub const Node = struct {
@@ -147,6 +198,72 @@ test "horizontal distance is exact and ignores height" {
     const far: Position = .{ .x = std.math.minInt(i32), .y = std.math.minInt(i32), .z = 0 };
     const other: Position = .{ .x = std.math.maxInt(i32), .y = std.math.maxInt(i32), .z = 0 };
     try testing.expect(!far.within(other, std.math.maxInt(u32)));
+}
+
+test "distance to a line: across it, before it, past it, and a point line" {
+    const a: Position = .{ .x = 0, .y = 0, .z = 0 };
+    const b: Position = .{ .x = 10000, .y = 0, .z = 0 };
+    // 30 m across the middle.
+    const across = Position.lineDistanceSquared(.{ .x = 5000, .y = 3000, .z = 9 }, a, b);
+    try testing.expectEqual(std.math.Order.eq, across.order(.{ .num = 3000 * 3000, .den = 1 }));
+    try testing.expect(across.within(3000));
+    try testing.expect(!across.within(2999));
+    try testing.expectEqual(@as(u128, 3000), across.floorCm());
+    try testing.expectEqual(@as(u128, 3000), across.ceilCm());
+    // Behind the start and past the end: to the nearer end.
+    try testing.expectEqual(std.math.Order.eq, Position.lineDistanceSquared(.{ .x = -400, .y = 300, .z = 0 }, a, b).order(.{ .num = 250000, .den = 1 }));
+    try testing.expectEqual(std.math.Order.eq, Position.lineDistanceSquared(.{ .x = 10300, .y = -400, .z = 0 }, a, b).order(.{ .num = 250000, .den = 1 }));
+    // A slanted line gives a fraction: (1, 0) from the line through (0, 0)
+    // and (1, 1) is sqrt(1/2) cm away.
+    const slant = Position.lineDistanceSquared(.{ .x = 1, .y = 0, .z = 0 }, a, .{ .x = 100, .y = 100, .z = 0 });
+    try testing.expectEqual(std.math.Order.eq, slant.order(.{ .num = 1, .den = 2 }));
+    try testing.expectEqual(@as(u128, 0), slant.floorCm());
+    try testing.expectEqual(@as(u128, 1), slant.ceilCm());
+    // A line of one point is that point: a circle.
+    const p: Position = .{ .x = 300, .y = 400, .z = 0 };
+    try testing.expectEqual(std.math.Order.eq, Position.lineDistanceSquared(p, a, a).order(.{ .num = p.horizontalDistanceSquared(a), .den = 1 }));
+    // The extremes of i32 do not overflow.
+    const lo: Position = .{ .x = std.math.minInt(i32), .y = std.math.minInt(i32), .z = 0 };
+    const hi: Position = .{ .x = std.math.maxInt(i32), .y = std.math.maxInt(i32), .z = 0 };
+    const corner: Position = .{ .x = std.math.maxInt(i32), .y = std.math.minInt(i32), .z = 0 };
+    const far = Position.lineDistanceSquared(corner, lo, hi);
+    // (2^32 - 1) / sqrt(2) cm across the diagonal.
+    try testing.expectEqual(@as(u128, 3037000499), far.floorCm());
+    try testing.expect(far.within(3037000500) and !far.within(3037000499));
+}
+
+test "property: the distance to a line agrees with floats, is the same either way along it, and is never more than to either end" {
+    var prng: std.Random.DefaultPrng = .init(0x11e);
+    const random = prng.random();
+    for (0..20_000) |_| {
+        const span = 2_000_000;
+        const a: Position = .{ .x = random.intRangeAtMost(i32, -span, span), .y = random.intRangeAtMost(i32, -span, span), .z = 0 };
+        const b: Position = if (random.uintLessThan(u8, 10) == 0) a else .{ .x = random.intRangeAtMost(i32, -span, span), .y = random.intRangeAtMost(i32, -span, span), .z = 0 };
+        const p: Position = .{ .x = random.intRangeAtMost(i32, -span, span), .y = random.intRangeAtMost(i32, -span, span), .z = 0 };
+        const d = Position.lineDistanceSquared(p, a, b);
+        try testing.expectEqual(std.math.Order.eq, d.order(Position.lineDistanceSquared(p, b, a)));
+        try testing.expect(d.order(.{ .num = p.horizontalDistanceSquared(a), .den = 1 }) != .gt);
+        try testing.expect(d.order(.{ .num = p.horizontalDistanceSquared(b), .den = 1 }) != .gt);
+        // Against floats, away from a whole centimeter.
+        const ax: f64 = @floatFromInt(a.x);
+        const ay: f64 = @floatFromInt(a.y);
+        const dx = @as(f64, @floatFromInt(b.x)) - ax;
+        const dy = @as(f64, @floatFromInt(b.y)) - ay;
+        const px = @as(f64, @floatFromInt(p.x)) - ax;
+        const py = @as(f64, @floatFromInt(p.y)) - ay;
+        const len2 = dx * dx + dy * dy;
+        const t = if (len2 == 0) 0 else std.math.clamp((px * dx + py * dy) / len2, 0, 1);
+        const float = std.math.hypot(px - t * dx, py - t * dy);
+        const floor_cm: f64 = @floatFromInt(d.floorCm());
+        if (float - @floor(float) > 1e-3 and float - @floor(float) < 1 - 1e-3) {
+            try testing.expectEqual(@floor(float), floor_cm);
+            try testing.expectEqual(@floor(float) + 1, @as(f64, @floatFromInt(d.ceilCm())));
+        }
+        // Within is exactly at the ceiling, not a centimeter before.
+        const up: u64 = @intCast(d.ceilCm());
+        try testing.expect(d.within(up));
+        if (up > 0) try testing.expect(!d.within(up - 1));
+    }
 }
 
 test "property: within agrees with a float distance away from the boundary" {

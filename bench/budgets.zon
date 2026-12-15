@@ -49,6 +49,19 @@
 // fills and routes each). Budgets add the Windows process start (about 13
 // ms) and 30%. The columns floor matches the other cold commands.
 //
+// `line_best_hmf_ms` and `layout_floor_line_hmf_ms` were added 2026-12-14
+// for the transport line, on the stakeholder's Windows 11 machine: one HMF
+// a minute at the stakeholder's place with a 2 km radius, `--toward best`
+// trying a line toward every node of each mined resource, 14.55 ms; the
+// plan along one line and its floor with one ingress, 0.22 ms. A design
+// that moves its line asks fac both, in a process each, so live redesign
+// is the process start (about 14 ms each) plus these.
+//
+// `scout_hmf_ms` was added 2026-12-15 for `fac scout`, on the same machine:
+// one HMF a minute within 1 km of a coal node, 350 m either side of a line,
+// the best line at each of 20 places, 116.39 ms (best line search at each
+// place, about 6 ms apiece at that radius). The whole map, 283 places,
+// takes about 1.9 s in a cold process.
 .{
     .catalog_init_ms = 0.1,
     .help_cold_ms = 18,
@@ -62,4 +75,7 @@
     .floor_hmf_cold_ms = 19,
     .floor_hmf_anneal_cold_ms = 165,
     .floor_hmf_spring_cold_ms = 66,
+    .line_best_hmf_ms = 19,
+    .layout_floor_line_hmf_ms = 0.3,
+    .scout_hmf_ms = 150,
 }
