@@ -159,6 +159,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .map, .design => openSession(ctx, parsed),
         .state_show => session.showState(parsed),
         .state_log => session.listEvents(parsed),
+        .world => session.showWorld(parsed),
     };
 }
 
@@ -398,6 +399,7 @@ const Command = enum {
     state_undo,
     state_show,
     state_log,
+    world,
     map,
     design,
 
@@ -562,6 +564,7 @@ const specs = [_]Spec{
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
+    .{ .command = .world, .usage = "world", .summary = "Show every factory in your state as fac lays it out: its place, its floor, its transport line, what it makes, and whether it is built or committed", .flags = &.{ .json, .state }, .example = "fac world --state example.state --json" },
     .{ .command = .map, .usage = "map", .summary = "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands", .flags = &.{ .json, .state, .ui, .script, .record }, .example = "fac map --state example.state --json" },
     .{ .command = .design, .usage = "design <file> [<item> <rate> ...]", .summary = "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state", .takes_query = true, .operand = "a design file, then any goals, such as 'rip.design rip 5'", .flags = &.{ .json, .state, .ui, .script, .record, .@"export", .byproduct, .pass, .in, .out }, .example = "fac design example.design rip 5 --pass \"iron ore\" --state example.state --json" },
     .{ .command = .help, .usage = "help", .summary = "Show this help", .flags = &.{.json}, .example = "fac help --json" },
@@ -836,6 +839,16 @@ const Parsed = struct {
     /// For `fac design`: the goals' words as typed, before `query` becomes
     /// the first goal's item.
     goal_words: []const u8 = "",
+    /// For `fac world`: plan this factory as it was built, its own lines
+    /// left out of the state and its choices those of its latest line.
+    as_built: ?AsBuilt = null,
+};
+
+const AsBuilt = struct {
+    factory: state.FactoryRef,
+    choices: state.Choices,
+    /// How many of the log's events were before its latest line.
+    until: usize,
 };
 
 /// What a `layout` command asks for, read from its words and flags. The
@@ -2718,6 +2731,81 @@ const EventsSnapshot = struct {
             try table.row(&.{ try out.int(row.number), row.event, note });
         }
         try table.finish();
+    }
+};
+
+/// `fac world`: every factory in the state, as fac lays it out.
+const WorldSnapshot = struct {
+    path: []const u8,
+    exists: bool,
+    /// The power budget, and what built lines draw at most, in MW.
+    power_mw: ?Rational,
+    built_power_mw: Rational,
+    factories: []const Row,
+
+    const Status = enum { built, committed, part_built };
+
+    const Row = struct {
+        /// From 1, in the order `state show` lists factories.
+        number: usize,
+        /// Where it was planned; null for lines logged with no origin.
+        place: ?MapPoint,
+        goals: []const ItemFlow,
+        /// `built`: its lines cover it; `committed`: planned, nothing
+        /// built; `part_built`: committed, with lines built since.
+        status: Status,
+        built_lines: usize,
+        committed_plans: usize,
+        /// What its built lines draw at most, in MW, and the nodes they
+        /// stand on, by id.
+        built_power_mw: Rational,
+        nodes: []const []const u8,
+        /// Its latest committed plan's draw at most, in MW, and the nodes
+        /// it picked, by id; null when none is in effect.
+        committed_power_mw: ?Rational,
+        committed_nodes: []const []const u8,
+        /// Its choices, as its latest line keeps them.
+        choices: StateSnapshot.ChoicesRow,
+        /// Its transport line as fac plans it now; null with none.
+        transport: ?PlanSnapshot.TransportRow,
+        /// Its floor, as `fac layout floor` gives it, planned as built:
+        /// whole, its own lines left out of the state. Null with no place.
+        floor: ?FloorSnapshot,
+    };
+
+    fn text(s: WorldSnapshot, out: *Output) Error!void {
+        const w = out.w;
+        try w.writeAll("World in ");
+        try writeSafe(w, s.path);
+        if (s.factories.len == 0) {
+            try w.writeAll(": no factories yet; 'fac state commit' and 'fac state built' add them.\n");
+            return;
+        }
+        try w.print(": {d} {s}, up to {f} MW built", .{ s.factories.len, if (s.factories.len == 1) "factory" else "factories", s.built_power_mw });
+        if (s.power_mw) |budget| try w.print(" of {f} MW", .{budget});
+        try w.writeAll(".\n");
+        for (s.factories) |f| {
+            const goals = try out.arena.alloc([]const u8, f.goals.len);
+            for (f.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+            const where = if (f.place) |point| try out.arena.print("at {f}", .{point}) else "with no place logged";
+            const status = switch (f.status) {
+                .built => "built",
+                .committed => "committed",
+                .part_built => "committed, part built",
+            };
+            try w.print("\n{d}. {s} per minute {s}: {s}.\n", .{ f.number, try PlanSnapshot.listText(out, goals), where, status });
+            if (f.floor) |fl| {
+                const cell = fl.cell_m;
+                try w.print("   Floor {d} x {d} m on {d} foundations, in {t}, out {t}", .{ fl.width * cell, fl.height * cell, fl.foundations, fl.in, fl.out });
+                var outs: std.ArrayList([]const u8) = .empty;
+                for (fl.outputs) |t| try outs.append(out.arena, try PlanSnapshot.goalText(out, t.per_minute, t.unit, t.item.name, .nearest));
+                if (outs.items.len > 0) try w.print("; out: {s}", .{try PlanSnapshot.listText(out, outs.items)});
+                try w.writeAll(".\n");
+            }
+            if (f.transport) |t| try w.print("   Line toward {f}: {f} m of line and {f} m of spurs, {f}.\n", .{ t.toward, t.length_m, t.spur_m, count(t.stations.len, "station") });
+            if (f.built_lines > 0) try w.print("   Built: {f}, up to {f} MW, {f}.\n", .{ count(f.built_lines, "line"), f.built_power_mw, count(f.nodes.len, "node") });
+            if (f.committed_power_mw) |mw| try w.print("   Committed: up to {f} MW, {f}.\n", .{ mw, count(f.committed_nodes.len, "node") });
+        }
     }
 };
 
@@ -5547,6 +5635,96 @@ const Session = struct {
         });
     }
 
+    /// `fac world`: each factory in the state laid out as it was built.
+    fn showWorld(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const path = parsed.state_file orelse default_state_path;
+        const log = try session.readLog(path) orelse return exit_failed;
+        const now = try state.replay(arena, log.events);
+        const factories = try now.factories(arena);
+        const cancelled = try arena.alloc(bool, log.events.len);
+        @memset(cancelled, false);
+        for (try state.undoTargets(arena, log.events)) |target| {
+            if (target) |index| cancelled[index] = true;
+        }
+        const rows = try arena.alloc(WorldSnapshot.Row, factories.len);
+        for (factories, rows, 1..) |f, *row, number| {
+            const latest = f.latest(now);
+            var power: Rational = .zero;
+            var nodes: std.ArrayList([]const u8) = .empty;
+            for (f.built) |index| {
+                const line = now.built[index];
+                power = try power.add(line.power);
+                for (line.nodes) |node| try nodes.append(arena, session.map.nodes[node].id);
+            }
+            var committed_power: ?Rational = null;
+            var committed_nodes: std.ArrayList([]const u8) = .empty;
+            if (f.committed.len > 0) {
+                const commit = now.committed[f.committed[f.committed.len - 1]].line;
+                committed_power = commit.power;
+                for (commit.nodes) |node| try committed_nodes.append(arena, session.map.nodes[node].id);
+            }
+            const goals = try arena.alloc(ItemFlow, f.goals.len);
+            const words = try arena.alloc(GoalWords, f.goals.len);
+            for (f.goals, goals, words) |goal, *flow, *word| {
+                const item = session.data.items[goal.item];
+                flow.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = goal.per_minute };
+                word.* = .{ .query = item.key, .rate = goal.per_minute };
+            }
+            var floor_row: ?FloorSnapshot = null;
+            var transport: ?PlanSnapshot.TransportRow = null;
+            if (f.origin) |place| {
+                var sub: Parsed = .{ .command = .layout_floor, .json = parsed.json, .state_file = parsed.state_file, .query = words[0].query, .goals = words, .origin_point = place };
+                sub.as_built = .{ .factory = f.ref(), .choices = latest.choices, .until = latestEvent(log.events, cancelled, f) };
+                switch (try session.layFloor(sub)) {
+                    .laid => |laid| {
+                        floor_row = laid.floor;
+                        transport = laid.planned.snapshot.transport;
+                    },
+                    .exit => |code| return code,
+                }
+            }
+            row.* = .{
+                .number = number,
+                .place = f.origin,
+                .goals = goals,
+                .status = if (f.committed.len == 0) .built else if (f.built.len == 0) .committed else .part_built,
+                .built_lines = f.built.len,
+                .committed_plans = f.committed.len,
+                .built_power_mw = power,
+                .nodes = nodes.items,
+                .committed_power_mw = committed_power,
+                .committed_nodes = committed_nodes.items,
+                .choices = try .of(arena, session.data, latest.choices),
+                .transport = transport,
+                .floor = floor_row,
+            };
+        }
+        return session.emit(WorldSnapshot{
+            .path = path,
+            .exists = log.exists,
+            .power_mw = now.power,
+            .built_power_mw = try now.builtPower(),
+            .factories = rows,
+        });
+    }
+
+    /// The index of the factory's latest built line or commit in effect in
+    /// `events`: how many events came before it.
+    fn latestEvent(events: []const state.Event, cancelled: []const bool, f: state.Factory) usize {
+        var k = events.len;
+        while (k > 0) {
+            k -= 1;
+            if (cancelled[k]) continue;
+            const line = switch (events[k]) {
+                .built, .commit => |line| line,
+                else => continue,
+            };
+            if (line.isOf(f.origin, f.goals)) return k;
+        }
+        return events.len;
+    }
+
     /// `goals` as rows of items and rates.
     /// Frees, or what a line takes, as `fac state show` lists them.
     fn freedRows(session: Session, frees: []const state.Free) Allocator.Error![]const StateSnapshot.Freed {
@@ -5709,8 +5887,12 @@ const Session = struct {
         const log = try session.readLog(path) orelse return .{ .exit = exit_failed };
         // `--origin` plans as if the player stood there: an origin event
         // after the log's own, which is never written.
-        const events = if (parsed.origin_point) |point| try std.mem.concat(arena, state.Event, &.{ log.events, &.{.{ .origin = point }} }) else log.events;
-        var now = try state.replay(arena, events);
+        // As built: the log as it stood when the factory's latest line was
+        // logged, so its tier, belts, and the nodes others held are those
+        // it was planned under.
+        const logged = if (parsed.as_built) |built| log.events[0..built.until] else log.events;
+        const events = if (parsed.origin_point) |point| try std.mem.concat(arena, state.Event, &.{ logged, &.{.{ .origin = point }} }) else logged;
+        var now = if (parsed.as_built) |built| try state.replayExcept(arena, events, built.factory) else try state.replay(arena, events);
         // `--toward` runs the factory's line that way, for this plan only.
         if (parsed.toward_point) |point| now.toward = point;
         const flagged = try session.picking(try session.defaultRule() orelse return .{ .exit = exit_failed }, parsed.byproducts, parsed.passes) orelse return .{ .exit = exit_failed };
@@ -5842,7 +6024,7 @@ const Session = struct {
         const arena = session.ctx.arena;
         const n = session.data.items.len;
         const d = flagged.defaults;
-        const stored: state.Choices = if (goals.len == 0) .{} else latestChoices(now, goals);
+        const stored: state.Choices = if (parsed.as_built) |built| built.choices else if (goals.len == 0) .{} else latestChoices(now, goals);
         var with = d;
         var kept: state.Choices = .{};
         var replaced: state.Choices = .{};
@@ -6012,20 +6194,29 @@ const Session = struct {
     }
 
     fn showFloor(session: Session, parsed: Parsed) Error!u8 {
+        return switch (try session.layFloor(parsed)) {
+            .laid => |laid| session.emit(laid.floor),
+            .exit => |code| code,
+        };
+    }
+
+    /// The floor `layout floor` shows, and the plan it lays out; or the
+    /// exit code of a failure already written.
+    fn layFloor(session: Session, parsed: Parsed) Error!union(enum) { laid: struct { floor: FloorSnapshot, planned: Planned }, exit: u8 } {
         const arena = session.ctx.arena;
         const c = session.data;
         const planned = switch (try session.planGoals(parsed)) {
             .planned => |planned| planned,
-            .exit => |code| return code,
+            .exit => |code| return .{ .exit = code },
         };
         var machines: u64 = 0;
         for (planned.plan.steps) |step| machines +|= step.whole.count;
-        if (machines > max_floor_machines) return session.fail(.{
+        if (machines > max_floor_machines) return .{ .exit = try session.fail(.{
             .@"error" = .failed,
             .message = try arena.print("the floor would hold {d} machines, past the {d} fac lays out; try a lower rate", .{ machines, max_floor_machines }),
             .exit_code = exit_failed,
             .query = parsed.query,
-        });
+        }) };
         const sides: floor.Options = .{
             .in = if (planned.choices.in) |side| floorSide(side) else parsed.sides.in,
             .out = if (planned.choices.out) |side| floorSide(side) else parsed.sides.out,
@@ -6034,13 +6225,13 @@ const Session = struct {
         // With a transport line, everything comes in on it, to a station.
         const laid = floor_plan.layIngress(arena, c, planned.defaults, planned.plan, sides, planned.snapshot.transport != null) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.DivisionByZero => return session.fail(tooBig(parsed)),
-            error.NoSize => return session.fail(.{
+            error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(tooBig(parsed)) },
+            error.NoSize => return .{ .exit = try session.fail(.{
                 .@"error" = .failed,
                 .message = "a machine in the plan has no size in fac, so it cannot be laid out",
                 .exit_code = exit_failed,
                 .query = parsed.query,
-            }),
+            }) },
         };
         const snapshot = planned.snapshot;
         var limits: std.ArrayList([]const u8) = .empty;
@@ -6062,7 +6253,7 @@ const Session = struct {
                 .recipe = .of(recipe),
                 .machine = .of(c.machines[block.machine]),
                 .machines = block.machines,
-                .clock_percent = block.clock.mul(.int(100)) catch return session.fail(tooBig(parsed)),
+                .clock_percent = block.clock.mul(.int(100)) catch return .{ .exit = try session.fail(tooBig(parsed)) },
                 .at = block.at,
                 .inputs = try floorPorts(arena, c, block.inputs),
                 .outputs = try floorPorts(arena, c, block.outputs),
@@ -6070,8 +6261,8 @@ const Session = struct {
                     const placed = try floor_plan.placements(arena, laid, block);
                     const rows = try arena.alloc(FloorSnapshot.PlacementRow, placed.len);
                     for (rows, placed) |*placement, p| placement.* = .{
-                        .x_m = Rational.init(p.at.x, map_point.cm_per_meter) catch return session.fail(tooBig(parsed)),
-                        .y_m = Rational.init(p.at.y, map_point.cm_per_meter) catch return session.fail(tooBig(parsed)),
+                        .x_m = Rational.init(p.at.x, map_point.cm_per_meter) catch return .{ .exit = try session.fail(tooBig(parsed)) },
+                        .y_m = Rational.init(p.at.y, map_point.cm_per_meter) catch return .{ .exit = try session.fail(tooBig(parsed)) },
                         .yaw_degrees = @as(u16, @backingInt(p.yaw)) * 90,
                     };
                     break :placements rows;
@@ -6095,7 +6286,7 @@ const Session = struct {
             };
         }
         const foundation_cells = 8 * map_point.cm_per_meter / floor_plan.cell_cm;
-        return session.emit(FloorSnapshot{
+        return .{ .laid = .{ .planned = planned, .floor = FloorSnapshot{
             .goals = snapshot.goals,
             .fits = snapshot.fits,
             .no_rate_fits = planned.none_fits,
@@ -6145,7 +6336,7 @@ const Session = struct {
             .block_cells = laid.block_cells,
             .choices_from_log = snapshot.choices_from_log,
             .map = laid.map,
-        });
+        } } };
     }
 
     fn floorPorts(arena: Allocator, c: Catalog, ports: []const floor_plan.Port) Allocator.Error![]const FloorSnapshot.PortRow {
@@ -7541,7 +7732,7 @@ test "help lists every command and flag in the spec table" {
     for (specs) |spec| try testing.expect(std.mem.find(u8, help_text, spec.usage) != null);
     for (std.enums.values(Flag)) |flag| try testing.expect(std.mem.find(u8, help_text, flag.name()) != null);
     // A group that takes a flag in every command is named once.
-    try testing.expectEqualStrings("plan, scout, layout floor, state, map, design: the log to use (default fac.state)", comptime flagLine(.state));
+    try testing.expectEqualStrings("plan, scout, layout floor, state, world, map, design: the log to use (default fac.state)", comptime flagLine(.state));
     try testing.expectEqualStrings("state show: replay only the first n events", comptime flagLine(.at));
     try testing.expectEqualStrings("recipes: only alternate recipes", comptime flagLine(.alternate));
 }

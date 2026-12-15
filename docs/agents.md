@@ -115,6 +115,7 @@ an item, recipe, or machine.
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
+| `world` | `path, exists, power_mw, built_power_mw, factories: [{number, place, goals, status, built_lines, committed_plans, built_power_mw, nodes, committed_power_mw, committed_nodes, choices, transport, floor}]` |
 
 Numbers:
 
@@ -451,6 +452,33 @@ goals, each in the order first listed in `built`, then in `committed`:
 factory's parts under `At <x> / <y>: <goals> per minute`: its built
 lines' steps `built`, then its committed plans' steps `committed`, or
 `committed, built` once built in full.
+
+### The world: every factory at once
+
+`fac world` lists every factory in the state (the ones `state show`
+groups under `factories`), each laid out as `fac layout floor` lays it
+at its place, in one answer:
+
+```
+$ fac world --json
+```
+
+- `status` is `built` (built in full), `part_built` (some lines built,
+  the rest committed), or `committed` (planned, nothing built yet).
+- A factory is planned as it was built: whole, as if its own lines were
+  not in the log, under the state as it stood when its latest line was
+  logged (its tier, belts, and the power and nodes other factories held
+  then), with that line's choices and `toward`. So `floor` is the floor
+  the player built, even after faster belts are unlocked, and the same
+  as `fac layout floor <goals> --json` gave before it was committed.
+- `floor` is `layout floor`'s JSON and `transport` is `plan`'s, or null
+  for a factory logged with no place (which cannot be laid on the map).
+- `built_power_mw` and `nodes` add up its built lines; `committed_power_mw`
+  and `committed_nodes` are its latest committed plan's, null and empty
+  when none is in effect.
+- `power_mw` is the state's budget and `built_power_mw` the world's
+  built draw. With no factories the text says so and exits 0; with no
+  log `exists` is false.
 
 ### Freed output: one factory feeds the next
 

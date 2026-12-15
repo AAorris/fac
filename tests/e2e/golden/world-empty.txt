@@ -1,0 +1,5 @@
+$ fac world
+exit: 0
+--- stdout
+World in fac.state: no factories yet; 'fac state commit' and 'fac state built' add them.
+--- stderr

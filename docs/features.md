@@ -391,6 +391,29 @@ and `scout-picked.png`.
 
 Cases: `scout`, `scout-json`, `scout-near-factory`, `scout-default-radius`, `scout-empty-area`, `scout-events`, `design-scout-script`, `error-scout-max`, `error-scout-events-max`, `error-scout-no-rate`, `error-scout-within-no-near`
 
+
+## The world: fac world
+
+Everything you have built and committed, in one answer: each factory at
+its place, laid out as it was built, with its floor, its transport line,
+and what leaves its output side. A built factory is planned whole, as if
+its own lines were not there yet, under the state as it stood when its
+latest line was logged, so it shows the floor you built, not one planned
+under belts unlocked since.
+
+<!-- golden: world -->
+```text
+$ fac world
+World in fac.state: 2 factories, up to 41.5 MW built of 100 MW.
+```
+
+Play it: build something (`fac state commit rip 5`, `fac state built`),
+commit another at another place, then `fac world`. `--json` gives each
+factory's `floor` as `fac layout floor --json` does, and its `transport`
+as `fac plan --json` does.
+
+Cases: `world`, `world-json`, `world-empty`, `error-world-args`
+
 ## The view: the map and a floor in 3D
 
 fac-view is a window on fac: the map's nodes as columns (color by resource,

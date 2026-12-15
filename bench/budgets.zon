@@ -62,6 +62,12 @@
 // the best line at each of 20 places, 116.39 ms (best line search at each
 // place, about 6 ms apiece at that radius). The whole map, 283 places,
 // takes about 1.9 s in a cold process.
+//
+// `world_four_cold_ms` was added 2026-12-15 for `fac world`, on the same
+// machine: `bench/world.state`, a four-factory playthrough (Reinforced
+// Iron Plate and Rotor, Cable and Concrete, Steel, Computer), each factory
+// replanned as built and laid out, 15.74 ms cold against 13.90 for `fac
+// help`: about 2 ms of work over the process start.
 .{
     .catalog_init_ms = 0.1,
     .help_cold_ms = 18,
@@ -78,4 +84,5 @@
     .line_best_hmf_ms = 19,
     .layout_floor_line_hmf_ms = 0.3,
     .scout_hmf_ms = 150,
+    .world_four_cold_ms = 21,
 }

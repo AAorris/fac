@@ -135,6 +135,7 @@ pub fn build(b: *std.Build) void {
     const run_bench = b.addRunArtifact(bench);
     run_bench.addArtifactArg2(bench_exe, .{});
     run_bench.addFileArg2(b.path("bench/budgets.zon"), .{});
+    run_bench.addFileArg2(b.path("bench/world.state"), .{});
     run_bench.has_side_effects = true;
     b.step("bench", "Time fac (ReleaseSafe) against bench/budgets.zon").dependOn(&run_bench.step);
 }

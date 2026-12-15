@@ -2203,3 +2203,44 @@ test "a design's scout plays fac's search back, and a pick makes its place and l
     _ = try s.applyLine(a, "scout off", &out.writer);
     try testing.expect(s.view.scout == null);
 }
+
+test "fac world lays a built factory out whole, as it was planned, whatever was unlocked since" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const run = struct {
+        fn ok(al: std.mem.Allocator, dir: std.Io.Dir, args: []const [:0]const u8) ![]const u8 {
+            const r = try runFacIn(al, dir, args);
+            if (r.code != fac.cli.exit_ok) std.debug.print("{s}\n", .{r.stderr});
+            try testing.expectEqual(fac.cli.exit_ok, r.code);
+            return r.stdout;
+        }
+    }.ok;
+    _ = try run(a, tmp.dir, &.{ "state", "power", "200" });
+    _ = try run(a, tmp.dir, &.{ "state", "belt", "1" });
+    _ = try run(a, tmp.dir, &.{ "state", "radius", "150" });
+    _ = try run(a, tmp.dir, &.{ "state", "origin", "-47,085 / -141,055" });
+    const toward = "-52,877 / -201,762";
+    const planned = try run(a, tmp.dir, &.{ "layout", "floor", "reinforced iron plate", "10", "rotor", "4", "--toward", toward, "--json" });
+    _ = try run(a, tmp.dir, &.{ "state", "commit", "reinforced iron plate", "10", "rotor", "4", "--toward", toward });
+    _ = try run(a, tmp.dir, &.{ "state", "built" });
+    // Faster belts since: fewer lanes, a narrower floor, were it planned now.
+    _ = try run(a, tmp.dir, &.{ "state", "belt", "5" });
+    const world = try run(a, tmp.dir, &.{ "world", "--json" });
+    _ = try checkFractions(a, try std.json.parseFromSliceLeaky(std.json.Value, a, world, .{ .parse_numbers = false }));
+    const before = try std.json.parseFromSliceLeaky(std.json.Value, a, planned, .{});
+    const after = try std.json.parseFromSliceLeaky(std.json.Value, a, world, .{});
+    const factories = after.object.get("factories").?.array.items;
+    try testing.expectEqual(@as(usize, 1), factories.len);
+    const f = factories[0].object;
+    try testing.expectEqualStrings("built", f.get("status").?.string);
+    const fl = f.get("floor").?.object;
+    for ([_][]const u8{ "width", "height", "foundations", "crossings" }) |key| try testing.expectEqual(before.object.get(key).?.integer, fl.get(key).?.integer);
+    try testing.expectEqual(before.object.get("blocks").?.array.items.len, fl.get("blocks").?.array.items.len);
+    try testing.expect(fl.get("fits").?.bool);
+    // Its line is the one logged with it.
+    const t = f.get("transport").?.object.get("toward").?.object;
+    try testing.expectEqual(@as(i64, -52877), t.get("x").?.integer);
+}
