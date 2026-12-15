@@ -446,7 +446,10 @@ from them, and `fac layout` to show them (`src/space/`).
   mines, the line `--toward best` takes, keeping the candidates no other
   beats on fit, line and spurs, stations, longest spur, and nearness to
   the player's factories (`src/plan/scout.zig`), with each count typed for
-  whoever picks. How a player, an agent, and a decision model choose
+  whoever picks. The search steps (`scout.Search`), cheapest possible
+  place first, and `--events` prints each step; a design's `scout` plays
+  them back on the map and `pick` takes a candidate as its place and line.
+  How a player, an agent, and a decision model choose
   among what fac computes, and how a search shows itself in fac-view, is
   in `docs/system-one.md`. Not yet: recipes and
   alternates as decisions, nudging the ghost, a bus that routes around

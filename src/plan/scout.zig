@@ -70,57 +70,166 @@ pub const Scout = struct {
 /// Where candidate places may be: within `within_cm` of `near`.
 pub const Area = struct { near: MapPoint, within_cm: u64 };
 
+/// One thing the search did, in the order it did it: what a watcher
+/// draws as it happens. Candidates are named by their index in
+/// `Search.all`, in the order they were found.
+pub const Event = union(enum) {
+    /// A place to try: the node it stands on, and the least any line from
+    /// it can cost (`Search.bound`), the order places are tried in.
+    place: struct { node: state.NodeIndex, at: MapPoint, bound_cm: u64 },
+    /// The place's best line: candidate `candidate`.
+    line: struct { candidate: usize },
+    /// No line from the place covers the supply.
+    none: struct { node: state.NodeIndex },
+    /// The candidate joins the front: nothing found so far beats it.
+    joins: struct { candidate: usize },
+    /// The candidate leaves the front, or never joins it: `by` beats it,
+    /// or is alike on every count and was found first.
+    beaten: struct { candidate: usize, by: usize },
+    /// Every place is tried.
+    done,
+};
+
+/// The scout as steps: each `step` tries one place and says what changed.
+/// Places go in order of `bound_cm`, the least a line from each can cost,
+/// so cheap candidates come early and a search stopped part way holds good
+/// ones. The front is kept as it goes: a found candidate that nothing
+/// beats joins it, and what it beats leaves. Run to the end, it is
+/// `scout`'s answer, exactly.
+pub const Search = struct {
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    goals: []const ItemRate,
+    /// Places in the order they are tried.
+    order: []const Place,
+    next: usize = 0,
+    finished: bool = false,
+    /// Every candidate found, in the order found.
+    all: std.ArrayList(Candidate) = .empty,
+    /// The front: indexes into `all`, in the order they joined.
+    front: std.ArrayList(usize) = .empty,
+
+    pub const Place = struct { node: state.NodeIndex, bound_cm: u64 };
+
+    /// No places without a radius.
+    pub fn init(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map, s: state.State, goals: []const ItemRate, area: ?Area) (Error || error{NotPositive})!Search {
+        var search: Search = .{ .arena = arena, .c = c, .d = d, .map = map, .s = s, .goals = goals, .order = &.{} };
+        if (s.radius == null) return search;
+        var bare = s;
+        bare.origin = null;
+        bare.toward = null;
+        const round = try plan_.planGoals(arena, c, d, map, bare, goals);
+        var places: std.ArrayList(Place) = .empty;
+        for (map.nodes, 0..) |node, index| {
+            if (!isCandidate(s, round, map, area, index)) continue;
+            // Two nodes at one spot (a well's satellites) are one place.
+            const seen = for (map.nodes[0..index], 0..) |earlier, k| {
+                if (earlier.position.x == node.position.x and earlier.position.y == node.position.y and isCandidate(s, round, map, area, k)) break true;
+            } else false;
+            if (seen) continue;
+            try places.append(arena, .{ .node = @intCast(index), .bound_cm = bound(s, round, map, node.position) });
+        }
+        std.mem.sort(Place, places.items, {}, lessPlace);
+        search.order = places.items;
+        return search;
+    }
+
+    /// Tries the next place, and appends what changed to `events`; the
+    /// last step appends `done`. False once done.
+    pub fn step(search: *Search, events: *std.ArrayList(Event)) (Error || error{NotPositive})!bool {
+        const arena = search.arena;
+        if (search.next == search.order.len) {
+            if (search.finished) return false;
+            search.finished = true;
+            try events.append(arena, .done);
+            return false;
+        }
+        const place = search.order[search.next];
+        search.next += 1;
+        const node = search.map.nodes[place.node];
+        const at_point: MapPoint = .{ .x = node.position.x, .y = node.position.y };
+        try events.append(arena, .{ .place = .{ .node = place.node, .at = at_point, .bound_cm = place.bound_cm } });
+        var at = search.s;
+        at.origin = at_point;
+        at.toward = null;
+        const b = try transport.best(arena, search.c, search.d, search.map, at, search.goals) orelse {
+            try events.append(arena, .{ .none = .{ .node = place.node } });
+            return true;
+        };
+        const x = search.all.items.len;
+        try search.all.append(arena, .{ .place_node = place.node, .place = at_point, .best = b, .features = try measure(search.s, b) });
+        try events.append(arena, .{ .line = .{ .candidate = x } });
+        const mine = search.all.items[x].features;
+        for (search.front.items) |y| {
+            const theirs = search.all.items[y].features;
+            if (dominates(theirs, mine) or same(theirs, mine)) {
+                try events.append(arena, .{ .beaten = .{ .candidate = x, .by = y } });
+                return true;
+            }
+        }
+        // It joins, and what it beats leaves.
+        var kept: usize = 0;
+        for (search.front.items) |y| {
+            if (dominates(mine, search.all.items[y].features)) {
+                try events.append(arena, .{ .beaten = .{ .candidate = y, .by = x } });
+            } else {
+                search.front.items[kept] = y;
+                kept += 1;
+            }
+        }
+        search.front.shrinkRetainingCapacity(kept);
+        try search.front.append(arena, x);
+        try events.append(arena, .{ .joins = .{ .candidate = x } });
+        return true;
+    }
+
+    /// The answer so far: the front by cost, then stations, then the
+    /// map's order.
+    pub fn result(search: Search) Allocator.Error!Scout {
+        const front = try search.arena.alloc(Candidate, search.front.items.len);
+        for (front, search.front.items) |*out, i| out.* = search.all.items[i];
+        std.mem.sort(Candidate, front, {}, lessCandidate);
+        return .{ .candidates = front, .places = search.next, .covered = search.all.items.len };
+    }
+};
+
 /// Scouts places for `goals` under `s`, whose radius sets each line's
 /// reach; its origin and line are ignored, as each place brings its own.
-/// A place is a node no factory in `s` uses.
-/// No candidates without a radius.
+/// A place is a node no factory in `s` uses. No candidates without a
+/// radius. `Search` run to the end.
 pub fn scout(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map, s: state.State, goals: []const ItemRate, area: ?Area) (Error || error{NotPositive})!Scout {
-    if (s.radius == null) return .{ .candidates = &.{}, .places = 0, .covered = 0 };
-    var bare = s;
-    bare.origin = null;
-    bare.toward = null;
-    const round = try plan_.planGoals(arena, c, d, map, bare, goals);
-    var all: std.ArrayList(Candidate) = .empty;
-    var places: usize = 0;
-    for (map.nodes, 0..) |node, index| {
-        const mined = for (round.extraction) |e| {
-            if (e.resource == node.resource and e.site == node.site()) break true;
-        } else false;
-        // A node another factory uses is taken, so no place.
-        if (!mined or s.isOccupied(@intCast(index))) continue;
-        if (area) |in| {
-            const center: Position = .{ .x = in.near.x, .y = in.near.y, .z = 0 };
-            if (!node.position.within(center, in.within_cm)) continue;
+    var search: Search = try .init(arena, c, d, map, s, goals, area);
+    var events: std.ArrayList(Event) = .empty;
+    while (try search.step(&events)) events.clearRetainingCapacity();
+    return search.result();
+}
+
+/// The least a line from `at` can cost: every resource the plan mines on
+/// nodes joins the line at a node of it, and a node joins no nearer the
+/// factory than it stands (along the line, then its spur), so the line and
+/// its spurs come to at least the distance to the nearest free node of
+/// each such resource, the farthest of those. Whole centimeters, down.
+fn bound(s: state.State, round: plan_.Plan, map: catalog.Map, at: Position) u64 {
+    var most: u128 = 0;
+    for (round.extraction) |e| {
+        if (e.site != .node) continue;
+        var nearest: ?u128 = null;
+        for (map.nodes, 0..) |node, index| {
+            if (node.resource != e.resource or node.site() != .node or s.isOccupied(@intCast(index))) continue;
+            const d2 = at.horizontalDistanceSquared(node.position);
+            if (nearest == null or d2 < nearest.?) nearest = d2;
         }
-        // Two nodes at one spot (a well's satellites) are one place.
-        const seen = for (map.nodes[0..index], 0..) |earlier, k| {
-            if (earlier.position.x == node.position.x and earlier.position.y == node.position.y and isCandidate(s, round, map, area, k)) break true;
-        } else false;
-        if (seen) continue;
-        places += 1;
-        var at = s;
-        at.origin = .{ .x = node.position.x, .y = node.position.y };
-        at.toward = null;
-        const b = try transport.best(arena, c, d, map, at, goals) orelse continue;
-        try all.append(arena, .{
-            .place_node = @intCast(index),
-            .place = at.origin.?,
-            .best = b,
-            .features = try measure(s, b),
-        });
+        if (nearest) |d2| most = @max(most, d2);
     }
-    const covered = all.items.len;
-    var front: std.ArrayList(Candidate) = .empty;
-    for (all.items, 0..) |x, i| {
-        const beaten = for (all.items, 0..) |y, j| {
-            if (dominates(y.features, x.features)) break true;
-            // Of candidates alike on every count, the first stands.
-            if (j < i and same(y.features, x.features)) break true;
-        } else false;
-        if (!beaten) try front.append(arena, x);
-    }
-    std.mem.sort(Candidate, front.items, {}, lessCandidate);
-    return .{ .candidates = front.items, .places = places, .covered = covered };
+    return @intCast(std.math.sqrt(most));
+}
+
+fn lessPlace(_: void, a: Search.Place, b: Search.Place) bool {
+    if (a.bound_cm != b.bound_cm) return a.bound_cm < b.bound_cm;
+    return a.node < b.node;
 }
 
 fn isCandidate(s: state.State, round: plan_.Plan, map: catalog.Map, area: ?Area, index: usize) bool {
@@ -317,4 +426,64 @@ test "a node another factory uses is no place" {
     const found = try scout(a, w.c, w.d, F.map, s, &goals, null);
     try testing.expectEqual(@as(usize, 2), found.places);
     for (found.candidates) |cand| try testing.expect(cand.place_node != 0);
+}
+
+test "property: the search's events tell its answer: what joined and was not beaten since is the front" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const w = try F.world(a);
+    var prng: std.Random.DefaultPrng = .init(0x5c08);
+    const random = prng.random();
+    for (0..200) |_| {
+        const s: state.State = .{ .radius = random.intRangeAtMost(u32, 1000, 120000) };
+        const goals = [_]ItemRate{.{ .item = F.ore, .per_minute = .int(random.intRangeAtMost(i64, 1, 210)) }};
+        var search: Search = try .init(a, w.c, w.d, F.map, s, &goals, null);
+        var events: std.ArrayList(Event) = .empty;
+        while (try search.step(&events)) {}
+        try testing.expect(!try search.step(&events));
+        // Replay the events as a watcher would.
+        var standing: std.ArrayList(usize) = .empty;
+        var places: usize = 0;
+        var lines: usize = 0;
+        var last_bound: u64 = 0;
+        for (events.items, 0..) |event, i| switch (event) {
+            .place => |p| {
+                places += 1;
+                try testing.expect(p.bound_cm >= last_bound);
+                last_bound = p.bound_cm;
+                // A line costs no less than its bound.
+                if (i + 1 < events.items.len) switch (events.items[i + 1]) {
+                    .line => |l| try testing.expect(search.all.items[l.candidate].features.cost_cm >= p.bound_cm),
+                    .none => {},
+                    else => return error.TestUnexpectedResult,
+                };
+            },
+            .line => lines += 1,
+            .none => {},
+            .joins => |j| try standing.append(a, j.candidate),
+            .beaten => |b| {
+                try testing.expect(dominates(search.all.items[b.by].features, search.all.items[b.candidate].features) or same(search.all.items[b.by].features, search.all.items[b.candidate].features));
+                for (standing.items, 0..) |x, k| if (x == b.candidate) {
+                    _ = standing.orderedRemove(k);
+                    break;
+                };
+            },
+            .done => try testing.expectEqual(events.items.len - 1, i),
+        };
+        const answer = try search.result();
+        try testing.expectEqual(answer.places, places);
+        try testing.expectEqual(answer.covered, lines);
+        try testing.expectEqual(answer.candidates.len, standing.items.len);
+        for (answer.candidates) |cand| {
+            const found = for (standing.items) |x| {
+                if (search.all.items[x].place_node == cand.place_node) break true;
+            } else false;
+            try testing.expect(found);
+        }
+        // The batch call is the same search run to the end.
+        const batch = try scout(a, w.c, w.d, F.map, s, &goals, null);
+        try testing.expectEqual(batch.candidates.len, answer.candidates.len);
+        for (batch.candidates, answer.candidates) |x, y| try testing.expectEqual(x.place_node, y.place_node);
+    }
 }

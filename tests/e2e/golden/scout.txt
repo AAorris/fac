@@ -7,7 +7,7 @@ Places within 1000 m of -113,216 / -44,145.
 Tried 20 places; 20 with a line that covers the supply. 5 candidates that no other beats on line and spurs, stations, longest spur:
 
 #  Place                Toward              Cost m  Line m  Spurs m  Longest spur m  Stations  Collects                   Fits, or what binds
-1  -166,731 / -26,566   -133,445 / -35,240  606.63  343.97  262.66   221.02          3         Coal, Iron Ore, Limestone  yes
+1  -133,445 / -35,240   -166,731 / -26,566  606.63  343.97  262.66   221.02          3         Coal, Iron Ore, Limestone  yes
 2  -129,015 / -39,541   -166,731 / -26,566  621.57  398.85  222.72   164.56          3         Coal, Iron Ore, Limestone  yes
 3  -113,216 / -44,145   -166,731 / -26,566  623.98  563.28  60.7     41.1            4         Coal, Iron Ore, Limestone  yes
 4  -145,781 / -31,969   -129,015 / -39,541  718.47  183.96  534.51   216.35          2         Coal, Iron Ore, Limestone  yes

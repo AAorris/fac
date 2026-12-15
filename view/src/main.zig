@@ -476,6 +476,54 @@ fn drawMap(v: *view.View, arena: std.mem.Allocator) void {
         box(.{ center[0] - pin, center[1] - pin, 0 }, .{ center[0] + pin, center[1] + pin, pin * 12 }, .{ 1, 0.85, 0.3 });
     }
     if (v.factory) |g| drawFactory(v, g, arena);
+    if (v.scout) |sc| drawScout(v, sc);
+}
+
+/// fac's scout as it plays back: a short post at each place tried (red
+/// where no line covers the supply), each candidate's line from its place
+/// to its last station, bright while it stands and faint once beaten, and
+/// the picked one green. A ring marks where fac looks now.
+fn drawScout(v: *view.View, sc: view.scout_scene.Scout) void {
+    const unit = @max(1, v.camera.now.distance / 600);
+    var last_place: ?[2]f64 = null;
+    for (sc.events[0..sc.shown]) |event| switch (event) {
+        .place => |p| {
+            last_place = p.at;
+            box(.{ p.at[0] - unit * 2, -p.at[1] - unit * 2, 0 }, .{ p.at[0] + unit * 2, -p.at[1] + unit * 2, unit * 6 }, .{ 0.55, 0.55, 0.6 });
+        },
+        .none => if (last_place) |at| box(.{ at[0] - unit * 2.5, -at[1] - unit * 2.5, 0 }, .{ at[0] + unit * 2.5, -at[1] + unit * 2.5, unit * 8 }, .{ 0.8, 0.25, 0.2 }),
+        else => {},
+    };
+    const gold = [3]f32{ 1, 0.8, 0.25 };
+    const green = [3]f32{ 0.4, 1, 0.5 };
+    // Beaten first, so standing lines draw over them.
+    for (sc.candidates, sc.status) |cand, status| {
+        if (status != .beaten or sc.picked == cand.number) continue;
+        c.sgl_begin_lines();
+        color(.{ 0.6, 0.5, 0.35 }, 0.6);
+        line(flat(cand.line.from, 2.2), flat(cand.line.end(), 2.2));
+        c.sgl_end();
+    }
+    for (sc.candidates, sc.status) |cand, status| {
+        const picked = sc.picked == cand.number;
+        if (status != .standing and !picked) continue;
+        const rgb = if (picked) green else gold;
+        const width: f64 = if (picked) 2.2 else 1.4;
+        ribbon(cand.line.from, cand.line.end(), width * unit, 2.4, rgb);
+        for (cand.line.stations) |station| box(.{ station.at[0] - unit * 1.5, -station.at[1] - unit * 1.5, 0 }, .{ station.at[0] + unit * 1.5, -station.at[1] + unit * 1.5, unit * 8 }, rgb);
+        const at = cand.line.from;
+        box(.{ at[0] - unit * 3, -at[1] - unit * 3, 0 }, .{ at[0] + unit * 3, -at[1] + unit * 3, unit * 24 }, rgb);
+    }
+    if (!sc.done()) if (sc.looking()) |at| {
+        const r = 12 * unit;
+        c.sgl_begin_line_strip();
+        c.sgl_c3f(1, 1, 1);
+        for (0..49) |k| {
+            const a = @as(f64, @floatFromInt(k)) / 48 * std.math.tau;
+            c.sgl_v3f(f(at[0] + @cos(a) * r), f(-at[1] + @sin(a) * r), 3);
+        }
+        c.sgl_end();
+    };
 }
 
 /// A map point in meters, y south, in the drawing frame, y north.
@@ -745,7 +793,10 @@ fn handle(e: c.sapp_event) !void {
         c.SAPP_EVENTTYPE_KEY_DOWN => switch (e.key_code) {
             c.SAPP_KEYCODE_LEFT_BRACKET => .{ .radius = @max(100, v.radius_cm / 5 * 4 / 100 * 100) },
             c.SAPP_KEYCODE_RIGHT_BRACKET => .{ .radius = @min(fac.view.command.max_radius_m * 100, @max(100, (v.radius_cm / 4 * 5 + 99) / 100 * 100)) },
-            c.SAPP_KEYCODE_S => .save,
+            // S saves; Shift-S scouts places for the design's goals.
+            c.SAPP_KEYCODE_S => if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .{ .scout = .{ .around = fac.view.command.default_scout_m } } else .save,
+            // 1 to 9 pick that candidate of the scout.
+            c.SAPP_KEYCODE_1, c.SAPP_KEYCODE_2, c.SAPP_KEYCODE_3, c.SAPP_KEYCODE_4, c.SAPP_KEYCODE_5, c.SAPP_KEYCODE_6, c.SAPP_KEYCODE_7, c.SAPP_KEYCODE_8, c.SAPP_KEYCODE_9 => .{ .pick = @intCast(e.key_code - c.SAPP_KEYCODE_0) },
             c.SAPP_KEYCODE_F => .camera_fit,
             c.SAPP_KEYCODE_T => .camera_top,
             c.SAPP_KEYCODE_V => if (v.camera.goal.ortho) .camera_persp else .camera_iso,

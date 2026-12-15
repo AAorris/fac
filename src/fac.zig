@@ -45,6 +45,7 @@ test {
     _ = @import("view/command.zig");
     _ = @import("view/floor_scene.zig");
     _ = @import("view/png.zig");
+    _ = @import("view/scout_scene.zig");
     _ = @import("session/session.zig");
     _ = @import("session/design.zig");
 }

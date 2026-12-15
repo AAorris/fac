@@ -67,6 +67,7 @@ Flags:
   --ui                                                         map, design: open the session in fac-view's window too: what you do there is typed here as commands
   --script <file>                                              map, design: run these commands, one a line, then end (with --ui, the window stays open)
   --record <file>                                              map, design: write each command done to this file, the camera as where it ended: a script that replays the session
+  --events                                                     scout: print the search as it goes, one JSON line an event: each place tried, its line, and the candidates that join and leave the front
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate, and when no name matches, initials do: "hmf" finds Heavy

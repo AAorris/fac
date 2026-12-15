@@ -113,6 +113,7 @@ exit: 0
       "query": "<item> <rate> ...",
       "flags": [
         "--json",
+        "--events",
         "--state",
         "--near",
         "--within"
@@ -703,6 +704,14 @@ exit: 0
       "commands": [
         "map",
         "design"
+      ]
+    },
+    {
+      "name": "--events",
+      "value": null,
+      "help": "print the search as it goes, one JSON line an event: each place tried, its line, and the candidates that join and leave the front",
+      "commands": [
+        "scout"
       ]
     }
   ],

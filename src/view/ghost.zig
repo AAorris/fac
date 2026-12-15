@@ -438,27 +438,31 @@ const PlanJson = struct {
             position: struct { x: i64, y: i64 },
         } = &.{},
     } = &.{},
-    transport: ?struct {
-        from: Cm,
-        toward: Cm,
-        chosen: bool = false,
-        length_m: f64,
-        spur_m: f64,
-        cost_m: f64,
-        stations: []const struct {
-            along_m: f64,
-            at: Cm,
-            joins: []const struct { id: []const u8, resource: floor_scene.Ref, per_minute: f64, spur_m: f64 } = &.{},
-        } = &.{},
-        segments: []const struct {
-            from_m: f64,
-            to_m: f64,
-            load: []const struct { item: floor_scene.Ref, per_minute: f64 } = &.{},
-        } = &.{},
-    } = null,
+    transport: ?TransportJson = null,
 };
 
-const Cm = struct { x: i64, y: i64 };
+/// A transport line as fac's JSON gives it (`transport` in `fac plan` and
+/// `fac scout`).
+pub const TransportJson = struct {
+    from: Cm,
+    toward: Cm,
+    chosen: bool = false,
+    length_m: f64,
+    spur_m: f64,
+    cost_m: f64,
+    stations: []const struct {
+        along_m: f64,
+        at: Cm,
+        joins: []const struct { id: []const u8, resource: floor_scene.Ref, per_minute: f64, spur_m: f64 } = &.{},
+    } = &.{},
+    segments: []const struct {
+        from_m: f64,
+        to_m: f64,
+        load: []const struct { item: floor_scene.Ref, per_minute: f64 } = &.{},
+    } = &.{},
+};
+
+pub const Cm = struct { x: i64, y: i64 };
 
 /// What the view takes of a plan: the nodes it picked, and its line.
 pub const Planned = struct { sites: []const Site, line: ?Line };
@@ -474,7 +478,7 @@ pub fn decodeSites(arena: Allocator, code: u8, stdout: []const u8, stderr: []con
     return (try decodePlan(arena, code, stdout, stderr)).sites;
 }
 
-fn meters(p: Cm) error{Malformed}!Point {
+pub fn meters(p: Cm) error{Malformed}!Point {
     if (@abs(p.x) > max_cm or @abs(p.y) > max_cm) return error.Malformed;
     return .{ @as(f64, @floatFromInt(p.x)) / 100, @as(f64, @floatFromInt(p.y)) / 100 };
 }
@@ -503,6 +507,11 @@ pub fn decodePlan(arena: Allocator, code: u8, stdout: []const u8, stderr: []cons
         }
     }
     const t = plan.transport orelse return .{ .sites = sites.items, .line = null };
+    return .{ .sites = sites.items, .line = try lineOf(arena, t) };
+}
+
+/// The view's line from fac's JSON of it.
+pub fn lineOf(arena: Allocator, t: TransportJson) error{ Malformed, OutOfMemory }!Line {
     const stations = try arena.alloc(Line.Station, t.stations.len);
     for (stations, t.stations) |*station, row| {
         const joins = try arena.alloc(Line.Join, row.joins.len);
@@ -515,7 +524,7 @@ pub fn decodePlan(arena: Allocator, code: u8, stdout: []const u8, stderr: []cons
         for (load, row.load) |*l, r| l.* = .{ .item = r.item, .per_minute = r.per_minute };
         segment.* = .{ .from_m = row.from_m, .to_m = row.to_m, .load = load };
     }
-    return .{ .sites = sites.items, .line = .{
+    return .{
         .from = try meters(t.from),
         .toward = try meters(t.toward),
         .chosen = t.chosen,
@@ -524,7 +533,7 @@ pub fn decodePlan(arena: Allocator, code: u8, stdout: []const u8, stderr: []cons
         .cost_m = t.cost_m,
         .stations = stations,
         .segments = segments,
-    } };
+    };
 }
 
 fn mapError(err: anyerror) error{ Malformed, OutOfMemory } {

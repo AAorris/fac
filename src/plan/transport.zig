@@ -196,8 +196,10 @@ pub const Best = struct {
 
 /// The line of least `cost` that keeps every supply fitting: a line from
 /// the origin toward each node of a resource the plan mines, every one
-/// tried in node order, the first of those that tie on cost and then on
-/// stations kept. Null without an origin and a radius, when the plan
+/// tried in node order. Of lines that tie on cost, the fewest stations,
+/// then the nearest `toward` (so a line of no length, every node at the
+/// factory's station, points at the nearest node, not the first on the
+/// map), then the first kept. Null without an origin and a radius, when the plan
 /// mines nothing on nodes, or when no line covers the supply.
 pub fn best(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map, s: state.State, goals: []const ItemRate) (Error || error{NotPositive})!?Best {
     const o = s.origin orelse return null;
@@ -221,7 +223,12 @@ pub fn best(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map,
         const t = (try of(arena, map, trial, p)).?;
         if (found) |b| {
             const was = b.transport.cost();
-            if (t.cost() > was or (t.cost() == was and t.stations.len >= b.transport.stations.len)) continue;
+            if (t.cost() > was) continue;
+            if (t.cost() == was) {
+                if (t.stations.len > b.transport.stations.len) continue;
+                if (t.stations.len == b.transport.stations.len and
+                    t.from.horizontalDistanceSquared(t.toward) >= b.transport.from.horizontalDistanceSquared(b.transport.toward)) continue;
+            }
         }
         found = .{ .toward = trial.toward.?, .transport = t, .plan = p, .tried = 0 };
     }

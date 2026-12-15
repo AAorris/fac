@@ -348,14 +348,38 @@ third, with its 41 m longest spur, is the one found by hand for the demo.
 $ fac state radius 350
 $ fac scout 'heavy modular frame' 1 --near '-113,216 / -44,145' --within 1000
 Tried 20 places; 20 with a line that covers the supply. 5 candidates that no other beats on line and spurs, stations, longest spur:
-1  -166,731 / -26,566   -133,445 / -35,240  606.63  343.97  262.66   221.02          3         Coal, Iron Ore, Limestone  yes
+1  -133,445 / -35,240   -166,731 / -26,566  606.63  343.97  262.66   221.02          3         Coal, Iron Ore, Limestone  yes
 3  -113,216 / -44,145   -166,731 / -26,566  623.98  563.28  60.7     41.1            4         Coal, Iron Ore, Limestone  yes
 ```
 
 Build something nearby and nearness counts too: a place that lost on
 line and spurs alone can stand for being near it (`scout-near-factory`).
 
-Cases: `scout`, `scout-json`, `scout-near-factory`, `scout-default-radius`, `scout-empty-area`, `error-scout-max`, `error-scout-no-rate`, `error-scout-within-no-near`
+Watch it search: `--events` prints the search as fac goes, a JSON line
+for each place tried (cheapest possible first), its line, and each
+candidate that joins the front or is beaten. In a design, `scout` (or
+`Shift`-`S` in the window) plays that back on the map: places light up,
+lines sweep out, candidates stand in gold and fade when beaten, and the
+HUD counts them down to fac's answer. `pick <n>` (or `1` to `9`) takes
+one: its place and its line become the design's `place` and `toward`,
+with a note in the design file of what was picked.
+
+<!-- golden: design-scout-script -->
+```text
+$ fac design rip.design rip 5 --script s.txt
+> pick 9
+the scout has 1 candidate: pick 1 to 1
+> toward -52,877 / -201,762
+# pick 1 of 1, scouted for rip 5: 0.00 m of line and spurs, 1 station, longest spur 0.00 m
+```
+
+Play it: `cd view && zig build`, then `zig-out/bin/fac design
+hmf.design 'heavy modular frame' 1 --ui`, `radius 350`, a shift-click
+on the map to place it, `save`, then `Shift`-`S`, and pick with `1` to
+`9`. `zig build shots` saves `scout-searching.png`, `scout-front.png`,
+and `scout-picked.png`.
+
+Cases: `scout`, `scout-json`, `scout-near-factory`, `scout-default-radius`, `scout-empty-area`, `scout-events`, `design-scout-script`, `error-scout-max`, `error-scout-events-max`, `error-scout-no-rate`, `error-scout-within-no-near`
 
 ## The view: the map and a floor in 3D
 

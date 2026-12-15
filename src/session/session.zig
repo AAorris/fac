@@ -224,6 +224,8 @@ pub const Session = struct {
                 try s.say(out, c, s.view.scene == .map or s.view.laidFloor() != null, try s.sceneText(arena));
             },
             .commit => try s.commit(arena, c, out),
+            .scout => |area| try s.scout(arena, c, area, out),
+            .pick => |rank| try s.pick(arena, c, rank, out),
             .show => try s.say(out, c, true, try s.showText(arena)),
             .help => try s.say(out, c, true, help_text),
             .dump => _ = try s.view.apply(c, out),
@@ -410,6 +412,91 @@ pub const Session = struct {
         try s.loadState();
         s.stamps[0] = s.stampOf(s.state_path);
         try s.say(out, c, ok, try std.mem.join(arena, "; ", said.items));
+    }
+
+    /// Scouts places for the design's goals with `fac scout --events`,
+    /// around its place (or the state's origin), and plays the search back
+    /// on the map. The answer is fac's front, ranked, so a script or an
+    /// agent reads what the window shows once it has played.
+    fn scout(s: *Session, arena: Allocator, c: Command, area: command.ScoutArea, out: *Writer) !void {
+        if (area == .off) {
+            s.view.clearScout();
+            return s.say(out, c, true, "the scout is off the map");
+        }
+        if (s.kind != .design) return s.say(out, c, false, "scout needs a design, for its goals: fac design <file> <item> <rate>");
+        if (s.design.goal.len == 0) return s.say(out, c, false, "nothing to scout for: the design has no goal yet");
+        var words: std.ArrayList([]const u8) = .empty;
+        try words.append(arena, "scout");
+        try words.appendSlice(arena, s.design.goal);
+        try words.append(arena, "--events");
+        const center = s.design.place orelse s.view.state_origin;
+        var where: []const u8 = "on the whole map";
+        switch (area) {
+            .around => |m| if (center) |p| {
+                try words.appendSlice(arena, &.{ "--near", try arena.print("{f}", .{p}), "--within", try arena.print("{d}", .{m}) });
+                where = try arena.print("within {d} m of {f}", .{ m, p });
+            } else {
+                where = "on the whole map (no place yet to look around)";
+            },
+            .map, .off => {},
+        }
+        const goals = try std.mem.join(arena, " ", s.design.goal);
+        if (try s.view.runScout(words.items, goals)) |why| return s.say(out, c, false, try arena.print("fac scout: {s}", .{why}));
+        const sc = s.view.scout.?; // set by a scout that ran
+        if (sc.ranked.len == 0) return s.say(out, c, true, try arena.print("scouted {d} places {s}: no candidate; a wider radius ('radius <m>', then 'save') or a wider area reaches more", .{ sc.places, where }));
+        var parts: std.ArrayList([]const u8) = .empty;
+        for (sc.ranked, 1..) |k, rank| {
+            const cand = sc.candidates[k];
+            try parts.append(arena, try arena.print("{d}: place {f}, toward {f}, {d:.2} m of line and spurs, {d} station{s}, longest spur {d:.2} m{s}{s}", .{
+                rank,
+                cand.place,
+                cand.toward,
+                cand.cost_m,
+                cand.stations,
+                plural(cand.stations),
+                cand.longest_spur_m,
+                if (cand.nearest_factory_m) |d| try arena.print(", {d:.2} m from a factory", .{d}) else "",
+                if (cand.fits) "" else try arena.print(", needs {s}", .{try std.mem.join(arena, ", ", cand.binds)}),
+            }));
+        }
+        try s.say(out, c, true, try arena.print("scouted {d} places {s}: {d} candidate{s} no other beats; {s}. 'pick <n>' takes one", .{
+            sc.places, where, sc.ranked.len, if (sc.ranked.len == 1) "" else "s", try std.mem.join(arena, "; ", parts.items),
+        }));
+    }
+
+    /// Takes the last scout's candidate of `rank`: its place and its line
+    /// become the design's `place` and `toward`, two decisions, each
+    /// logged as any other. The design file notes where they came from.
+    fn pick(s: *Session, arena: Allocator, c: Command, rank: u16, out: *Writer) !void {
+        if (s.kind != .design) return s.say(out, c, false, "pick needs a design: fac design <file> <item> <rate>");
+        const sc = if (s.view.scout) |*sc| sc else return s.say(out, c, false, "nothing to pick from: 'scout' first");
+        if (rank > sc.ranked.len) return s.say(out, c, false, try arena.print("the scout has {d} candidate{s}: pick 1 to {d}", .{ sc.ranked.len, if (sc.ranked.len == 1) "" else "s", sc.ranked.len }));
+        sc.finish();
+        const k = sc.ranked[rank - 1];
+        const cand = sc.candidates[k];
+        sc.picked = k;
+        try s.appendNote(try arena.print("# pick {d} of {d}, scouted for {s}: {d:.2} m of line and spurs, {d} station{s}, longest spur {d:.2} m", .{ rank, sc.ranked.len, sc.goals, cand.cost_m, cand.stations, plural(cand.stations), cand.longest_spur_m }), out);
+        try s.decide(.{ .place = cand.place }, out);
+        if (s.design.place == null or !std.meta.eql(s.design.place.?, cand.place)) return;
+        try s.decide(.{ .toward = .{ .point = cand.toward } }, out);
+    }
+
+    /// Adds a comment line to the design file: a note for whoever reads
+    /// it; replay skips it.
+    fn appendNote(s: *Session, line: []const u8, out: *Writer) !void {
+        var scratch: std.heap.ArenaAllocator = .init(s.gpa);
+        defer scratch.deinit();
+        const t = scratch.allocator();
+        // An edit made outside comes in first, as for a decision.
+        try s.reloadDesign(out);
+        const before = try s.readDesign(t);
+        var text: Writer.Allocating = .init(t);
+        try text.writer.writeAll(if (before.len == 0) design.header else before);
+        if (text.written().len > 0 and text.written()[text.written().len - 1] != '\n') try text.writer.writeByte('\n');
+        try text.writer.writeAll(line);
+        try text.writer.writeByte('\n');
+        try s.dir.writeFile(s.io, .{ .sub_path = s.design_path.?, .data = text.written() });
+        s.stamps[1] = s.stampOf(s.design_path.?);
     }
 
     /// Notices a change to the state log or the design file made by
@@ -718,6 +805,10 @@ pub const help_text =
     \\                            stands on it, its one ingress at the place; L at the mouse
     \\  toward best|none          let fac pick the line (Shift-L), or none: the box placed by hand
     \\  undo                      take back this session's latest decision
+    \\Places, as 'fac scout' finds them (the window plays the search back):
+    \\  scout [<m>] | scout map   places for the goals within m of the place (1000), or the whole map; S
+    \\  scout off                 take the scout off the map
+    \\  pick <n>                  take candidate n: its place and line become place and toward; 1 to 9
     \\Your state, through 'fac state':
     \\  origin <x> / <y>          set the origin, as a click on the map does (fac map)
     \\  radius <m>                how far nodes may be

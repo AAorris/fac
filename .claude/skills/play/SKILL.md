@@ -253,7 +253,9 @@ nodes twice.
    fit). Offer the two or three that differ most, say what each trades,
    and let the player pick; then plan it with `--origin <place> --toward
    <toward>`. A model choosing for the player is a proposal, never a
-   commit: `docs/system-one.md`.
+   commit: `docs/system-one.md`. With the player's window open on a
+   design (`fac design <file> ... --ui`), type `scout` there instead so
+   they watch fac search, then `pick <n>` for the one they choose.
 2. **Plan** the goal (section 2) and give the build list (section 3).
 3. **Commit** the plan they chose: `fac state commit rip 5 --json` (or
    several goals: `rip 5 rotor 4`). fac plans it under the state as it

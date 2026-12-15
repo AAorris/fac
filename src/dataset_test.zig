@@ -2146,3 +2146,60 @@ test "a scout's candidates are each their place's best line, none beats another,
     }
     try testing.expect(hand);
 }
+
+test "a design's scout plays fac's search back, and a pick makes its place and line the design's" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    // Nothing to pick from before a scout.
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "pick 1", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "nothing to pick from"));
+    _ = try s.applyLine(a, "place -104,000 / -203,000", &out.writer);
+    _ = try s.applyLine(a, "radius 100", &out.writer);
+    _ = try s.applyLine(a, "save", &out.writer);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "scout 600", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "scouted "));
+    const sc = &s.view.scout.?;
+    // The playback starts empty, and shows the search a place at a time.
+    try testing.expectEqual(@as(usize, 0), sc.shown);
+    try testing.expect(sc.ranked.len > 0);
+    s.view.stepFrame(fac.view.frame_dt);
+    try testing.expect(sc.places_shown >= 1 and (sc.places_shown < sc.places or sc.done()));
+    // Played out, what stands is fac's answer, the same as `fac scout`.
+    for (0..10_000) |_| {
+        if (sc.done()) break;
+        s.view.stepFrame(fac.view.frame_dt);
+    }
+    try testing.expect(sc.done());
+    const standing = try sc.standing(a);
+    try testing.expectEqual(sc.ranked.len, standing.len);
+    const cli = try runFacIn(a, tmp.dir, &.{ "scout", "rip", "5", "--near", "-104,000 / -203,000", "--within", "600", "--json" });
+    try testing.expectEqual(fac.cli.exit_ok, cli.code);
+    const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, cli.stdout, .{});
+    const rows = parsed.object.get("candidates").?.array.items;
+    try testing.expectEqual(rows.len, sc.ranked.len);
+    for (rows, sc.ranked) |row, k| try testing.expectEqualStrings(row.object.get("place_node").?.string, sc.candidates[k].place_node);
+    // A rank past the front is refused; a pick takes place and line.
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, try a.print("pick {d}", .{sc.ranked.len + 1}), &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "the scout has "));
+    const first = sc.candidates[sc.ranked[0]];
+    _ = try s.applyLine(a, "pick 1", &out.writer);
+    try testing.expectEqual(first.place, s.design.place.?);
+    try testing.expectEqual(first.toward, s.design.toward.?.point);
+    try testing.expectEqual(@as(?usize, sc.ranked[0]), sc.picked);
+    // The design file says where they came from.
+    const file = try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .unlimited);
+    try testing.expect(std.mem.indexOf(u8, file, "# pick 1 of ") != null);
+    // Off the map.
+    _ = try s.applyLine(a, "scout off", &out.writer);
+    try testing.expect(s.view.scout == null);
+}

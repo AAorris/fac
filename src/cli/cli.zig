@@ -81,15 +81,16 @@ pub const InProcess = struct {
 /// Runs one fac command. `args` excludes the program name. Returns the exit
 /// code; an error means fac itself failed, such as a closed stdout.
 ///
-/// With `--json` anywhere in `args`, a failure prints exactly one JSON
-/// object on stderr, a `Failure`, in place of the text diagnostic.
+/// With `--json` (or `--events`) anywhere in `args`, a failure prints
+/// exactly one JSON object on stderr, a `Failure`, in place of the text
+/// diagnostic.
 pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
     var usage_error: UsageError = undefined;
     const parsed = parse(ctx.arena, args, &usage_error) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Usage => {
             const json = for (args) |arg| {
-                if (std.mem.eql(u8, arg, "--json")) break true;
+                if (std.mem.eql(u8, arg, "--json") or std.mem.eql(u8, arg, "--events")) break true;
             } else false;
             const failure: Failure = .{
                 .@"error" = .usage,
@@ -436,11 +437,12 @@ const Flag = enum {
     ui,
     script,
     record,
+    events,
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
             .machine, .produces, .consumes, .resource, .near, .within, .origin, .toward, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .design, .script, .record => true,
-            .json, .alternate, .ui => false,
+            .json, .alternate, .ui, .events => false,
         };
     }
 
@@ -453,7 +455,7 @@ const Flag = enum {
     /// What the flag's value looks like in help, or null for a switch.
     fn placeholder(flag: Flag) ?[]const u8 {
         return switch (flag) {
-            .json, .alternate, .ui => null,
+            .json, .alternate, .ui, .events => null,
             .design, .script, .record => "<file>",
             .machine, .produces, .consumes, .resource => "<name or key>",
             .near, .origin => "\"<x> / <y>\"",
@@ -477,6 +479,7 @@ const Flag = enum {
     fn help(flag: Flag) []const u8 {
         return switch (flag) {
             .json => "Print JSON instead of text",
+            .events => "print the search as it goes, one JSON line an event: each place tried, its line, and the candidates that join and leave the front",
             .machine => "only those made in this machine",
             .produces => "only those that output this item",
             .consumes => "only those that take this item",
@@ -530,7 +533,7 @@ const specs = [_]Spec{
     .{ .command = .machine, .usage = "machine <name or key>", .summary = "Describe a machine: power, size, the milestone that unlocks it, and what it makes or extracts", .takes_query = true, .flags = &.{.json}, .example = "fac machine manufacturer --json" },
     .{ .command = .resources, .usage = "resources", .summary = "List raw resources, their map nodes, and map limits", .flags = &.{.json}, .example = "fac resources --json" },
     .{ .command = .resource, .usage = "resource <name or key>", .summary = "Describe a raw resource: nodes by purity, extraction", .takes_query = true, .flags = &.{.json}, .example = "fac resource iron ore --json" },
-    .{ .command = .scout, .usage = "scout <item> <rate> ...", .summary = "Find places to stand a factory so one transport line collects what it needs: the candidates no other beats on line and spurs, stations, longest spur, and nearness to your factories, under your radius (300 m when the state sets none)", .takes_query = true, .operand = "an item and a rate per minute, such as 'heavy modular frame 1', or several items and rates", .flags = &.{ .json, .state, .near, .within }, .example = "fac scout heavy modular frame 1 --near \"-113,216 / -44,145\" --within 1000 --json" },
+    .{ .command = .scout, .usage = "scout <item> <rate> ...", .summary = "Find places to stand a factory so one transport line collects what it needs: the candidates no other beats on line and spurs, stations, longest spur, and nearness to your factories, under your radius (300 m when the state sets none)", .takes_query = true, .operand = "an item and a rate per minute, such as 'heavy modular frame 1', or several items and rates", .flags = &.{ .json, .events, .state, .near, .within }, .example = "fac scout heavy modular frame 1 --near \"-113,216 / -44,145\" --within 1000 --json" },
     .{ .command = .nodes, .usage = "nodes", .summary = "List map nodes and wells with their positions", .flags = &.{ .json, .resource, .near, .within }, .example = "fac nodes --resource \"iron ore\" --near \"-104,000 / -203,000\" --within 500 --json" },
     .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
     .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
@@ -762,6 +765,8 @@ const Parsed = struct {
     /// The positional words joined by spaces, for commands that take a query.
     query: []const u8 = "",
     json: bool = false,
+    /// `--events`: JSON lines, so failures come as JSON too.
+    events: bool = false,
     machine: ?[]const u8 = null,
     produces: ?[]const u8 = null,
     consumes: ?[]const u8 = null,
@@ -1052,6 +1057,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         }
         const repeated = switch (flag) {
             .json => set(&parsed.json),
+            .events => set(&parsed.events),
             .alternate => set(&parsed.alternate),
             .machine => setValue(&parsed.machine, value.?),
             .produces => setValue(&parsed.produces, value.?),
@@ -1162,6 +1168,8 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             return error.Usage;
         };
     }
+    // Events are JSON lines: a failure is JSON too.
+    if (parsed.events) parsed.json = true;
     if (parsed.near) |text| {
         const point = MapPoint.parse(text) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = "--near", .value = text, .expected = "a map position as the map shows it, such as \"-249,899 / -190,381\"" } };
@@ -2096,6 +2104,65 @@ const ScoutSnapshot = struct {
         try table.finish();
         try out.w.writeAll("\nTo take one: fac plan <goals> --origin <place> --toward <toward>, or in a design, place and toward.\n");
     }
+};
+
+/// `fac scout --events`: the search as JSON lines, each with `event` first.
+/// Candidates are numbered from 0 in the order found; `done` lists the
+/// front by rank, as `fac scout` gives it.
+const ScoutEvents = struct {
+    const Start = struct {
+        event: []const u8 = "start",
+        goals: []const PlanSnapshot.GoalRow,
+        radius_m: Rational,
+        radius_set: bool,
+        near: ?MapPoint,
+        within_m: ?Rational,
+        /// How many places the search will try.
+        places: usize,
+    };
+    const Place = struct {
+        event: []const u8 = "place",
+        place_node: []const u8,
+        place: MapPoint,
+        /// The least a line from here can cost; places go in this order.
+        bound_m: Rational,
+    };
+    const None = struct {
+        event: []const u8 = "none",
+        place_node: []const u8,
+    };
+    /// The place's best line: a candidate, with `fac scout`'s row (`rank`
+    /// 0, as no rank is known yet).
+    const Line = struct {
+        candidate: usize,
+        row: ScoutSnapshot.Row,
+
+        pub fn jsonStringify(l: Line, jw: anytype) !void {
+            try jw.beginObject();
+            try jw.field("event", "line");
+            try jw.field("candidate", l.candidate);
+            inline for (@typeInfo(ScoutSnapshot.Row).@"struct".field_names) |name| {
+                if (comptime !std.mem.eql(u8, name, "rank")) try jw.field(name, @field(l.row, name));
+            }
+            try jw.endObject();
+        }
+    };
+    const Joins = struct {
+        event: []const u8 = "joins",
+        candidate: usize,
+    };
+    const Beaten = struct {
+        event: []const u8 = "beaten",
+        candidate: usize,
+        by: usize,
+    };
+    const Done = struct {
+        event: []const u8 = "done",
+        places: usize,
+        covered: usize,
+        /// The front, as candidate numbers, by rank.
+        candidates: []const usize,
+    };
 };
 
 const NodesSnapshot = struct {
@@ -4308,58 +4375,16 @@ const Session = struct {
         const area: ?plan.scout.Area = if (parsed.center) |p| .{ .near = .{ .x = p.x, .y = p.y }, .within_cm = parsed.radius_cm } else null;
         var reach = seen;
         reach.radius = radius;
+        if (parsed.events) return session.scoutEvents(reach, goals, area, radius, now.radius != null);
         const found = plan.scout.scout(arena, c, defaults, session.map, reach, goals, area) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.NotPositive => unreachable, // parseRate refuses it
             error.Overflow, error.DivisionByZero => return session.fail(too_big),
         };
         const rows = try arena.alloc(ScoutSnapshot.Row, found.candidates.len);
-        for (rows, found.candidates, 1..) |*row, cand, rank| {
-            const f = cand.features;
-            const t = cand.best.transport;
-            var names: std.ArrayList([]const u8) = .empty;
-            for (t.stations) |station| for (station.joins) |join| {
-                const name = c.items[join.resource].name;
-                for (names.items) |have| {
-                    if (std.mem.eql(u8, have, name)) break;
-                } else try names.append(arena, name);
-            };
-            std.mem.sort([]const u8, names.items, {}, lessName);
-            var binds: std.ArrayList([]const u8) = .empty;
-            for (cand.best.plan.limits) |limit| {
-                if (!limit.binding()) continue;
-                try binds.append(arena, switch (limit.kind) {
-                    .power => "power",
-                    .supply => c.items[limit.resource.?].name,
-                    .tier => c.machines[limit.machine.?].name,
-                });
-            }
-            row.* = .{
-                .rank = rank,
-                .place_node = session.map.nodes[cand.place_node].id,
-                .place = cand.place,
-                .toward = cand.best.toward,
-                .fits = f.fits,
-                .binds = binds.items,
-                .cost_m = try cmToMeters(@intCast(f.cost_cm)),
-                .length_m = try cmToMeters(@intCast(f.length_cm)),
-                .spur_m = try cmToMeters(@intCast(f.spur_cm)),
-                .longest_spur_m = try cmToMeters(@intCast(f.longest_spur_cm)),
-                .stations = f.stations,
-                .most_per_station = f.most_per_station,
-                .resources = names.items,
-                .power_mw = f.power,
-                .nearest_factory_m = if (f.nearest_factory_cm) |d| try cmToMeters(@intCast(d)) else null,
-                .transport = try session.transportRow(t, cand.best.plan),
-            };
-        }
-        const goal_rows = try arena.alloc(PlanSnapshot.GoalRow, goals.len);
-        for (goal_rows, goals) |*row, goal| {
-            const item = c.items[goal.item];
-            row.* = .{ .item = .of(item), .query = item.name, .unit = item.form.unit(), .per_minute = goal.per_minute };
-        }
+        for (rows, found.candidates, 1..) |*row, cand, rank| row.* = try session.scoutRow(cand, rank);
         return session.emit(ScoutSnapshot{
-            .goals = goal_rows,
+            .goals = try session.goalRows(goals),
             .radius_m = try cmToMeters(radius),
             .radius_set = now.radius != null,
             .near = if (area) |in| in.near else null,
@@ -4368,6 +4393,112 @@ const Session = struct {
             .covered = found.covered,
             .candidates = rows,
         });
+    }
+
+    fn goalRows(session: Session, goals: []const resolve.ItemRate) Error![]const PlanSnapshot.GoalRow {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        const goal_rows = try arena.alloc(PlanSnapshot.GoalRow, goals.len);
+        for (goal_rows, goals) |*row, goal| {
+            const item = c.items[goal.item];
+            row.* = .{ .item = .of(item), .query = item.name, .unit = item.form.unit(), .per_minute = goal.per_minute };
+        }
+        return goal_rows;
+    }
+
+    /// A candidate as `fac scout` shows it; `rank` from 1, or 0 for one
+    /// the search has just found.
+    fn scoutRow(session: Session, cand: plan.scout.Candidate, rank: usize) Error!ScoutSnapshot.Row {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        const f = cand.features;
+        const t = cand.best.transport;
+        var names: std.ArrayList([]const u8) = .empty;
+        for (t.stations) |station| for (station.joins) |join| {
+            const name = c.items[join.resource].name;
+            for (names.items) |have| {
+                if (std.mem.eql(u8, have, name)) break;
+            } else try names.append(arena, name);
+        };
+        std.mem.sort([]const u8, names.items, {}, lessName);
+        var binds: std.ArrayList([]const u8) = .empty;
+        for (cand.best.plan.limits) |limit| {
+            if (!limit.binding()) continue;
+            try binds.append(arena, switch (limit.kind) {
+                .power => "power",
+                .supply => c.items[limit.resource.?].name,
+                .tier => c.machines[limit.machine.?].name,
+            });
+        }
+        return .{
+            .rank = rank,
+            .place_node = session.map.nodes[cand.place_node].id,
+            .place = cand.place,
+            .toward = cand.best.toward,
+            .fits = f.fits,
+            .binds = binds.items,
+            .cost_m = try cmToMeters(@intCast(f.cost_cm)),
+            .length_m = try cmToMeters(@intCast(f.length_cm)),
+            .spur_m = try cmToMeters(@intCast(f.spur_cm)),
+            .longest_spur_m = try cmToMeters(@intCast(f.longest_spur_cm)),
+            .stations = f.stations,
+            .most_per_station = f.most_per_station,
+            .resources = names.items,
+            .power_mw = f.power,
+            .nearest_factory_m = if (f.nearest_factory_cm) |d| try cmToMeters(@intCast(d)) else null,
+            .transport = try session.transportRow(t, cand.best.plan),
+        };
+    }
+
+    /// `fac scout --events`: the search as it goes, one JSON line an
+    /// event (`ScoutEvents`), flushed as each place is tried.
+    fn scoutEvents(session: Session, s: state.State, goals: []const resolve.ItemRate, area: ?plan.scout.Area, radius: u32, radius_set: bool) Error!u8 {
+        const arena = session.ctx.arena;
+        const w = session.ctx.stdout;
+        const too_big: Failure = .{ .@"error" = .failed, .message = "scout: numbers past what fac computes exactly", .exit_code = exit_failed };
+        const defaults = try session.defaultRule() orelse return exit_failed;
+        var search = plan.scout.Search.init(arena, session.data, defaults, session.map, s, goals, area) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.NotPositive => unreachable, // parseRate refuses it
+            error.Overflow, error.DivisionByZero => return session.fail(too_big),
+        };
+        try json_out.writeLine(w, ScoutEvents.Start{
+            .goals = try session.goalRows(goals),
+            .radius_m = try cmToMeters(radius),
+            .radius_set = radius_set,
+            .near = if (area) |in| in.near else null,
+            .within_m = if (area) |in| try cmToMeters(@intCast(in.within_cm)) else null,
+            .places = search.order.len,
+        });
+        var events: std.ArrayList(plan.scout.Event) = .empty;
+        while (true) {
+            events.clearRetainingCapacity();
+            const more = search.step(&events) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.NotPositive => unreachable, // parseRate refuses it
+                error.Overflow, error.DivisionByZero => return session.fail(too_big),
+            };
+            for (events.items) |event| switch (event) {
+                .place => |p| try json_out.writeLine(w, ScoutEvents.Place{ .place_node = session.map.nodes[p.node].id, .place = p.at, .bound_m = try cmToMeters(@intCast(p.bound_cm)) }),
+                .none => |n| try json_out.writeLine(w, ScoutEvents.None{ .place_node = session.map.nodes[n.node].id }),
+                .line => |l| try json_out.writeLine(w, ScoutEvents.Line{ .candidate = l.candidate, .row = try session.scoutRow(search.all.items[l.candidate], 0) }),
+                .joins => |j| try json_out.writeLine(w, ScoutEvents.Joins{ .candidate = j.candidate }),
+                .beaten => |b| try json_out.writeLine(w, ScoutEvents.Beaten{ .candidate = b.candidate, .by = b.by }),
+                .done => {
+                    const answer = try search.result();
+                    const ranked = try arena.alloc(usize, answer.candidates.len);
+                    for (ranked, answer.candidates) |*index, cand| {
+                        index.* = for (search.all.items, 0..) |found, k| {
+                            if (found.place_node == cand.place_node) break k;
+                        } else unreachable; // the answer is drawn from `all`
+                    }
+                    try json_out.writeLine(w, ScoutEvents.Done{ .places = answer.places, .covered = answer.covered, .candidates = ranked });
+                },
+            };
+            try w.flush();
+            if (!more) break;
+        }
+        return exit_ok;
     }
 
     fn listNodes(session: Session, parsed: Parsed) Error!u8 {

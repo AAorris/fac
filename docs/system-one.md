@@ -168,9 +168,13 @@ not on a handful of cases.
   best`, a factory keeping its line in the state, the design's `toward`,
   and fac-view drawing fac's line.
 - `fac scout`, the front of places with typed features and what binds
-  (`src/plan/scout.zig`), as one batch call.
-- Not built: the stepper and its events, the question shape and
-  provenance in the design file, preferences as data, the refine stage,
-  and fac-view drawing a search. Chaining factories (C to B to A) adds
+  (`src/plan/scout.zig`), as a stepper: places in order of an exact lower
+  bound on cost, `--events` for each step, and the batch call the same
+  search run to the end.
+- fac-view plays a design's `scout` back on the map (`src/view/scout_scene.zig`);
+  `pick <n>` logs the candidate's place and line, with a `# pick` comment
+  saying what was picked (provenance, by hand for now).
+- Not built: the question shape, preferences as data, the refine stage,
+  and a model's answer with its probability in the design file. Chaining factories (C to B to A) adds
   one more kind of question, which factory a line ends at, and fits the
   same loop.

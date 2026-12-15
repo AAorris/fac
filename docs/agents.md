@@ -110,7 +110,7 @@ an item, recipe, or machine.
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
 | `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, loops, fitness, belt_cells, empty_cells, columns_by, choices_from_log, map` |
-| `scout <item> <rate> [<item> <rate> ...] [--near "x / y"] [--within m]` | `goals, radius_m, radius_set, near, within_m, places, covered, counts, candidates: [{rank, place_node, place, toward, fits, binds, cost_m, length_m, spur_m, longest_spur_m, stations, most_per_station, resources, power_mw, nearest_factory_m, transport}]` |
+| `scout <item> <rate> [<item> <rate> ...] [--near "x / y"] [--within m] [--events]` | `goals, radius_m, radius_set, near, within_m, places, covered, counts, candidates: [{rank, place_node, place, toward, fits, binds, cost_m, length_m, spur_m, longest_spur_m, stations, most_per_station, resources, power_mw, nearest_factory_m, transport}]` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
@@ -740,7 +740,9 @@ Fields, from real runs:
 - `--toward best`: fac picks the line. It plans a line toward every node
   of a resource the plan mines (not one a built line stands on), and keeps
   the one whose supply fits with the least `cost_m`, then the fewest
-  stations, then the first in the map's order; a note names it and how
+  stations, then the nearest `toward` (a line of length 0, every node at
+  the factory's station, points at the nearest node), then the first in
+  the map's order; a note names it and how
   many it tried. With no origin or radius, or no line that covers the
   supply, the plan has no line and a note says so. With `max` it is a
   usage error, exit 2: the line depends on the rate.
@@ -845,6 +847,19 @@ to choose by what the player wants. `docs/system-one.md` says how.
 - `places`: places tried; `covered`: those with a line that covers the
   supply. `--near` and `--within` (default 300 m) keep places to an area;
   `near` and `within_m` echo them, `null` without.
+- `--events` prints the search as it goes instead, one JSON object a
+  line (a failure is JSON too), each with `event` first: `start` (`goals`,
+  `radius_m`, `radius_set`, `near`, `within_m`, and `places`, how many it
+  will try), then for each place `place` (`place_node`, `place`,
+  `bound_m`: the least any line from there can cost, the farthest of the
+  nearest free nodes of each mined resource; places go in this order, so
+  cheap ones come first), then `line` (`candidate`, its number from 0 in
+  the order found, and every field of a `candidates` row but `rank`) or
+  `none` (no line covers the supply), then `beaten` (`candidate`, `by`:
+  it never joins, or leaves the front) and `joins` (`candidate`). Last,
+  `done` (`places`, `covered`, and `candidates`: the front as numbers, by
+  rank). What joined and was not beaten since is the front, exactly the
+  `candidates` the command without `--events` gives.
 - The radius is the state's (`radius_set` true), else 300 m. It logs
   nothing. A rate of `max` is a usage error, exit 2: plan with max first,
   then scout the rate it gave. The whole map is a few hundred places and
@@ -858,7 +873,7 @@ fac scout heavy modular frame 1 --near "-113,216 / -44,145" --within 1000 --json
 ```json
   "places": 20,
   "covered": 20,
-      "place_node": "BP_ResourceNode115",
+      "place_node": "BP_ResourceNode118_4340",
       "binds": [],
       "cost_m": 606.63,
 ```
@@ -1142,6 +1157,8 @@ decisions made after it. You may write or edit the file yourself.
 | `toward <x> / <y>`, `toward best`, `toward none` | The factory's transport line from its place, as `--toward` on `plan`, `layout floor`, and the commit: fac picks nodes along it and lays the floor out with one ingress, and the box stands with that ingress at the place, its input side facing along the line. `stand` and `turn` are refused while a line is set; a map click moves the place. `best` lets fac pick the line each time the design is laid out (a commit logs the point it picked); `none` takes the line away. `L` in the window runs it toward the mouse, `Shift`-`L` sends `toward best` |
 | `turn <degrees>` | How the factory faces on the map: whole degrees clockwise from the floor as laid out, 0 to 359 (360 or more is a usage error). The floor fac lays out does not change, and the state does not know it. `turn toward <x> / <y>` is not a decision: it turns the input side to face that point and logs the `turn` that does (`R` in the window faces the mouse, `Shift`-`R` turns to the next multiple of 15) |
 | `undo` | In the file, cancel the latest decision still in effect; in a session, take back that session's latest decision |
+| `scout`, `scout <m>`, `scout map`, `scout off` | Not a decision: runs `fac scout <goals> --events` for the design's goals within m (default 1000) of its place (or the state's origin; the whole map with neither, or with `map`), and the window plays the search back as fac went, a place at a time. The answer lists the ranked candidates as `fac scout` does, so a script reads them at once. `off` takes it off the map. `Shift`-`S` in the window |
+| `pick <n>` | Takes the last scout's candidate of rank n: logs its place as `place` and its line as `toward`, two decisions, after a `# pick n of m` comment in the design file saying what it was. A rank past the front is refused; no scout yet, refused. `1` to `9` in the window |
 
 A decision is logged only when `fac layout floor` takes the design with
 it (else `ok` is false and the message is fac's, after `not logged:`) and
@@ -1193,7 +1210,8 @@ and fac-view side by side in `view/zig-out/bin`. In the window a click on
 a floor selects a block or an input, and keys make decisions: `P` passes
 the selected item, `I` and `O` turn the sides, `R` turns the factory on
 the map, `L` runs its transport line toward the mouse (`Shift`-`L`: fac's
-line), `U` undoes, `M` switches map and floor, `C` commits. Each is answered in the terminal, after its
+line), `Shift`-`S` scouts places, `1` to `9` pick a candidate, `U` undoes,
+`M` switches map and floor, `C` commits. Each is answered in the terminal, after its
 line, as if typed.
 ## fac-view: the map and a floor in a window
 
@@ -1270,7 +1288,15 @@ line), `ingress_m` (with a line, where it comes in: the place), `line`
 and `joins` of `id`, `resource`, `per_minute`, `spur_m`, and `segments`
 of `from_m`, `to_m`, and `load` of `item`, `per_minute`; else `null`),
 and `note`, why a part is missing (no
-place yet, no radius for fac to pick nodes). Positions are map meters, x
+place yet, no radius for fac to pick nodes). `scout` (after `scout`; else
+`null`): `goals`, `near`, `within_m`, `radius_m`, `places` (how many fac
+tries), `places_shown` (how far the playback has come), `done`, and
+`candidates`, each one shown so far: `number` (in the order fac found
+it), `rank` (once done; `null` while playing or when beaten), `status`
+(`standing` or `beaten`), `beaten_by` (a number), `picked`, `place`,
+`toward`, `cost_m`, `length_m`, `spur_m`, `longest_spur_m`, `stations`,
+`nearest_factory_m`, `fits`, `binds`. A dump mid-play shows what the
+window shows then; once `done`, what stands is fac's answer. Positions are map meters, x
 east and y south, to the centimeter. From a real run, a heavy modular frame
 turned 90 degrees: `"turn_degrees":90,"center_m":[2808.89,-1558.13],"width_m":216,"height_m":236,"fits":true,"in":"north","out":"south"`.
 A spur's `along_m` is how far out along the trunk its node projects,

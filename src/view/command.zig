@@ -91,6 +91,16 @@ pub const Command = union(enum) {
     /// Cancel the latest decision still in effect.
     undo,
 
+    // A design's search: places for its goals, as `fac scout` finds them.
+
+    /// Scout places for the design's goals within this many meters of its
+    /// place (`scout`, `scout <m>`), on the whole map, or take the scout
+    /// off the map. The window plays fac's search back as it went.
+    scout: ScoutArea,
+    /// Take the last scout's candidate of this rank, from 1: its place and
+    /// its line become the design's `place` and `toward`.
+    pick: u16,
+
     // A session's own.
 
     /// Log the design to the state: its place as the origin, then its goals
@@ -118,6 +128,17 @@ pub const Command = union(enum) {
         };
     }
 };
+
+/// Where a scout looks.
+pub const ScoutArea = union(enum) {
+    /// Within this many meters of the design's place.
+    around: u32,
+    map,
+    off,
+};
+
+/// How far a plain `scout` looks from the design's place, in meters.
+pub const default_scout_m = 1000;
 
 /// A transport line's way: toward a map point, the one fac picks
 /// (`--toward best`), or no line, the box placed by hand.
@@ -245,6 +266,21 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (equals == 0 or equals == item.len - 1) return error.Invalid;
         return .{ .byproduct = item };
     }
+    if (eql(verb, "scout")) {
+        if (rest.len == 0) return .{ .scout = .{ .around = default_scout_m } };
+        if (rest.len != 1) return error.Invalid;
+        if (eql(rest[0], "map")) return .{ .scout = .map };
+        if (eql(rest[0], "off")) return .{ .scout = .off };
+        const m = try uint(rest[0]);
+        if (m == 0 or m > max_radius_m) return error.Invalid;
+        return .{ .scout = .{ .around = m } };
+    }
+    if (eql(verb, "pick")) {
+        if (rest.len != 1) return error.Invalid;
+        const rank = try uint(rest[0]);
+        if (rank == 0 or rank > 999) return error.Invalid;
+        return .{ .pick = @intCast(rank) };
+    }
     if (eql(verb, "in") or eql(verb, "out")) {
         if (rest.len != 1) return error.Invalid;
         const side = parseSide(rest[0]) orelse return error.Invalid;
@@ -316,6 +352,11 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .turn_toward => |p| try writer.print("turn toward {f}", .{p}),
         .toward => |t| try writer.print("toward {f}", .{t}),
         .undo => try writer.writeAll("undo"),
+        .scout => |area| switch (area) {
+            .around => |m| try writer.print("scout {d}", .{m}),
+            .map, .off => try writer.print("scout {t}", .{area}),
+        },
+        .pick => |rank| try writer.print("pick {d}", .{rank}),
         .commit => try writer.writeAll("commit"),
         .show => try writer.writeAll("show"),
         .help => try writer.writeAll("help"),
@@ -421,6 +462,11 @@ test "every command reads back as it writes" {
         "toward best",
         "toward none",
         "undo",
+        "scout 1000",
+        "scout 250",
+        "scout map",
+        "scout off",
+        "pick 3",
         "commit",
         "show",
         "help",

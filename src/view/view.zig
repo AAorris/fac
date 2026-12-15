@@ -40,6 +40,7 @@ pub const command = @import("command.zig");
 pub const floor_scene = @import("floor_scene.zig");
 pub const ghost = @import("ghost.zig");
 pub const png = @import("png.zig");
+pub const scout_scene = @import("scout_scene.zig");
 
 pub const Camera = camera.Camera;
 pub const Command = command.Command;
@@ -96,6 +97,10 @@ pub const View = struct {
     factory_note: []const u8 = "",
     /// Holds the factory; reset each time it is laid out.
     factory_arena: std.heap.ArenaAllocator,
+    /// The last scout, as fac searched, and how much of it has shown.
+    scout: ?scout_scene.Scout = null,
+    /// Holds the scout; reset with each one.
+    scout_arena: std.heap.ArenaAllocator,
 
     /// Starts on the map, at the state's origin and radius when it sets
     /// them, else framing the whole map.
@@ -109,6 +114,7 @@ pub const View = struct {
             .in_reach = try gpa.alloc(bool, data.map.nodes.len),
             .scene_arena = .init(gpa),
             .factory_arena = .init(gpa),
+            .scout_arena = .init(gpa),
         };
         errdefer v.deinit();
         @memset(v.in_reach, false);
@@ -118,16 +124,39 @@ pub const View = struct {
         return v;
     }
 
-    /// One frame passes: the camera eases by `dt` seconds.
+    /// One frame passes: the camera eases by `dt` seconds, and the scout
+    /// plays on.
     pub fn stepFrame(v: *View, dt: f64) void {
         v.camera.step(dt);
+        if (v.scout) |*sc| sc.step(dt);
         v.frames += 1;
+    }
+
+    /// Runs `fac scout <words> --events` and plays it back from the
+    /// start: null when it did, else what fac said.
+    pub fn runScout(v: *View, words: []const []const u8, goals: []const u8) !?[]const u8 {
+        v.clearScout();
+        const a = v.scout_arena.allocator();
+        const result = try v.runFac(a, words);
+        if (result.code != exit_ok) return messageOf(a, result.stderr);
+        v.scout = scout_scene.decode(a, try a.dupe(u8, goals), result.stdout) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Malformed => return "fac scout gave events the view cannot read",
+        };
+        return null;
+    }
+
+    /// Takes the scout off the map.
+    pub fn clearScout(v: *View) void {
+        _ = v.scout_arena.reset(.retain_capacity);
+        v.scout = null;
     }
 
     pub fn deinit(v: *View) void {
         v.gpa.free(v.in_reach);
         v.scene_arena.deinit();
         v.factory_arena.deinit();
+        v.scout_arena.deinit();
     }
 
     /// Reads the origin and radius from `fac state show --json`.
@@ -267,7 +296,7 @@ pub const View = struct {
                 try out.flush();
             },
             .quit => return .quit,
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }
@@ -660,8 +689,111 @@ pub const View = struct {
             .in_reach = reach.items,
             .floor = floor_dump,
             .factory = try v.factoryDump(a),
+            .scout = try v.scoutDump(a),
             .message = v.message,
         }, .{}, out);
+    }
+
+    /// The scout as `dump` shows it: what fac searched, how far the
+    /// playback has come, and each candidate shown with how it stands.
+    const ScoutDump = struct {
+        goals: []const u8,
+        near: ?[]const u8,
+        within_m: ?f64,
+        radius_m: f64,
+        places: usize,
+        places_shown: usize,
+        done: bool,
+        /// What the window shows now, every candidate found so far: its
+        /// number in the order found, its rank once done, and whether it
+        /// stands or what beat it.
+        candidates: []const struct {
+            number: usize,
+            rank: ?usize,
+            status: scout_scene.Status,
+            beaten_by: ?usize,
+            picked: bool,
+            place: []const u8,
+            toward: []const u8,
+            cost_m: f64,
+            length_m: f64,
+            spur_m: f64,
+            longest_spur_m: f64,
+            stations: usize,
+            nearest_factory_m: ?f64,
+            fits: bool,
+            binds: []const []const u8,
+        },
+    };
+
+    fn scoutDump(v: *View, a: Allocator) !?ScoutDump {
+        const sc = v.scout orelse return null;
+        var rows: std.ArrayList(@typeInfo(@FieldType(ScoutDump, "candidates")).pointer.child) = .empty;
+        for (sc.candidates, sc.status, sc.beaten_by) |cand, status, by| {
+            if (status == .unseen) continue;
+            try rows.append(a, .{
+                .number = cand.number,
+                .rank = sc.rankOf(cand.number),
+                .status = status,
+                .beaten_by = by,
+                .picked = sc.picked == cand.number,
+                .place = try a.print("{f}", .{cand.place}),
+                .toward = try a.print("{f}", .{cand.toward}),
+                .cost_m = cand.cost_m,
+                .length_m = cand.line.length_m,
+                .spur_m = cand.line.spur_m,
+                .longest_spur_m = cand.longest_spur_m,
+                .stations = cand.stations,
+                .nearest_factory_m = cand.nearest_factory_m,
+                .fits = cand.fits,
+                .binds = cand.binds,
+            });
+        }
+        return .{
+            .goals = sc.goals,
+            .near = if (sc.near) |n| try a.print("{f}", .{n}) else null,
+            .within_m = sc.within_m,
+            .radius_m = sc.radius_m,
+            .places = sc.places,
+            .places_shown = sc.places_shown,
+            .done = sc.done(),
+            .candidates = rows.items,
+        };
+    }
+
+    /// What the scout says about itself, for the HUD, a line each.
+    pub fn scoutLines(v: *View, arena: Allocator) ![]const []const u8 {
+        var lines: std.ArrayList([]const u8) = .empty;
+        const sc = v.scout orelse return lines.items;
+        const where = if (sc.near) |n| try arena.print("within {d:.0} m of {f}", .{ sc.within_m orelse 0, n }) else "on the whole map";
+        if (!sc.done()) {
+            var standing: usize = 0;
+            var beaten: usize = 0;
+            for (sc.status) |st| switch (st) {
+                .standing => standing += 1,
+                .beaten => beaten += 1,
+                .unseen => {},
+            };
+            try lines.append(arena, try arena.print("Scouting {s} {s}: place {d} of {d}; {d} standing, {d} beaten.", .{ sc.goals, where, sc.places_shown, sc.places, standing, beaten }));
+            return lines.items;
+        }
+        try lines.append(arena, try arena.print("Scout {s} {s}: {d} places, {d} candidate{s} no other beats. 'pick <n>' takes one.", .{ sc.goals, where, sc.places, sc.ranked.len, if (sc.ranked.len == 1) "" else "s" }));
+        for (sc.ranked, 1..) |k, rank| {
+            const cand = sc.candidates[k];
+            try lines.append(arena, try arena.print("  {d}{s} {f}: {d:.0} m line + {d:.0} m spurs, {d} station{s}, longest spur {d:.0} m{s}{s}", .{
+                rank,
+                if (sc.picked == k) " (picked)" else "",
+                cand.place,
+                cand.line.length_m,
+                cand.line.spur_m,
+                cand.stations,
+                if (cand.stations == 1) "" else "s",
+                cand.longest_spur_m,
+                if (cand.nearest_factory_m) |d| try arena.print(", {d:.0} m from a factory", .{d}) else "",
+                if (cand.fits) "" else try arena.print("; needs {s}", .{try std.mem.join(arena, ", ", cand.binds)}),
+            }));
+        }
+        return lines.items;
     }
 
     /// The factory on the map as `dump` shows it: where its box stands, its
@@ -832,7 +964,8 @@ pub const View = struct {
                     try lines.append(arena, try arena.print("No origin yet: click the map. Radius {f} m.", .{try map_point.cmToMeters(v.radius_cm)}));
                 }
                 for (try v.factoryLines(arena)) |line| try lines.append(arena, line);
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, F fit, T top, V iso, F12 shot.");
+                for (try v.scoutLines(arena)) |line| try lines.append(arena, line);
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, Shift-S scout, 1-9 pick, F fit, T top, V iso, F12 shot.");
             },
             .floor => {
                 if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
@@ -924,6 +1057,14 @@ pub const View = struct {
                     }
                     _ = in_side;
                 }
+                if (v.scout) |sc| for (sc.candidates, sc.status) |cand, status| {
+                    if (status != .standing and sc.picked != cand.number) continue;
+                    const at = camera.toRender(cand.place.x, cand.place.y, 0);
+                    try out.append(arena, .{ .at = .{ at[0], at[1], 25 }, .text = if (sc.rankOf(cand.number)) |rank|
+                        try arena.print("{d}: {d:.0} m{s}", .{ rank, cand.cost_m, if (sc.picked == cand.number) ", picked" else "" })
+                    else
+                        try arena.print("{d:.0} m", .{cand.cost_m}) });
+                };
             },
             .floor => if (v.laidFloor()) |f| {
                 const cell: f64 = @floatFromInt(f.cell_m);

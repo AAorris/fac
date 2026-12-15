@@ -6,7 +6,7 @@ Places within 500 m of -113,216 / -44,145.
 Tried 1 place; 1 with a line that covers the supply. 1 candidate that no other beats on line and spurs, stations, longest spur:
 
 #  Place               Toward              Cost m  Line m  Spurs m  Longest spur m  Stations  Collects  Fits, or what binds
-1  -152,490 / -45,787  -263,873 / -30,848  0       0       0        0               1         Iron Ore  yes
+1  -152,490 / -45,787  -166,731 / -26,566  0       0       0        0               1         Iron Ore  yes
 
 To take one: fac plan <goals> --origin <place> --toward <toward>, or in a design, place and toward.
 --- stderr
