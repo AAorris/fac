@@ -1,0 +1,28 @@
+# Check 3: a design session. The decisions a person makes with the mouse
+# and keys, as the lines the window sends: pass the extra ore through,
+# turn the input north, then place the factory on the map and commit.
+size 1280 720
+settle
+shot shots/design-floor.png
+pass iron ore
+in north
+camera fit
+settle
+shot shots/design-north.png
+undo
+scene map
+camera look -60,000 / -212,000
+camera dist 1600
+camera orbit 20 55
+settle
+# The middle of the screen is the point the camera looks at.
+click 639.5 359.5
+radius 400
+wait 2
+shot shots/design-place.png
+commit
+show
+scene floor
+settle
+dump
+quit

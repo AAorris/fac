@@ -74,6 +74,22 @@ exit: 0
             "count": 1
           }
         }
+      ],
+      "placements": [
+        {
+          "x_m": 13,
+          "x_m_fraction": "13",
+          "y_m": 2.5,
+          "y_m_fraction": "5/2",
+          "yaw_degrees": 270
+        },
+        {
+          "x_m": 13,
+          "x_m_fraction": "13",
+          "y_m": 7.5,
+          "y_m_fraction": "15/2",
+          "yaw_degrees": 270
+        }
       ]
     },
     {
@@ -126,6 +142,22 @@ exit: 0
             "mk": 1,
             "count": 1
           }
+        }
+      ],
+      "placements": [
+        {
+          "x_m": 33,
+          "x_m_fraction": "33",
+          "y_m": 4,
+          "y_m_fraction": "4",
+          "yaw_degrees": 270
+        },
+        {
+          "x_m": 33,
+          "x_m_fraction": "33",
+          "y_m": 12,
+          "y_m_fraction": "12",
+          "yaw_degrees": 270
         }
       ]
     }

@@ -1,0 +1,20 @@
+--- file rip.design
+goal rip 5
+place 0 / 0
+# setup: fac state origin '-60,000 / -212,000'
+$ fac state commit --design rip.design --json
+exit: 1
+--- stdout
+--- stderr
+{
+  "error": "failed",
+  "message": "rip.design places the factory at 0 / 0, but your origin is -60,000 / -212,000: log it first with fac state origin \"0 / 0\", as a place names its factory, then commit",
+  "exit_code": 1,
+  "query": null,
+  "candidates": []
+}
+--- file fac.state
+origin -60,000 / -212,000
+--- file rip.design
+goal rip 5
+place 0 / 0

@@ -1,0 +1,431 @@
+//! What drives the view, one command a line: a script's lines, and what
+//! the mouse and keyboard do, become the same `Command`, so a person and a
+//! program run one path. `#` starts a comment line, as in the state log.
+
+const std = @import("std");
+const map_point = @import("../core/map_point.zig");
+
+pub const Scene = enum { map, floor };
+
+/// A side of a floor, as `fac layout floor --in` takes it.
+pub const Side = enum { north, east, south, west };
+
+pub const Command = union(enum) {
+    /// The window's size in pixels.
+    size: struct { width: u32, height: u32 },
+    /// Show the map, or the floor of `fac layout floor <args>`; in a
+    /// design session, `scene floor` alone is the design's floor.
+    scene: struct { kind: Scene, args: []const []const u8 = &.{} },
+    /// Look straight down, north up.
+    camera_top,
+    /// Frame the whole scene.
+    camera_fit,
+    /// An orthographic view from the isometric angles.
+    camera_iso,
+    /// Back to a perspective view, from where the camera is.
+    camera_persp,
+    /// Turn to these angles, in degrees.
+    camera_orbit: struct { yaw: f64, pitch: f64 },
+    /// Stand this far from the target, in meters.
+    camera_dist: f64,
+    /// Look at a point: a map position on the map, `x / y` meters from
+    /// the floor's north-west corner on a floor.
+    camera_look: struct { x: i32, y: i32 },
+    /// What a mouse drag with the left button sends: orbit, by pixels.
+    drag: struct { dx: f64, dy: f64 },
+    /// A drag with the right button: pan, by pixels.
+    pan: struct { dx: f64, dy: f64 },
+    /// Wheel ticks: up zooms in.
+    scroll: f64,
+    /// A click at a pixel: on the map, the factory's origin.
+    click: struct { x: f64, y: f64 },
+    /// The factory's radius, in whole centimeters.
+    radius: u32,
+    /// Append the origin and radius to the state log.
+    save,
+    /// Frames pass until the camera reaches its goal.
+    settle,
+    /// This many frames pass.
+    wait: u32,
+    /// Write the next frame to a PNG at this path.
+    shot: []const u8,
+    /// Print what the view shows as one JSON line.
+    dump,
+    quit,
+    /// Set the factory's origin, as a click on the map does: saved with
+    /// `save`.
+    origin: map_point.MapPoint,
+
+    // A design's decisions: the lines of a design file (`src/session/`).
+
+    /// The goals, as `fac plan` takes them: `rip 5 rotor 4`.
+    goal: []const []const u8,
+    /// Pass this raw item through, as `--pass`.
+    pass: []const u8,
+    /// Let this item's byproducts leave, as `--export`.
+    @"export": []const u8,
+    /// Where a byproduct goes, as `--byproduct`: `water=recycle+sink`.
+    byproduct: []const u8,
+    /// The side the floor takes its inputs on, as `--in`.
+    in: Side,
+    /// The side it sends its outputs out of, as `--out`.
+    out: Side,
+    /// Where the factory stands on the map: its origin when committed.
+    place: map_point.MapPoint,
+    /// Cancel the latest decision still in effect.
+    undo,
+
+    // A session's own.
+
+    /// Log the design to the state: its place as the origin, then its goals
+    /// and choices as `fac state commit`.
+    commit,
+    /// Say what the session holds: the design and its floor.
+    show,
+    /// List the commands.
+    help,
+
+    /// Whether the line belongs in a design file.
+    pub fn isDecision(command: Command) bool {
+        return switch (command) {
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .undo => true,
+            else => false,
+        };
+    }
+
+    /// Whether the command only moves the camera or lets frames pass: a
+    /// recording keeps where the camera ended, not each step.
+    pub fn movesCamera(command: Command) bool {
+        return switch (command) {
+            .camera_top, .camera_fit, .camera_iso, .camera_persp, .camera_orbit, .camera_dist, .camera_look, .drag, .pan, .scroll, .settle, .wait => true,
+            else => false,
+        };
+    }
+};
+
+/// The widest radius the state takes, in meters, as `fac state radius`.
+pub const max_radius_m = 20_000;
+
+pub const ParseError = error{ Empty, Unknown, Invalid } || std.mem.Allocator.Error;
+
+/// Reads one line. Words split on spaces; a word in single or double quotes
+/// keeps its spaces, as a shell's would. `Empty` for a blank or comment line.
+pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
+    const trimmed = std.mem.trim(u8, line, " \t\r\n");
+    if (trimmed.len == 0 or trimmed[0] == '#') return error.Empty;
+    const words = try split(arena, trimmed);
+    const verb = words[0];
+    const rest = words[1..];
+    if (eql(verb, "size")) {
+        if (rest.len != 2) return error.Invalid;
+        const w = try uint(rest[0]);
+        const h = try uint(rest[1]);
+        if (w < 64 or h < 64 or w > 8192 or h > 8192) return error.Invalid;
+        return .{ .size = .{ .width = w, .height = h } };
+    }
+    if (eql(verb, "scene")) {
+        if (rest.len == 0) return error.Invalid;
+        if (eql(rest[0], "map") and rest.len == 1) return .{ .scene = .{ .kind = .map } };
+        if (eql(rest[0], "floor")) return .{ .scene = .{ .kind = .floor, .args = rest[1..] } };
+        return error.Invalid;
+    }
+    if (eql(verb, "camera")) {
+        if (rest.len == 0) return error.Invalid;
+        const how = rest[0];
+        const args = rest[1..];
+        if (eql(how, "top") and args.len == 0) return .camera_top;
+        if (eql(how, "fit") and args.len == 0) return .camera_fit;
+        if (eql(how, "iso") and args.len == 0) return .camera_iso;
+        if (eql(how, "persp") and args.len == 0) return .camera_persp;
+        if (eql(how, "orbit") and args.len == 2) return .{ .camera_orbit = .{ .yaw = try float(args[0]), .pitch = try float(args[1]) } };
+        if (eql(how, "dist") and args.len == 1) {
+            const d = try float(args[0]);
+            if (d <= 0) return error.Invalid;
+            return .{ .camera_dist = d };
+        }
+        if (eql(how, "look") and args.len >= 1) {
+            const text = try std.mem.join(arena, " ", args);
+            const p = map_point.MapPoint.parse(text) orelse return error.Invalid;
+            return .{ .camera_look = .{ .x = p.x, .y = p.y } };
+        }
+        return error.Invalid;
+    }
+    if (eql(verb, "drag") or eql(verb, "pan")) {
+        if (rest.len != 2) return error.Invalid;
+        const dx = try float(rest[0]);
+        const dy = try float(rest[1]);
+        return if (eql(verb, "drag")) .{ .drag = .{ .dx = dx, .dy = dy } } else .{ .pan = .{ .dx = dx, .dy = dy } };
+    }
+    if (eql(verb, "scroll")) {
+        if (rest.len != 1) return error.Invalid;
+        return .{ .scroll = try float(rest[0]) };
+    }
+    if (eql(verb, "click")) {
+        if (rest.len != 2) return error.Invalid;
+        return .{ .click = .{ .x = try float(rest[0]), .y = try float(rest[1]) } };
+    }
+    if (eql(verb, "radius")) {
+        if (rest.len != 1) return error.Invalid;
+        return .{ .radius = map_point.parseMeters(rest[0], max_radius_m) orelse return error.Invalid };
+    }
+    if (eql(verb, "wait")) {
+        if (rest.len != 1) return error.Invalid;
+        const n = try uint(rest[0]);
+        if (n > 100_000) return error.Invalid;
+        return .{ .wait = n };
+    }
+    if (eql(verb, "shot")) {
+        if (rest.len != 1) return error.Invalid;
+        return .{ .shot = rest[0] };
+    }
+    if (eql(verb, "origin") or eql(verb, "place")) {
+        if (rest.len == 0) return error.Invalid;
+        const p = map_point.MapPoint.parse(try std.mem.join(arena, " ", rest)) orelse return error.Invalid;
+        return if (eql(verb, "origin")) .{ .origin = p } else .{ .place = p };
+    }
+    if (eql(verb, "goal")) {
+        if (rest.len < 2) return error.Invalid;
+        return .{ .goal = rest };
+    }
+    if (eql(verb, "pass") or eql(verb, "export") or eql(verb, "byproduct")) {
+        if (rest.len == 0) return error.Invalid;
+        const item = try std.mem.join(arena, " ", rest);
+        if (eql(verb, "pass")) return .{ .pass = item };
+        if (eql(verb, "export")) return .{ .@"export" = item };
+        const equals = std.mem.findScalar(u8, item, '=') orelse return error.Invalid;
+        if (equals == 0 or equals == item.len - 1) return error.Invalid;
+        return .{ .byproduct = item };
+    }
+    if (eql(verb, "in") or eql(verb, "out")) {
+        if (rest.len != 1) return error.Invalid;
+        const side = parseSide(rest[0]) orelse return error.Invalid;
+        return if (eql(verb, "in")) .{ .in = side } else .{ .out = side };
+    }
+    if (rest.len == 0) {
+        if (eql(verb, "save")) return .save;
+        if (eql(verb, "settle")) return .settle;
+        if (eql(verb, "dump")) return .dump;
+        if (eql(verb, "quit")) return .quit;
+        if (eql(verb, "undo")) return .undo;
+        if (eql(verb, "commit")) return .commit;
+        if (eql(verb, "show")) return .show;
+        if (eql(verb, "help")) return .help;
+    }
+    return error.Unknown;
+}
+
+/// A side in any case: `North`, `east`.
+pub fn parseSide(text: []const u8) ?Side {
+    inline for (@typeInfo(Side).@"enum".field_names) |name| {
+        if (std.ascii.eqlIgnoreCase(text, name)) return @field(Side, name);
+    }
+    return null;
+}
+
+/// The command as a line `parse` reads back: what `--record` writes.
+pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+    switch (command) {
+        .size => |s| try writer.print("size {d} {d}", .{ s.width, s.height }),
+        .scene => |s| {
+            try writer.print("scene {t}", .{s.kind});
+            try writeWords(writer, s.args);
+        },
+        .camera_top => try writer.writeAll("camera top"),
+        .camera_fit => try writer.writeAll("camera fit"),
+        .camera_iso => try writer.writeAll("camera iso"),
+        .camera_persp => try writer.writeAll("camera persp"),
+        .camera_orbit => |o| try writer.print("camera orbit {d} {d}", .{ o.yaw, o.pitch }),
+        .camera_dist => |d| try writer.print("camera dist {d}", .{d}),
+        .camera_look => |p| try writer.print("camera look {f}", .{map_point.MapPoint{ .x = p.x, .y = p.y }}),
+        .drag => |d| try writer.print("drag {d} {d}", .{ d.dx, d.dy }),
+        .pan => |d| try writer.print("pan {d} {d}", .{ d.dx, d.dy }),
+        .scroll => |s| try writer.print("scroll {d}", .{s}),
+        .click => |c| try writer.print("click {d} {d}", .{ c.x, c.y }),
+        .radius => |cm| try writer.print("radius {f}", .{map_point.cmToMeters(cm) catch unreachable}), // a u32 of cm over 100 always reduces
+        .save => try writer.writeAll("save"),
+        .settle => try writer.writeAll("settle"),
+        .wait => |n| try writer.print("wait {d}", .{n}),
+        .shot => |path| {
+            try writer.writeAll("shot ");
+            try word(writer, path);
+        },
+        .dump => try writer.writeAll("dump"),
+        .quit => try writer.writeAll("quit"),
+        .origin => |p| try writer.print("origin {f}", .{p}),
+        .goal => |words| {
+            try writer.writeAll("goal");
+            try writeWords(writer, words);
+        },
+        .pass => |item| try writer.print("pass {s}", .{item}),
+        .@"export" => |item| try writer.print("export {s}", .{item}),
+        .byproduct => |pick| try writer.print("byproduct {s}", .{pick}),
+        .in => |side| try writer.print("in {t}", .{side}),
+        .out => |side| try writer.print("out {t}", .{side}),
+        .place => |p| try writer.print("place {f}", .{p}),
+        .undo => try writer.writeAll("undo"),
+        .commit => try writer.writeAll("commit"),
+        .show => try writer.writeAll("show"),
+        .help => try writer.writeAll("help"),
+    }
+}
+
+/// Words after a space each, as `word` writes them.
+fn writeWords(writer: *std.Io.Writer, words: []const []const u8) std.Io.Writer.Error!void {
+    for (words) |text| {
+        try writer.writeByte(' ');
+        try word(writer, text);
+    }
+}
+
+/// One word as `split` reads it back: bare when it can be, else in the
+/// quote it does not hold. A word with both quotes cannot be written.
+fn word(writer: *std.Io.Writer, text: []const u8) std.Io.Writer.Error!void {
+    const bare = text.len > 0 and text[0] != '\'' and text[0] != '"' and std.mem.findScalar(u8, text, ' ') == null;
+    if (bare) return writer.writeAll(text);
+    const quote: u8 = if (std.mem.findScalar(u8, text, '\'') == null) '\'' else '"';
+    try writer.print("{c}{s}{c}", .{ quote, text, quote });
+}
+
+fn split(arena: std.mem.Allocator, line: []const u8) ParseError![]const []const u8 {
+    var words: std.ArrayList([]const u8) = .empty;
+    var i: usize = 0;
+    while (i < line.len) {
+        while (i < line.len and line[i] == ' ') i += 1;
+        if (i == line.len) break;
+        const quote = line[i];
+        if (quote == '\'' or quote == '"') {
+            const end = std.mem.findScalarPos(u8, line, i + 1, quote) orelse return error.Invalid;
+            try words.append(arena, line[i + 1 .. end]);
+            i = end + 1;
+        } else {
+            const start = i;
+            while (i < line.len and line[i] != ' ') i += 1;
+            try words.append(arena, line[start..i]);
+        }
+    }
+    return words.items;
+}
+
+fn eql(a: []const u8, b: []const u8) bool {
+    return std.mem.eql(u8, a, b);
+}
+
+fn uint(text: []const u8) error{Invalid}!u32 {
+    return std.fmt.parseInt(u32, text, 10) catch error.Invalid;
+}
+
+fn float(text: []const u8) error{Invalid}!f64 {
+    const v = std.fmt.parseFloat(f64, text) catch return error.Invalid;
+    if (!std.math.isFinite(v)) return error.Invalid;
+    return v;
+}
+
+const testing = std.testing;
+
+test "every command reads back as it writes" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const lines = [_][]const u8{
+        "size 1280 720",
+        "scene map",
+        "scene floor rip 5 --pass 'iron ore'",
+        "camera top",
+        "camera fit",
+        "camera iso",
+        "camera persp",
+        "camera orbit 30 45.5",
+        "camera dist 1200",
+        "camera look -249,899 / -190,381",
+        "drag 10 -4",
+        "pan -3 2.5",
+        "scroll -2",
+        "click 640 360",
+        "radius 512.25",
+        "save",
+        "settle",
+        "wait 30",
+        "shot zig-out/shots/map.png",
+        "dump",
+        "quit",
+        "scene floor",
+        "origin -60,000 / -212,000",
+        "goal rip 5 rotor 4",
+        "goal 'iron plate' 30",
+        "pass iron ore",
+        "export water",
+        "byproduct water=recycle+sink",
+        "in north",
+        "out east",
+        "place 1,000 / -2,000",
+        "undo",
+        "commit",
+        "show",
+        "help",
+    };
+    for (lines) |line| {
+        const command = try parse(a, line);
+        var out: std.Io.Writer.Allocating = .init(a);
+        try format(command, &out.writer);
+        try testing.expectEqualStrings(line, out.written());
+    }
+}
+
+test "words with spaces, quotes, or nothing read back as they were" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const lines = [_][]const u8{
+        "shot 'my shots/a.png'",
+        "scene floor x \"it's a b\"",
+        "scene floor rip ''",
+        "scene floor rip '\"5'",
+    };
+    for (lines) |line| {
+        const command = try parse(a, line);
+        var out: std.Io.Writer.Allocating = .init(a);
+        try format(command, &out.writer);
+        const again = try parse(a, out.written());
+        switch (command) {
+            .shot => |path| try testing.expectEqualStrings(path, again.shot),
+            .scene => |scene| {
+                try testing.expectEqual(scene.args.len, again.scene.args.len);
+                for (scene.args, again.scene.args) |x, y| try testing.expectEqualStrings(x, y);
+            },
+            else => unreachable,
+        }
+    }
+}
+
+test "blank lines and comments are empty; bad lines name why" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try testing.expectError(error.Empty, parse(a, "   "));
+    try testing.expectError(error.Empty, parse(a, "# a comment"));
+    try testing.expectError(error.Unknown, parse(a, "fly 3"));
+    try testing.expectError(error.Invalid, parse(a, "radius 20001"));
+    try testing.expectError(error.Invalid, parse(a, "radius -1"));
+    try testing.expectError(error.Invalid, parse(a, "camera look 12"));
+    try testing.expectError(error.Invalid, parse(a, "goal rip"));
+    try testing.expectError(error.Invalid, parse(a, "in up"));
+    try testing.expectError(error.Invalid, parse(a, "byproduct water"));
+    try testing.expectError(error.Invalid, parse(a, "place here"));
+    try testing.expectError(error.Unknown, parse(a, "undo 2"));
+    try testing.expectError(error.Invalid, parse(a, "drag nan 3"));
+    try testing.expectError(error.Invalid, parse(a, "scene floor 'unclosed"));
+}
+
+test "random bytes never crash the reader" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0xc0ffee);
+    const random = prng.random();
+    const alphabet = " #'\"-.,/0123456789abcdefghijklmnopqrstuvwxyz";
+    var line: [48]u8 = undefined;
+    for (0..20_000) |_| {
+        const len = random.uintLessThan(usize, line.len);
+        for (line[0..len]) |*ch| ch.* = alphabet[random.uintLessThan(usize, alphabet.len)];
+        _ = parse(arena.allocator(), line[0..len]) catch {}; // any error is an answer; only a crash would fail
+    }
+}

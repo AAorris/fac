@@ -1,0 +1,11 @@
+# Check 2: a floor that takes Iron Ore in, makes Reinforced Iron Plate,
+# and passes the excess ore through to the output side.
+size 1280 720
+scene floor rip 5 --pass 'iron ore'
+settle
+shot shots/floor.png
+camera top
+settle
+shot shots/floor-top.png
+dump
+quit

@@ -642,6 +642,27 @@ test "every item in the game lays out as a floor that carries its plan" {
         }
         try testing.expectEqual(Rational.one, goal);
         try testing.expectEqual(@as(usize, @intCast(f.height)), f.map.len);
+        // Every machine stands inside its block, and no two overlap.
+        var all: std.ArrayList(fac.space.Placement) = .empty;
+        for (f.blocks) |block| {
+            const placed = try fac.floor_plan.placements(a, f, block);
+            try testing.expectEqual(block.machines, placed.len);
+            const cell = fac.floor_plan.cell_cm;
+            const area: fac.space.Box = .{
+                .min = .{ .x = block.at.x * cell, .y = block.at.y * cell, .z = 0 },
+                .max = .{ .x = (block.at.x + block.at.width) * cell, .y = (block.at.y + block.at.height) * cell, .z = std.math.maxInt(i32) },
+            };
+            const bs = try fac.space.boxes(a, c.machines, placed);
+            for (bs) |box| {
+                if (!area.contains(box)) {
+                    std.debug.print("{s}: a {s} stands outside its block, in from {t}\n", .{ c.items[index].key, c.machines[block.machine].name, f.in });
+                    return error.TestUnexpectedResult;
+                }
+            }
+            try all.appendSlice(a, placed);
+        }
+        const every = try fac.space.boxes(a, c.machines, all.items);
+        try testing.expectEqual(@as(usize, 0), (try fac.space.overlaps(a, every)).len);
     }
 }
 
@@ -1307,4 +1328,499 @@ test "a plan's fractions are the plan's own numbers, and chain exactly" {
         try testing.expect(total.eql(p.power));
         try testing.expect(total.eql(power));
     }
+}
+
+// fac-view's core on the real data (`src/view/`): the map, saving, and floors.
+
+const View = fac.view.View;
+
+/// A view whose state log is in `in.dir`, at a fixed size.
+fn testView(in: *const fac.cli.InProcess) !View {
+    var v = try View.init(testing.allocator, &dataset, in.fac(), null);
+    v.width = 1280;
+    v.height = 720;
+    return v;
+}
+
+/// Runs script lines to the end the way the window does, a frame a tick.
+fn runScript(v: *View, arena: std.mem.Allocator, out: *std.Io.Writer, lines: []const []const u8) !usize {
+    var runner: fac.view.Runner = .{ .lines = lines };
+    var frames: usize = 0;
+    while (true) : (frames += 1) {
+        try testing.expect(frames < 10_000);
+        v.stepFrame(fac.view.frame_dt);
+        switch (try runner.tick(v, arena, out)) {
+            .draw, .shot => {},
+            .done, .quit => return frames,
+        }
+    }
+}
+
+test "a click in the middle of the map sets the origin the camera looks at, and its reach is fac nodes'" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in_v: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var v = try testView(&in_v);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    const frames = try runScript(&v, a, &out.writer, &.{
+        "camera look -249,899 / -190,381",
+        "camera dist 900",
+        "settle",
+        "click 639.5 359.5",
+        "radius 300",
+        "dump",
+    });
+    try testing.expect(frames > 10); // the camera eased there
+    try testing.expectEqual(fac.view.command.Scene.map, v.scene);
+    try testing.expectEqual(@as(i32, -249899), v.origin.?.x);
+    try testing.expectEqual(@as(i32, -190381), v.origin.?.y);
+
+    const nodes = try runFac(a, &.{ "nodes", "--near", "-249,899 / -190,381", "--within", "300", "--json" });
+    const Near = struct { nodes: []const struct { id: []const u8 } };
+    const near = try std.json.parseFromSliceLeaky(Near, a, nodes.stdout, .{ .ignore_unknown_fields = true });
+    var in_reach: usize = 0;
+    for (v.in_reach, dataset.map.nodes) |in, node| {
+        if (!in) continue;
+        in_reach += 1;
+        for (near.nodes) |n| {
+            if (std.mem.eql(u8, n.id, node.id)) break;
+        } else {
+            std.debug.print("{s} is in the view's reach but not fac nodes'\n", .{node.id});
+            return error.TestUnexpectedResult;
+        }
+    }
+    try testing.expect(in_reach > 0);
+    try testing.expectEqual(near.nodes.len, in_reach);
+
+    // The dump is one JSON line that says the same.
+    const Dump = struct { scene: []const u8, origin: ?[]const u8, radius_m: f64, in_reach: []const struct { id: []const u8 } };
+    const line = std.mem.trimEnd(u8, out.written(), "\n");
+    try testing.expect(std.mem.findScalar(u8, line, '\n') == null);
+    const dump = try std.json.parseFromSliceLeaky(Dump, a, line, .{ .ignore_unknown_fields = true });
+    try testing.expectEqualStrings("map", dump.scene);
+    try testing.expectEqualStrings("-249,899 / -190,381", dump.origin.?);
+    try testing.expectEqual(@as(f64, 300), dump.radius_m);
+    try testing.expectEqual(in_reach, dump.in_reach.len);
+}
+
+test "save appends the origin and radius through fac state, once" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in_v: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var v = try testView(&in_v);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    _ = try runScript(&v, a, &out.writer, &.{"save"});
+    try testing.expect(std.mem.startsWith(u8, v.message, "nothing to save"));
+    _ = try runScript(&v, a, &out.writer, &.{ "camera look 1,000 / 2,000", "settle", "click 639.5 359.5", "radius 512.25", "save" });
+    const log = try tmp.dir.readFileAlloc(testing.io, "fac.state", a, .limited(4096));
+    try testing.expectEqualStrings("origin 1,000 / 2,000\nradius 512.25\n", log);
+    try testing.expectEqualStrings("logged origin 1,000 / 2,000; logged radius 512.25", v.message);
+    // Saving the same again logs nothing, as fac state does.
+    _ = try runScript(&v, a, &out.writer, &.{"save"});
+    try testing.expect(std.mem.startsWith(u8, v.message, "unchanged:"));
+    try testing.expectEqualStrings(log, try tmp.dir.readFileAlloc(testing.io, "fac.state", a, .limited(4096)));
+    // A new view starts where the state says.
+    const in_again: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var again = try testView(&in_again);
+    defer again.deinit();
+    try testing.expectEqual(@as(i32, 1000), again.origin.?.x);
+    try testing.expectEqual(@as(u32, 51225), again.radius_cm);
+}
+
+test "a floor scene draws what fac layout floor answers, machines inside their blocks" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in_v: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var v = try testView(&in_v);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    _ = try runScript(&v, a, &out.writer, &.{ "scene floor rip 5 --pass 'iron ore'", "settle", "dump" });
+    const laid = v.laidFloor() orelse {
+        std.debug.print("no floor: {s}\n", .{v.message});
+        return error.TestUnexpectedResult;
+    };
+    const answer = try runFacIn(a, tmp.dir, &.{ "layout", "floor", "rip", "5", "--pass", "iron ore", "--json" });
+    try testing.expectEqual(@as(u8, 0), answer.code);
+    const Counts = struct { blocks: []const struct { machines: u64 }, belts: []const std.json.Value, inputs: []const std.json.Value, outputs: []const std.json.Value };
+    const counts = try std.json.parseFromSliceLeaky(Counts, a, answer.stdout, .{ .ignore_unknown_fields = true });
+    try testing.expectEqual(counts.blocks.len, laid.blocks.len);
+    try testing.expectEqual(counts.belts.len, laid.belts.len);
+    try testing.expectEqual(counts.inputs.len, laid.inputs.len);
+    try testing.expectEqual(counts.outputs.len, laid.outputs.len);
+    // The excess ore passes through to the output side.
+    var passed = false;
+    for (laid.outputs) |t| passed = passed or (std.mem.eql(u8, t.item.key, "Desc_OreIron_C") and t.passed_per_minute > 0);
+    try testing.expect(passed);
+    // Every machine is a box inside its block's cells; none overlap.
+    const boxes = try v.machineBoxes(a);
+    var machines: usize = 0;
+    for (laid.blocks) |b| machines += b.machines;
+    try testing.expectEqual(machines, boxes.len);
+    const cell = laid.cell_m * 100;
+    var plain = try a.alloc(fac.space.Box, boxes.len);
+    for (boxes, 0..) |box, i| {
+        const b = laid.blocks[box.block];
+        const area: fac.space.Box = .{
+            .min = .{ .x = b.at.x * cell, .y = b.at.y * cell, .z = 0 },
+            .max = .{ .x = (b.at.x + b.at.width) * cell, .y = (b.at.y + b.at.height) * cell, .z = std.math.maxInt(i32) },
+        };
+        try testing.expect(area.contains(box.box));
+        plain[i] = box.box;
+    }
+    try testing.expectEqual(@as(usize, 0), (try fac.space.overlaps(a, plain)).len);
+    // The HUD and labels say it in words.
+    const lines = try v.hud(a);
+    try testing.expectEqualStrings("fac layout floor rip 5 --pass iron ore", lines[0]);
+    try testing.expect((try v.labels(a)).len >= laid.blocks.len);
+}
+
+test "a floor fac cannot lay out shows fac's own failure" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in_v: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var v = try testView(&in_v);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    _ = try runScript(&v, a, &out.writer, &.{ "scene floor zzzz 1", "dump" });
+    try testing.expect(v.laidFloor() == null);
+    const answer = try runFacIn(a, tmp.dir, &.{ "layout", "floor", "zzzz", "1", "--json" });
+    const Failure = struct { message: []const u8 };
+    const failure = try std.json.parseFromSliceLeaky(Failure, a, answer.stderr, .{ .ignore_unknown_fields = true });
+    try testing.expectEqualStrings(failure.message, v.message);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "\"error\":") != null);
+}
+
+test "a script stops at a bad line and names it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in_v: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var v = try testView(&in_v);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    var runner: fac.view.Runner = .{ .lines = &.{ "# a comment", "", "camera top", "fly 3" } };
+    try testing.expectError(error.Unknown, runner.tick(&v, a, &out.writer));
+    try testing.expectEqual(@as(usize, 4), runner.failed_line);
+    // shot and quit come back to the window.
+    runner = .{ .lines = &.{ "shot a.png", "quit" } };
+    try testing.expectEqualStrings("a.png", (try runner.tick(&v, a, &out.writer)).shot);
+    try testing.expectEqual(fac.view.Runner.Step.quit, try runner.tick(&v, a, &out.writer));
+}
+
+test "a script sets its size first or not at all, since the window opens at it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in_v: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var v = try testView(&in_v);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    var runner: fac.view.Runner = .{ .lines = &.{ "# size comes first", "size 640 480", "camera top", "quit" } };
+    try testing.expectEqual(fac.view.Runner.Step.quit, try runner.tick(&v, a, &out.writer));
+    try testing.expectEqual(@as(u32, 640), v.width);
+    runner = .{ .lines = &.{ "camera top", "size 1920 1080" } };
+    try testing.expectError(error.SizeNotFirst, runner.tick(&v, a, &out.writer));
+    try testing.expectEqual(@as(usize, 2), runner.failed_line);
+    try testing.expectEqual(@as(u32, 640), v.width);
+}
+
+fn testSession(in: *const fac.cli.InProcess, design_path: []const u8, out: *std.Io.Writer, scratch: std.mem.Allocator) !fac.session.Session {
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{
+        .kind = .design,
+        .design_path = design_path,
+        .decisions = &.{.{ .goal = &.{ "rip", "5" } }},
+    }, out, scratch, &why);
+    s.view.width = 1280;
+    s.view.height = 720;
+    return s;
+}
+
+test "a session sees the state log and its design file change from outside" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+
+    // Another shell, or an agent, logs a radius.
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(@as(u8, 0), try in.fac().run(a, &.{ "state", "radius", "500" }, &fac_out.writer, &fac_out.writer));
+    out.clearRetainingCapacity();
+    try s.poll(&out.writer);
+    try testing.expectEqualStrings("the state log changed: origin none, radius 500 m\n", out.written());
+    try testing.expectEqual(@as(u32, 500 * 100), s.view.radius_cm);
+
+    // And edits the design file by hand.
+    const before = try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16));
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "rip.design", .data = try std.mem.concat(a, u8, &.{ before, "pass iron ore\n" }) });
+    out.clearRetainingCapacity();
+    try s.poll(&out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "the design file changed: rip 5; pass iron ore; 110 x 36 m"));
+    try testing.expectEqual(@as(usize, 1), s.design.passes.len);
+
+    // Nothing more changed: nothing more is said.
+    out.clearRetainingCapacity();
+    try s.poll(&out.writer);
+    try testing.expectEqualStrings("", out.written());
+
+    // A file that no longer reads keeps the design as it was.
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "rip.design", .data = "goal rip 5\nfly away\n" });
+    out.clearRetainingCapacity();
+    try s.poll(&out.writer);
+    try testing.expect(std.mem.find(u8, out.written(), "line 2 is not a decision") != null);
+    try testing.expectEqual(@as(usize, 1), s.design.passes.len);
+}
+
+test "a session's recording replays to the same design, place, and camera" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+
+    var first = try testSession(&in, "one.design", &out.writer, a);
+    defer first.deinit();
+    var recording: std.Io.Writer.Allocating = .init(a);
+    first.startRecording(&recording.writer);
+    try testing.expectEqual(@as(u8, 0), try first.runScript(&.{
+        "camera orbit 30 40",
+        "camera dist 120",
+        "settle",
+        "click 640 360", // selects; not a decision
+        "pass iron ore",
+        "drag 40 10",
+        "drag 40 10",
+        "in north",
+        "scene map",
+        "camera look -60,000 / -212,000",
+        "camera dist 1600",
+        "settle",
+        "click 639.5 359.5",
+        "radius 400",
+        "show",
+    }, "s.txt", &out.writer, &err.writer));
+    const recorded = recording.written();
+    // Clicks are kept as what they meant; drags as where they ended.
+    try testing.expect(std.mem.find(u8, recorded, "click") == null);
+    try testing.expect(std.mem.find(u8, recorded, "drag") == null);
+    try testing.expect(std.mem.find(u8, recorded, "place -60,000 / -212,000") != null);
+    try testing.expect(std.mem.find(u8, recorded, "show") == null);
+
+    var second = try testSession(&in, "two.design", &out.writer, a);
+    defer second.deinit();
+    var lines: std.ArrayList([]const u8) = .empty;
+    var it = std.mem.splitScalar(u8, recorded, '\n');
+    while (it.next()) |line| try lines.append(a, line);
+    try testing.expectEqual(@as(u8, 0), try second.runScript(lines.items, "r.txt", &out.writer, &err.writer));
+
+    try testing.expect(first.design.eql(second.design));
+    try testing.expectEqual(first.view.origin, second.view.origin);
+    try testing.expectEqual(first.view.radius_cm, second.view.radius_cm);
+    try testing.expectEqual(first.view.scene, second.view.scene);
+    const p = first.view.camera.goal;
+    const q = second.view.camera.goal;
+    for (0..3) |k| try testing.expectApproxEqAbs(p.target[k], q.target[k], 0.01);
+    try testing.expectApproxEqAbs(p.yaw, q.yaw, 0.01);
+    try testing.expectApproxEqAbs(p.pitch, q.pitch, 0.01);
+    try testing.expectApproxEqAbs(p.distance, q.distance, 0.01);
+    try testing.expectEqualStrings(
+        try tmp.dir.readFileAlloc(testing.io, "one.design", a, .limited(1 << 16)),
+        try tmp.dir.readFileAlloc(testing.io, "two.design", a, .limited(1 << 16)),
+    );
+}
+
+test "a pass made from the floor's own input reads whole after the floor is laid out again" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    var recording: std.Io.Writer.Allocating = .init(a);
+    s.startRecording(&recording.writer);
+    // As the window's P key makes it: the item's name in the scene's memory,
+    // which the decision lays out again.
+    const laid = s.view.laidFloor().?;
+    var k: usize = 0;
+    while (!std.ascii.eqlIgnoreCase(laid.inputs[k].item.name, "iron ore")) k += 1;
+    out.clearRetainingCapacity();
+    _ = try s.apply(a, .{ .pass = laid.inputs[k].item.name }, &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "logged pass Iron Ore: "));
+    try testing.expect(std.mem.endsWith(u8, recording.written(), "pass Iron Ore\n"));
+    try testing.expectEqualStrings("Iron Ore", s.design.passes[0]);
+}
+
+test "undo takes back this session's decisions only, unchanged ones included" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "rip.design", .data = "goal rip 5\npass iron ore\n" });
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .design, .design_path = "rip.design" }, &out.writer, a, &why);
+    defer s.deinit();
+    const said = struct {
+        fn line(session: *fac.session.Session, al: std.mem.Allocator, o: *std.Io.Writer.Allocating, text: []const u8) ![]const u8 {
+            o.clearRetainingCapacity();
+            _ = try session.applyLine(al, text, &o.writer);
+            return o.written();
+        }
+    };
+    try testing.expectEqualStrings("nothing of this session's to undo: an earlier decision comes out of rip.design when you remove its line\n", try said.line(&s, a, &out, "undo"));
+    try testing.expect(std.mem.startsWith(u8, try said.line(&s, a, &out, "in north"), "logged in north"));
+    try testing.expectEqualStrings("unchanged: the design already says so\n", try said.line(&s, a, &out, "pass iron ore"));
+    try testing.expectEqualStrings("undid pass iron ore: it had changed nothing\n", try said.line(&s, a, &out, "undo"));
+    try testing.expect(std.mem.startsWith(u8, try said.line(&s, a, &out, "undo"), "undid in north"));
+    try testing.expect(std.mem.startsWith(u8, try said.line(&s, a, &out, "undo"), "nothing of this session's to undo"));
+    try testing.expectEqualStrings("rip 5; pass iron ore", try s.design.summary(a));
+    try testing.expectEqualStrings("goal rip 5\npass iron ore\nin north\nundo\n", try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16)));
+}
+
+test "a recording with undos replays to the same design on the file it changed" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+    var recording: std.Io.Writer.Allocating = .init(a);
+    var first = try testSession(&in, "rip.design", &out.writer, a);
+    first.startRecording(&recording.writer);
+    try testing.expectEqual(@as(u8, 0), try first.runScript(&.{ "goal rip 5", "in north", "pass iron ore", "in north", "undo", "undo", "goal rip 10", "goal rip 5", "undo" }, "s.txt", &out.writer, &err.writer));
+    const want = try first.design.summary(a);
+    first.deinit();
+    try testing.expectEqualStrings("rip 10; in north", want);
+
+    var second = try testSession(&in, "rip.design", &out.writer, a);
+    defer second.deinit();
+    var lines: std.ArrayList([]const u8) = .empty;
+    var it = std.mem.splitScalar(u8, recording.written(), '\n');
+    while (it.next()) |line| try lines.append(a, line);
+    try testing.expectEqual(@as(u8, 0), try second.runScript(lines.items, "r.txt", &out.writer, &err.writer));
+    try testing.expectEqualStrings(want, try second.design.summary(a));
+}
+
+test "a decision keeps an edit made outside since the last look, and shows it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    // The file grows by a line no poll has seen, then the session decides.
+    const before = try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16));
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "rip.design", .data = try std.mem.concat(a, u8, &.{ before, "pass iron ore\n" }) });
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "in north", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "the design file changed: rip 5; pass iron ore;"));
+    try testing.expect(std.mem.find(u8, out.written(), "\nlogged in north") != null);
+    try testing.expectEqualStrings("rip 5; pass iron ore; in north", try s.design.summary(a));
+    const after = try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16));
+    try testing.expect(std.mem.endsWith(u8, after, "goal rip 5\npass iron ore\nin north\n"));
+    // The session's undo takes back its own line, and not the one written
+    // outside.
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "undo", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "undid in north"));
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "undo", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "nothing of this session's to undo"));
+    try testing.expectEqualStrings("rip 5; pass iron ore", try s.design.summary(a));
+
+    // A file that no longer reads is not appended to.
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "rip.design", .data = "goal rip 5\nfly away\n" });
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "out south", &out.writer);
+    try testing.expect(std.mem.endsWith(u8, out.written(), "not logged: rip.design line 2 is not a decision: 'fly away'; fix it first\n"));
+    try testing.expectEqualStrings("goal rip 5\nfly away\n", try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16)));
+}
+
+fn expectOrigin(origin: anytype, x: i32, y: i32) !void {
+    const o = origin orelse return error.TestExpectedOrigin;
+    try testing.expectEqual(x, o.x);
+    try testing.expectEqual(y, o.y);
+}
+
+test "a design shows its place on the map, else the state's origin, which save and show keep apart" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(@as(u8, 0), try in.fac().run(a, &.{ "state", "origin", "-60,000 / -212,000" }, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    try expectOrigin(s.view.origin, -60_000, -212_000);
+
+    _ = try s.applyLine(a, "place 0 / 0", &out.writer);
+    try expectOrigin(s.view.origin, 0, 0);
+    // A radius from another shell: the state's origin is still its own.
+    try testing.expectEqual(@as(u8, 0), try in.fac().run(a, &.{ "state", "radius", "500" }, &fac_out.writer, &fac_out.writer));
+    out.clearRetainingCapacity();
+    try s.poll(&out.writer);
+    try testing.expectEqualStrings("the state log changed: origin -60,000 / -212,000, radius 500 m\n", out.written());
+    try expectOrigin(s.view.origin, 0, 0);
+
+    // Undoing the place puts the state's origin back, so save changes nothing.
+    _ = try s.applyLine(a, "undo", &out.writer);
+    try expectOrigin(s.view.origin, -60_000, -212_000);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "save", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "unchanged"));
+}
+
+test "a map session opens on the state's origin" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(@as(u8, 0), try in.fac().run(a, &.{ "state", "origin", "-60,000 / -212,000" }, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    try testing.expect(std.mem.endsWith(u8, out.written(), "origin -60,000 / -212,000, radius 300 m; 'help' lists the commands\n"));
 }

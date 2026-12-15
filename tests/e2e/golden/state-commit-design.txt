@@ -1,0 +1,20 @@
+--- file rip.design
+goal rip 5
+pass iron ore
+place -60,000 / -212,000
+# setup: fac state origin '-60,000 / -212,000'
+# setup: fac state radius 400
+$ fac state commit --design rip.design
+exit: 0
+--- stdout
+Logged event 3 to fac.state: commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 44; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -60,000 / -212,000; pass Desc_OreIron_C
+Committed: until you log it built, it holds up to 44 MW and 1 node from every other plan. Build it, then log it: fac state built
+--- stderr
+--- file fac.state
+origin -60,000 / -212,000
+radius 400
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 44; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -60,000 / -212,000; pass Desc_OreIron_C
+--- file rip.design
+goal rip 5
+pass iron ore
+place -60,000 / -212,000

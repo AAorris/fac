@@ -25,7 +25,7 @@ const header =
 pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     var stderr_buffer: [1024]u8 = undefined;
-    var stderr_writer = std.Io.File.stderr().writer(init.io, &stderr_buffer);
+    var stderr_writer = std.Io.File.stderr().writerStreaming(init.io, &stderr_buffer);
     const stderr = &stderr_writer.interface;
     defer stderr.flush() catch {}; // Nothing useful is left to do if stderr is gone.
 

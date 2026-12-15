@@ -1,0 +1,16 @@
+--- file m.txt
+radius 400
+fly away
+save
+$ fac map --script m.txt
+exit: 2
+--- stdout
+map: 577 nodes and well satellites; origin none, radius 300 m; 'help' lists the commands
+> radius 400
+radius 400 m: no origin yet, so no nodes in reach within 400 m: click the map or type 'origin <x> / <y>'
+--- stderr
+m.txt line 2: not a command: 'fly away'
+--- file m.txt
+radius 400
+fly away
+save

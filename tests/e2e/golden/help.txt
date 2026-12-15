@@ -34,6 +34,8 @@ Commands:
   state undo                                                   Log an undo of the latest event still in effect
   state show                                                   Replay the log and show your state, built and committed parts by factory
   state log                                                    List the log's events, numbered, with their undos
+  map                                                          Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands
+  design <file> [<item> <rate> ...]                            Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state
   help                                                         Show this help
   version                                                      Show fac's version
 
@@ -46,18 +48,22 @@ Flags:
   --resource <name or key>                                     nodes: only nodes of this resource
   --near "<x> / <y>"                                           nodes: only those near this map position, nearest first
   --within <meters>                                            nodes: the radius for --near (default 300)
-  --state <path>                                               plan, layout floor, state: the log to use (default fac.state)
+  --state <path>                                               plan, layout floor, state, map, design: the log to use (default fac.state)
   --at <n>                                                     state show: replay only the first n events
   --part <id>                                                  state built: log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more
   --pitch <meters>                                             layout row, layout grid, layout pair: how far apart machines stand along a row (default the least that fits, in whole meters)
   --yaw <0|90|180|270>                                         layout row, layout grid, layout pair: which way every machine turns, in degrees (default 0)
   --aisle <meters>                                             layout pair: the clear floor between the two rows (default 4)
   --floors <n>                                                 layout row, layout grid, layout pair: stack the layout this many floors high (default 1)
-  --in <north|east|south|west>                                 layout floor, state commit, state built: the side where what the floor needs comes in (default west)
-  --out <north|east|south|west>                                layout floor, state commit, state built: the side where what the floor makes leaves (default east)
-  --export <item>                                              plan, layout floor, state commit, state built: let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more
-  --byproduct <item>=<recycle|export|store|sink, joined by +>  plan, layout floor, state commit, state built: where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more
-  --pass <raw item>                                            plan, layout floor, state commit, state built: run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more
+  --in <north|east|south|west>                                 layout floor, state commit, state built, design: the side where what the floor needs comes in (default west)
+  --out <north|east|south|west>                                layout floor, state commit, state built, design: the side where what the floor makes leaves (default east)
+  --export <item>                                              plan, layout floor, state commit, state built, design: let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more
+  --byproduct <item>=<recycle|export|store|sink, joined by +>  plan, layout floor, state commit, state built, design: where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more
+  --pass <raw item>                                            plan, layout floor, state commit, state built, design: run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more
+  --design <file>                                              state commit: commit what this design file says, in place of goals and flags (see 'design')
+  --ui                                                         map, design: open the session in fac-view's window too: what you do there is typed here as commands
+  --script <file>                                              map, design: run these commands, one a line, then end (with --ui, the window stays open)
+  --record <file>                                              map, design: write each command done to this file, the camera as where it ended: a script that replays the session
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate, and when no name matches, initials do: "hmf" finds Heavy

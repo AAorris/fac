@@ -102,6 +102,15 @@ exit: 0
             "count": 1
           }
         }
+      ],
+      "placements": [
+        {
+          "x_m": 27,
+          "x_m_fraction": "27",
+          "y_m": 5,
+          "y_m_fraction": "5",
+          "yaw_degrees": 270
+        }
       ]
     },
     {
@@ -182,6 +191,15 @@ exit: 0
             "mk": 1,
             "count": 1
           }
+        }
+      ],
+      "placements": [
+        {
+          "x_m": 69,
+          "x_m_fraction": "69",
+          "y_m": 13,
+          "y_m_fraction": "13",
+          "yaw_degrees": 270
         }
       ]
     }

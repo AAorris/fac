@@ -228,6 +228,97 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 
 Cases: `layout-floor`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
 
+## The view: the map and a floor in 3D
+
+fac-view is a window on fac: the map's nodes as columns (color by resource,
+height by purity), where a click sets your factory's origin, a radius ring
+lights the nodes in reach, and saving logs both to your state; and a plan's
+floor from `fac layout floor`, its machines as boxes where fac placed them,
+belts as ribbons, inputs and outputs as posts on their sides. It draws what
+fac answers and lays nothing out itself. A script of commands drives it the
+same way the mouse does, and it writes PNGs, so an agent with no screen can
+play it under a virtual display.
+
+It is its own package, `view/`, so building fac needs nothing new. It
+opens a session (see Sessions, below): `fac map --ui` and `fac design
+<file> --ui` run it. Play it from `view/`; it runs from the repository
+root, so it reads and saves the `fac.state` there, the one `fac` uses:
+
+```text
+$ zig build run -- map
+```
+
+Left drag orbits, right drag pans, the wheel zooms, a click sets the
+origin, `[` and `]` change the radius, `S` saves, `F` frames the scene,
+`T` looks straight down, `F12` writes a PNG, `Esc` quits. Then the
+checks, as scripts, with their PNGs in `view/zig-out/shots` (and the
+design session's, `design-*.png`):
+
+```text
+$ zig build shots
+fac-view: wrote shots/map-whole.png
+fac-view: wrote shots/map-origin.png
+{"scene":"map",...,"origin":"-60,000 / -212,000","radius_m":400,"in_reach":[...],...,"message":"logged origin -60,000 / -212,000; logged radius 400"}
+fac-view: wrote shots/floor.png
+fac-view: wrote shots/floor-top.png
+{"scene":"floor",...,"floor":{"command":"layout floor rip 5 --pass iron ore",...,"outputs":[{"item":"Reinforced Iron Plate","per_minute":5,...},{"item":"Iron Ore","per_minute":60,"surplus":true,"passed_per_minute":60}],...}}
+```
+
+Read `view/scripts/map.txt` and `floor.txt` for the commands, and
+`docs/agents.md` (fac-view) for each one and the dump. Tested without a
+window by the view tests in `src/dataset_test.zig` and the unit tests in
+`src/view/`.
+
+## Sessions: fac map and fac design
+
+A session is a REPL over one model: one command a line, from you at the
+terminal, from a `--script` file, or from fac-view's window with `--ui`.
+Each line gets one answer, text or (`--json`) a JSON line. A click or key
+in the window is the same command line, and the terminal shows it, so the
+terminal reads as a transcript of the session. `--record` writes that
+transcript, camera moves folded into where they ended, as a script that
+replays the session.
+
+`fac map` sets your origin and radius on the map and saves them to your
+state. `fac design <file>` makes a factory's decisions (goal, pass, export,
+byproduct, in, out, place, undo), each a line in the design file, an event
+log like your state's. After each decision fac lays the floor out again,
+and logs the line only when fac takes it and it changes the design.
+`commit` logs the design to your state: its place as your origin, your
+radius, then `fac state commit` with its goals and choices. `fac state
+commit --design <file>` does the same from the shell, once your origin is
+the design's place.
+
+There is no daemon: the state log and the design file are the project. A
+session watches both, and shows a change made in another shell or by an
+agent.
+
+Play it:
+
+<!-- golden: design-script -->
+```text
+$ fac design rip.design rip 5 --pass 'iron ore' --script s.txt
+new design rip.design: each decision is a line in it
+logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged pass iron ore: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+> in north
+logged in north: 38 x 110 m, 5 blocks, 8 belts, 1 crossing; fits your state
+> undo
+undid in north: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+```
+
+Then type the lines yourself (`fac design rip.design`, then `help`), or
+open the window: build `view/` (`cd view`, `zig build`), and run
+`view/zig-out/bin/fac design rip.design --ui`. Click an input and press
+`P` to pass it, `I` and `O` to turn the sides, `U` to undo, `M` for the
+map (click to place), `C` to commit; each shows in the terminal as its
+line. `zig build shots` in `view/` runs `view/scripts/design.txt`.
+
+Cases: `map-script`, `map-script-json`, `map-script-bad-line`, `map-script-bad-line-json`, `map-state-origin`, `map-no-input`, `design-script`, `design-script-json`, `design-replay`, `design-bad-goal`, `design-script-missing`, `design-undo-session`, `design-undo-place`, `design-bad-undo-file`, `design-bad-file`, `design-flags`, `design-bad-side`, `design-record`, `design-ui-missing`, `state-commit-design`, `state-commit-design-elsewhere`, `state-commit-design-bad-undo`, `state-commit-design-and-goals`
+
+Also tested by the session tests in `src/dataset_test.zig` (the watch, and
+a recording that replays to the same design, place, and camera) and
+`src/session/design.zig` (replay, undo, and a fuzz test of the file).
 ## Byproducts: recycle, export, or sink
 
 Each factory decides what to do with each byproduct. By default fac
