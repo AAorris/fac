@@ -267,7 +267,7 @@ pub const View = struct {
                 try out.flush();
             },
             .quit => return .quit,
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .undo, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }
@@ -327,6 +327,8 @@ pub const View = struct {
     /// stands does not change which nodes are picked. The box and its lines
     /// are drawn from what fac answers; a failure of either says why in
     /// `factory_note`.
+    /// With a transport line in the args (`--toward`), the box stands on
+    /// it instead (`ghost.Ghost.standOnLine`): `stand` and `degrees` give way.
     pub fn layFactory(v: *View, floor_args: []const []const u8, plan_args: []const []const u8, stand: ?map_point.MapPoint, degrees: u16) !void {
         v.clearFactory("");
         const origin = v.origin orelse {
@@ -359,24 +361,27 @@ pub const View = struct {
         try words.appendSlice(a, plan_args);
         try words.appendSlice(a, &.{ "--origin", at });
         const planned = try v.runFac(a, words.items);
-        const sites = ghost.decodeSites(a, planned.code, planned.stdout, planned.stderr) catch |err| switch (err) {
+        const answer_plan = ghost.decodePlan(a, planned.code, planned.stdout, planned.stderr) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Malformed => blk: {
                 v.factory_note = "fac plan gave JSON the view cannot read";
-                break :blk &.{};
+                break :blk ghost.Planned{ .sites = &.{}, .line = null };
             },
         };
+        const sites = answer_plan.sites;
         // With no radius logged fac assumes nodes, so there is nothing to
         // project: say what to do rather than show buses with no lines.
         if (sites.len == 0 and floor.inputs.len > 0 and v.factory_note.len == 0) {
             v.factory_note = "the plan picks no nodes here: set a radius ('radius <m>', then 'save') so fac picks nodes in reach";
         }
-        v.factory = .{
+        const laid_out: ghost.Ghost = .{
             .floor = floor,
             .sites = sites,
             .center = .{ @as(f64, @floatFromInt((stand orelse origin).x)) / 100, @as(f64, @floatFromInt((stand orelse origin).y)) / 100 },
             .degrees = degrees % 360,
+            .line = answer_plan.line,
         };
+        v.factory = if (answer_plan.line) |l| laid_out.standOnLine(l.from, l.toward) else laid_out;
     }
 
     /// Frames the whole scene from above, north up.
@@ -685,8 +690,53 @@ pub const View = struct {
             spur_total_m: f64,
             spurs: []const struct { id: []const u8, along_m: f64, across_m: f64, length_m: f64 },
         },
+        /// Where the transport line comes in, the place with a line; null
+        /// with none.
+        ingress_m: ?[2]f64 = null,
+        /// The transport line as fac's plan gave it (`transport`), in map
+        /// meters; null with none. The trunk's `buses` are empty then.
+        line: ?LineDump = null,
         note: []const u8,
     };
+
+    const LineDump = struct {
+        from_m: [2]f64,
+        toward_m: [2]f64,
+        chosen: bool,
+        length_m: f64,
+        spur_m: f64,
+        cost_m: f64,
+        stations: []const struct {
+            along_m: f64,
+            at_m: [2]f64,
+            joins: []const struct { id: []const u8, resource: []const u8, per_minute: f64, spur_m: f64 },
+        },
+        segments: []const struct {
+            from_m: f64,
+            to_m: f64,
+            load: []const struct { item: []const u8, per_minute: f64 },
+        },
+    };
+
+    fn lineDump(a: Allocator, l: ghost.Line) Allocator.Error!LineDump {
+        const Station = @typeInfo(@FieldType(LineDump, "stations")).pointer.child;
+        const Join = @typeInfo(@FieldType(Station, "joins")).pointer.child;
+        const Segment = @typeInfo(@FieldType(LineDump, "segments")).pointer.child;
+        const Load = @typeInfo(@FieldType(Segment, "load")).pointer.child;
+        const stations = try a.alloc(Station, l.stations.len);
+        for (stations, l.stations) |*row, station| {
+            const joins = try a.alloc(Join, station.joins.len);
+            for (joins, station.joins) |*j, join| j.* = .{ .id = join.id, .resource = join.resource.name, .per_minute = join.per_minute, .spur_m = join.spur_m };
+            row.* = .{ .along_m = station.along_m, .at_m = round2(station.at), .joins = joins };
+        }
+        const segments = try a.alloc(Segment, l.segments.len);
+        for (segments, l.segments) |*row, segment| {
+            const load = try a.alloc(Load, segment.load.len);
+            for (load, segment.load) |*x, y| x.* = .{ .item = y.item.name, .per_minute = y.per_minute };
+            row.* = .{ .from_m = segment.from_m, .to_m = segment.to_m, .load = load };
+        }
+        return .{ .from_m = round2(l.from), .toward_m = round2(l.toward), .chosen = l.chosen, .length_m = l.length_m, .spur_m = l.spur_m, .cost_m = l.cost_m, .stations = stations, .segments = segments };
+    }
 
     fn factoryDump(v: *View, a: Allocator) !?FactoryDump {
         const g = v.factory orelse {
@@ -733,6 +783,8 @@ pub const View = struct {
             .corners_m = corners,
             .outputs = outputs.items,
             .buses = buses.items,
+            .ingress_m = if (g.line != null) if (g.ingressAt()) |at| round2(at) else null else null,
+            .line = if (g.line) |l| try lineDump(a, l) else null,
             .note = v.factory_note,
         };
     }
@@ -810,7 +862,18 @@ pub const View = struct {
         try lines.append(arena, try arena.print("Factory {d:.0} x {d:.0} m, turned {d} degrees: the input faces {d}, the output {d} (degrees clockwise from north){s}.", .{
             g.widthM(), g.heightM(), g.degrees, g.bearing(in_side), g.bearing(out_side), if (g.floor.fits) "" else "; does not fit your state",
         }));
-        if (v.origin) |o| {
+        if (g.line) |l| {
+            const toward: map_point.MapPoint = .{ .x = @intFromFloat(@round(l.toward[0] * 100)), .y = @intFromFloat(@round(l.toward[1] * 100)) };
+            try lines.append(arena, try arena.print("  Line toward {f}{s}: {d:.2} m of line, {d:.2} m of spurs, {d} station{s}; the box stands on it, its input at the place.", .{
+                toward, if (l.chosen) " (fac chose it)" else "", l.length_m, l.spur_m, l.stations.len, if (l.stations.len == 1) "" else "s",
+            }));
+            for (l.stations) |station| {
+                if (station.joins.len == 0) continue;
+                var parts: std.ArrayList([]const u8) = .empty;
+                for (station.joins) |join| try parts.append(arena, try arena.print("{d} {s} ({d:.0} m spur)", .{ join.per_minute, join.resource.name, join.spur_m }));
+                try lines.append(arena, try arena.print("  At {d:.0} m: on {s}", .{ station.along_m, try std.mem.join(arena, ", ", parts.items) }));
+            }
+        } else if (v.origin) |o| {
             const away = std.math.hypot(g.center[0] - @as(f64, @floatFromInt(o.x)) / 100, g.center[1] - @as(f64, @floatFromInt(o.y)) / 100);
             try lines.append(arena, try arena.print("  Stands {d:.0} m from the origin, which stays: its radius and nodes do not move with it.", .{away}));
         }
@@ -852,6 +915,9 @@ pub const View = struct {
                     const in_side = command.parseSide(g.floor.in) orelse .west;
                     const out_side = command.parseSide(g.floor.out) orelse .east;
                     for (try g.buses(arena)) |bus| try out.append(arena, .{ .at = .{ bus.from[0], -bus.from[1], 10 }, .text = try arena.print("in {s}", .{bus.item.name}) });
+                    if (g.line) |l| for (l.stations[@min(1, l.stations.len)..]) |station| {
+                        try out.append(arena, .{ .at = .{ station.at[0], -station.at[1], 10 }, .text = try arena.print("station {d:.0} m", .{station.along_m}) });
+                    };
                     for (g.floor.outputs) |t| {
                         const edge = g.port(out_side, t) orelse continue;
                         try out.append(arena, .{ .at = .{ edge.at[0], -edge.at[1], 10 }, .text = try arena.print("out {s}", .{t.item.name}) });

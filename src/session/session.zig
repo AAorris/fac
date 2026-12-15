@@ -166,7 +166,7 @@ pub const Session = struct {
 
     fn applyNow(s: *Session, arena: Allocator, c: Command, out: *Writer) !View.Effect {
         switch (c) {
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .undo => try s.decide(c, out),
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
             .click => |p| switch (s.view.scene) {
                 .map => {
                     const point = s.view.pickMap(p.x, p.y) orelse {
@@ -177,7 +177,8 @@ pub const Session = struct {
                     // a design it moves the factory's box and leaves the origin
                     // its nodes are picked around, unless there is no origin yet
                     // or the click asks to place it.
-                    const meant: Command = if (s.kind != .design) .{ .origin = point } else if (p.place or s.view.origin == null) .{ .place = point } else .{ .stand = point };
+                    // With a line the box stands on it, so a click moves the place.
+                    const meant: Command = if (s.kind != .design) .{ .origin = point } else if (p.place or s.view.origin == null or s.design.toward != null) .{ .place = point } else .{ .stand = point };
                     try s.recordCamera();
                     try s.setOrigin(arena, meant, point, out);
                     try s.recordLine(meant);
@@ -261,6 +262,8 @@ pub const Session = struct {
         try s.reloadDesign(out);
         if (s.file_bad) |problem| return s.say(out, c, false, try t.print("not logged: {s}; fix it first", .{problem}));
         if (c == .undo) return s.undo(t, out);
+        if ((c == .stand or c == .turn) and s.design.toward != null)
+            return s.say(out, c, false, "not logged: the transport line stands and turns the box, its ingress at the place and its input along the line; move the place or the line, or 'toward none' to place the box by hand");
         const kept = try dupeCommand(a, c);
         var trial: std.ArrayList(Command) = .empty;
         try trial.appendSlice(a, s.log.items);
@@ -318,6 +321,8 @@ pub const Session = struct {
         var words: std.ArrayList([]const u8) = .empty;
         try words.appendSlice(t, &.{ "layout", "floor" });
         try words.appendSlice(t, try next.args(t));
+        // The line runs from the design's place, not the state's origin.
+        if (next.place) |p| try words.appendSlice(t, &.{ "--origin", try t.print("{f}", .{p}) });
         const result = try s.view.runFac(t, words.items);
         if (result.code == view_mod.exit_ok) return null;
         return try t.print("not logged: {s}", .{view_mod.messageOf(t, result.stderr)});
@@ -367,8 +372,11 @@ pub const Session = struct {
         if (s.kind == .design and s.design.goal.len == 0) s.view.message = no_goal;
     }
 
+    /// The design's floor, as fac lays it out at the design's place.
     fn floorArgs(s: *Session, arena: Allocator) Allocator.Error![]const []const u8 {
-        return s.design.args(arena);
+        var words: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(try s.design.args(arena)));
+        if (s.design.place) |p| try words.appendSlice(arena, &.{ "--origin", try arena.print("{f}", .{p}) });
+        return words.items;
     }
 
     /// Logs the design to the state: its place as the origin and the
@@ -609,7 +617,7 @@ pub const Session = struct {
         var lines: std.ArrayList([]const u8) = .empty;
         if (s.kind == .design) {
             try lines.append(arena, try arena.print("Design {s}: {s}", .{ s.design_path.?, try s.design.summary(arena) }));
-            try lines.append(arena, "Click a block or an input; P pass it, I/O turn the sides, R input toward the mouse, Shift-R 15 degrees, U undo, M map/floor (a map click moves the factory, shift-click the origin), C commit.");
+            try lines.append(arena, "Click a block or an input; P pass it, I/O turn the sides, R input toward the mouse, Shift-R 15 degrees, L line toward the mouse, Shift-L fac's line, U undo, M map/floor (a map click moves the factory, shift-click the origin), C commit.");
         }
         try lines.appendSlice(arena, try s.view.hud(arena));
         return lines.items;
@@ -706,6 +714,9 @@ pub const help_text =
     \\  stand <x> / <y>           where the factory's box stands on the map, apart from the place; a click
     \\  turn <degrees>            how it faces on the map, clockwise, 0 to 359; Shift-R turns it 15 more
     \\  turn toward <x> / <y>    turn it so its input faces that point; R faces it at the mouse
+    \\  toward <x> / <y>          run its transport line that way from the place: fac picks nodes along it, and the box
+    \\                            stands on it, its one ingress at the place; L at the mouse
+    \\  toward best|none          let fac pick the line (Shift-L), or none: the box placed by hand
     \\  undo                      take back this session's latest decision
     \\Your state, through 'fac state':
     \\  origin <x> / <y>          set the origin, as a click on the map does (fac map)

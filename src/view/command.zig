@@ -83,6 +83,11 @@ pub const Command = union(enum) {
     /// Turn the factory so its input side faces this map point: it becomes
     /// the `turn` that does, which is what the design file keeps.
     turn_toward: map_point.MapPoint,
+    /// Which way the factory's transport line runs from its place, as
+    /// `--toward`: fac picks nodes along it and takes everything in at one
+    /// ingress, and the box stands with that ingress at the place, facing
+    /// along the line.
+    toward: Toward,
     /// Cancel the latest decision still in effect.
     undo,
 
@@ -99,7 +104,7 @@ pub const Command = union(enum) {
     /// Whether the line belongs in a design file.
     pub fn isDecision(command: Command) bool {
         return switch (command) {
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .undo => true,
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => true,
             else => false,
         };
     }
@@ -111,6 +116,21 @@ pub const Command = union(enum) {
             .camera_top, .camera_fit, .camera_iso, .camera_persp, .camera_orbit, .camera_dist, .camera_look, .drag, .pan, .scroll, .settle, .wait => true,
             else => false,
         };
+    }
+};
+
+/// A transport line's way: toward a map point, the one fac picks
+/// (`--toward best`), or no line, the box placed by hand.
+pub const Toward = union(enum) {
+    point: map_point.MapPoint,
+    best,
+    none,
+
+    pub fn format(t: Toward, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+        switch (t) {
+            .point => |p| try writer.print("{f}", .{p}),
+            .best, .none => try writer.writeAll(@tagName(t)),
+        }
     }
 };
 
@@ -194,6 +214,13 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         const p = map_point.MapPoint.parse(try std.mem.join(arena, " ", rest)) orelse return error.Invalid;
         if (eql(verb, "stand")) return .{ .stand = p };
         return if (eql(verb, "origin")) .{ .origin = p } else .{ .place = p };
+    }
+    if (eql(verb, "toward")) {
+        if (rest.len == 1 and eql(rest[0], "best")) return .{ .toward = .best };
+        if (rest.len == 1 and eql(rest[0], "none")) return .{ .toward = .none };
+        if (rest.len == 0) return error.Invalid;
+        const p = map_point.MapPoint.parse(try std.mem.join(arena, " ", rest)) orelse return error.Invalid;
+        return .{ .toward = .{ .point = p } };
     }
     if (eql(verb, "turn")) {
         if (rest.len >= 2 and eql(rest[0], "toward")) {
@@ -287,6 +314,7 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .stand => |p| try writer.print("stand {f}", .{p}),
         .turn => |degrees| try writer.print("turn {d}", .{degrees}),
         .turn_toward => |p| try writer.print("turn toward {f}", .{p}),
+        .toward => |t| try writer.print("toward {f}", .{t}),
         .undo => try writer.writeAll("undo"),
         .commit => try writer.writeAll("commit"),
         .show => try writer.writeAll("show"),
@@ -389,6 +417,9 @@ test "every command reads back as it writes" {
         "turn 15",
         "turn 359",
         "turn toward -60,000 / -222,000",
+        "toward -40,000 / -140,000",
+        "toward best",
+        "toward none",
         "undo",
         "commit",
         "show",
@@ -414,6 +445,18 @@ test "a turn is a whole number of degrees below 360" {
     try testing.expect((try parse(a, "turn 90")).isDecision());
     // Facing a point becomes a turn; the design file keeps only the turn.
     try testing.expect(!(try parse(a, "turn toward 1,000 / 2,000")).isDecision());
+}
+
+test "a line runs toward a map point, or the one fac picks" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try testing.expectEqual(Toward{ .point = .{ .x = -40000, .y = -140000 } }, (try parse(a, "toward -40,000 / -140,000")).toward);
+    try testing.expectEqual(Toward.best, (try parse(a, "toward best")).toward);
+    for ([_][]const u8{ "toward", "toward up", "toward best best", "toward 12" }) |line| {
+        try testing.expectError(error.Invalid, parse(a, line));
+    }
+    try testing.expect((try parse(a, "toward best")).isDecision());
 }
 
 test "words with spaces, quotes, or nothing read back as they were" {

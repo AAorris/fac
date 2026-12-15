@@ -16,6 +16,13 @@
 //! as their farthest junction and the whole bus stays narrow. A spur that has
 //! to cross another lane to get to its own is counted, and the lanes' order
 //! is the one that crosses least.
+//!
+//! The line. With a transport line (`--toward`), fac owns the geometry:
+//! the plan's `transport` gives the stations, each node's spur, and what
+//! each stretch carries, and the floor's `ingress` the one cell everything
+//! comes in at. The view draws them as fac gives them, stands the box with
+//! its ingress at the place, and turns its input side along the line
+//! (`Ghost.standOnLine`); there is no trunk of its own then.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -90,6 +97,31 @@ pub const Trunk = struct {
 /// Where a terminal meets the box's edge, and the way out there.
 pub const Edge = struct { at: Point, out: Point };
 
+/// A factory's transport line as fac's plan gives it, in meters on the map.
+pub const Line = struct {
+    from: Point,
+    toward: Point,
+    /// Whether fac picked it (`--toward best`).
+    chosen: bool,
+    length_m: f64,
+    spur_m: f64,
+    cost_m: f64,
+    /// Out from the factory, whose own station is first.
+    stations: []const Station,
+    /// One between each station and the next out.
+    segments: []const Segment,
+
+    pub const Station = struct { along_m: f64, at: Point, joins: []const Join };
+    pub const Join = struct { id: []const u8, resource: floor_scene.Ref, per_minute: f64, spur_m: f64 };
+    pub const Segment = struct { from_m: f64, to_m: f64, load: []const Load };
+    pub const Load = struct { item: floor_scene.Ref, per_minute: f64 };
+
+    /// The farthest station, where the line ends.
+    pub fn end(l: Line) Point {
+        return if (l.stations.len > 0) l.stations[l.stations.len - 1].at else l.from;
+    }
+};
+
 pub const Ghost = struct {
     floor: floor_scene.Floor,
     sites: []const Site,
@@ -99,6 +131,8 @@ pub const Ghost = struct {
     /// degree, since the box is only a box; the floor inside stays as fac
     /// laid it out.
     degrees: u16,
+    /// The transport line fac planned, when the design runs one.
+    line: ?Line = null,
 
     pub fn widthM(g: Ghost) f64 {
         return @floatFromInt(g.floor.width * g.floor.cell_m);
@@ -180,8 +214,36 @@ pub const Ghost = struct {
         return .{ .at = g.toMap(edge.at), .out = rotate(edge.out, g.degrees) };
     }
 
+    /// Where the line comes in, on the map: the edge of the floor's
+    /// ingress cell on its input side. Null with no ingress.
+    pub fn ingressAt(g: Ghost) ?Point {
+        const in = g.floor.ingress orelse return null;
+        const at = in.at orelse return null;
+        const t: floor_scene.Terminal = .{ .item = .{ .key = "", .name = "" }, .unit = "", .per_minute = 0, .per_minute_fraction = "", .at = at, .surplus = false };
+        const in_side = command.parseSide(g.floor.in) orelse .west;
+        return (g.port(in_side, t) orelse return null).at;
+    }
+
+    /// The box stood on its line: turned so its input side faces along the
+    /// line, from `place` toward `toward`, and moved so the ingress is at
+    /// `place`. Unchanged when the floor has no ingress or the line no way.
+    pub fn standOnLine(g: Ghost, place: Point, toward: Point) Ghost {
+        var stood = g;
+        const dx = toward[0] - place[0];
+        const dy = toward[1] - place[1];
+        if (dx == 0 and dy == 0) return g;
+        // The input side faces away from the floor, along the line.
+        stood.center = place;
+        stood.degrees = 0;
+        stood.degrees = stood.turnToward(.{ place[0] + dx, place[1] + dy }) orelse return g;
+        const at = stood.ingressAt() orelse return g;
+        stood.center = .{ place[0] + (place[0] - at[0]), place[1] + (place[1] - at[1]) };
+        return stood;
+    }
+
     /// The trunk out of the input side, with a lane for each resource the
-    /// plan mines and the nodes joined onto them.
+    /// plan mines and the nodes joined onto them; none when fac's line
+    /// stands in for it.
     pub fn trunk(g: Ghost, arena: Allocator) Allocator.Error!Trunk {
         const in_side = command.parseSide(g.floor.in) orelse .west;
         const w = g.widthM();
@@ -267,7 +329,16 @@ pub const Ghost = struct {
 
     /// The lanes of the trunk, for callers that only draw them.
     pub fn buses(g: Ghost, arena: Allocator) Allocator.Error![]const Bus {
+        if (g.line != null) return &.{};
         return (try g.trunk(arena)).buses;
+    }
+
+    /// Where a node the line takes stands on the map, by its id.
+    pub fn siteOf(g: Ghost, id: []const u8) ?Point {
+        for (g.sites) |site| {
+            if (std.mem.eql(u8, site.id, id)) return site.at;
+        }
+        return null;
     }
 };
 
@@ -357,7 +428,8 @@ pub fn rotate(p: Point, degrees: u16) Point {
 
 // ------------------------------------------------------------ the plan's nodes
 
-/// What the view reads of `fac plan --json`: the nodes it picked.
+/// What the view reads of `fac plan --json`: the nodes it picked, and
+/// its transport line.
 const PlanJson = struct {
     extraction: []const struct {
         resource: floor_scene.Ref,
@@ -366,7 +438,30 @@ const PlanJson = struct {
             position: struct { x: i64, y: i64 },
         } = &.{},
     } = &.{},
+    transport: ?struct {
+        from: Cm,
+        toward: Cm,
+        chosen: bool = false,
+        length_m: f64,
+        spur_m: f64,
+        cost_m: f64,
+        stations: []const struct {
+            along_m: f64,
+            at: Cm,
+            joins: []const struct { id: []const u8, resource: floor_scene.Ref, per_minute: f64, spur_m: f64 } = &.{},
+        } = &.{},
+        segments: []const struct {
+            from_m: f64,
+            to_m: f64,
+            load: []const struct { item: floor_scene.Ref, per_minute: f64 } = &.{},
+        } = &.{},
+    } = null,
 };
+
+const Cm = struct { x: i64, y: i64 };
+
+/// What the view takes of a plan: the nodes it picked, and its line.
+pub const Planned = struct { sites: []const Site, line: ?Line };
 
 const PlanFailure = struct { plan: ?PlanJson = null };
 
@@ -374,17 +469,28 @@ const max_bytes = 64 * 1024 * 1024;
 /// A position's centimeters fit an i32, as every map position does.
 const max_cm = std.math.maxInt(i32);
 
-/// The nodes a plan picked, from its answer: stdout when it exits 0, else
-/// the failure's `plan` on stderr, when it carries one. A failure with none
-/// gives no nodes. `Malformed` for bytes that are not an answer.
+/// The nodes a plan picked, from its answer (`decodePlan`).
 pub fn decodeSites(arena: Allocator, code: u8, stdout: []const u8, stderr: []const u8) error{ Malformed, OutOfMemory }![]const Site {
+    return (try decodePlan(arena, code, stdout, stderr)).sites;
+}
+
+fn meters(p: Cm) error{Malformed}!Point {
+    if (@abs(p.x) > max_cm or @abs(p.y) > max_cm) return error.Malformed;
+    return .{ @as(f64, @floatFromInt(p.x)) / 100, @as(f64, @floatFromInt(p.y)) / 100 };
+}
+
+/// The nodes a plan picked and its line, from its answer: stdout when it
+/// exits 0, else the failure's `plan` on stderr, when it carries one. A
+/// failure with none gives no nodes. `Malformed` for bytes that are not
+/// an answer.
+pub fn decodePlan(arena: Allocator, code: u8, stdout: []const u8, stderr: []const u8) error{ Malformed, OutOfMemory }!Planned {
     const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .max_value_len = max_bytes };
     const text = if (code == 0) stdout else stderr;
     if (text.len > max_bytes) return error.Malformed;
     const plan: PlanJson = if (code == 0)
         std.json.parseFromSliceLeaky(PlanJson, arena, text, options) catch |err| return mapError(err)
     else
-        (std.json.parseFromSliceLeaky(PlanFailure, arena, text, options) catch |err| return mapError(err)).plan orelse return &.{};
+        (std.json.parseFromSliceLeaky(PlanFailure, arena, text, options) catch |err| return mapError(err)).plan orelse return .{ .sites = &.{}, .line = null };
     var sites: std.ArrayList(Site) = .empty;
     for (plan.extraction) |row| {
         for (row.nodes) |node| {
@@ -396,7 +502,29 @@ pub fn decodeSites(arena: Allocator, code: u8, stdout: []const u8, stderr: []con
             });
         }
     }
-    return sites.items;
+    const t = plan.transport orelse return .{ .sites = sites.items, .line = null };
+    const stations = try arena.alloc(Line.Station, t.stations.len);
+    for (stations, t.stations) |*station, row| {
+        const joins = try arena.alloc(Line.Join, row.joins.len);
+        for (joins, row.joins) |*join, j| join.* = .{ .id = j.id, .resource = j.resource, .per_minute = j.per_minute, .spur_m = j.spur_m };
+        station.* = .{ .along_m = row.along_m, .at = try meters(row.at), .joins = joins };
+    }
+    const segments = try arena.alloc(Line.Segment, t.segments.len);
+    for (segments, t.segments) |*segment, row| {
+        const load = try arena.alloc(Line.Load, row.load.len);
+        for (load, row.load) |*l, r| l.* = .{ .item = r.item, .per_minute = r.per_minute };
+        segment.* = .{ .from_m = row.from_m, .to_m = row.to_m, .load = load };
+    }
+    return .{ .sites = sites.items, .line = .{
+        .from = try meters(t.from),
+        .toward = try meters(t.toward),
+        .chosen = t.chosen,
+        .length_m = t.length_m,
+        .spur_m = t.spur_m,
+        .cost_m = t.cost_m,
+        .stations = stations,
+        .segments = segments,
+    } };
 }
 
 fn mapError(err: anyerror) error{ Malformed, OutOfMemory } {

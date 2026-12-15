@@ -447,7 +447,26 @@ design rip.design: rip 5; place -60,000 / -212,000; turn 45
 ```
  `zig build shots` in `view/` runs `view/scripts/design.txt`.
 
-Cases: `map-script`, `map-script-json`, `map-script-bad-line`, `map-script-bad-line-json`, `map-state-origin`, `map-no-input`, `design-script`, `design-script-json`, `design-replay`, `design-bad-goal`, `design-script-missing`, `design-undo-session`, `design-undo-place`, `design-bad-undo-file`, `design-bad-file`, `design-flags`, `design-bad-side`, `design-record`, `design-ui-missing`, `design-turn-script`, `design-turn-toward`, `design-stand-script`, `state-commit-design`, `state-commit-design-elsewhere`, `state-commit-design-bad-undo`, `state-commit-design-and-goals`
+A design runs a transport line with `toward <x> / <y>` (`L` in the
+window, at the mouse), or lets fac pick it with `toward best`
+(`Shift`-`L`). fac then picks the nodes along the line, lays the floor
+out with one ingress, and the box stands with that ingress at the place,
+its input facing along the line, so `stand` and `turn` are refused until
+`toward none`. A commit keeps the line with the factory, as fac picked it.
+
+<!-- golden: design-toward-script -->
+```text
+> toward -40,000 / -140,000
+logged toward -40,000 / -140,000: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn 90
+not logged: the transport line stands and turns the box, its ingress at the place and its input along the line; move the place or the line, or 'toward none' to place the box by hand
+```
+
+Play it: in the window, place the factory, save a radius, then point `L`
+at a far node and watch the box turn onto the line and the HUD give its
+length, spurs, and stations; `Shift`-`L` for fac's own.
+
+Cases: `map-script`, `map-script-json`, `map-script-bad-line`, `map-script-bad-line-json`, `map-state-origin`, `map-no-input`, `design-script`, `design-script-json`, `design-replay`, `design-bad-goal`, `design-script-missing`, `design-undo-session`, `design-undo-place`, `design-bad-undo-file`, `design-bad-file`, `design-flags`, `design-bad-side`, `design-record`, `design-ui-missing`, `design-turn-script`, `design-turn-toward`, `design-toward-script`, `design-stand-script`, `state-commit-design`, `state-commit-design-elsewhere`, `state-commit-design-bad-undo`, `state-commit-design-and-goals`
 
 Also tested by the session tests in `src/dataset_test.zig` (the watch, and
 a recording that replays to the same design, place, and camera) and

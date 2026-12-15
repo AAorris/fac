@@ -438,7 +438,10 @@ from them, and `fac layout` to show them (`src/space/`).
   With a line, `layout floor` takes everything in at one ingress, to a
   station block that feeds each item on (`floor_plan.layIngress`).
   `state commit` and `state built` keep the line with the factory (`;
-  toward` in the log), and its later plans run along it.
+  toward` in the log), and its later plans run along it. A design takes
+  `toward <x> / <y>` or `toward best` (`L`, `Shift`-`L`); the ghost draws
+  fac's line, stations, and spurs, and stands the box on it, its ingress
+  at the place.
   Not yet: recipes and
   alternates as decisions, nudging the ghost, a bus that routes around
   the box, and a shared session (`--listen`).

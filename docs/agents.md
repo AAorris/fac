@@ -1090,6 +1090,7 @@ decisions made after it. You may write or edit the file yourself.
 | `in <side>` / `out <side>` | `--in` / `--out`: north, east, south, or west |
 | `place <x> / <y>` | Where the factory stands: a click on the map in a design |
 | `stand <x> / <y>` | Where the factory's box stands on the map, apart from `place`; the place when none. The nodes fac picks, the radius, and what a commit logs stay those of `place`. A click on the map in a design sends this once the design has an origin; a shift-click sends `place` (`click <px> <py> place`) |
+| `toward <x> / <y>`, `toward best`, `toward none` | The factory's transport line from its place, as `--toward` on `plan`, `layout floor`, and the commit: fac picks nodes along it and lays the floor out with one ingress, and the box stands with that ingress at the place, its input side facing along the line. `stand` and `turn` are refused while a line is set; a map click moves the place. `best` lets fac pick the line each time the design is laid out (a commit logs the point it picked); `none` takes the line away. `L` in the window runs it toward the mouse, `Shift`-`L` sends `toward best` |
 | `turn <degrees>` | How the factory faces on the map: whole degrees clockwise from the floor as laid out, 0 to 359 (360 or more is a usage error). The floor fac lays out does not change, and the state does not know it. `turn toward <x> / <y>` is not a decision: it turns the input side to face that point and logs the `turn` that does (`R` in the window faces the mouse, `Shift`-`R` turns to the next multiple of 15) |
 | `undo` | In the file, cancel the latest decision still in effect; in a session, take back that session's latest decision |
 
@@ -1142,7 +1143,8 @@ arguments; without it, fac fails, exit 1. `cd view && zig build` puts fac
 and fac-view side by side in `view/zig-out/bin`. In the window a click on
 a floor selects a block or an input, and keys make decisions: `P` passes
 the selected item, `I` and `O` turn the sides, `R` turns the factory on
-the map, `U` undoes, `M` switches map and floor, `C` commits. Each is answered in the terminal, after its
+the map, `L` runs its transport line toward the mouse (`Shift`-`L`: fac's
+line), `U` undoes, `M` switches map and floor, `C` commits. Each is answered in the terminal, after its
 line, as if typed.
 ## fac-view: the map and a floor in a window
 
@@ -1212,7 +1214,13 @@ degrees clockwise from north), `corners_m` (north-west one first, clockwise),
 the plan mines, each running out of one ingress at the middle of the input
 side, 4 m apart, only as far as its farthest node's junction: `item`,
 `per_minute`, `from_m`, `to_m`, `nodes`, `behind`, `spur_total_m`, and
-`spurs` of `id`, `along_m`, `across_m`, `length_m`), and `note`, why a part is missing (no
+`spurs` of `id`, `along_m`, `across_m`, `length_m`; empty with a transport
+line), `ingress_m` (with a line, where it comes in: the place), `line`
+(with a line, fac's plan `transport` in map meters: `from_m`, `toward_m`,
+`chosen`, `length_m`, `spur_m`, `cost_m`, `stations` of `along_m`, `at_m`,
+and `joins` of `id`, `resource`, `per_minute`, `spur_m`, and `segments`
+of `from_m`, `to_m`, and `load` of `item`, `per_minute`; else `null`),
+and `note`, why a part is missing (no
 place yet, no radius for fac to pick nodes). Positions are map meters, x
 east and y south, to the centimeter. From a real run, a heavy modular frame
 turned 90 degrees: `"turn_degrees":90,"center_m":[2808.89,-1558.13],"width_m":216,"height_m":236,"fits":true,"in":"north","out":"south"`.

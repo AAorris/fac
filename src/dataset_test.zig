@@ -2044,6 +2044,60 @@ test "a factory with no radius to pick nodes in says so" {
     try testing.expect(spurs > 0);
 }
 
+test "a design's transport line stands the box on it: its ingress at the place, its input along the line" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    _ = try s.applyLine(a, "place -104,000 / -203,000", &out.writer);
+    _ = try s.applyLine(a, "radius 100", &out.writer);
+    _ = try s.applyLine(a, "save", &out.writer);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "toward -40,000 / -140,000", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "logged toward -40,000 / -140,000"));
+    const g = s.view.factory.?;
+    const l = g.line.?;
+    // The line as fac planned it: from the place, the iron 900 m out.
+    try testing.expectEqual(fac.view.ghost.Point{ -1040, -2030 }, l.from);
+    try testing.expectEqual(@as(usize, 2), l.stations.len);
+    try testing.expectEqual(@as(usize, 1), l.stations[1].joins.len);
+    try testing.expect(g.siteOf(l.stations[1].joins[0].id) != null);
+    // No trunk of the view's own, and the box stands on the line.
+    try testing.expectEqual(@as(usize, 0), (try g.buses(a)).len);
+    const at = g.ingressAt().?;
+    try testing.expect(@abs(at[0] - -1040) < 1e-6 and @abs(at[1] - -2030) < 1e-6);
+    // The input faces along the line: south-east (y runs south), about
+    // 135 degrees clockwise from north.
+    const in_side = fac.view.command.parseSide(g.floor.in).?;
+    const want = std.math.atan2(@as(f64, 640), @as(f64, -630)) * 180 / std.math.pi;
+    try testing.expect(@abs(@as(f64, @floatFromInt(g.bearing(in_side))) - want) <= 0.5);
+    // The floor took one ingress.
+    try testing.expect(g.floor.ingress != null);
+
+    // With a line, the box is not placed by hand; a click moves the place.
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "turn 90", &out.writer);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "toward none") != null);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "stand -100,000 / -200,000", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "not logged"));
+
+    // fac's own line, then none: the box as placed by hand, with its trunk.
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "toward best", &out.writer);
+    try testing.expect(s.view.factory.?.line.?.chosen);
+    _ = try s.applyLine(a, "toward none", &out.writer);
+    try testing.expect(s.view.factory.?.line == null);
+    try testing.expectEqualStrings("rip 5; place -104,000 / -203,000", try s.design.summary(a));
+    const file = try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16));
+    try testing.expect(std.mem.endsWith(u8, file, "toward -40,000 / -140,000\ntoward best\ntoward none\n"));
+}
+
 test "a map session opens on the state's origin" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

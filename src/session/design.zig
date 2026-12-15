@@ -27,6 +27,10 @@ pub const Design = struct {
     stand: ?map_point.MapPoint = null,
     /// How it faces on the map, in degrees clockwise: 0, 90, 180, or 270.
     turn: u16 = 0,
+    /// Which way its transport line runs from the place (`--toward`).
+    /// With one, the box stands with fac's ingress at the place, facing
+    /// along the line: `stand` and `turn` give way to it.
+    toward: ?command.Toward = null,
 
     pub fn eql(a: Design, b: Design) bool {
         if (!eqlWords(a.goal, b.goal) or !eqlWords(a.passes, b.passes)) return false;
@@ -34,7 +38,7 @@ pub const Design = struct {
         for (a.picks, b.picks) |x, y| {
             if (!std.ascii.eqlIgnoreCase(x.item, y.item) or !std.mem.eql(u8, x.handling, y.handling)) return false;
         }
-        return a.in == b.in and a.out == b.out and std.meta.eql(a.place, b.place) and std.meta.eql(a.stand, b.stand) and a.turn == b.turn;
+        return a.in == b.in and a.out == b.out and std.meta.eql(a.place, b.place) and std.meta.eql(a.stand, b.stand) and a.turn == b.turn and std.meta.eql(a.toward, b.toward);
     }
 
     /// The words after `layout floor` or `state commit`: the goals, then a
@@ -46,13 +50,14 @@ pub const Design = struct {
         return words.items;
     }
 
-    /// The words after `plan`: the goals, then a flag for each pass and pick,
-    /// and none for the sides, which only a floor has.
+    /// The words after `plan`: the goals, then a flag for each pass and pick
+    /// and the line, and none for the sides, which only a floor has.
     pub fn planArgs(d: Design, arena: Allocator) Allocator.Error![]const []const u8 {
         var words: std.ArrayList([]const u8) = .empty;
         try words.appendSlice(arena, d.goal);
         for (d.passes) |item| try words.appendSlice(arena, &.{ "--pass", item });
         for (d.picks) |pick| try words.appendSlice(arena, &.{ "--byproduct", try arena.print("{s}={s}", .{ pick.item, pick.handling }) });
+        if (d.toward) |t| try words.appendSlice(arena, &.{ "--toward", try arena.print("{f}", .{t}) });
         return words.items;
     }
 
@@ -68,6 +73,7 @@ pub const Design = struct {
         if (d.place) |p| try parts.append(arena, try arena.print("place {f}", .{p}));
         if (d.stand) |p| try parts.append(arena, try arena.print("stand {f}", .{p}));
         if (d.turn != 0) try parts.append(arena, try arena.print("turn {d}", .{d.turn}));
+        if (d.toward) |t| try parts.append(arena, try arena.print("toward {f}", .{t}));
         return std.mem.join(arena, "; ", parts.items);
     }
 };
@@ -114,6 +120,7 @@ pub fn replay(arena: Allocator, log: []const Command) ReplayError!Design {
         .place => |p| d.place = p,
         .stand => |p| d.stand = p,
         .turn => |degrees| d.turn = degrees,
+        .toward => |t| d.toward = if (t == .none) null else t,
         else => unreachable, // `effective` keeps decisions only
     };
     d.passes = passes.items;
@@ -244,6 +251,21 @@ test "a turn is a decision: the last stands, a quarter turn is not a flag of the
     try testing.expectEqualStrings("rip 5", try none.summary(a));
     // Turning to where it already faces changes nothing.
     try testing.expect(none.eql(try replay(a, try parseAll(a, &.{ "goal rip 5", "turn 0" }))));
+}
+
+test "a line is a decision that plan, floor, and commit all take, and undo takes it back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try replay(a, try parseAll(a, &.{ "goal rip 5", "place 1,000 / 2,000", "toward best", "toward -40,000 / -140,000", "in north" }));
+    try testing.expectEqualStrings("rip 5; in north; place 1,000 / 2,000; toward -40,000 / -140,000", try d.summary(a));
+    try testing.expectEqualStrings("rip 5 --toward -40,000 / -140,000", try std.mem.join(a, " ", try d.planArgs(a)));
+    try testing.expectEqualStrings("rip 5 --toward -40,000 / -140,000 --in north", try std.mem.join(a, " ", try d.args(a)));
+    // No line: the box is placed by hand again.
+    try testing.expect((try replay(a, try parseAll(a, &.{ "goal rip 5", "toward best", "toward none" }))).eql(try replay(a, try parseAll(a, &.{"goal rip 5"}))));
+    const undone = try replay(a, try parseAll(a, &.{ "goal rip 5", "toward best", "toward 0 / 0", "undo" }));
+    try testing.expectEqual(command.Toward.best, undone.toward.?);
+    try testing.expectEqualStrings("rip 5 --toward best", try std.mem.join(a, " ", try undone.planArgs(a)));
 }
 
 test "planArgs carry the choices of the plan and not the sides" {
