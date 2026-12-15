@@ -163,9 +163,7 @@ pub fn main(init: std.process.Init) !u8 {
         app.record_writer = app.record.?.writer(init.io, &record_buffer);
         const w = &app.record_writer.interface;
         try w.writeAll("# recorded from: fac");
-        for (fac_args.items) |arg| {
-            if (std.mem.findAny(u8, arg, " '\"") != null) try w.print(" '{s}'", .{arg}) else try w.print(" {s}", .{arg});
-        }
+        for (fac_args.items) |arg| try fac.session.writeShellWord(w, arg);
         try w.writeByte('\n');
         app.s.startRecording(w);
     }

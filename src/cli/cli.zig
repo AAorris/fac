@@ -202,9 +202,7 @@ fn runSession(ctx: Context, parsed: Parsed, s: *session_mod.Session, script: ?[]
         // What the recording starts from: replay it with the same command,
         // `--script` in place of `--record`.
         try record.interface.writeAll("# recorded from: fac");
-        for (parsed.args) |arg| {
-            if (std.mem.findAny(u8, arg, " '\"") != null) try record.interface.print(" '{s}'", .{arg}) else try record.interface.print(" {s}", .{arg});
-        }
+        for (parsed.args) |arg| try session_mod.writeShellWord(&record.interface, arg);
         try record.interface.writeByte('\n');
         s.startRecording(&record.interface);
     }
@@ -218,7 +216,12 @@ fn runSession(ctx: Context, parsed: Parsed, s: *session_mod.Session, script: ?[]
         var it = std.mem.splitScalar(u8, text, '\n');
         while (it.next()) |line| try lines.append(ctx.arena, line);
         s.echo = true;
-        return s.runScript(lines.items, path, ctx.stdout, ctx.stderr);
+        const code = try s.runScript(lines.items, path, ctx.stdout, ctx.stderr);
+        if (parsed.json) if (s.script_failure) |message| {
+            const failure: Failure = .{ .@"error" = .usage, .message = message, .exit_code = code };
+            return failure.write(ctx.stderr, true);
+        };
+        return code;
     }
     if (ctx.stdin) |reader| try s.repl(reader, ctx.stdout, ctx.interactive and !parsed.json);
     return exit_ok;
@@ -317,7 +320,7 @@ fn commitDesign(ctx: Context, parsed: Parsed, path: []const u8) Error!u8 {
     var bad: usize = 0;
     const log = session_mod.design.parseFile(ctx.arena, text, &bad) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        else => return sessionFailure(ctx, parsed, try ctx.arena.print("{s} line {d} is not a decision; fix it and commit again", .{ path, bad })),
+        error.BadLine, error.NothingToUndo => |e| return sessionFailure(ctx, parsed, try ctx.arena.print("{s}; fix it and commit again", .{try session_mod.design.problem(ctx.arena, path, text, e, bad)})),
     };
     const d = session_mod.design.replay(ctx.arena, log) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,

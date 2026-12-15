@@ -1,0 +1,15 @@
+--- file x.design
+goal rip 5
+undo
+undo
+pass iron ore
+$ fac state commit --design x.design
+exit: 1
+--- stdout
+--- stderr
+fac: x.design line 3 is an undo with nothing left to undo; fix it and commit again
+--- file x.design
+goal rip 5
+undo
+undo
+pass iron ore

@@ -125,11 +125,15 @@ fn addPick(arena: Allocator, picks: *std.ArrayList(Pick), new: Pick) Allocator.E
 
 /// Reads a design file: a decision a line, `#` comments and blank lines
 /// skipped. `BadLine` with `bad_line` set, counted from 1, when a line is
-/// not a decision; nothing of such a file is used, as with the state log.
+/// not a decision, and `NothingToUndo` with it set to the undo's line when
+/// an undo has nothing left; nothing of such a file is used, as with the
+/// state log.
 pub fn parseFile(arena: Allocator, text: []const u8, bad_line: *usize) (Allocator.Error || error{ BadLine, NothingToUndo })![]const Command {
     var log: std.ArrayList(Command) = .empty;
     var lines = std.mem.splitScalar(u8, text, '\n');
     var number: usize = 0;
+    // Decisions in effect so far, as `effective` counts them.
+    var in_effect: usize = 0;
     while (lines.next()) |line| {
         number += 1;
         const c = command.parse(arena, line) catch |err| switch (err) {
@@ -144,16 +148,35 @@ pub fn parseFile(arena: Allocator, text: []const u8, bad_line: *usize) (Allocato
             bad_line.* = number;
             return error.BadLine;
         }
+        if (c == .undo) {
+            if (in_effect == 0) {
+                bad_line.* = number;
+                return error.NothingToUndo;
+            }
+            in_effect -= 1;
+        } else in_effect += 1;
         try log.append(arena, c);
     }
-    _ = effective(arena, log.items) catch |err| switch (err) {
-        error.NothingToUndo => {
-            bad_line.* = number;
-            return error.NothingToUndo;
-        },
-        else => |e| return e,
-    };
     return log.items;
+}
+
+/// Why a design file does not read, for `parseFile`'s error and line.
+pub fn problem(arena: Allocator, path: []const u8, text: []const u8, err: error{ BadLine, NothingToUndo }, line: usize) Allocator.Error![]const u8 {
+    return switch (err) {
+        error.BadLine => arena.print("{s} line {d} is not a decision: '{s}'", .{ path, line, lineAt(text, line) }),
+        error.NothingToUndo => arena.print("{s} line {d} is an undo with nothing left to undo", .{ path, line }),
+    };
+}
+
+/// Line `number` of `text`, counted from 1, trimmed.
+pub fn lineAt(text: []const u8, number: usize) []const u8 {
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    var n: usize = 0;
+    while (lines.next()) |line| {
+        n += 1;
+        if (n == number) return std.mem.trim(u8, line, " \t\r");
+    }
+    return "";
 }
 
 /// The first line of a new design file.
@@ -208,6 +231,11 @@ test "a design file names its bad line; a file's replay equals applying its line
     try testing.expectError(error.BadLine, parseFile(a, "goal rip\n", &bad));
     try testing.expectEqual(@as(usize, 1), bad);
     try testing.expectError(error.NothingToUndo, parseFile(a, "undo\n", &bad));
+    // The undo's own line, not the file's last.
+    try testing.expectError(error.NothingToUndo, parseFile(a, "goal rip 5\nundo\nundo\n# end\npass iron ore\n", &bad));
+    try testing.expectEqual(@as(usize, 3), bad);
+    try testing.expectEqualStrings("x.design line 3 is an undo with nothing left to undo", try problem(a, "x.design", "", error.NothingToUndo, bad));
+    try testing.expectEqualStrings("x.design line 2 is not a decision: 'camera top'", try problem(a, "x.design", "goal rip 5\n camera top \n", error.BadLine, 2));
 }
 
 test "random bytes never crash the design reader" {

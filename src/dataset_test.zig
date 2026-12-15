@@ -1654,3 +1654,173 @@ test "a session's recording replays to the same design, place, and camera" {
         try tmp.dir.readFileAlloc(testing.io, "two.design", a, .limited(1 << 16)),
     );
 }
+
+test "a pass made from the floor's own input reads whole after the floor is laid out again" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    var recording: std.Io.Writer.Allocating = .init(a);
+    s.startRecording(&recording.writer);
+    // As the window's P key makes it: the item's name in the scene's memory,
+    // which the decision lays out again.
+    const laid = s.view.laidFloor().?;
+    var k: usize = 0;
+    while (!std.ascii.eqlIgnoreCase(laid.inputs[k].item.name, "iron ore")) k += 1;
+    out.clearRetainingCapacity();
+    _ = try s.apply(a, .{ .pass = laid.inputs[k].item.name }, &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "logged pass Iron Ore: "));
+    try testing.expect(std.mem.endsWith(u8, recording.written(), "pass Iron Ore\n"));
+    try testing.expectEqualStrings("Iron Ore", s.design.passes[0]);
+}
+
+test "undo takes back this session's decisions only, unchanged ones included" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "rip.design", .data = "goal rip 5\npass iron ore\n" });
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .design, .design_path = "rip.design" }, &out.writer, a, &why);
+    defer s.deinit();
+    const said = struct {
+        fn line(session: *fac.session.Session, al: std.mem.Allocator, o: *std.Io.Writer.Allocating, text: []const u8) ![]const u8 {
+            o.clearRetainingCapacity();
+            _ = try session.applyLine(al, text, &o.writer);
+            return o.written();
+        }
+    };
+    try testing.expectEqualStrings("nothing of this session's to undo: an earlier decision comes out of rip.design when you remove its line\n", try said.line(&s, a, &out, "undo"));
+    try testing.expect(std.mem.startsWith(u8, try said.line(&s, a, &out, "in north"), "logged in north"));
+    try testing.expectEqualStrings("unchanged: the design already says so\n", try said.line(&s, a, &out, "pass iron ore"));
+    try testing.expectEqualStrings("undid pass iron ore: it had changed nothing\n", try said.line(&s, a, &out, "undo"));
+    try testing.expect(std.mem.startsWith(u8, try said.line(&s, a, &out, "undo"), "undid in north"));
+    try testing.expect(std.mem.startsWith(u8, try said.line(&s, a, &out, "undo"), "nothing of this session's to undo"));
+    try testing.expectEqualStrings("rip 5; pass iron ore", try s.design.summary(a));
+    try testing.expectEqualStrings("goal rip 5\npass iron ore\nin north\nundo\n", try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16)));
+}
+
+test "a recording with undos replays to the same design on the file it changed" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+    var recording: std.Io.Writer.Allocating = .init(a);
+    var first = try testSession(&in, "rip.design", &out.writer, a);
+    first.startRecording(&recording.writer);
+    try testing.expectEqual(@as(u8, 0), try first.runScript(&.{ "goal rip 5", "in north", "pass iron ore", "in north", "undo", "undo", "goal rip 10", "goal rip 5", "undo" }, "s.txt", &out.writer, &err.writer));
+    const want = try first.design.summary(a);
+    first.deinit();
+    try testing.expectEqualStrings("rip 10; in north", want);
+
+    var second = try testSession(&in, "rip.design", &out.writer, a);
+    defer second.deinit();
+    var lines: std.ArrayList([]const u8) = .empty;
+    var it = std.mem.splitScalar(u8, recording.written(), '\n');
+    while (it.next()) |line| try lines.append(a, line);
+    try testing.expectEqual(@as(u8, 0), try second.runScript(lines.items, "r.txt", &out.writer, &err.writer));
+    try testing.expectEqualStrings(want, try second.design.summary(a));
+}
+
+test "a decision keeps an edit made outside since the last look, and shows it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    // The file grows by a line no poll has seen, then the session decides.
+    const before = try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16));
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "rip.design", .data = try std.mem.concat(a, u8, &.{ before, "pass iron ore\n" }) });
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "in north", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "the design file changed: rip 5; pass iron ore;"));
+    try testing.expect(std.mem.find(u8, out.written(), "\nlogged in north") != null);
+    try testing.expectEqualStrings("rip 5; pass iron ore; in north", try s.design.summary(a));
+    const after = try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16));
+    try testing.expect(std.mem.endsWith(u8, after, "goal rip 5\npass iron ore\nin north\n"));
+    // The session's undo takes back its own line, and not the one written
+    // outside.
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "undo", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "undid in north"));
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "undo", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "nothing of this session's to undo"));
+    try testing.expectEqualStrings("rip 5; pass iron ore", try s.design.summary(a));
+
+    // A file that no longer reads is not appended to.
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "rip.design", .data = "goal rip 5\nfly away\n" });
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "out south", &out.writer);
+    try testing.expect(std.mem.endsWith(u8, out.written(), "not logged: rip.design line 2 is not a decision: 'fly away'; fix it first\n"));
+    try testing.expectEqualStrings("goal rip 5\nfly away\n", try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16)));
+}
+
+fn expectOrigin(origin: anytype, x: i32, y: i32) !void {
+    const o = origin orelse return error.TestExpectedOrigin;
+    try testing.expectEqual(x, o.x);
+    try testing.expectEqual(y, o.y);
+}
+
+test "a design shows its place on the map, else the state's origin, which save and show keep apart" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(@as(u8, 0), try in.fac().run(a, &.{ "state", "origin", "-60,000 / -212,000" }, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    try expectOrigin(s.view.origin, -60_000, -212_000);
+
+    _ = try s.applyLine(a, "place 0 / 0", &out.writer);
+    try expectOrigin(s.view.origin, 0, 0);
+    // A radius from another shell: the state's origin is still its own.
+    try testing.expectEqual(@as(u8, 0), try in.fac().run(a, &.{ "state", "radius", "500" }, &fac_out.writer, &fac_out.writer));
+    out.clearRetainingCapacity();
+    try s.poll(&out.writer);
+    try testing.expectEqualStrings("the state log changed: origin -60,000 / -212,000, radius 500 m\n", out.written());
+    try expectOrigin(s.view.origin, 0, 0);
+
+    // Undoing the place puts the state's origin back, so save changes nothing.
+    _ = try s.applyLine(a, "undo", &out.writer);
+    try expectOrigin(s.view.origin, -60_000, -212_000);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "save", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "unchanged"));
+}
+
+test "a map session opens on the state's origin" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(@as(u8, 0), try in.fac().run(a, &.{ "state", "origin", "-60,000 / -212,000" }, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    try testing.expect(std.mem.endsWith(u8, out.written(), "origin -60,000 / -212,000, radius 300 m; 'help' lists the commands\n"));
+}

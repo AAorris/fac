@@ -314,7 +314,7 @@ open the window: build `view/` (`cd view`, `zig build`), and run
 map (click to place), `C` to commit; each shows in the terminal as its
 line. `zig build shots` in `view/` runs `view/scripts/design.txt`.
 
-Cases: `map-script`, `map-script-json`, `map-script-bad-line`, `map-no-input`, `design-script`, `design-script-json`, `design-replay`, `design-bad-goal`, `design-script-missing`, `design-bad-file`, `design-flags`, `design-bad-side`, `design-record`, `design-ui-missing`, `state-commit-design`, `state-commit-design-elsewhere`, `state-commit-design-and-goals`
+Cases: `map-script`, `map-script-json`, `map-script-bad-line`, `map-script-bad-line-json`, `map-state-origin`, `map-no-input`, `design-script`, `design-script-json`, `design-replay`, `design-bad-goal`, `design-script-missing`, `design-undo-session`, `design-undo-place`, `design-bad-undo-file`, `design-bad-file`, `design-flags`, `design-bad-side`, `design-record`, `design-ui-missing`, `state-commit-design`, `state-commit-design-elsewhere`, `state-commit-design-bad-undo`, `state-commit-design-and-goals`
 
 Also tested by the session tests in `src/dataset_test.zig` (the watch, and
 a recording that replays to the same design, place, and camera) and

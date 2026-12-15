@@ -43,6 +43,9 @@ pub const Options = struct {
 /// What a file looked like when last read: a change to either is a change.
 const Stamp = struct { size: u64, mtime: std.Io.Timestamp };
 
+/// A decision this session made; `logged` is false when it changed nothing.
+const Undoable = struct { command: Command, logged: bool };
+
 pub const Session = struct {
     gpa: Allocator,
     io: std.Io,
@@ -66,9 +69,15 @@ pub const Session = struct {
     recorded: ?camera.Pose = null,
     /// The state log's and the design file's, as last read.
     stamps: [2]?Stamp = .{ null, null },
-    /// The origin the state log sets: in a design, the view shows the
-    /// design's place instead.
-    state_origin: ?map_point.MapPoint = null,
+    /// This session's decisions, latest last, each with whether it was
+    /// logged: `undo` takes back only these, so a recording replays alike
+    /// on the file it changed. Emptied when the file changes outside.
+    undoable: std.ArrayList(Undoable) = .empty,
+    /// The design file's line that does not read, when it changed outside
+    /// to one: the session keeps the design as it was and logs nothing.
+    file_bad: ?[]const u8 = null,
+    /// The script line that stopped `runScript`, as a sentence.
+    script_failure: ?[]const u8 = null,
 
     pub const Error = error{Refused};
 
@@ -92,23 +101,20 @@ pub const Session = struct {
         if (s.kind == .design) {
             const path = options.design_path.?; // `fac design` needs one
             const a = s.arena.allocator();
+            // The stamp first: a change made from here on is news.
+            s.stamps[1] = s.stampOf(path);
             const text = try s.readDesign(a);
             var bad: usize = 0;
             const log = design.parseFile(a, text, &bad) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.BadLine => {
-                    why.* = try scratch.print("{s} line {d} is not a decision: '{s}'. Fix or remove the line; 'help' in a session lists the decisions", .{ path, bad, lineAt(text, bad) });
-                    return error.Refused;
-                },
-                error.NothingToUndo => {
-                    why.* = try scratch.print("{s} has an undo with nothing left to undo, by line {d}", .{ path, bad });
+                error.BadLine, error.NothingToUndo => |e| {
+                    why.* = try scratch.print("{s}. Fix or remove the line; 'help' in a session lists the decisions", .{try design.problem(scratch, path, text, e, bad)});
                     return error.Refused;
                 },
             };
             try s.log.appendSlice(a, log);
             s.design = try design.replay(a, log);
-            s.state_origin = s.view.origin;
-            if (s.design.place) |p| s.view.setOrigin(p);
+            s.showOrigin();
             try s.view.setScene(.floor, try s.floorArgs(a));
             if (s.design.goal.len == 0) s.view.message = no_goal;
             try s.note(out, "opened", if (text.len == 0)
@@ -123,7 +129,7 @@ pub const Session = struct {
         } else {
             try s.note(out, "opened", try scratch.print("map: {d} nodes and well satellites; {s}; 'help' lists the commands", .{ s.view.data.map.nodes.len, try s.stateText(scratch) }));
         }
-        s.stamps = .{ s.stampOf(s.state_path), if (s.design_path) |p| s.stampOf(p) else null };
+        s.stamps[0] = s.stampOf(s.state_path);
         return s;
     }
 
@@ -145,7 +151,11 @@ pub const Session = struct {
     }
 
     /// Does one command and answers it on `out`.
-    pub fn apply(s: *Session, arena: Allocator, c: Command, out: *Writer) !View.Effect {
+    pub fn apply(s: *Session, arena: Allocator, given: Command, out: *Writer) !View.Effect {
+        // The window's commands can name what lives in the scene's memory,
+        // such as an input's item, which laying the floor out again frees:
+        // the answer and the recording read this line's own copy.
+        const c = try dupeCommand(arena, given);
         const recorded = !(c.movesCamera() or c == .click or c == .help or c == .show);
         if (recorded) try s.recordCamera();
         const effect = try s.applyNow(arena, c, out);
@@ -181,7 +191,6 @@ pub const Session = struct {
             .save => {
                 _ = try s.view.apply(c, out);
                 s.stamps[0] = s.stampOf(s.state_path);
-                s.state_origin = s.view.origin;
                 try s.say(out, c, std.mem.startsWith(u8, s.view.message, "logged") or std.mem.startsWith(u8, s.view.message, "unchanged"), s.view.message);
             },
             .scene => |scene| {
@@ -227,52 +236,95 @@ pub const Session = struct {
         defer scratch.deinit();
         const t = scratch.allocator();
         const a = s.arena.allocator();
+        // An edit made outside since the last look comes in first, so the
+        // line appended keeps it and the session shows it.
+        try s.reloadDesign(out);
+        if (s.file_bad) |problem| return s.say(out, c, false, try t.print("not logged: {s}; fix it first", .{problem}));
+        if (c == .undo) return s.undo(t, out);
         const kept = try dupeCommand(a, c);
         var trial: std.ArrayList(Command) = .empty;
         try trial.appendSlice(a, s.log.items);
         try trial.append(a, kept);
-        const next = design.replay(a, trial.items) catch |err| switch (err) {
-            error.NothingToUndo => return s.say(out, c, false, "nothing to undo"),
-            else => |e| return e,
-        };
-        if (c != .undo and next.eql(s.design)) return s.say(out, c, true, try t.print("unchanged: the design already says so", .{}));
-        if (next.goal.len > 0) {
-            var words: std.ArrayList([]const u8) = .empty;
-            try words.appendSlice(t, &.{ "layout", "floor" });
-            try words.appendSlice(t, try next.args(t));
-            const result = try s.view.runFac(t, words.items);
-            if (result.code != view_mod.exit_ok) return s.say(out, c, false, try t.print("not logged: {s}", .{view_mod.messageOf(t, result.stderr)}));
+        const next = try design.replay(a, trial.items); // the log read, and this is no undo
+        if (next.eql(s.design)) {
+            // Not logged, but still this session's: an undo after it takes
+            // it back, and changes nothing.
+            try s.undoable.append(a, .{ .command = kept, .logged = false });
+            return s.say(out, kept, true, "unchanged: the design already says so");
         }
-        const undone: ?Command = if (c == .undo) blk: {
-            const now = try design.effective(t, s.log.items);
-            break :blk now[now.len - 1];
-        } else null;
+        if (try s.refusal(t, next)) |why| return s.say(out, kept, false, why);
         s.log = trial;
         s.design = next;
         try s.appendDesign(kept);
+        try s.undoable.append(a, .{ .command = kept, .logged = true });
         try s.refreshScene();
         var line: Writer.Allocating = .init(t);
-        try command.format(undone orelse c, &line.writer);
-        const now = if (s.view.scene == .floor) try s.floorText(t) else try s.reachText(t);
-        try s.say(out, c, true, try t.print("{s} {s}: {s}", .{ if (undone != null) "undid" else "logged", line.written(), now }));
+        try command.format(kept, &line.writer);
+        try s.say(out, kept, true, try t.print("logged {s}: {s}", .{ line.written(), try s.nowText(t) }));
+    }
+
+    /// Takes back this session's latest decision: logs `undo` when that
+    /// decision was logged. A decision made before the session stays: its
+    /// line comes out of the file, so a recording replays alike on the file
+    /// it changed.
+    fn undo(s: *Session, t: Allocator, out: *Writer) !void {
+        const c: Command = .undo;
+        const last = s.undoable.pop() orelse return s.say(out, c, false, try t.print("nothing of this session's to undo: an earlier decision comes out of {s} when you remove its line", .{s.design_path.?}));
+        var line: Writer.Allocating = .init(t);
+        try command.format(last.command, &line.writer);
+        if (!last.logged) return s.say(out, c, true, try t.print("undid {s}: it had changed nothing", .{line.written()}));
+        const a = s.arena.allocator();
+        var trial: std.ArrayList(Command) = .empty;
+        try trial.appendSlice(a, s.log.items);
+        try trial.append(a, .undo);
+        // The session's logged decisions are still in effect: an edit made
+        // outside empties `undoable`.
+        const next = try design.replay(a, trial.items);
+        if (try s.refusal(t, next)) |why| {
+            try s.undoable.append(a, last);
+            return s.say(out, c, false, why);
+        }
+        s.log = trial;
+        s.design = next;
+        try s.appendDesign(.undo);
+        try s.refreshScene();
+        try s.say(out, c, true, try t.print("undid {s}: {s}", .{ line.written(), try s.nowText(t) }));
+    }
+
+    /// Why fac does not lay `next` out, as the answer to a decision; null
+    /// when it does, or has no goal yet to lay out.
+    fn refusal(s: *Session, t: Allocator, next: Design) !?[]const u8 {
+        if (next.goal.len == 0) return null;
+        var words: std.ArrayList([]const u8) = .empty;
+        try words.appendSlice(t, &.{ "layout", "floor" });
+        try words.appendSlice(t, try next.args(t));
+        const result = try s.view.runFac(t, words.items);
+        if (result.code == view_mod.exit_ok) return null;
+        return try t.print("not logged: {s}", .{view_mod.messageOf(t, result.stderr)});
+    }
+
+    /// What a decision leaves: the floor, or on the map what is in reach.
+    fn nowText(s: *Session, t: Allocator) ![]const u8 {
+        return if (s.view.scene == .floor) s.floorText(t) else s.reachText(t);
     }
 
     /// Reads the state's origin and radius again; a design's place stays
     /// on the map.
     fn loadState(s: *Session) !void {
         try s.view.loadState();
-        s.state_origin = s.view.origin;
-        if (s.kind == .design) {
-            if (s.design.place) |p| s.view.setOrigin(p);
-        }
+        s.showOrigin();
+    }
+
+    /// In a design, the map shows its place, or the state's origin when it
+    /// has none: an undone place does not linger to be saved.
+    fn showOrigin(s: *Session) void {
+        if (s.kind == .design) s.view.setOrigin(s.design.place orelse s.view.state_origin);
     }
 
     /// Lays the design's floor out again, the camera where it is, and puts
     /// its place on the map.
     fn refreshScene(s: *Session) !void {
-        if (s.kind == .design) {
-            if (s.design.place) |p| s.view.setOrigin(p);
-        }
+        s.showOrigin();
         if (s.view.scene != .floor) return;
         // The view's own floor words are in the scene's memory, which laying
         // out again resets: copy them first.
@@ -332,20 +384,37 @@ pub const Session = struct {
             try s.refreshScene();
             try s.note(out, "state_changed", try t.print("the state log changed: {s}", .{try s.stateText(t)}));
         }
+        try s.reloadDesign(out);
+    }
+
+    /// Reads the design file again when it changed since the session last
+    /// read or wrote it, shows it, and says so on `out`. A file that no
+    /// longer reads keeps the design as it was, with `file_bad` set.
+    fn reloadDesign(s: *Session, out: *Writer) !void {
         const path = s.design_path orelse return;
         const design_now = s.stampOf(path);
         if (std.meta.eql(design_now, s.stamps[1])) return;
         s.stamps[1] = design_now;
+        var scratch: std.heap.ArenaAllocator = .init(s.gpa);
+        defer scratch.deinit();
+        const t = scratch.allocator();
         const a = s.arena.allocator();
         const text = try s.readDesign(a);
         var bad: usize = 0;
         const log = design.parseFile(a, text, &bad) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return s.note(out, "design_changed", try t.print("the design file changed, but line {d} is not a decision: kept the design as it was", .{bad})),
+            error.BadLine, error.NothingToUndo => |e| {
+                s.file_bad = try design.problem(a, path, text, e, bad);
+                return s.note(out, "design_changed", try t.print("the design file changed, but {s}: kept the design as it was", .{s.file_bad.?}));
+            },
         };
+        s.file_bad = null;
         s.log = .empty;
         try s.log.appendSlice(a, log);
         s.design = try design.replay(a, log);
+        // What this session decided may be gone or moved: undo takes back
+        // only what it can still name.
+        s.undoable.clearRetainingCapacity();
         try s.refreshScene();
         try s.note(out, "design_changed", try t.print("the design file changed: {s}; {s}", .{ try s.design.summary(t), try s.floorText(t) }));
     }
@@ -396,8 +465,8 @@ pub const Session = struct {
     }
 
     /// Runs a script with no window: frames pass as fast as they go, and
-    /// a shot says it needs the window. Exit 2, the line named on `err`,
-    /// when a line does not read.
+    /// a shot says it needs the window. Exit 2 when a line does not read,
+    /// with `script_failure` naming it, and on `err` as text unless `json`.
     pub fn runScript(s: *Session, lines: []const []const u8, name: []const u8, out: *Writer, err: *Writer) !u8 {
         var arena: std.heap.ArenaAllocator = .init(s.gpa);
         defer arena.deinit();
@@ -411,7 +480,10 @@ pub const Session = struct {
                         error.Invalid => "that does not read",
                         else => "size opens the window, so it is the first command or not there",
                     };
-                    try err.print("{s} line {d}: {s}: '{s}'\n", .{ name, runner.failed_line, why, std.mem.trim(u8, lines[runner.failed_line - 1], " \t\r") });
+                    const problem = try std.fmt.allocPrint(s.arena.allocator(), "{s} line {d}: {s}: '{s}'", .{ name, runner.failed_line, why, std.mem.trim(u8, lines[runner.failed_line - 1], " \t\r") });
+                    // With --json the caller writes it as fac's failure object.
+                    s.script_failure = problem;
+                    if (!s.json) try err.print("{s}\n", .{problem});
                     return 2;
                 },
                 else => |other| return other,
@@ -461,7 +533,7 @@ pub const Session = struct {
     }
 
     fn stateText(s: *Session, arena: Allocator) ![]const u8 {
-        const origin = if (s.state_origin) |o| try arena.print("{f}", .{o}) else "none";
+        const origin = if (s.view.state_origin) |o| try arena.print("{f}", .{o}) else "none";
         return arena.print("origin {s}, radius {f} m", .{ origin, try map_point.cmToMeters(s.view.radius_cm) });
     }
 
@@ -598,7 +670,7 @@ pub const help_text =
     \\  byproduct <item>=<picks>  recycle, export, store, sink, joined by +
     \\  in <side> / out <side>    north, east, south, or west
     \\  place <x> / <y>           where the factory stands; a click on the map
-    \\  undo                      cancel the latest decision
+    \\  undo                      take back this session's latest decision
     \\Your state, through 'fac state':
     \\  origin <x> / <y>          set the origin, as a click on the map does (fac map)
     \\  radius <m>                how far nodes may be
@@ -611,6 +683,21 @@ pub const help_text =
     \\  settle | wait <n> | shot <file.png> | dump | size <w> <h>
     \\  show, help, quit
 ;
+
+/// Writes a space, then `word` as a shell reads it back: in single quotes
+/// when it holds a space, a quote, or another character a shell treats
+/// specially, each `'` inside as `'\''`.
+pub fn writeShellWord(w: *Writer, word: []const u8) Writer.Error!void {
+    const plain = word.len > 0 and for (word) |ch| {
+        if (!(std.ascii.isAlphanumeric(ch) or std.mem.findScalar(u8, "-_./,:=+@%", ch) != null)) break false;
+    } else true;
+    if (plain) return w.print(" {s}", .{word});
+    try w.writeAll(" '");
+    for (word) |ch| {
+        if (ch == '\'') try w.writeAll("'\\''") else try w.writeByte(ch);
+    }
+    try w.writeByte('\'');
+}
 
 /// A command with its words copied into `arena`, to keep past the line.
 fn dupeCommand(arena: Allocator, c: Command) Allocator.Error!Command {
@@ -633,14 +720,11 @@ fn dupeWords(arena: Allocator, words: []const []const u8) Allocator.Error![]cons
     return copy;
 }
 
-fn lineAt(text: []const u8, number: usize) []const u8 {
-    var lines = std.mem.splitScalar(u8, text, '\n');
-    var n: usize = 0;
-    while (lines.next()) |line| {
-        n += 1;
-        if (n == number) return std.mem.trim(u8, line, " \t\r");
-    }
-    return "";
+test "a recorded header's words read back in a shell" {
+    var buffer: [128]u8 = undefined;
+    var w: Writer = .fixed(&buffer);
+    for ([_][]const u8{ "design", "x.design", "rip", "5", "--pass", "iron ore", "it's", "" }) |word| try writeShellWord(&w, word);
+    try std.testing.expectEqualStrings(" design x.design rip 5 --pass 'iron ore' 'it'\\''s' ''", w.buffered());
 }
 
 test {

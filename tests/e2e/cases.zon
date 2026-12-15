@@ -399,6 +399,11 @@
     .{ .name = "design-replay", .files = .{ .{ .name = "rip.design", .data = "# my rip floor\ngoal rip 5\npass iron ore\nin north\nundo\n" }, .{ .name = "s.txt", .data = "show\n" } }, .args = .{ "design", "rip.design", "--script", "s.txt" } },
     .{ .name = "design-bad-goal", .files = .{.{ .name = "s.txt", .data = "goal zzz 5\nshow\n" }}, .args = .{ "design", "x.design", "--script", "s.txt" } },
     .{ .name = "design-script-missing", .args = .{ "design", "rip.design", "rip", "5", "--script", "s.txt" } },
+    .{ .name = "map-script-bad-line-json", .files = .{.{ .name = "m.txt", .data = "radius 400\nfly away\nsave\n" }}, .args = .{ "map", "--script", "m.txt", "--json" } },
+    .{ .name = "map-state-origin", .files = .{.{ .name = "m.txt", .data = "show\n" }}, .setup = .{.{ "state", "origin", "-60,000 / -212,000" }}, .args = .{ "map", "--script", "m.txt" } },
+    .{ .name = "design-undo-session", .files = .{ .{ .name = "rip.design", .data = "goal rip 5\npass iron ore\n" }, .{ .name = "s.txt", .data = "undo\nin north\npass iron ore\nundo\nundo\nundo\nshow\n" } }, .args = .{ "design", "rip.design", "--script", "s.txt" } },
+    .{ .name = "design-undo-place", .files = .{ .{ .name = "rip.design", .data = "goal rip 5\n" }, .{ .name = "s.txt", .data = "place 0 / 0\nundo\nsave\nshow\n" } }, .setup = .{.{ "state", "origin", "-60,000 / -212,000" }}, .args = .{ "design", "rip.design", "--script", "s.txt" } },
+    .{ .name = "design-bad-undo-file", .files = .{.{ .name = "x.design", .data = "goal rip 5\nundo\nundo\npass iron ore\n" }}, .args = .{ "design", "x.design" } },
     .{ .name = "design-bad-file", .files = .{.{ .name = "x.design", .data = "goal rip 5\nfly away\n" }}, .args = .{ "design", "x.design" } },
     .{ .name = "design-flags", .args = .{ "design", "rip.design", "rip", "5", "--export", "water", "--byproduct", "Iron Ore=recycle", "--in", "north", "--out", "south" } },
     .{ .name = "design-bad-side", .args = .{ "design", "rip.design", "rip", "5", "--in", "up" } },
@@ -406,6 +411,7 @@
     .{ .name = "design-ui-missing", .args = .{ "design", "rip.design", "rip", "5", "--ui" } },
     .{ .name = "state-commit-design", .files = .{.{ .name = "rip.design", .data = "goal rip 5\npass iron ore\nplace -60,000 / -212,000\n" }}, .setup = .{ .{ "state", "origin", "-60,000 / -212,000" }, .{ "state", "radius", "400" } }, .args = .{ "state", "commit", "--design", "rip.design" } },
     .{ .name = "state-commit-design-elsewhere", .files = .{.{ .name = "rip.design", .data = "goal rip 5\nplace 0 / 0\n" }}, .setup = .{.{ "state", "origin", "-60,000 / -212,000" }}, .args = .{ "state", "commit", "--design", "rip.design", "--json" } },
+    .{ .name = "state-commit-design-bad-undo", .files = .{.{ .name = "x.design", .data = "goal rip 5\nundo\nundo\npass iron ore\n" }}, .args = .{ "state", "commit", "--design", "x.design" } },
     .{ .name = "state-commit-design-and-goals", .files = .{.{ .name = "rip.design", .data = "goal rip 5\n" }}, .args = .{ "state", "commit", "rip", "5", "--design", "rip.design" } },
 
     // A playthrough, as README.md's quick start and the play skill

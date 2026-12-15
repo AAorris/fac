@@ -1028,13 +1028,21 @@ decisions made after it. You may write or edit the file yourself.
 | `byproduct <item>=<picks>` | `--byproduct` |
 | `in <side>` / `out <side>` | `--in` / `--out`: north, east, south, or west |
 | `place <x> / <y>` | Where the factory stands: a click on the map in a design |
-| `undo` | Cancel the latest decision still in effect |
+| `undo` | In the file, cancel the latest decision still in effect; in a session, take back that session's latest decision |
 
 A decision is logged only when `fac layout floor` takes the design with
 it (else `ok` is false and the message is fac's, after `not logged:`) and
-it changes the design (else `unchanged: ...`). The answer names the line
-and the floor after it: `logged pass iron ore: 110 x 36 m, 5 blocks, 8
-belts, 1 crossing; fits your state`.
+it changes the design (else `unchanged: ...`). A session's `undo` takes
+back its own latest decision only, an unchanged one too (then it logs
+nothing, answering `it had changed nothing`), so a recording replays to
+the same design on the file it changed. A decision from before the
+session comes out of the file when you remove its line; with none of its
+own left, the session answers `nothing of this session's to undo`. An edit
+to the file made outside the session is read in before the next decision,
+and the session's earlier decisions are then no longer its to undo; a file
+that no longer reads gets no decision (`not logged: ... fix it first`).
+The answer names the line and the floor after it: `logged pass iron ore:
+110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state`.
 
 A session also takes every fac-view command (below) and these:
 
@@ -1061,7 +1069,8 @@ design, place, and camera. `show` and `help` are not written.
 
 A script that cannot be read fails before the session opens, exit 1:
 `fac: cannot read s.txt: FileNotFound`, and nothing on stdout.
-A bad script line stops it: stderr names the line, exit 2. A line typed at
+A bad script line stops it: stderr names the line, exit 2; with `--json`,
+stderr holds the failure object, `error: "usage"`. A line typed at
 the terminal that does not read is answered, and the session goes on. A
 design file that does not read fails the session, exit 1, naming the line.
 

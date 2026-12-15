@@ -1,0 +1,15 @@
+--- file x.design
+goal rip 5
+undo
+undo
+pass iron ore
+$ fac design x.design
+exit: 1
+--- stdout
+--- stderr
+fac: x.design line 3 is an undo with nothing left to undo. Fix or remove the line; 'help' in a session lists the decisions
+--- file x.design
+goal rip 5
+undo
+undo
+pass iron ore

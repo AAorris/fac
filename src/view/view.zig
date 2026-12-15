@@ -73,6 +73,9 @@ pub const View = struct {
     camera: Camera,
     /// The factory's origin on the map, in whole centimeters.
     origin: ?map_point.MapPoint = null,
+    /// The origin the state log sets, as last read: `origin` can hold one
+    /// typed or clicked since, or a design's place.
+    state_origin: ?map_point.MapPoint = null,
     radius_cm: u32 = default_radius_cm,
     /// By node in `data.map.nodes`: within the radius of the origin.
     in_reach: []bool,
@@ -134,7 +137,8 @@ pub const View = struct {
             v.message = "fac state show gave JSON the view cannot read";
             return;
         };
-        if (shown.origin) |o| v.origin = .{ .x = o.x, .y = o.y };
+        v.state_origin = if (shown.origin) |o| .{ .x = o.x, .y = o.y } else null;
+        if (v.state_origin) |o| v.origin = o;
         // A radius the view cannot read keeps the default; the origin
         // still lights its nodes.
         if (shown.radius_m_fraction) |text| radius: {
@@ -491,6 +495,7 @@ pub const View = struct {
         const meters = try a.print("{f}", .{try map_point.cmToMeters(v.radius_cm)});
         for ([_][2][]const u8{ .{ "origin", point }, .{ "radius", meters } }) |event| {
             const result = try v.runFac(a, &.{ "state", event[0], event[1] });
+            if (result.code == exit_ok and std.mem.eql(u8, event[0], "origin")) v.state_origin = o;
             const text = if (result.code == exit_ok) try loggedOf(a, result.stdout) else messageOf(a, result.stderr);
             if (said.items.len > 0) try said.appendSlice(a, "; ");
             try said.appendSlice(a, text);
