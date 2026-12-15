@@ -426,7 +426,12 @@ from them, and `fac layout` to show them (`src/space/`).
   sides, and one trunk out of the middle of its input side, a lane per
   mined resource, with the plan's nodes joined to their lanes by straight
   spurs), laid out by fac as if the player stood at the place
-  (`--origin` on `plan` and `layout floor`). Not yet: recipes and
+  (`--origin` on `plan` and `layout floor`). A factory's transport line:
+  `--toward` runs it from the origin toward a point, and the radius
+  reaches from that line, not the origin alone (a capsule; a circle is the
+  line of one point), so fac picks nodes along it, the nearest the line
+  first among nodes alike, exactly (`Position.lineDistanceSquared`), and
+  suggests the radius of the line that covers the demand. Not yet: recipes and
   alternates as decisions, nudging the ghost, a bus that routes around
   the box, and a shared session (`--listen`).
 

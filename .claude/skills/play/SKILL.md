@@ -238,6 +238,11 @@ nodes twice.
    and what the first spends (power, nodes) stays spent. To build more of
    a factory, go back to its place first (`fac state show` lists each
    factory's place to copy), then plan, commit, or log `--part` there.
+   When the player names a direction for the factory's transport line
+   ("a belt out east toward the pure iron"), plan with `--toward "<x> /
+   <y>"`: fac then picks nodes along that line, within the radius of it,
+   and gives each node's spur (`line_m`), so the build is one line with
+   short spurs rather than a belt to each node.
 2. **Plan** the goal (section 2) and give the build list (section 3).
 3. **Commit** the plan they chose: `fac state commit rip 5 --json` (or
    several goals: `rip 5 rotor 4`). fac plans it under the state as it

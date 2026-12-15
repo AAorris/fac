@@ -417,6 +417,7 @@ const Flag = enum {
     near,
     within,
     origin,
+    toward,
     state,
     at,
     part,
@@ -436,7 +437,7 @@ const Flag = enum {
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .origin, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .design, .script, .record => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .origin, .toward, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .design, .script, .record => true,
             .json, .alternate, .ui => false,
         };
     }
@@ -453,7 +454,7 @@ const Flag = enum {
             .json, .alternate, .ui => null,
             .design, .script, .record => "<file>",
             .machine, .produces, .consumes, .resource => "<name or key>",
-            .near, .origin => "\"<x> / <y>\"",
+            .near, .origin, .toward => "\"<x> / <y>\"",
             .within => "<meters>",
             .state => "<path>",
             .at => "<n>",
@@ -481,6 +482,7 @@ const Flag = enum {
             .near => "only those near this map position, nearest first",
             .within => "the radius for --near (default 300)",
             .origin => "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place",
+            .toward => "run the factory's transport line from your origin toward this map position, logging nothing: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first",
             .state => "the log to use (default " ++ default_state_path ++ ")",
             .at => "replay only the first n events",
             .part => "log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more",
@@ -516,7 +518,7 @@ const Spec = struct {
 };
 
 const specs = [_]Spec{
-    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .@"export", .byproduct, .pass }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
+    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .toward, .@"export", .byproduct, .pass }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
     .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json}, .example = "fac items --json" },
     .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
     .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
@@ -529,7 +531,7 @@ const specs = [_]Spec{
     .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
     .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
     .{ .command = .layout_pair, .usage = "layout pair <machine> <n>", .summary = "Lay out two rows of n machines facing each other across an aisle", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .aisle, .floors }, .example = "fac layout pair assembler 6 --aisle 4 --json" },
-    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .in, .out, .@"export", .byproduct, .pass }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
+    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .toward, .in, .out, .@"export", .byproduct, .pass }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
     .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
     .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
     .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
@@ -766,6 +768,9 @@ const Parsed = struct {
     /// `--origin`, and read: where to plan as if the player stood.
     origin: ?[]const u8 = null,
     origin_point: ?MapPoint = null,
+    /// `--toward`, and read: which way the factory's line runs.
+    toward: ?[]const u8 = null,
+    toward_point: ?MapPoint = null,
     /// `near` and `within`, read: a map point in centimeters, and a radius.
     center: ?catalog.Position = null,
     radius_cm: u64 = default_radius_m * catalog.Position.cm_per_meter,
@@ -1049,6 +1054,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             .near => setValue(&parsed.near, value.?),
             .within => setValue(&parsed.within, value.?),
             .origin => setValue(&parsed.origin, value.?),
+            .toward => setValue(&parsed.toward, value.?),
             .state => setValue(&parsed.state_file, value.?),
             .at => setValue(&parsed.at, value.?),
             .part => repeatable: {
@@ -1160,6 +1166,12 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     if (parsed.origin) |text| {
         parsed.origin_point = MapPoint.parse(text) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = "--origin", .value = text, .expected = "a map position as the map shows it, such as \"-249,899 / -190,381\"" } };
+            return error.Usage;
+        };
+    }
+    if (parsed.toward) |text| {
+        parsed.toward_point = MapPoint.parse(text) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--toward", .value = text, .expected = "a map position as the map shows it, such as \"-249,899 / -190,381\"" } };
             return error.Usage;
         };
     }
@@ -2712,6 +2724,9 @@ const PlanSnapshot = struct {
         belt: ?u8,
         pipe: ?u8,
         origin: ?MapPoint,
+        /// Which way the factory's line runs from the origin (`--toward`):
+        /// the radius reaches from that line. Null without one.
+        toward: ?MapPoint,
         radius_m: ?Rational,
         claimed: usize,
         unlocked: usize,
@@ -2954,6 +2969,9 @@ const PlanSnapshot = struct {
         /// From the origin, rounded down to the centimeter; null without
         /// an origin.
         distance_m: ?Rational,
+        /// From the factory's line (`--toward`), the spur a belt runs to
+        /// join it, rounded down to the centimeter; null without a line.
+        line_m: ?Rational = null,
         /// What the extractor yields here at 100% clock.
         per_minute: Rational,
     };
@@ -3007,6 +3025,7 @@ const PlanSnapshot = struct {
             if (st.belt) |mk| try parts.append(out.arena, try out.arena.print("belt Mk {d}", .{mk}));
             if (st.pipe) |mk| try parts.append(out.arena, try out.arena.print("pipe Mk {d}", .{mk}));
             if (st.origin) |o| try parts.append(out.arena, try out.arena.print("origin {f}", .{o}));
+            if (st.toward) |t| try parts.append(out.arena, try out.arena.print("toward {f}", .{t}));
             if (st.radius_m) |r| try parts.append(out.arena, try out.arena.print("radius {f} m", .{r}));
             if (st.claimed > 0) try parts.append(out.arena, try out.arena.print("{f}", .{count(st.claimed, "claimed node")}));
             if (st.unlocked > 0) try parts.append(out.arena, try out.arena.print("{f}", .{count(st.unlocked, "unlocked alternate")}));
@@ -3161,14 +3180,18 @@ const PlanSnapshot = struct {
                 if (e.nodes.len == 0) continue;
                 var nodes = try out.table(null);
                 for (e.nodes) |node| {
-                    try nodes.row(&.{
+                    var cells: std.ArrayList([]const u8) = .empty;
+                    try cells.appendSlice(out.arena, &.{
                         @tagName(node.purity),
                         try out.number(node.per_minute),
                         try out.arena.print("{f}", .{MapPoint{ .x = node.position.x, .y = node.position.y }}),
                         if (node.distance_m) |d| try out.arena.print("{f} m", .{d}) else "",
-                        if (node.claimed) "claimed" else "",
-                        node.id,
                     });
+                    // Every node of a plan has a line or none: the column
+                    // is there only with one.
+                    if (node.line_m) |d| try cells.append(out.arena, try out.arena.print("{f} m off the line", .{d}));
+                    try cells.appendSlice(out.arena, &.{ if (node.claimed) "claimed" else "", node.id });
+                    try nodes.row(cells.items);
                 }
                 try nodes.finish();
             }
@@ -3325,13 +3348,16 @@ const PlanSnapshot = struct {
             }
             var nodes = try out.table(null);
             for (row.claim) |node| {
-                try nodes.row(&.{
+                var cells: std.ArrayList([]const u8) = .empty;
+                try cells.appendSlice(out.arena, &.{
                     try out.arena.print("  {t}", .{node.purity}),
                     try out.number(node.per_minute),
                     try out.arena.print("{f}", .{MapPoint{ .x = node.position.x, .y = node.position.y }}),
                     try out.arena.print("{f} m", .{node.distance_m.?}),
-                    node.id,
                 });
+                if (node.line_m) |d| try cells.append(out.arena, try out.arena.print("{f} m off the line", .{d}));
+                try cells.append(out.arena, node.id);
+                try nodes.row(cells.items);
             }
             try nodes.finish();
         }
@@ -5181,7 +5207,9 @@ const Session = struct {
         // `--origin` plans as if the player stood there: an origin event
         // after the log's own, which is never written.
         const events = if (parsed.origin_point) |point| try std.mem.concat(arena, state.Event, &.{ log.events, &.{.{ .origin = point }} }) else log.events;
-        const now = try state.replay(arena, events);
+        var now = try state.replay(arena, events);
+        // `--toward` runs the factory's line that way, for this plan only.
+        if (parsed.toward_point) |point| now.toward = point;
         const flagged = try session.picking(try session.defaultRule() orelse return .{ .exit = exit_failed }, parsed.byproducts, parsed.passes) orelse return .{ .exit = exit_failed };
         const too_big = tooBig(parsed);
         // Committed plans of other goals hold their power and nodes; with
@@ -5670,6 +5698,8 @@ const Session = struct {
         };
 
         const origin: ?catalog.Position = if (now.origin) |o| .{ .x = o.x, .y = o.y, .z = 0 } else null;
+        // A line runs from the origin: without one, `--toward` has none.
+        const on_line = origin != null and now.toward != null;
         const extraction = try arena.alloc(PlanSnapshot.ExtractionRow, p.extraction.len);
         const raw = try arena.alloc(ItemFlow, p.extraction.len);
         var passed: std.ArrayList(ItemFlow) = .empty;
@@ -5677,7 +5707,7 @@ const Session = struct {
         var assumed = false;
         for (p.extraction, extraction, raw) |e, *row, *total| {
             const resource = c.items[e.resource];
-            const nodes = try session.nodeRows(e.nodes, origin);
+            const nodes = try session.nodeRows(e.nodes, origin, on_line);
             row.* = .{
                 .resource = .of(resource),
                 .unit = resource.form.unit(),
@@ -5715,7 +5745,7 @@ const Session = struct {
                 .available = lifted.available,
                 .map_per_minute = lifted.map_per_minute,
                 .radius_m = if (lifted.radius) |cm| try cmToMeters(cm) else null,
-                .claim = try session.nodeRows(lifted.claim, origin),
+                .claim = try session.nodeRows(lifted.claim, origin, on_line),
             };
         }
 
@@ -5796,6 +5826,10 @@ const Session = struct {
         } else if (now.origin == null and now.radius != null) {
             try notes.append(arena, "Your state sets a radius but no origin, so nodes are not limited to a reach.");
         }
+        if (now.toward) |t| try notes.append(arena, if (now.origin) |o|
+            try arena.print("The factory's line runs from {f} toward {f}: nodes within the radius of the line are in reach, and among nodes alike the nearest the line go first.", .{ o, t })
+        else
+            "--toward runs the factory's line from your origin, which your state does not set ('fac state origin' or --origin), so there is no line.");
         if (assumed) try notes.append(arena, "Without an origin and a radius, extractors are counted on the map's richest nodes, of your choice; " ++
             "'fac state origin' and 'fac state radius' plan on the real nodes near you.");
         if (wells) try notes.append(arena, "Resource Well Extractors draw 0 MW in the game data; " ++
@@ -5907,6 +5941,7 @@ const Session = struct {
                 .belt = now.belt,
                 .pipe = now.pipe,
                 .origin = now.origin,
+                .toward = now.toward,
                 .radius_m = if (now.radius) |cm| try cmToMeters(cm) else null,
                 .claimed = now.claimed.len,
                 .unlocked = now.unlocked.len,
@@ -6039,7 +6074,7 @@ const Session = struct {
         return limits;
     }
 
-    fn nodeRows(session: Session, used: []const plan.UsedNode, origin: ?catalog.Position) Error![]const PlanSnapshot.NodeRow {
+    fn nodeRows(session: Session, used: []const plan.UsedNode, origin: ?catalog.Position, line: bool) Error![]const PlanSnapshot.NodeRow {
         const rows = try session.ctx.arena.alloc(PlanSnapshot.NodeRow, used.len);
         for (used, rows) |u, *row| {
             const node = session.map.nodes[u.node];
@@ -6049,6 +6084,7 @@ const Session = struct {
                 .claimed = u.claimed,
                 .position = Point.of(node.position),
                 .distance_m = if (origin) |o| try cmToMeters(@intCast(std.math.sqrt(node.position.horizontalDistanceSquared(o)))) else null,
+                .line_m = if (line) try cmToMeters(@intCast(u.reach_distance.?.floorCm())) else null,
                 .per_minute = u.per_minute,
             };
         }
@@ -7313,7 +7349,7 @@ fn snapshotForTest(per_minute: Rational, total: Rational, fits: bool, given: Pla
         .unit = "items",
         .per_minute = per_minute,
         .goals = &flow.goals,
-        .state = .{ .path = "fac.state", .exists = false, .events = 0, .tier = null, .power_mw = null, .belt = null, .pipe = null, .origin = null, .radius_m = null, .claimed = 0, .unlocked = 0, .built = 0, .built_power_mw = .zero, .built_nodes = 0, .committed = 0, .held_power_mw = .zero, .held_nodes = 0 },
+        .state = .{ .path = "fac.state", .exists = false, .events = 0, .tier = null, .power_mw = null, .belt = null, .pipe = null, .origin = null, .toward = null, .radius_m = null, .claimed = 0, .unlocked = 0, .built = 0, .built_power_mw = .zero, .built_nodes = 0, .committed = 0, .held_power_mw = .zero, .held_nodes = 0 },
         .fits = fits,
         .limits = &.{},
         .suggestions = suggestions,

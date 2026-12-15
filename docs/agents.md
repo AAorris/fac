@@ -664,8 +664,10 @@ Fields, from real runs:
   nodes, assumed_nodes}]`: each raw resource, with the slowest
   extractor that works it, whatever the tier. `site` is `water`,
   `node`, or `well`. `nodes: [{id, purity, claimed, position, distance_m,
-  per_minute}]` are the real nodes the plan stands on, richest first, then
-  claimed, then nearest. With no reach to pick from (no origin and radius),
+  line_m, per_minute}]` are the real nodes the plan stands on, richest
+  first, then claimed, then nearest (the line, with `--toward`; then the
+  origin). `line_m` is the spur from the factory's line, rounded down to
+  the centimeter, or `null` without a line. With no reach to pick from (no origin and radius),
   `assumed_nodes: {impure, normal, pure}` counts the extractors placed on
   the map's other nodes, richest first and never more than the map has,
   for the player to pick.
@@ -713,6 +715,17 @@ Fields, from real runs:
   plan's `state.origin` and its extraction nodes are those of that place.
   A value that is not a map position is a usage error, exit 2. fac-view
   asks this of every factory it draws on the map.
+- `--toward "<x> / <y>"` (on `plan` and `layout floor`): run the factory's
+  transport line from the origin toward this map position, for this call
+  only. The reach is then every node within the state's radius of the
+  line (the segment from origin to toward), not of the origin alone: a
+  capsule, of which a circle is the line of one point. Among nodes of the
+  same purity and claim, the nearest the line go first. `state.toward`
+  echoes it, each node gains `line_m`, and the radius suggestion
+  (`suggestions.radius_m`) is the least radius of the line that covers the
+  demand. With no origin (none logged and no `--origin`) there is no line,
+  and a note says so; a value that is not a map position is a usage
+  error, exit 2.
 - `choices_from_log`: whether picks, passes, or sides came from the
   factory's line in the log (`fac state commit` or `fac state built` with
   the same goals at the same origin keep them); a note names them. A

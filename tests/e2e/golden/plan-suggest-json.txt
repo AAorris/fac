@@ -101,6 +101,8 @@ exit: 1
             },
             "distance_m": 841.21,
             "distance_m_fraction": "84121/100",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           },
@@ -115,6 +117,8 @@ exit: 1
             },
             "distance_m": 867.82,
             "distance_m_fraction": "43391/50",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           }
@@ -150,6 +154,8 @@ exit: 1
             },
             "distance_m": 801.39,
             "distance_m_fraction": "80139/100",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           }
@@ -208,6 +214,7 @@ exit: 1
         "x": -104000,
         "y": -203000
       },
+      "toward": null,
       "radius_m": 800,
       "radius_m_fraction": "800",
       "claimed": 0,
@@ -328,6 +335,8 @@ exit: 1
               },
               "distance_m": 841.21,
               "distance_m_fraction": "84121/100",
+              "line_m": null,
+              "line_m_fraction": null,
               "per_minute": 120,
               "per_minute_fraction": "120"
             },
@@ -342,6 +351,8 @@ exit: 1
               },
               "distance_m": 867.82,
               "distance_m_fraction": "43391/50",
+              "line_m": null,
+              "line_m_fraction": null,
               "per_minute": 120,
               "per_minute_fraction": "120"
             }
@@ -377,6 +388,8 @@ exit: 1
               },
               "distance_m": 801.39,
               "distance_m_fraction": "80139/100",
+              "line_m": null,
+              "line_m_fraction": null,
               "per_minute": 120,
               "per_minute_fraction": "120"
             }
@@ -1602,6 +1615,8 @@ exit: 1
             },
             "distance_m": 563.48,
             "distance_m_fraction": "14087/25",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           },
@@ -1616,6 +1631,8 @@ exit: 1
             },
             "distance_m": 626.94,
             "distance_m_fraction": "31347/50",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           },
@@ -1630,6 +1647,8 @@ exit: 1
             },
             "distance_m": 724.56,
             "distance_m_fraction": "18114/25",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           }
@@ -1678,6 +1697,8 @@ exit: 1
             },
             "distance_m": 681.66,
             "distance_m_fraction": "34083/50",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           },
@@ -1692,6 +1713,8 @@ exit: 1
             },
             "distance_m": 499.08,
             "distance_m_fraction": "12477/25",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           },
@@ -1706,6 +1729,8 @@ exit: 1
             },
             "distance_m": 390.79,
             "distance_m_fraction": "39079/100",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 30,
             "per_minute_fraction": "30"
           },
@@ -1720,6 +1745,8 @@ exit: 1
             },
             "distance_m": 511.37,
             "distance_m_fraction": "51137/100",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 30,
             "per_minute_fraction": "30"
           }
@@ -1768,6 +1795,8 @@ exit: 1
             },
             "distance_m": 524.97,
             "distance_m_fraction": "52497/100",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           }

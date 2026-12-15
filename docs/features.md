@@ -249,6 +249,41 @@ State: fac.state, 2 events: origin -60,000 / -212,000, radius 1000 m.
 
 Cases: `plan-origin`, `plan-origin-json`, `layout-floor-origin`, `error-plan-origin-bad`
 
+## A transport line: --toward
+
+`--toward "<x> / <y>"` on `plan` and `layout floor` runs the factory's
+transport line from your origin toward that map position. Your radius
+then reaches from the line, not from the origin alone: every node within
+it of the line is in reach, so a factory can stand at its place and
+collect what it needs along one line with short spurs. Among nodes alike
+(the same purity, claimed or not) the nearest the line go first, and each
+node says how far off the line it is: the spur a belt runs to join it.
+With no line it plans as before, a circle being a line of one point. It
+logs nothing, like `--origin`, which it goes with.
+
+Play it: 100 m around the base reaches no iron, but 100 m along a line
+toward the pure nodes 900 m north-east does.
+
+<!-- golden: plan-toward -->
+```text
+$ fac state origin "-104,000 / -203,000"
+$ fac state radius 100
+$ fac plan rip 5 --toward '-40,000 / -140,000'
+State: fac.state, 2 events: origin -104,000 / -203,000, toward -40,000 / -140,000, radius 100 m.
+  pure  120  -37,614 / -142,250  899.87 m  32.79 m off the line    BP_ResourceNode462
+```
+
+Too little along the line: fac says the radius of the line that covers
+it, or the node to claim.
+
+<!-- golden: plan-toward-radius -->
+```text
+$ fac plan rip 50 --toward '-40,000 / -140,000'
+  Iron Ore: a radius of 469.47 m covers 600 per minute, or claim 1 node:
+```
+
+Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `layout-floor-toward`, `error-plan-toward-bad`
+
 ## The view: the map and a floor in 3D
 
 fac-view is a window on fac: the map's nodes as columns (color by resource,

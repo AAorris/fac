@@ -505,6 +505,10 @@ pub const State = struct {
     belt: ?u8 = null,
     pipe: ?u8 = null,
     origin: ?MapPoint = null,
+    /// Which way the factory's transport line runs from the origin: with
+    /// one, the radius reaches from the line, origin to here, not from the
+    /// origin alone. No event sets it yet: `--toward` does, for one plan.
+    toward: ?MapPoint = null,
     /// Whole centimeters.
     radius: ?u32 = null,
     claimed: []const NodeIndex = &.{},

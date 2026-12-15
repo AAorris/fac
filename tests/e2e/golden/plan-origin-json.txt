@@ -35,6 +35,7 @@ exit: 0
       "x": -60000,
       "y": -212000
     },
+    "toward": null,
     "radius_m": 1000,
     "radius_m_fraction": "1000",
     "claimed": 0,
@@ -568,6 +569,8 @@ exit: 0
           },
           "distance_m": 721.1,
           "distance_m_fraction": "7211/10",
+          "line_m": null,
+          "line_m_fraction": null,
           "per_minute": 120,
           "per_minute_fraction": "120"
         }

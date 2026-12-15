@@ -15,6 +15,7 @@ exit: 0
         "--json",
         "--state",
         "--origin",
+        "--toward",
         "--export",
         "--byproduct",
         "--pass"
@@ -167,6 +168,7 @@ exit: 0
         "--json",
         "--state",
         "--origin",
+        "--toward",
         "--in",
         "--out",
         "--export",
@@ -496,6 +498,15 @@ exit: 0
       "name": "--origin",
       "value": "\"<x> / <y>\"",
       "help": "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place",
+      "commands": [
+        "plan",
+        "layout floor"
+      ]
+    },
+    {
+      "name": "--toward",
+      "value": "\"<x> / <y>\"",
+      "help": "run the factory's transport line from your origin toward this map position, logging nothing: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first",
       "commands": [
         "plan",
         "layout floor"

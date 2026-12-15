@@ -88,6 +88,7 @@ exit: 1
         "x": -104000,
         "y": -203000
       },
+      "toward": null,
       "radius_m": 1000,
       "radius_m_fraction": "1000",
       "claimed": 0,
@@ -2460,6 +2461,8 @@ exit: 1
             },
             "distance_m": 563.48,
             "distance_m_fraction": "14087/25",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           },
@@ -2474,6 +2477,8 @@ exit: 1
             },
             "distance_m": 626.94,
             "distance_m_fraction": "31347/50",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           }
@@ -2522,6 +2527,8 @@ exit: 1
             },
             "distance_m": 685.84,
             "distance_m_fraction": "17146/25",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           },
@@ -2536,6 +2543,8 @@ exit: 1
             },
             "distance_m": 617.05,
             "distance_m_fraction": "12341/20",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           }
@@ -2584,6 +2593,8 @@ exit: 1
             },
             "distance_m": 962,
             "distance_m_fraction": "962",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           },
@@ -2598,6 +2609,8 @@ exit: 1
             },
             "distance_m": 603.47,
             "distance_m_fraction": "60347/100",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           },
@@ -2612,6 +2625,8 @@ exit: 1
             },
             "distance_m": 681.05,
             "distance_m_fraction": "13621/20",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 60,
             "per_minute_fraction": "60"
           }
@@ -2660,6 +2675,8 @@ exit: 1
             },
             "distance_m": 681.66,
             "distance_m_fraction": "34083/50",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           },
@@ -2674,6 +2691,8 @@ exit: 1
             },
             "distance_m": 841.21,
             "distance_m_fraction": "84121/100",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           },
@@ -2688,6 +2707,8 @@ exit: 1
             },
             "distance_m": 867.82,
             "distance_m_fraction": "43391/50",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           }
@@ -2736,6 +2757,8 @@ exit: 1
             },
             "distance_m": 801.39,
             "distance_m_fraction": "80139/100",
+            "line_m": null,
+            "line_m_fraction": null,
             "per_minute": 120,
             "per_minute_fraction": "120"
           }

@@ -202,6 +202,9 @@ pub const UsedNode = struct {
     claimed: bool,
     /// Horizontal, from the origin, in cm²; null without an origin.
     distance_squared: ?u128,
+    /// From the factory's reach, its line when the state sets a toward,
+    /// else its origin (`reachDistance`); null without an origin.
+    reach_distance: ?catalog.Position.Squared = null,
     /// What the extractor yields here at 100% clock.
     per_minute: Rational,
 };
@@ -854,7 +857,8 @@ fn extract(
         if (node.resource != import.item or node.site() != choice.site) continue;
         if (s.isOccupied(@intCast(index))) continue;
         const claimed = isClaimed(s, @intCast(index));
-        const near = if (reach) |r| node.position.within(r.origin, r.radius_cm) else false;
+        const away = reachDistance(s, node.position);
+        const near = if (reach) |r| away.?.within(r.radius_cm) else false;
         if (!claimed and !near) {
             others.add(node.purity);
             continue;
@@ -865,6 +869,7 @@ fn extract(
             .node = @intCast(index),
             .claimed = claimed,
             .distance_squared = if (origin) |o| node.position.horizontalDistanceSquared(o) else null,
+            .reach_distance = away,
             .per_minute = rate,
         });
     }
@@ -918,16 +923,31 @@ pub fn isClaimed(s: state.State, index: state.NodeIndex) bool {
     }.order) != null;
 }
 
-/// Richest first, then claimed, then nearest, then by id.
+/// Richest first, then claimed, then nearest the reach (the line, when
+/// there is one), then nearest the origin, then by id.
 fn lessUsed(map: catalog.Map, a: UsedNode, b: UsedNode) bool {
     const purity_a = map.nodes[a.node].purity;
     const purity_b = map.nodes[b.node].purity;
     if (purity_a != purity_b) return @backingInt(purity_a) > @backingInt(purity_b);
     if (a.claimed != b.claimed) return a.claimed;
+    if (a.reach_distance != null and b.reach_distance != null) {
+        const order = a.reach_distance.?.order(b.reach_distance.?);
+        if (order != .eq) return order == .lt;
+    }
     if (a.distance_squared != null and b.distance_squared != null and a.distance_squared.? != b.distance_squared.?) {
         return a.distance_squared.? < b.distance_squared.?;
     }
     return a.node < b.node;
+}
+
+/// How far `p` is from the factory's reach, exactly: from its line, the
+/// origin to the toward, when the state sets a toward; else from the
+/// origin, a line of one point. Null without an origin.
+pub fn reachDistance(s: state.State, p: catalog.Position) ?catalog.Position.Squared {
+    const o = s.origin orelse return null;
+    const from: catalog.Position = .{ .x = o.x, .y = o.y, .z = 0 };
+    const to: catalog.Position = if (s.toward) |t| .{ .x = t.x, .y = t.y, .z = 0 } else from;
+    return p.lineDistanceSquared(from, to);
 }
 
 /// What one step uses or makes per minute, an item listed twice counted
@@ -1586,6 +1606,95 @@ test "nodes in reach: richest first, then claimed, then nearest; short of ore bi
     try testing.expectEqual(Whole{ .count = 0, .clock = .zero }, none.extraction[0].whole);
     try testing.expectEqual(Rational.zero, none.limits[0].available);
     try testing.expect(!none.fits());
+}
+
+test "a line reaches along itself: the radius is from the line, not the origin" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // 50 m of the origin reaches no ore; a line 1000 m east, 50 m wide
+    // either side, reaches all three nodes, and takes the pure one first.
+    const circle: state.State = .{ .origin = .{ .x = 0, .y = 0 }, .radius = 5000 };
+    try testing.expectEqual(Rational.zero, (try F.planned(a, circle, F.ore, .int(50))).extraction[0].available.?);
+    var line = circle;
+    line.toward = .{ .x = 100000, .y = 0 };
+    const along = try F.planned(a, line, F.ore, .int(100));
+    const e = along.extraction[0];
+    try testing.expectEqual(Rational.int(210), e.available.?);
+    try testing.expect(along.fits());
+    try testing.expectEqualStrings("C", F.map.nodes[e.nodes[0].node].id);
+    // On the line: no spur at all.
+    try testing.expectEqual(std.math.Order.eq, e.nodes[0].reach_distance.?.order(.{ .num = 0, .den = 1 }));
+    // West, the line runs away from every node, which lie behind it.
+    line.toward = .{ .x = -100000, .y = 0 };
+    try testing.expectEqual(Rational.zero, (try F.planned(a, line, F.ore, .int(50))).extraction[0].available.?);
+    // Short of the far node: a line 300 m east reaches the two near ones,
+    // and the pure one is 700 m past its end.
+    line.toward = .{ .x = 30000, .y = 0 };
+    try testing.expectEqual(Rational.int(90), (try F.planned(a, line, F.ore, .int(50))).extraction[0].available.?);
+    // Purity still comes before the line: north-east, A (100 m east) is 71
+    // m from the line and B (200 m east) 141 m, both inside 150 m, and the
+    // richer B goes first.
+    line.radius = 15000;
+    line.toward = .{ .x = 100000, .y = -100000 };
+    const slant = (try F.planned(a, line, F.ore, .int(80))).extraction[0];
+    try testing.expectEqual(@as(usize, 2), slant.nodes.len);
+    try testing.expectEqualStrings("B", F.map.nodes[slant.nodes[0].node].id);
+}
+
+test "nodes alike go nearest the line first, though farther from the origin" {
+    const F = Fixture;
+    // Two normal nodes: one 900 m out on the line's way and 10 m off it,
+    // one 100 m from the origin and 80 m off the line.
+    const map: catalog.Map = .{
+        .nodes = &.{
+            .{ .id = "far", .resource = F.ore, .purity = .normal, .well = null, .position = .{ .x = 90000, .y = 1000, .z = 0 } },
+            .{ .id = "near", .resource = F.ore, .purity = .normal, .well = null, .position = .{ .x = 6000, .y = 8000, .z = 0 } },
+        },
+        .wells = &.{},
+        .version = "test",
+    };
+    const s: state.State = .{ .origin = .{ .x = 0, .y = 0 }, .toward = .{ .x = 100000, .y = 0 }, .radius = 10000 };
+    var used: [2]UsedNode = undefined;
+    for (&used, map.nodes, 0..) |*u, n, i| u.* = .{
+        .node = @intCast(i),
+        .claimed = false,
+        .distance_squared = n.position.horizontalDistanceSquared(.{ .x = 0, .y = 0, .z = 0 }),
+        .reach_distance = reachDistance(s, n.position),
+        .per_minute = .int(60),
+    };
+    try testing.expect(lessUsed(map, used[0], used[1]));
+    try testing.expect(!lessUsed(map, used[1], used[0]));
+    // With no line, the circle puts the near one first.
+    var round = s;
+    round.toward = null;
+    for (&used, map.nodes) |*u, n| u.reach_distance = reachDistance(round, n.position);
+    try testing.expect(lessUsed(map, used[1], used[0]));
+}
+
+test "property: a line of one point plans as the circle does" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const F = Fixture;
+    var prng: std.Random.DefaultPrng = .init(0x7041d);
+    const random = prng.random();
+    for (0..500) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        var s: state.State = .{
+            .origin = .{ .x = random.intRangeAtMost(i32, -50000, 150000), .y = random.intRangeAtMost(i32, -20000, 20000) },
+            .radius = random.uintAtMost(u32, 120000),
+        };
+        const rate = try Rational.init(random.intRangeAtMost(i64, 1, 300), random.intRangeAtMost(i64, 1, 6));
+        const round = try F.planned(a, s, F.ore, rate);
+        s.toward = s.origin;
+        const point = try F.planned(a, s, F.ore, rate);
+        try testing.expectEqual(round.extraction[0].nodes.len, point.extraction[0].nodes.len);
+        for (round.extraction[0].nodes, point.extraction[0].nodes) |x, y| try testing.expectEqual(x.node, y.node);
+        try testing.expect(round.extraction[0].available.?.eql(point.extraction[0].available.?));
+        try testing.expect(round.power.eql(point.power));
+    }
 }
 
 test "a built line's power and nodes are spent: the next plan gets what is left" {

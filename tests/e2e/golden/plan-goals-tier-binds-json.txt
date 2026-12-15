@@ -108,6 +108,7 @@ exit: 1
       "belt": null,
       "pipe": null,
       "origin": null,
+      "toward": null,
       "radius_m": null,
       "radius_m_fraction": null,
       "claimed": 0,
