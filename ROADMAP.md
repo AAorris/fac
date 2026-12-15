@@ -437,6 +437,8 @@ from them, and `fac layout` to show them (`src/space/`).
   `--toward best` picks the cheapest line toward a node the plan mines.
   With a line, `layout floor` takes everything in at one ingress, to a
   station block that feeds each item on (`floor_plan.layIngress`).
+  `state commit` and `state built` keep the line with the factory (`;
+  toward` in the log), and its later plans run along it.
   Not yet: recipes and
   alternates as decisions, nudging the ghost, a bus that routes around
   the box, and a shared session (`--listen`).

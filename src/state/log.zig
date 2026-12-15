@@ -310,16 +310,21 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
             }
             if (list.items.len == 0) return refuse(arena, detail, "{s}: pass needs at least one item key", .{label});
             choices.passed = list.items;
+        } else if (std.mem.eql(u8, name, "toward")) {
+            if (choices.toward != null) return refuse(arena, detail, "{s}: toward is given twice", .{label});
+            choices.toward = map_point.MapPoint.parse(rest) orelse
+                return refuse(arena, detail, "{s}: toward '{f}' is not a map position as the map shows it, such as -249,899 / -190,381", .{ label, shown(rest) });
         } else if (std.mem.eql(u8, name, "in") or std.mem.eql(u8, name, "out")) {
             const side = if (name[0] == 'i') &choices.in else &choices.out;
             if (side.* != null) return refuse(arena, detail, "{s}: {s} is given twice", .{ label, name });
             side.* = std.meta.stringToEnum(state.Side, rest) orelse
                 return refuse(arena, detail, "{s}: {s} '{f}' is not north, east, south, or west", .{ label, name, shown(rest) });
-        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'in <side>', or 'out <side>': {s}", .{ label, shown(part), built_example });
+        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'in <side>', or 'out <side>': {s}", .{ label, shown(part), built_example });
     }
     if ((ids == null) != (makes == null)) return refuse(arena, detail, "{s}: part and makes go together: the parts, and what they make", .{label});
     if (ids != null and steps == null) return refuse(arena, detail, "{s}: part needs the steps built", .{label});
     if (takes.items.len > 0 and steps == null) return refuse(arena, detail, "{s}: takes needs the steps built", .{label});
+    if (choices.toward != null and origin == null) return refuse(arena, detail, "{s}: toward needs the origin its line runs from", .{label});
     return .{
         .goals = goals,
         .origin = origin,
@@ -534,6 +539,7 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
             if (line.nodes.len > 0) try writer.writeAll("; nodes");
             for (line.nodes) |node| try writer.print(" {s}", .{world.nodes[node].id});
             if (line.origin) |point| try writer.print("; origin {f}", .{point});
+            if (line.choices.toward) |point| try writer.print("; toward {f}", .{point});
             if (line.choices.picks.len > 0) try writer.writeAll("; byproduct");
             for (line.choices.picks, 0..) |pick, index| {
                 var buffer: [32]u8 = undefined;
@@ -740,7 +746,7 @@ test "a built line that does not read is refused with why" {
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode9", 1, "built: node 'BP_ResourceNode9' is not the id of a map node");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes", 1, "built: nodes needs at least one node id");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2; nodes BP_ResourceNode3", 1, "built: nodes are given twice");
-    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'in <side>', or 'out <side>': " ++ example);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'in <side>', or 'out <side>': " ++ example);
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 12", 1, "built: origin '12' is not a map position as the map shows it, such as -249,899 / -190,381");
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 0 / 0; origin 1 / 1", 1, "built: origin is given twice");
     // Steps, parts, and what they make.
@@ -1012,4 +1018,22 @@ test "a line keeps its byproduct picks, passes, and sides, and reads them back" 
     try expectRefused("built Desc_IronPlate_C 5; power 4; pass", 1, "built: pass needs at least one item key");
     try expectRefused("built Desc_IronPlate_C 5; power 4; in up", 1, "built: in 'up' is not north, east, south, or west");
     try expectRefused("built Desc_IronPlate_C 5; power 4; out east; out west", 1, "built: out is given twice");
+}
+
+test "a line keeps its transport line after its origin, and reads it back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var text: std.Io.Writer.Allocating = .init(a);
+    try writeEvent(&text.writer, .{ .commit = state.test_built[11] }, test_world);
+    try testing.expectEqualStrings("commit Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%; power 44; nodes BP_ResourceNode2; origin -104,000 / -203,000; toward -40,000 / -140,000; in south", text.written());
+    try expectEvents(&.{.{ .commit = state.test_built[11] }}, try decodeForTest(a, text.written()));
+    // In any order, as a player may write it.
+    try expectEvents(&.{.{ .built = state.test_built[11] }}, try decodeForTest(a, "built Desc_IronPlate_C 5; toward -40000/-140000; in south; origin -104,000 / -203,000; power 44; steps Recipe_IronPlate_C 2 at 250/3%; nodes BP_ResourceNode2"));
+    // Another line is another factory's line.
+    try testing.expect(!(state.Event{ .built = state.test_built[11] }).eql(.{ .built = state.test_built[7] }));
+
+    try expectRefused("built Desc_IronPlate_C 5; power 4; origin 0 / 0; toward 12", 1, "built: toward '12' is not a map position as the map shows it, such as -249,899 / -190,381");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; origin 0 / 0; toward 1 / 1; toward 2 / 2", 1, "built: toward is given twice");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; toward 1 / 1", 1, "built: toward needs the origin its line runs from");
 }

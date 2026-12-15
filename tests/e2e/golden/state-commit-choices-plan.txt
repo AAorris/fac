@@ -47,7 +47,7 @@ Notes:
 - Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
 - Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
 - This plan is committed: build it, then log it with 'fac state built', or one part with 'fac state built --part <id>'.
-- Kept with this factory in your log: Silica store+sink, Water recycle+sink; in south; out north. Give --byproduct, --export, --pass, --in, or --out to change them.
+- Kept with this factory in your log: Silica store+sink, Water recycle+sink; in south; out north. Give --byproduct, --export, --pass, --in, --out, or --toward to change them.
 --- stderr
 --- file fac.state
 origin -104,000 / -203,000

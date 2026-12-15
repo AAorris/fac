@@ -49,7 +49,7 @@ Flags:
   --near "<x> / <y>"                                           nodes: only those near this map position, nearest first
   --within <meters>                                            nodes: the radius for --near (default 300)
   --origin "<x> / <y>"                                         plan, layout floor: plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place
-  --toward "<x> / <y>"|best                                    plan, layout floor: run the factory's transport line from your origin toward this map position, logging nothing: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs
+  --toward "<x> / <y>"|best                                    plan, layout floor, state commit, state built: run the factory's transport line from your origin toward this map position: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs. state commit and state built keep it with the factory, and its later plans use it; plan and layout floor log nothing
   --state <path>                                               plan, layout floor, state, map, design: the log to use (default fac.state)
   --at <n>                                                     state show: replay only the first n events
   --part <id>                                                  state built: log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more

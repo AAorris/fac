@@ -310,7 +310,20 @@ Everything comes in on the transport line, to the station = in column 1, which s
 Play it: `fac layout floor 'heavy modular frame' 1 --toward best` with a
 radius of 2000 brings coal, iron ore, and limestone in on one line.
 
-Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `plan-toward-best`, `plan-toward-best-json`, `plan-toward-best-none`, `layout-floor-toward`, `layout-floor-toward-json`, `error-plan-toward-bad`, `error-plan-toward-best-max`
+`fac state commit` and `fac state built` take `--toward` too (or `best`)
+and keep the line with the factory, after its origin in the log, as they
+keep picks and sides. Later plans of the factory run the same line and
+say so; a `--toward` flag replaces it for one plan.
+
+<!-- golden: state-places-toward -->
+```text
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+$ fac plan rip 5
+Transport line from -104,000 / -203,000 toward -40,000 / -140,000: 898.05 m of line and 32.79 m of spurs, 2 stations.
+- Kept with this factory in your log: toward -40,000 / -140,000. Give --byproduct, --export, --pass, --in, --out, or --toward to change them.
+```
+
+Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `plan-toward-best`, `plan-toward-best-json`, `plan-toward-best-none`, `layout-floor-toward`, `layout-floor-toward-json`, `state-commit-toward`, `state-built-toward`, `state-built-toward-none`, `state-places-toward`, `state-places-toward-show-json`, `error-plan-toward-bad`, `error-plan-toward-best-max`
 
 ## The view: the map and a floor in 3D
 
@@ -571,7 +584,7 @@ them for that plan, and the log keeps its own.
 # setup: fac state commit 'aluminum scrap' 120 --byproduct water=recycle+sink --byproduct silica=store+sink --in south --out north
 $ fac plan "aluminum scrap" 120
 ...
-- Kept with this factory in your log: Silica store+sink, Water recycle+sink; in south; out north. Give --byproduct, --export, --pass, --in, or --out to change them.
+- Kept with this factory in your log: Silica store+sink, Water recycle+sink; in south; out north. Give --byproduct, --export, --pass, --in, --out, or --toward to change them.
 ...
 ```
 

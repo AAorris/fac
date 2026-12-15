@@ -483,7 +483,7 @@ const Flag = enum {
             .near => "only those near this map position, nearest first",
             .within => "the radius for --near (default 300)",
             .origin => "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place",
-            .toward => "run the factory's transport line from your origin toward this map position, logging nothing: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs",
+            .toward => "run the factory's transport line from your origin toward this map position: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs. state commit and state built keep it with the factory, and its later plans use it; plan and layout floor log nothing",
             .state => "the log to use (default " ++ default_state_path ++ ")",
             .at => "replay only the first n events",
             .part => "log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more",
@@ -541,8 +541,8 @@ const specs = [_]Spec{
     .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --state example.state --json" },
     .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
     .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
-    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state, .@"export", .byproduct, .pass, .in, .out, .design }, .example = "fac state commit rip 5 --state example.state --json" },
-    .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .part, .@"export", .byproduct, .pass, .in, .out }, .example = "fac state built rip 5 --part screws --state example.state --json" },
+    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state, .toward, .@"export", .byproduct, .pass, .in, .out, .design }, .example = "fac state commit rip 5 --state example.state --json" },
+    .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .toward, .part, .@"export", .byproduct, .pass, .in, .out }, .example = "fac state built rip 5 --part screws --state example.state --json" },
     .{ .command = .state_free, .usage = "state free <item> <rate>", .summary = "Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first", .takes_query = true, .operand = state.expected(.free), .flags = &.{ .json, .state }, .example = "fac state free screws 60 --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
@@ -1224,6 +1224,7 @@ fn choicesText(arena: Allocator, c: Catalog, choices: state.Choices) Allocator.E
     }
     if (choices.in) |side| try parts.append(arena, try arena.print("in {t}", .{side}));
     if (choices.out) |side| try parts.append(arena, try arena.print("out {t}", .{side}));
+    if (choices.toward) |point| try parts.append(arena, try arena.print("toward {f}", .{point}));
     if (parts.items.len == 0) return "none";
     return std.mem.join(arena, "; ", parts.items);
 }
@@ -2190,6 +2191,8 @@ const StateSnapshot = struct {
         passed: []const Ref = &.{},
         in: ?state.Side = null,
         out: ?state.Side = null,
+        /// Which way the factory's transport line runs from its origin.
+        toward: ?MapPoint = null,
 
         const PickRow = struct { item: Ref, handling: []const u8 };
 
@@ -2201,7 +2204,7 @@ const StateSnapshot = struct {
             }
             const passed = try arena.alloc(Ref, choices.passed.len);
             for (passed, choices.passed) |*ref, item| ref.* = .of(c.items[item]);
-            return .{ .byproducts = picks, .passed = passed, .in = choices.in, .out = choices.out };
+            return .{ .byproducts = picks, .passed = passed, .in = choices.in, .out = choices.out, .toward = choices.toward };
         }
 
         /// `Water recycle+sink; pass Iron Ore; in north`, or empty.
@@ -2215,6 +2218,7 @@ const StateSnapshot = struct {
             }
             if (row.in) |side| try parts.append(out.arena, try out.arena.print("in {t}", .{side}));
             if (row.out) |side| try parts.append(out.arena, try out.arena.print("out {t}", .{side}));
+            if (row.toward) |point| try parts.append(out.arena, try out.arena.print("toward {f}", .{point}));
             return std.mem.join(out.arena, "; ", parts.items);
         }
     };
@@ -4560,7 +4564,8 @@ const Session = struct {
             // Nothing of it built since, and all of it built now: the line
             // is the plan as committed, on the nodes the player built on,
             // whatever moved since.
-            if (part_queries.len == 0 and commit.since.len == 0 and !pick_flag) {
+            // A line flag replans: the line picks the nodes.
+            if (part_queries.len == 0 and commit.since.len == 0 and !pick_flag and parsed.toward == null) {
                 var draws = state.Draws.of(events) catch unreachable; // the log decoded, so its lines are in bounds
                 draws.add(latest.power) catch {
                     _ = try session.fail(.{
@@ -4600,8 +4605,11 @@ const Session = struct {
         };
         const built_goals = try arena.alloc(state.Goal, rated.len);
         for (rated, built_goals) |goal, *out| out.* = .{ .item = goal.item, .per_minute = goal.per_minute };
-        const chosen = try session.choose(flagged, parsed, now, built_goals);
+        var chosen = try session.choose(flagged, parsed, now, built_goals);
         const defaults = chosen.defaults;
+        // A line runs from an origin: with none, there is none to keep.
+        if (now.origin == null) chosen.choices.toward = null;
+        now.toward = chosen.choices.toward;
         if (kind == .commit) for (now.committed) |commit| {
             if (!commit.line.isOf(now.origin, built_goals)) continue;
             _ = try session.fail(.{
@@ -4613,13 +4621,34 @@ const Session = struct {
             return null;
         };
         // Committed plans of other goals hold their power and nodes.
-        const seen = now.seenBy(arena, built_goals) catch |err| switch (err) {
+        var seen = now.seenBy(arena, built_goals) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 _ = try session.fail(too_big);
                 return null;
             },
         };
+        // `--toward best`: the line `fac plan --toward best` shows.
+        if (parsed.toward_best) {
+            const b = plan.transport.best(arena, c, defaults, session.map, seen, rated) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.NotPositive => unreachable, // every rate parsed is positive
+                error.Overflow, error.DivisionByZero => {
+                    _ = try session.fail(too_big);
+                    return null;
+                },
+            } orelse {
+                _ = try session.fail(.{
+                    .@"error" = .failed,
+                    .message = "nothing was logged: --toward best found no line; it needs an origin and a radius, and a line from the origin toward a node of a resource it mines that covers what it takes",
+                    .exit_code = exit_failed,
+                    .query = query,
+                });
+                return null;
+            };
+            seen.toward = b.toward;
+            chosen.choices.toward = b.toward;
+        }
         const holding = seen.built.len - now.built.len;
         const planned = session.plannedLine(defaults, seen, rated, query, part_queries) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -5307,8 +5336,9 @@ const Session = struct {
         const named = try arena.alloc(state.Goal, if (at_rates) targets.len else 0);
         for (named, 0..) |*goal, index| goal.* = .{ .item = targets[index], .per_minute = rates[index].? };
         // The factory's choices from the log, unless flags give them.
-        const chosen = try session.choose(flagged, parsed, now, named);
+        var chosen = try session.choose(flagged, parsed, now, named);
         const defaults = chosen.defaults;
+        now.toward = chosen.choices.toward;
         var seen = now.seenBy(arena, named) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return .{ .exit = try session.fail(too_big) },
@@ -5333,6 +5363,7 @@ const Session = struct {
             if (picked_line) |b| {
                 now.toward = b.toward;
                 seen.toward = b.toward;
+                chosen.choices.toward = b.toward;
             }
         }
         const planned = session.planAndSuggest(defaults, seen, targets, rates) catch |err| switch (err) {
@@ -5377,7 +5408,7 @@ const Session = struct {
         }
         if (chosen.from_log or !chosen.replaced.isEmpty()) {
             var notes: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(snapshot.notes));
-            if (chosen.from_log) try notes.append(arena, try arena.print("Kept with this factory in your log: {s}. Give --byproduct, --export, --pass, --in, or --out to change them.", .{try choicesText(arena, session.data, chosen.kept)}));
+            if (chosen.from_log) try notes.append(arena, try arena.print("Kept with this factory in your log: {s}. Give --byproduct, --export, --pass, --in, --out, or --toward to change them.", .{try choicesText(arena, session.data, chosen.kept)}));
             if (!chosen.replaced.isEmpty()) try notes.append(arena, try arena.print("Your flags replace these kept with this factory in your log, in this plan only: {s}.", .{try choicesText(arena, session.data, chosen.replaced)}));
             snapshot.notes = notes.items;
             snapshot.choices_from_log = chosen.from_log;
@@ -5444,11 +5475,19 @@ const Session = struct {
 
         if (parsed.in == null) kept.in = stored.in;
         if (parsed.out == null) kept.out = stored.out;
+        // The line: `--toward`'s, else the one logged with the factory.
+        // `--toward best` picks its own later (`pickLine`).
+        if (parsed.toward == null) {
+            kept.toward = stored.toward;
+        } else if (stored.toward) |logged| {
+            if (!std.meta.eql(parsed.toward_point, @as(?MapPoint, logged))) replaced.toward = logged;
+        }
         const choices: state.Choices = .{
             .picks = picks.items,
             .passed = passed,
             .in = if (parsed.in != null) sideOf(parsed.sides.in) else stored.in,
             .out = if (parsed.out != null) sideOf(parsed.sides.out) else stored.out,
+            .toward = if (parsed.toward != null) parsed.toward_point else stored.toward,
         };
         return .{ .defaults = with, .choices = choices, .from_log = !kept.isEmpty(), .kept = kept, .replaced = replaced };
     }

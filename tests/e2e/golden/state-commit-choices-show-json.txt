@@ -106,7 +106,8 @@ exit: 0
         ],
         "passed": [],
         "in": "south",
-        "out": "north"
+        "out": "north",
+        "toward": null
       }
     }
   ],

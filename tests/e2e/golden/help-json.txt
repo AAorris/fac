@@ -273,6 +273,7 @@ exit: 0
       "flags": [
         "--json",
         "--state",
+        "--toward",
         "--export",
         "--byproduct",
         "--pass",
@@ -290,6 +291,7 @@ exit: 0
       "flags": [
         "--json",
         "--state",
+        "--toward",
         "--part",
         "--export",
         "--byproduct",
@@ -506,10 +508,12 @@ exit: 0
     {
       "name": "--toward",
       "value": "\"<x> / <y>\"|best",
-      "help": "run the factory's transport line from your origin toward this map position, logging nothing: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs",
+      "help": "run the factory's transport line from your origin toward this map position: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs. state commit and state built keep it with the factory, and its later plans use it; plan and layout floor log nothing",
       "commands": [
         "plan",
-        "layout floor"
+        "layout floor",
+        "state commit",
+        "state built"
       ]
     },
     {

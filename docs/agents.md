@@ -361,6 +361,15 @@ it must fit, or nothing is logged (`infeasible`, with `limits`):
 commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
 ```
 
+With `--toward "<x> / <y>"` (or `best`, as on `plan`), the plan is made
+along that transport line and the line is kept with the factory: `;
+toward <x> / <y>` after its `origin`, a choice like its sides. With no
+origin there is no line to keep. `--toward best` that finds no line logs
+nothing, exit 1 (`failed`). `state show`'s `choices` gain `toward` (a
+map point, or `null`). `fac state built` with no goals and a `--toward`
+replans the committed goals along the new line rather than logging the
+commit as it stands.
+
 Until lines built of its factory, its place and goals, cover it, a committed plan holds its power,
 less what those lines draw, and its nodes no built line stands on, from
 every plan of another factory: their power limit's `message` says "after 41.5
@@ -749,12 +758,13 @@ Fields, from real runs:
   `{toward, length_m, spur_m, cost_m, tried}`, the one `--toward best`
   would take; `null` when none does. `chosen` is true when `--toward best`
   picked it.
-- `choices_from_log`: whether picks, passes, or sides came from the
-  factory's line in the log (`fac state commit` or `fac state built` with
-  the same goals at the same origin keep them); a note names them. A
-  `--byproduct` or `--export` flag replaces its item's picks, `--pass` all
-  the passes, and `--in` or `--out` its side, for this plan only; a second
-  note names what they replace.
+- `choices_from_log`: whether picks, passes, sides, or the transport line
+  came from the factory's line in the log (`fac state commit` or `fac
+  state built` with the same goals at the same origin keep them); a note
+  names them. A `--byproduct` or `--export` flag replaces its item's
+  picks, `--pass` all the passes, `--in` or `--out` its side, and
+  `--toward` the line, for this plan only; a second note names what they
+  replace.
 - `fed`: what the plan takes from built lines' freed output (see Freed
   output); `[]` when none.
 - `totals: {power_mw, raw, machines: [{machine, count}], belt_mk, pipe_mk}`.

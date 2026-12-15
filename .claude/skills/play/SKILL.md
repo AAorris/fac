@@ -242,7 +242,9 @@ nodes twice.
    ("a belt out east toward the pure iron"), plan with `--toward "<x> /
    <y>"`: fac then picks nodes along that line, within the radius of it,
    and gives each node's spur (`line_m`), so the build is one line with
-   short spurs rather than a belt to each node.
+   short spurs rather than a belt to each node. `--toward best` lets fac
+   pick the line; commit with the same `--toward` and fac keeps the line
+   with the factory, so later plans there run along it.
 2. **Plan** the goal (section 2) and give the build list (section 3).
 3. **Commit** the plan they chose: `fac state commit rip 5 --json` (or
    several goals: `rip 5 rotor 4`). fac plans it under the state as it

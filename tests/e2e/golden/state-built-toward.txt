@@ -1,0 +1,13 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+$ fac state built rip 5 --toward best
+exit: 0
+--- stdout
+Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 44; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -104,000 / -203,000; toward -58,996 / -224,575
+--- stderr
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 100
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 44; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -104,000 / -203,000; toward -58,996 / -224,575

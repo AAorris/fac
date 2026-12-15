@@ -112,13 +112,16 @@ pub const Choices = struct {
     passed: []const catalog.ItemIndex = &.{},
     in: ?Side = null,
     out: ?Side = null,
+    /// Which way the factory's transport line runs from its origin
+    /// (`--toward`); only on a line logged with an origin.
+    toward: ?MapPoint = null,
 
     pub fn isEmpty(c: Choices) bool {
-        return c.picks.len == 0 and c.passed.len == 0 and c.in == null and c.out == null;
+        return c.picks.len == 0 and c.passed.len == 0 and c.in == null and c.out == null and c.toward == null;
     }
 
     pub fn eql(a: Choices, b: Choices) bool {
-        if (a.picks.len != b.picks.len or !std.mem.eql(catalog.ItemIndex, a.passed, b.passed) or a.in != b.in or a.out != b.out) return false;
+        if (a.picks.len != b.picks.len or !std.mem.eql(catalog.ItemIndex, a.passed, b.passed) or a.in != b.in or a.out != b.out or !std.meta.eql(a.toward, b.toward)) return false;
         for (a.picks, b.picks) |x, y| if (x.item != y.item or x.handling != y.handling) return false;
         return true;
     }
@@ -507,7 +510,8 @@ pub const State = struct {
     origin: ?MapPoint = null,
     /// Which way the factory's transport line runs from the origin: with
     /// one, the radius reaches from the line, origin to here, not from the
-    /// origin alone. No event sets it yet: `--toward` does, for one plan.
+    /// origin alone. No event sets it: `--toward` does, for one plan, and
+    /// a factory's line in the log (`Choices.toward`) for its later plans.
     toward: ?MapPoint = null,
     /// Whole centimeters.
     radius: ?u32 = null,
@@ -836,7 +840,7 @@ pub fn randomEvent(random: std.Random) Event {
         .claim => .{ .claim = random.uintLessThan(NodeIndex, test_world.nodes.len) },
         .unlock => .{ .unlock = 0 }, // the world's one alternate recipe
         .built => .{ .built = test_built[random.uintLessThan(usize, test_built.len)] },
-        .commit => .{ .commit = test_built[([_]usize{ 3, 5, 7, 9, 10 })[random.uintLessThan(usize, 5)]] }, // with steps, and no parts, as a commit is
+        .commit => .{ .commit = test_built[([_]usize{ 3, 5, 7, 9, 10, 11 })[random.uintLessThan(usize, 6)]] }, // with steps, and no parts, as a commit is
         .free => .{ .free = test_free[random.uintLessThan(usize, test_free.len)] },
         .undo => .undo,
     };
@@ -862,6 +866,8 @@ pub const test_built = [_]Built{
     // factory, logged with no place, then from one at a place.
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .power = .int(4), .nodes = &.{}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }}, .takes = &.{.{ .items = &.{.{ .item = 0, .per_minute = .{ .num = 15, .den = 2 } }}, .from = &.{.{ .item = 0, .per_minute = .int(10) }} }} },
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = 0, .y = 0 }, .power = .int(4), .nodes = &.{}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }}, .takes = &.{.{ .items = &.{.{ .item = 0, .per_minute = .{ .num = 15, .den = 2 } }}, .from = &.{.{ .item = 0, .per_minute = .int(10) }}, .at = .{ .x = -104000, .y = -203000 } }} },
+    // With its transport line, and its sides.
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = -104000, .y = -203000 }, .power = .int(44), .nodes = &.{1}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }}, .choices = .{ .in = .south, .toward = .{ .x = -40000, .y = -140000 } } },
 };
 
 /// Frees in `test_world`: all a line makes, and some of it, at rates
