@@ -17,6 +17,9 @@ const Budgets = struct {
     plan_hmf_cold_ms: f64,
     plan_acu_cold_ms: f64,
     plan_goals_cold_ms: f64,
+    line_best_hmf_ms: f64,
+    layout_floor_line_hmf_ms: f64,
+    scout_hmf_ms: f64,
 };
 
 const warmup_runs = 2;
@@ -66,6 +69,10 @@ pub fn main(init: std.process.Init) !u8 {
         try measure(io, "fac plan ACU (cold process)", budgets.plan_acu_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "adaptive control unit", "1", "--json", "--state", "bench-no-such.state" } }),
         // Three goals in one plan, as a milestone asks.
         try measure(io, "fac plan 3 goals (cold process)", budgets.plan_goals_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "heavy modular frame", "1", "computer", "2", "smart plating", "2", "--json", "--state", "bench-no-such.state" } }),
+        // A design's line, as the view asks it each time the line moves.
+        try measure(io, "line best HMF (in process)", budgets.line_best_hmf_ms, lineBestHmf, .{init.gpa}),
+        try measure(io, "floor on a line HMF (in process)", budgets.layout_floor_line_hmf_ms, layoutFloorLineHmf, .{init.gpa}),
+        try measure(io, "scout HMF, 1 km (in process)", budgets.scout_hmf_ms, scoutHmf, .{init.gpa}),
     };
 
     try out.print("{s: <34}{s: >11}{s: >11}{s: >11}  result\n", .{ "benchmark", "median", "min", "budget" });
@@ -160,6 +167,59 @@ fn suggestEveryItem(gpa: std.mem.Allocator) !void {
         const p = try fac.plan.plan(a, c, d, dataset.map, s, @intCast(index), .one);
         std.mem.doNotOptimizeAway((try fac.plan.suggest(a, c, d, dataset.map, s, p)).supply.len);
     }
+}
+
+/// The state a line is planned under: the stakeholder's HMF place, with a
+/// radius wide enough that every resource has many nodes to choose from.
+const line_state: fac.state.State = .{ .origin = .{ .x = -57_720, .y = 267_264 }, .radius = 200_000 };
+
+fn hmfOne(c: fac.catalog.Catalog) [1]fac.resolve.ItemRate {
+    const item = fac.catalog.indexOfKey(fac.catalog.Item, c.items, "Desc_ModularFrameHeavy_C").?; // in the game's data
+    return .{.{ .item = item, .per_minute = .one }};
+}
+
+/// `--toward best` for one Heavy Modular Frame a minute: a plan along a
+/// line toward every node of a resource it mines, keeping the cheapest.
+fn lineBestHmf(gpa: std.mem.Allocator) !void {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
+    const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
+    const goals = hmfOne(c);
+    std.mem.doNotOptimizeAway((try fac.plan.transport.best(a, c, d, dataset.map, line_state, &goals)).?.tried);
+}
+
+/// `fac scout` for one Heavy Modular Frame a minute within 1 km of a coal
+/// node: the best line at each of 20 places, and the front of them.
+fn scoutHmf(gpa: std.mem.Allocator) !void {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
+    const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
+    const goals = hmfOne(c);
+    const area: fac.plan.scout.Area = .{ .near = .{ .x = -113_216, .y = -44_145 }, .within_cm = 100_000 };
+    std.mem.doNotOptimizeAway((try fac.plan.scout.scout(a, c, d, dataset.map, .{ .radius = 35_000 }, &goals, area)).candidates.len);
+}
+
+/// One Heavy Modular Frame a minute planned along a given line, and its
+/// floor laid out with one ingress.
+fn layoutFloorLineHmf(gpa: std.mem.Allocator) !void {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
+    const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
+    var s = line_state;
+    s.toward = .{ .x = -20_000, .y = 280_000 };
+    const goals = hmfOne(c);
+    const p = try fac.plan.plan(a, c, d, dataset.map, s, goals[0].item, goals[0].per_minute);
+    std.mem.doNotOptimizeAway((try fac.plan.transport.of(a, dataset.map, s, p)).?.stations.len);
+    std.mem.doNotOptimizeAway((try fac.floor_plan.layIngress(a, c, d, p, .{ .in = .west, .out = .east }, true)).belts.len);
 }
 
 fn runFac(gpa: std.mem.Allocator, io: std.Io, fac_path: []const u8, args: []const []const u8) !void {

@@ -49,6 +49,8 @@ const App = struct {
     button: ?c.sapp_mousebutton = null,
     down_at: [2]f32 = .{ 0, 0 },
     moved: bool = false,
+    /// Where the mouse last was, in pixels: R faces the factory at it.
+    mouse: [2]f32 = .{ 0, 0 },
     /// A shot asked for by key or stdin, taken after the next frame draws.
     pending_shot: ?[]const u8 = null,
     pending_shot_buffer: [256]u8 = undefined,
@@ -370,7 +372,7 @@ fn draw(arena: std.mem.Allocator) void {
     c.sgl_lookat(f(eye[0]), f(eye[1]), f(eye[2]), f(cam.now.target[0]), f(cam.now.target[1]), f(cam.now.target[2]), 0, 0, 1);
 
     switch (v.scene) {
-        .map => drawMap(v),
+        .map => drawMap(v, arena),
         .floor => drawFloor(v, arena),
     }
     c.sgl_draw();
@@ -425,7 +427,7 @@ fn grid(lo: [2]f64, hi: [2]f64, step: f64, z: f64, rgb: [3]f32) void {
     c.sgl_end();
 }
 
-fn drawMap(v: *view.View) void {
+fn drawMap(v: *view.View, arena: std.mem.Allocator) void {
     const nodes = v.data.map.nodes;
     // The map's extent, with a margin.
     var lo: [2]f64 = .{ std.math.inf(f64), std.math.inf(f64) };
@@ -472,6 +474,163 @@ fn drawMap(v: *view.View) void {
         c.sgl_end();
         const pin = @max(4, v.camera.now.distance / 400);
         box(.{ center[0] - pin, center[1] - pin, 0 }, .{ center[0] + pin, center[1] + pin, pin * 12 }, .{ 1, 0.85, 0.3 });
+    }
+    if (v.factory) |g| drawFactory(v, g, arena);
+    if (v.scout) |sc| drawScout(v, sc);
+}
+
+/// fac's scout as it plays back: a short post at each place tried (red
+/// where no line covers the supply), each candidate's line from its place
+/// to its last station, bright while it stands and faint once beaten, and
+/// the picked one green. A ring marks where fac looks now.
+fn drawScout(v: *view.View, sc: view.scout_scene.Scout) void {
+    const unit = @max(1, v.camera.now.distance / 600);
+    var last_place: ?[2]f64 = null;
+    for (sc.events[0..sc.shown]) |event| switch (event) {
+        .place => |p| {
+            last_place = p.at;
+            box(.{ p.at[0] - unit * 2, -p.at[1] - unit * 2, 0 }, .{ p.at[0] + unit * 2, -p.at[1] + unit * 2, unit * 6 }, .{ 0.55, 0.55, 0.6 });
+        },
+        .none => if (last_place) |at| box(.{ at[0] - unit * 2.5, -at[1] - unit * 2.5, 0 }, .{ at[0] + unit * 2.5, -at[1] + unit * 2.5, unit * 8 }, .{ 0.8, 0.25, 0.2 }),
+        else => {},
+    };
+    const gold = [3]f32{ 1, 0.8, 0.25 };
+    const green = [3]f32{ 0.4, 1, 0.5 };
+    // Beaten first, so standing lines draw over them.
+    for (sc.candidates, sc.status) |cand, status| {
+        if (status != .beaten or sc.picked == cand.number) continue;
+        c.sgl_begin_lines();
+        color(.{ 0.6, 0.5, 0.35 }, 0.6);
+        line(flat(cand.line.from, 2.2), flat(cand.line.end(), 2.2));
+        c.sgl_end();
+    }
+    for (sc.candidates, sc.status) |cand, status| {
+        const picked = sc.picked == cand.number;
+        if (status != .standing and !picked) continue;
+        const rgb = if (picked) green else gold;
+        const width: f64 = if (picked) 2.2 else 1.4;
+        ribbon(cand.line.from, cand.line.end(), width * unit, 2.4, rgb);
+        for (cand.line.stations) |station| box(.{ station.at[0] - unit * 1.5, -station.at[1] - unit * 1.5, 0 }, .{ station.at[0] + unit * 1.5, -station.at[1] + unit * 1.5, unit * 8 }, rgb);
+        const at = cand.line.from;
+        box(.{ at[0] - unit * 3, -at[1] - unit * 3, 0 }, .{ at[0] + unit * 3, -at[1] + unit * 3, unit * 24 }, rgb);
+    }
+    if (!sc.done()) if (sc.looking()) |at| {
+        const r = 12 * unit;
+        c.sgl_begin_line_strip();
+        c.sgl_c3f(1, 1, 1);
+        for (0..49) |k| {
+            const a = @as(f64, @floatFromInt(k)) / 48 * std.math.tau;
+            c.sgl_v3f(f(at[0] + @cos(a) * r), f(-at[1] + @sin(a) * r), 3);
+        }
+        c.sgl_end();
+    };
+}
+
+/// A map point in meters, y south, in the drawing frame, y north.
+fn flat(p: [2]f64, z: f64) view.Vec3 {
+    return .{ p[0], -p[1], z };
+}
+
+fn flat3(p: [2]f64, z: f64) [3]f32 {
+    return .{ f(p[0]), f(-p[1]), f(z) };
+}
+
+/// A flat ribbon from `a` to `b`, `half` meters to each side, at height `z`.
+fn ribbon(a: [2]f64, b: [2]f64, half: f64, z: f64, rgb: [3]f32) void {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = @sqrt(dx * dx + dy * dy);
+    if (len < 1e-6) return;
+    const nx = -dy / len * half;
+    const ny = dx / len * half;
+    c.sgl_begin_quads();
+    color(rgb, 1);
+    quad(flat3(.{ a[0] + nx, a[1] + ny }, z), flat3(.{ b[0] + nx, b[1] + ny }, z), flat3(.{ b[0] - nx, b[1] - ny }, z), flat3(.{ a[0] - nx, a[1] - ny }, z));
+    c.sgl_end();
+}
+
+/// The factory as a black box on the map: its edges, the side its inputs
+/// come in (green) and the side its outputs leave (orange), a post at each
+/// input and output, and the trunk out of the input side, a lane per mined resource,
+/// with a straight spur from every node the plan picked. With a transport
+/// line, fac's line instead: a station where each spur joins it.
+fn drawFactory(v: *view.View, g: view.ghost.Ghost, arena: std.mem.Allocator) void {
+    // Meters a pixel or so across, so lines stay seen from far away.
+    const unit = @max(1, v.camera.now.distance / 600);
+    const corners = g.corners();
+    c.sgl_begin_quads();
+    c.sgl_c3f(0.10, 0.30, 0.36);
+    quad(flat3(corners[0], 0.6), flat3(corners[1], 0.6), flat3(corners[2], 0.6), flat3(corners[3], 0.6));
+    c.sgl_end();
+    c.sgl_begin_lines();
+    c.sgl_c3f(0.55, 0.95, 1);
+    for (0..4) |k| line(flat(corners[k], 1), flat(corners[(k + 1) % 4], 1));
+    c.sgl_end();
+
+    // A floor's side is a pair of its corners, whatever the turn: west is
+    // the south-west corner to the north-west one.
+    const in_side = view.command.parseSide(g.floor.in) orelse .west;
+    const out_side = view.command.parseSide(g.floor.out) orelse .east;
+    for ([_]struct { view.command.Side, [3]f32 }{ .{ in_side, .{ 0.35, 0.95, 0.45 } }, .{ out_side, .{ 1, 0.6, 0.2 } } }) |edge| {
+        const ends: [2]usize = switch (edge[0]) {
+            .north => .{ 0, 1 },
+            .east => .{ 1, 2 },
+            .south => .{ 2, 3 },
+            .west => .{ 3, 0 },
+        };
+        ribbon(corners[ends[0]], corners[ends[1]], 1.2 * unit, 1.4, edge[1]);
+    }
+
+    // A node the plan picked stands taller than the columns around it.
+    const half: f64 = @max(6, v.camera.now.distance / 250);
+    const tall = 160 * @max(1, v.camera.now.distance / 2500);
+    for ((g.buses(arena) catch &.{})) |bus| {
+        // The item's color lifted toward white, so a dark ore still reads
+        // against the dark map.
+        const base = view.colorOf(bus.item.key);
+        const rgb = [3]f32{ 0.45 + base[0] * 0.55, 0.45 + base[1] * 0.55, 0.45 + base[2] * 0.55 };
+        ribbon(bus.from, bus.to, 1.2 * unit, 1.6, rgb);
+        box(.{ bus.from[0] - unit * 1.5, -bus.from[1] - unit * 1.5, 0 }, .{ bus.from[0] + unit * 1.5, -bus.from[1] + unit * 1.5, unit * 8 }, rgb);
+        // A node behind the input has no straight line onto the bus: its
+        // line runs to the bus's start, dimmer, as a thing to fix.
+        c.sgl_begin_lines();
+        for (bus.spurs) |spur| {
+            color(rgb, if (spur.along_m < 0) 0.4 else 1);
+            line(flat(spur.node, 2), flat(spur.foot, 2));
+        }
+        c.sgl_end();
+        for (bus.spurs) |spur| box(.{ spur.node[0] - half * 0.45, -spur.node[1] - half * 0.45, 0 }, .{ spur.node[0] + half * 0.45, -spur.node[1] + half * 0.45, tall }, .{ 1, 1, 0.7 });
+    }
+    if (g.line) |l| drawLine(g, l, unit, half, tall);
+    for (g.floor.outputs) |t| {
+        const edge = g.port(out_side, t) orelse continue;
+        box(.{ edge.at[0] - unit * 1.5, -edge.at[1] - unit * 1.5, 0 }, .{ edge.at[0] + unit * 1.5, -edge.at[1] + unit * 1.5, unit * 10 }, .{ 1, 0.6, 0.2 });
+    }
+}
+
+/// fac's transport line: the line from the place to its farthest station,
+/// a post at each station, and each node's spur to the station it joins,
+/// in its resource's color.
+fn drawLine(g: view.ghost.Ghost, l: view.ghost.Line, unit: f64, half: f64, tall: f64) void {
+    const white = [3]f32{ 0.92, 0.92, 0.85 };
+    ribbon(l.from, l.end(), 1.6 * unit, 1.8, white);
+    // Where it would run on, past the last station, dim.
+    c.sgl_begin_lines();
+    color(white, 0.35);
+    line(flat(l.end(), 1.8), flat(l.toward, 1.8));
+    c.sgl_end();
+    for (l.stations) |station| {
+        box(.{ station.at[0] - unit * 2.5, -station.at[1] - unit * 2.5, 0 }, .{ station.at[0] + unit * 2.5, -station.at[1] + unit * 2.5, unit * 12 }, white);
+        for (station.joins) |join| {
+            const node = g.siteOf(join.id) orelse continue;
+            const base = view.colorOf(join.resource.key);
+            const rgb = [3]f32{ 0.45 + base[0] * 0.55, 0.45 + base[1] * 0.55, 0.45 + base[2] * 0.55 };
+            c.sgl_begin_lines();
+            color(rgb, 1);
+            line(flat(node, 2), flat(station.at, 2));
+            c.sgl_end();
+            box(.{ node[0] - half * 0.45, -node[1] - half * 0.45, 0 }, .{ node[0] + half * 0.45, -node[1] + half * 0.45, tall }, .{ 1, 1, 0.7 });
+        }
     }
 }
 
@@ -606,6 +765,10 @@ fn handle(e: c.sapp_event) !void {
     if (app.runner != null and e.type != c.SAPP_EVENTTYPE_MOUSE_MOVE) {
         if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN or e.type == c.SAPP_EVENTTYPE_MOUSE_DOWN) app.runner = null else return;
     }
+    switch (e.type) {
+        c.SAPP_EVENTTYPE_MOUSE_MOVE, c.SAPP_EVENTTYPE_MOUSE_DOWN, c.SAPP_EVENTTYPE_MOUSE_UP, c.SAPP_EVENTTYPE_MOUSE_SCROLL => app.mouse = .{ e.mouse_x, e.mouse_y },
+        else => {},
+    }
     const command: ?view.Command = switch (e.type) {
         c.SAPP_EVENTTYPE_MOUSE_DOWN => blk: {
             app.button = e.mouse_button;
@@ -623,14 +786,17 @@ fn handle(e: c.sapp_event) !void {
         c.SAPP_EVENTTYPE_MOUSE_UP => blk: {
             const was = app.button;
             app.button = null;
-            if (was == c.SAPP_MOUSEBUTTON_LEFT and !app.moved) break :blk .{ .click = .{ .x = e.mouse_x, .y = e.mouse_y } };
+            if (was == c.SAPP_MOUSEBUTTON_LEFT and !app.moved) break :blk .{ .click = .{ .x = e.mouse_x, .y = e.mouse_y, .place = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0 } };
             break :blk null;
         },
         c.SAPP_EVENTTYPE_MOUSE_SCROLL => .{ .scroll = e.scroll_y },
         c.SAPP_EVENTTYPE_KEY_DOWN => switch (e.key_code) {
             c.SAPP_KEYCODE_LEFT_BRACKET => .{ .radius = @max(100, v.radius_cm / 5 * 4 / 100 * 100) },
             c.SAPP_KEYCODE_RIGHT_BRACKET => .{ .radius = @min(fac.view.command.max_radius_m * 100, @max(100, (v.radius_cm / 4 * 5 + 99) / 100 * 100)) },
-            c.SAPP_KEYCODE_S => .save,
+            // S saves; Shift-S scouts places for the design's goals.
+            c.SAPP_KEYCODE_S => if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .{ .scout = .{ .around = fac.view.command.default_scout_m } } else .save,
+            // 1 to 9 pick that candidate of the scout.
+            c.SAPP_KEYCODE_1, c.SAPP_KEYCODE_2, c.SAPP_KEYCODE_3, c.SAPP_KEYCODE_4, c.SAPP_KEYCODE_5, c.SAPP_KEYCODE_6, c.SAPP_KEYCODE_7, c.SAPP_KEYCODE_8, c.SAPP_KEYCODE_9 => .{ .pick = @intCast(e.key_code - c.SAPP_KEYCODE_0) },
             c.SAPP_KEYCODE_F => .camera_fit,
             c.SAPP_KEYCODE_T => .camera_top,
             c.SAPP_KEYCODE_V => if (v.camera.goal.ortho) .camera_persp else .camera_iso,
@@ -640,6 +806,12 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_P => passSelected(),
             c.SAPP_KEYCODE_I => .{ .in = nextSide(app.s.design.in, .west) },
             c.SAPP_KEYCODE_O => .{ .out = nextSide(app.s.design.out, .east) },
+            // R faces the input at the mouse; Shift-R turns on to the next
+            // multiple of 15 degrees clockwise.
+            c.SAPP_KEYCODE_R => if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .{ .turn = (app.s.design.turn / 15 + 1) * 15 % 360 } else faceMouse(),
+            // L runs the transport line toward the mouse; Shift-L lets fac
+            // pick it (`toward best`).
+            c.SAPP_KEYCODE_L => if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .{ .toward = .best } else towardMouse(),
             c.SAPP_KEYCODE_U => .undo,
             c.SAPP_KEYCODE_C => .commit,
             c.SAPP_KEYCODE_M => .{ .scene = .{ .kind = if (v.scene == .map) .floor else .map, .args = &.{} } },
@@ -649,6 +821,22 @@ fn handle(e: c.sapp_event) !void {
     };
     const cmd = command orelse return;
     try effect(try app.s.apply(arena, cmd, &app.stdout.interface));
+}
+
+/// `turn toward` the map point under the mouse, on the map.
+fn faceMouse() ?view.Command {
+    const v = &app.s.view;
+    if (v.scene != .map) return null;
+    const point = v.pickMap(app.mouse[0], app.mouse[1]) orelse return null;
+    return .{ .turn_toward = point };
+}
+
+/// `toward` the map point under the mouse, on the map.
+fn towardMouse() ?view.Command {
+    const v = &app.s.view;
+    if (v.scene != .map) return null;
+    const point = v.pickMap(app.mouse[0], app.mouse[1]) orelse return null;
+    return .{ .toward = .{ .point = point } };
 }
 
 /// `pass` for the selected input, when one is: the session says whether

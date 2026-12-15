@@ -61,6 +61,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "floor", .args = &.{"map"} },
         .{ .name = "iso", .args = &.{"map"} },
         .{ .name = "design", .args = &.{ "design", "shots/rip.design", "rip", "5", "--new-design" } },
+        .{ .name = "scout", .args = &.{ "design", "shots/hmf.design", "heavy modular frame", "1", "--new-design" } },
     }) |script| {
         const shot = b.addRunArtifact(exe);
         shot.setCwd(.{ .relative = .{ .base = .install_prefix } });

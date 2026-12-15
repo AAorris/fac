@@ -24,6 +24,15 @@ pub fn write(w: *Writer, value: anytype) Writer.Error!void {
     try w.writeByte('\n');
 }
 
+/// Writes `value` to `w` as JSON on one line, with one trailing newline:
+/// a JSON line, for output that streams one value at a time.
+pub fn writeLine(w: *Writer, value: anytype) Writer.Error!void {
+    var inner: std.json.Stringify = .{ .writer = w, .options = .{ .whitespace = .minified } };
+    const jw: Stringify = .{ .inner = &inner };
+    try jw.write(value);
+    try w.writeByte('\n');
+}
+
 /// `std.json.Stringify`, except that it walks structs itself, so that each
 /// field goes through `field`. A type's own `jsonStringify` gets this
 /// writer, and writes its members with `field` too: there is no

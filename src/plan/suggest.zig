@@ -208,17 +208,19 @@ fn reachFor(arena: Allocator, c: Catalog, map: catalog.Map, s: state.State, e: p
             .node = @intCast(index),
             .claimed = false,
             .distance_squared = if (origin) |o| node.position.horizontalDistanceSquared(o) else null,
+            .reach_distance = plan_.reachDistance(s, node.position),
             .per_minute = rate,
         });
     }
     if (e.scope != .reach or lift.map_per_minute.order(e.per_minute) == .lt) return lift;
-    const o = origin.?;
     const radius_cm = s.radius.?;
 
-    // The radius: nearest first, until they cover the need.
+    // The radius: nearest the reach first (its line, when it has one),
+    // until they cover the need.
     std.mem.sort(UsedNode, outside.items, {}, struct {
         fn less(_: void, a: UsedNode, b: UsedNode) bool {
-            if (a.distance_squared.? != b.distance_squared.?) return a.distance_squared.? < b.distance_squared.?;
+            const order = a.reach_distance.?.order(b.reach_distance.?);
+            if (order != .eq) return order == .lt;
             return a.node < b.node;
         }
     }.less);
@@ -226,9 +228,9 @@ fn reachFor(arena: Allocator, c: Catalog, map: catalog.Map, s: state.State, e: p
     for (outside.items) |node| {
         capacity = try capacity.add(node.per_minute);
         if (capacity.order(e.per_minute) == .lt) continue;
-        // A point exactly on the circle is in reach, so the radius is the
+        // A point exactly at the radius is in reach, so the radius is the
         // distance rounded up to the centimeter.
-        const cm = ceilSqrt(node.distance_squared.?);
+        const cm = node.reach_distance.?.ceilCm();
         // Past the widest radius the state takes, no radius covers it;
         // claims still do.
         if (cm <= state.max_radius_m * catalog.Position.cm_per_meter) lift.radius = @intCast(cm);
@@ -243,7 +245,7 @@ fn reachFor(arena: Allocator, c: Catalog, map: catalog.Map, s: state.State, e: p
     // holds the set. `outside` is sorted nearest first.
     var unreached: std.ArrayList(UsedNode) = .empty;
     for (outside.items) |node| {
-        if (!map.nodes[node.node].position.within(o, radius_cm)) try unreached.append(arena, node);
+        if (!node.reach_distance.?.within(radius_cm)) try unreached.append(arena, node);
     }
     const shortfall = try e.per_minute.sub(lift.available);
     const fewest = try fewestCovering(map, unreached.items, shortfall, unreached.items.len);
@@ -284,12 +286,6 @@ fn fewestCovering(map: catalog.Map, nodes: []const UsedNode, shortfall: Rational
         }
     }
     return if (capacity.order(shortfall) != .lt) taken else nodes.len + 1;
-}
-
-/// The least whole number whose square is at least `n`.
-fn ceilSqrt(n: u128) u128 {
-    const root = std.math.sqrt(n);
-    return if (root * root == n) root else root + 1;
 }
 
 /// The extractors of one resource, as the plan takes them: `thresholds[k]`
@@ -809,9 +805,6 @@ test "ceil and floor to 6 decimals" {
     try testing.expectEqual(try Rational.init(333333, scale), try floorScaled(try .init(1, 3)));
     try testing.expectEqual(Rational.int(2), try ceilScaled(.int(2)));
     try testing.expectEqual(Rational.int(2), try floorScaled(.int(2)));
-    try testing.expectEqual(@as(u128, 3), ceilSqrt(9));
-    try testing.expectEqual(@as(u128, 4), ceilSqrt(10));
-    try testing.expectEqual(@as(u128, 0), ceilSqrt(0));
 }
 
 /// A random state over the fixture's map: a budget, a reach, claims.
@@ -821,6 +814,9 @@ fn randomState(arena: Allocator, random: std.Random) !state.State {
     if (random.boolean()) {
         s.origin = .{ .x = random.intRangeAtMost(i32, -50000, 150000), .y = random.intRangeAtMost(i32, -20000, 20000) };
         s.radius = random.uintAtMost(u32, 120000);
+        // Half the reaches run along a line, so every property here holds
+        // of a line as of a circle.
+        if (random.boolean()) s.toward = .{ .x = random.intRangeAtMost(i32, -50000, 150000), .y = random.intRangeAtMost(i32, -20000, 20000) };
     }
     var claimed: std.ArrayList(state.NodeIndex) = .empty;
     for (0..F.map.nodes.len) |index| {

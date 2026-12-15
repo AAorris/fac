@@ -1,0 +1,1042 @@
+# setup: fac state radius 350
+$ fac scout 'heavy modular frame' 1 --near '-113,216 / -44,145' --within 1000 --json
+exit: 0
+--- stdout
+{
+  "goals": [
+    {
+      "item": {
+        "key": "Desc_ModularFrameHeavy_C",
+        "name": "Heavy Modular Frame"
+      },
+      "unit": "items",
+      "per_minute": 1,
+      "per_minute_fraction": "1"
+    }
+  ],
+  "radius_m": 350,
+  "radius_m_fraction": "350",
+  "radius_set": true,
+  "near": {
+    "x": -113216,
+    "y": -44145
+  },
+  "within_m": 1000,
+  "within_m_fraction": "1000",
+  "places": 20,
+  "covered": 20,
+  "counts": [
+    "fits",
+    "cost_m",
+    "stations",
+    "longest_spur_m",
+    "nearest_factory_m"
+  ],
+  "candidates": [
+    {
+      "rank": 1,
+      "place_node": "BP_ResourceNode118_4340",
+      "place": {
+        "x": -133445,
+        "y": -35240
+      },
+      "toward": {
+        "x": -166731,
+        "y": -26566
+      },
+      "fits": true,
+      "binds": [],
+      "cost_m": 606.63,
+      "cost_m_fraction": "60663/100",
+      "length_m": 343.97,
+      "length_m_fraction": "34397/100",
+      "spur_m": 262.66,
+      "spur_m_fraction": "13133/50",
+      "longest_spur_m": 221.02,
+      "longest_spur_m_fraction": "11051/50",
+      "stations": 3,
+      "most_per_station": 240,
+      "most_per_station_fraction": "240",
+      "resources": [
+        "Coal",
+        "Iron Ore",
+        "Limestone"
+      ],
+      "power_mw": 241.25,
+      "power_mw_fraction": "965/4",
+      "nearest_factory_m": null,
+      "nearest_factory_m_fraction": null,
+      "transport": {
+        "from": {
+          "x": -133445,
+          "y": -35240
+        },
+        "toward": {
+          "x": -166731,
+          "y": -26566
+        },
+        "chosen": false,
+        "length_m": 343.97,
+        "length_m_fraction": "34397/100",
+        "spur_m": 262.66,
+        "spur_m_fraction": "13133/50",
+        "cost_m": 606.63,
+        "cost_m_fraction": "60663/100",
+        "stations": [
+          {
+            "along_m": 0,
+            "along_m_fraction": "0",
+            "at": {
+              "x": -133445,
+              "y": -35240
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode118_4340",
+                "resource": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              },
+              {
+                "id": "BP_ResourceNode_700",
+                "resource": {
+                  "key": "Desc_Coal_C",
+                  "name": "Coal"
+                },
+                "unit": "items",
+                "per_minute": 90,
+                "per_minute_fraction": "90",
+                "spur_m": 221.02,
+                "spur_m_fraction": "11051/50"
+              }
+            ]
+          },
+          {
+            "along_m": 127.62,
+            "along_m_fraction": "6381/50",
+            "at": {
+              "x": -145795,
+              "y": -32022
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode119",
+                "resource": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 0.54,
+                "spur_m_fraction": "27/50"
+              }
+            ]
+          },
+          {
+            "along_m": 343.97,
+            "along_m_fraction": "34397/100",
+            "at": {
+              "x": -166731,
+              "y": -26566
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode115",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              },
+              {
+                "id": "BP_ResourceNode116",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 41.1,
+                "spur_m_fraction": "411/10"
+              }
+            ]
+          }
+        ],
+        "segments": [
+          {
+            "from_m": 0,
+            "from_m_fraction": "0",
+            "to_m": 127.62,
+            "to_m_fraction": "6381/50",
+            "load": [
+              {
+                "item": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 240,
+                "per_minute_fraction": "240",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 3,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ]
+          },
+          {
+            "from_m": 127.62,
+            "from_m_fraction": "6381/50",
+            "to_m": 343.97,
+            "to_m_fraction": "34397/100",
+            "load": [
+              {
+                "item": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 240,
+                "per_minute_fraction": "240",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 3,
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ],
+        "better": null
+      }
+    },
+    {
+      "rank": 2,
+      "place_node": "BP_ResourceNode158",
+      "place": {
+        "x": -129015,
+        "y": -39541
+      },
+      "toward": {
+        "x": -166731,
+        "y": -26566
+      },
+      "fits": true,
+      "binds": [],
+      "cost_m": 621.57,
+      "cost_m_fraction": "62157/100",
+      "length_m": 398.85,
+      "length_m_fraction": "7977/20",
+      "spur_m": 222.72,
+      "spur_m_fraction": "5568/25",
+      "longest_spur_m": 164.56,
+      "longest_spur_m_fraction": "4114/25",
+      "stations": 3,
+      "most_per_station": 240,
+      "most_per_station_fraction": "240",
+      "resources": [
+        "Coal",
+        "Iron Ore",
+        "Limestone"
+      ],
+      "power_mw": 241.25,
+      "power_mw_fraction": "965/4",
+      "nearest_factory_m": null,
+      "nearest_factory_m_fraction": null,
+      "transport": {
+        "from": {
+          "x": -129015,
+          "y": -39541
+        },
+        "toward": {
+          "x": -166731,
+          "y": -26566
+        },
+        "chosen": false,
+        "length_m": 398.85,
+        "length_m_fraction": "7977/20",
+        "spur_m": 222.72,
+        "spur_m_fraction": "5568/25",
+        "cost_m": 621.57,
+        "cost_m_fraction": "62157/100",
+        "stations": [
+          {
+            "along_m": 0,
+            "along_m_fraction": "0",
+            "at": {
+              "x": -129015,
+              "y": -39541
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode158",
+                "resource": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              },
+              {
+                "id": "BP_ResourceNode_700",
+                "resource": {
+                  "key": "Desc_Coal_C",
+                  "name": "Coal"
+                },
+                "unit": "items",
+                "per_minute": 90,
+                "per_minute_fraction": "90",
+                "spur_m": 164.56,
+                "spur_m_fraction": "4114/25"
+              }
+            ]
+          },
+          {
+            "along_m": 183.17,
+            "along_m_fraction": "18317/100",
+            "at": {
+              "x": -146336,
+              "y": -33582
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode119",
+                "resource": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 17.06,
+                "spur_m_fraction": "853/50"
+              }
+            ]
+          },
+          {
+            "along_m": 398.85,
+            "along_m_fraction": "7977/20",
+            "at": {
+              "x": -166731,
+              "y": -26566
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode115",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              },
+              {
+                "id": "BP_ResourceNode116",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 41.1,
+                "spur_m_fraction": "411/10"
+              }
+            ]
+          }
+        ],
+        "segments": [
+          {
+            "from_m": 0,
+            "from_m_fraction": "0",
+            "to_m": 183.17,
+            "to_m_fraction": "18317/100",
+            "load": [
+              {
+                "item": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 240,
+                "per_minute_fraction": "240",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 3,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ]
+          },
+          {
+            "from_m": 183.17,
+            "from_m_fraction": "18317/100",
+            "to_m": 398.85,
+            "to_m_fraction": "7977/20",
+            "load": [
+              {
+                "item": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 240,
+                "per_minute_fraction": "240",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 3,
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ],
+        "better": null
+      }
+    },
+    {
+      "rank": 3,
+      "place_node": "BP_ResourceNode_700",
+      "place": {
+        "x": -113216,
+        "y": -44145
+      },
+      "toward": {
+        "x": -166731,
+        "y": -26566
+      },
+      "fits": true,
+      "binds": [],
+      "cost_m": 623.98,
+      "cost_m_fraction": "31199/50",
+      "length_m": 563.28,
+      "length_m_fraction": "14082/25",
+      "spur_m": 60.7,
+      "spur_m_fraction": "607/10",
+      "longest_spur_m": 41.1,
+      "longest_spur_m_fraction": "411/10",
+      "stations": 4,
+      "most_per_station": 240,
+      "most_per_station_fraction": "240",
+      "resources": [
+        "Coal",
+        "Iron Ore",
+        "Limestone"
+      ],
+      "power_mw": 241.25,
+      "power_mw_fraction": "965/4",
+      "nearest_factory_m": null,
+      "nearest_factory_m_fraction": null,
+      "transport": {
+        "from": {
+          "x": -113216,
+          "y": -44145
+        },
+        "toward": {
+          "x": -166731,
+          "y": -26566
+        },
+        "chosen": false,
+        "length_m": 563.28,
+        "length_m_fraction": "14082/25",
+        "spur_m": 60.7,
+        "spur_m_fraction": "607/10",
+        "cost_m": 623.98,
+        "cost_m_fraction": "31199/50",
+        "stations": [
+          {
+            "along_m": 0,
+            "along_m_fraction": "0",
+            "at": {
+              "x": -113216,
+              "y": -44145
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode_700",
+                "resource": {
+                  "key": "Desc_Coal_C",
+                  "name": "Coal"
+                },
+                "unit": "items",
+                "per_minute": 90,
+                "per_minute_fraction": "90",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              }
+            ]
+          },
+          {
+            "along_m": 164.46,
+            "along_m_fraction": "8223/50",
+            "at": {
+              "x": -128841,
+              "y": -39012
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode158",
+                "resource": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 5.56,
+                "spur_m_fraction": "139/25"
+              }
+            ]
+          },
+          {
+            "along_m": 347.38,
+            "along_m_fraction": "17369/50",
+            "at": {
+              "x": -146219,
+              "y": -33304
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode119",
+                "resource": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 14.04,
+                "spur_m_fraction": "351/25"
+              }
+            ]
+          },
+          {
+            "along_m": 563.28,
+            "along_m_fraction": "14082/25",
+            "at": {
+              "x": -166731,
+              "y": -26566
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode115",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              },
+              {
+                "id": "BP_ResourceNode116",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 41.1,
+                "spur_m_fraction": "411/10"
+              }
+            ]
+          }
+        ],
+        "segments": [
+          {
+            "from_m": 0,
+            "from_m_fraction": "0",
+            "to_m": 164.46,
+            "to_m_fraction": "8223/50",
+            "load": [
+              {
+                "item": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 240,
+                "per_minute_fraction": "240",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 3,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 90,
+                "per_minute_fraction": "90",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 2,
+                  "count": 1
+                }
+              }
+            ]
+          },
+          {
+            "from_m": 164.46,
+            "from_m_fraction": "8223/50",
+            "to_m": 347.38,
+            "to_m_fraction": "17369/50",
+            "load": [
+              {
+                "item": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 240,
+                "per_minute_fraction": "240",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 3,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ]
+          },
+          {
+            "from_m": 347.38,
+            "from_m_fraction": "17369/50",
+            "to_m": 563.28,
+            "to_m_fraction": "14082/25",
+            "load": [
+              {
+                "item": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 240,
+                "per_minute_fraction": "240",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 3,
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ],
+        "better": null
+      }
+    },
+    {
+      "rank": 4,
+      "place_node": "BP_ResourceNode119",
+      "place": {
+        "x": -145781,
+        "y": -31969
+      },
+      "toward": {
+        "x": -129015,
+        "y": -39541
+      },
+      "fits": true,
+      "binds": [],
+      "cost_m": 718.47,
+      "cost_m_fraction": "71847/100",
+      "length_m": 183.96,
+      "length_m_fraction": "4599/25",
+      "spur_m": 534.51,
+      "spur_m_fraction": "53451/100",
+      "longest_spur_m": 216.35,
+      "longest_spur_m_fraction": "4327/20",
+      "stations": 2,
+      "most_per_station": 285,
+      "most_per_station_fraction": "285",
+      "resources": [
+        "Coal",
+        "Iron Ore",
+        "Limestone"
+      ],
+      "power_mw": 241.25,
+      "power_mw_fraction": "965/4",
+      "nearest_factory_m": null,
+      "nearest_factory_m_fraction": null,
+      "transport": {
+        "from": {
+          "x": -145781,
+          "y": -31969
+        },
+        "toward": {
+          "x": -129015,
+          "y": -39541
+        },
+        "chosen": false,
+        "length_m": 183.96,
+        "length_m_fraction": "4599/25",
+        "spur_m": 534.51,
+        "spur_m_fraction": "53451/100",
+        "cost_m": 718.47,
+        "cost_m_fraction": "71847/100",
+        "stations": [
+          {
+            "along_m": 0,
+            "along_m_fraction": "0",
+            "at": {
+              "x": -145781,
+              "y": -31969
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode114",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 153.6,
+                "spur_m_fraction": "768/5"
+              },
+              {
+                "id": "BP_ResourceNode115",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 216.35,
+                "spur_m_fraction": "4327/20"
+              },
+              {
+                "id": "BP_ResourceNode119",
+                "resource": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              }
+            ]
+          },
+          {
+            "along_m": 183.96,
+            "along_m_fraction": "4599/25",
+            "at": {
+              "x": -129015,
+              "y": -39541
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode158",
+                "resource": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              },
+              {
+                "id": "BP_ResourceNode_700",
+                "resource": {
+                  "key": "Desc_Coal_C",
+                  "name": "Coal"
+                },
+                "unit": "items",
+                "per_minute": 90,
+                "per_minute_fraction": "90",
+                "spur_m": 164.56,
+                "spur_m_fraction": "4114/25"
+              }
+            ]
+          }
+        ],
+        "segments": [
+          {
+            "from_m": 0,
+            "from_m_fraction": "0",
+            "to_m": 183.96,
+            "to_m_fraction": "4599/25",
+            "load": [
+              {
+                "item": {
+                  "key": "Desc_Coal_C",
+                  "name": "Coal"
+                },
+                "unit": "items",
+                "per_minute": 90,
+                "per_minute_fraction": "90",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 2,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ],
+        "better": null
+      }
+    },
+    {
+      "rank": 5,
+      "place_node": "BP_ResourceNode5_381",
+      "place": {
+        "x": -107739,
+        "y": -130640
+      },
+      "toward": {
+        "x": -55555,
+        "y": -129406
+      },
+      "fits": true,
+      "binds": [],
+      "cost_m": 745.82,
+      "cost_m_fraction": "37291/50",
+      "length_m": 521.98,
+      "length_m_fraction": "26099/50",
+      "spur_m": 223.84,
+      "spur_m_fraction": "5596/25",
+      "longest_spur_m": 142.53,
+      "longest_spur_m_fraction": "14253/100",
+      "stations": 2,
+      "most_per_station": 210,
+      "most_per_station_fraction": "210",
+      "resources": [
+        "Coal",
+        "Iron Ore",
+        "Limestone"
+      ],
+      "power_mw": 241.25,
+      "power_mw_fraction": "965/4",
+      "nearest_factory_m": null,
+      "nearest_factory_m_fraction": null,
+      "transport": {
+        "from": {
+          "x": -107739,
+          "y": -130640
+        },
+        "toward": {
+          "x": -55555,
+          "y": -129406
+        },
+        "chosen": false,
+        "length_m": 521.98,
+        "length_m_fraction": "26099/50",
+        "spur_m": 223.84,
+        "spur_m_fraction": "5596/25",
+        "cost_m": 745.82,
+        "cost_m_fraction": "37291/50",
+        "stations": [
+          {
+            "along_m": 0,
+            "along_m_fraction": "0",
+            "at": {
+              "x": -107739,
+              "y": -130640
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode123_5084",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 53.37,
+                "spur_m_fraction": "5337/100"
+              },
+              {
+                "id": "BP_ResourceNode5_381",
+                "resource": {
+                  "key": "Desc_Coal_C",
+                  "name": "Coal"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              },
+              {
+                "id": "BP_ResourceNode6_379",
+                "resource": {
+                  "key": "Desc_Coal_C",
+                  "name": "Coal"
+                },
+                "unit": "items",
+                "per_minute": 45,
+                "per_minute_fraction": "45",
+                "spur_m": 27.94,
+                "spur_m_fraction": "1397/50"
+              }
+            ]
+          },
+          {
+            "along_m": 521.98,
+            "along_m_fraction": "26099/50",
+            "at": {
+              "x": -55555,
+              "y": -129406
+            },
+            "joins": [
+              {
+                "id": "BP_ResourceNode454",
+                "resource": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "spur_m": 142.53,
+                "spur_m_fraction": "14253/100"
+              },
+              {
+                "id": "BP_ResourceNode463",
+                "resource": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 90,
+                "per_minute_fraction": "90",
+                "spur_m": 0,
+                "spur_m_fraction": "0"
+              }
+            ]
+          }
+        ],
+        "segments": [
+          {
+            "from_m": 0,
+            "from_m_fraction": "0",
+            "to_m": 521.98,
+            "to_m_fraction": "26099/50",
+            "load": [
+              {
+                "item": {
+                  "key": "Desc_OreIron_C",
+                  "name": "Iron Ore"
+                },
+                "unit": "items",
+                "per_minute": 120,
+                "per_minute_fraction": "120",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 2,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_Stone_C",
+                  "name": "Limestone"
+                },
+                "unit": "items",
+                "per_minute": 90,
+                "per_minute_fraction": "90",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 2,
+                  "count": 1
+                }
+              }
+            ]
+          }
+        ],
+        "better": null
+      }
+    }
+  ]
+}
+--- stderr
+--- file fac.state
+radius 350

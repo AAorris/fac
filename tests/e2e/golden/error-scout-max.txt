@@ -1,0 +1,6 @@
+$ fac scout 'heavy modular frame' max
+exit: 2
+--- stdout
+--- stderr
+fac: scout rate 'max' is not a rate per minute to scout for, such as 5, 2.5, or 10/3: a line depends on the rate, so plan with max first, then scout the rate it gave
+Run 'fac help' for usage.

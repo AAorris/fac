@@ -1,0 +1,48 @@
+# setup: fac state radius 1000
+# setup: fac state tier 2
+$ fac layout floor rip 1 --origin '-60,000 / -212,000'
+exit: 0
+--- stdout
+Floor plan: 1 Reinforced Iron Plate per minute.
+In on the west side, out on the east side (--in and --out to change).
+Takes 100 m west to east by 20 m north to south, on 39 foundations.
+Belts: 7, 1 crossing, 0 loops.
+Score: 322 cells, lower is better: 51 of belt and 271 empty. Blocks stand as near the input side as they go.
+
+Blocks, from the input side:
+  A  1 x Smelter at 40%, Iron Ingot: 14 x 8 m, column 1
+    in   12 Iron Ore    belt Mk 1
+    out  12 Iron Ingot  belt Mk 1
+  B  1 x Constructor at 20%, Iron Rod: 14 x 8 m, column 2
+    in   3 Iron Ingot  belt Mk 1
+    out  3 Iron Rod    belt Mk 1
+  D  1 x Constructor at 30%, Iron Plate: 14 x 8 m, column 2
+    in   9 Iron Ingot  belt Mk 1
+    out  6 Iron Plate  belt Mk 1
+  C  1 x Constructor at 30%, Screws: 14 x 8 m, column 3
+    in   3 Iron Rod  belt Mk 1
+    out  12 Screws   belt Mk 1
+  E  1 x Assembler at 20%, Reinforced Iron Plate: 22 x 12 m, column 4
+    in   6 Iron Plate             belt Mk 1
+    in   12 Screws                belt Mk 1
+    out  1 Reinforced Iron Plate  belt Mk 1
+Comes in: 12 Iron Ore.
+Goes out: 1 Reinforced Iron Plate.
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ..............BBBBBBB....CCCCCCC..................
+  ..............BBBBBBB....CCCCCCC..................
+  ...AAAAAAA....BBBBBBB>v..CCCCCCC>v..EEEEEEEEEEE...
+  ...AAAAAAA.>>>BBBBBBB.>>>CCCCCCC.v..EEEEEEEEEEE...
+  >v.AAAAAAA>+v....................v..EEEEEEEEEEE>v.
+  .>>AAAAAAA..v....................v>>EEEEEEEEEEE.>>
+  ............v.DDDDDDD...>>>>>>>>>+^.EEEEEEEEEEE...
+  ............v.DDDDDDD..>^........>>>EEEEEEEEEEE...
+  ............v.DDDDDDD>>^..........................
+  ............>>DDDDDDD.............................
+--- stderr
+--- file fac.state
+radius 1000
+tier 2

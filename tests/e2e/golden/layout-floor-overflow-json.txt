@@ -353,6 +353,7 @@ exit: 0
       "passed_per_minute_fraction": "0"
     }
   ],
+  "ingress": null,
   "belts": [
     {
       "item": {

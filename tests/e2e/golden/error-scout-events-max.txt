@@ -1,0 +1,11 @@
+$ fac scout rip max --events
+exit: 2
+--- stdout
+--- stderr
+{
+  "error": "usage",
+  "message": "scout rate 'max' is not a rate per minute to scout for, such as 5, 2.5, or 10/3: a line depends on the rate, so plan with max first, then scout the rate it gave",
+  "exit_code": 2,
+  "query": null,
+  "candidates": []
+}

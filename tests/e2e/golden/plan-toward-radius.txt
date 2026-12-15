@@ -1,0 +1,69 @@
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+$ fac plan rip 50 --toward '-40,000 / -140,000'
+exit: 1
+--- stdout
+Plan: 50 Reinforced Iron Plate per minute.
+State: fac.state, 2 events: origin -104,000 / -203,000, toward -40,000 / -140,000, radius 100 m.
+
+Does not fit.
+  binds  Iron Ore: needs 600 items per minute, 480 in reach with Miner Mk.1
+
+To fit:
+  Plan at most 40 Reinforced Iron Plate per minute: fac plan Reinforced Iron Plate max
+  Or keep 50 per minute with a radius of 469.47 m:
+    fac state radius 469.47
+  Iron Ore: a radius of 469.47 m covers 600 per minute, or claim 1 node:
+    pure  120  -110,588 / -135,153  681.66 m  529.72 m off the line  BP_ResourceNode123_5084
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item                   Made by           Clock  Line
+50          Reinforced Iron Plate  10 x Assembler    100%   belt Mk 1
+300           Iron Plate           15 x Constructor  100%   belt Mk 4
+450 of 600      Iron Ingot         20 x Smelter      100%   belt Mk 4
+600               Iron Ore         4 x Miner Mk.1    100%   belt Mk 5
+600           Screws               15 x Constructor  100%   belt Mk 5
+150             Iron Rod           10 x Constructor  100%   belt Mk 3
+150               Iron Ingot       (above)                  belt Mk 3
+
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Reinforced Iron Plate 50 --part <id>
+  planned  reinforced-iron-plate  10 x Assembler at 100%
+  planned  iron-plate             15 x Constructor at 100%
+  planned  screws                 15 x Constructor at 100%
+  planned  iron-rod               10 x Constructor at 100%
+  planned  iron-ingot             20 x Smelter at 100%
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Iron Ore: 600 items per minute, 4 x Miner Mk.1 at 100%, on nodes in reach (480 per minute there).
+  pure  120  -37,614 / -142,250  899.87 m  32.79 m off the line    BP_ResourceNode462
+  pure  120  -44,869 / -139,480  867.82 m  37.86 m off the line    BP_ResourceNode453
+  pure  120  -47,085 / -141,055  841.21 m  42.18 m off the line    BP_ResourceNode55_1215
+  pure  120  -43,382 / -136,820  897.45 m  46.38 m off the line    BP_ResourceNode454
+
+Transport line from -104,000 / -203,000 toward -40,000 / -140,000: 898.05 m of line and 159.21 m of spurs, 5 stations.
+    0 m       -104,000 / -203,000  the factory  nothing joins                then in from further out: 480 Iron Ore on belt Mk 4
+    840.16 m  -44,126 / -144,061                120 Iron Ore (42.18 m spur)  then in from further out: 360 Iron Ore on belt Mk 4
+    867 m     -42,213 / -142,178                120 Iron Ore (37.86 m spur)  then in from further out: 240 Iron Ore on belt Mk 3
+    896.25 m  -40,128 / -140,126                120 Iron Ore (46.38 m spur)  then in from further out: 120 Iron Ore on belt Mk 2
+    898.05 m  -40,000 / -140,000                120 Iron Ore (32.79 m spur)
+
+Totals:
+  Raw input per minute  Iron Ore 600
+  Surplus per minute    none
+  Machines              74, all whole
+                        10 x Assembler
+                        40 x Constructor
+                        4 x Miner Mk.1
+                        20 x Smelter
+  Power                 up to 410 MW
+  Fastest line          belt Mk 5, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
+- The factory's line runs from -104,000 / -203,000 toward -40,000 / -140,000: nodes within the radius of the line are in reach, and among nodes alike the nearest the line go first.
+--- stderr
+fac: the plan does not fit: Iron Ore: needs 600 items per minute, 480 in reach with Miner Mk.1
+--- file fac.state
+origin -104,000 / -203,000
+radius 100

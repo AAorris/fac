@@ -420,8 +420,40 @@ from them, and `fac layout` to show them (`src/space/`).
   undo), logged only when fac lays the design out; `commit` logs it to
   the state through `fac state`. No daemon: the session watches the state
   log and the design file. `--record` writes a script that replays the
-  session. Not yet: the floor's spot and turn on the map, recipes and
-  alternates as decisions, and a shared session (`--listen`).
+  session. The floor's spot and turn on the map: a design's `turn`
+  and `stand` decisions and a ghost (a black box at its stand, apart from
+  the place the plan's nodes are picked around, its input and output
+  sides, and one trunk out of the middle of its input side, a lane per
+  mined resource, with the plan's nodes joined to their lanes by straight
+  spurs), laid out by fac as if the player stood at the place
+  (`--origin` on `plan` and `layout floor`). A factory's transport line:
+  `--toward` runs it from the origin toward a point, and the radius
+  reaches from that line, not the origin alone (a capsule; a circle is the
+  line of one point), so fac picks nodes along it, the nearest the line
+  first among nodes alike, exactly (`Position.lineDistanceSquared`), and
+  suggests the radius of the line that covers the demand. The plan shows
+  the line (`src/plan/transport.zig`): a station where each spur meets it,
+  what each stretch carries in, and its cost, line and spurs in meters;
+  `--toward best` picks the cheapest line toward a node the plan mines.
+  With a line, `layout floor` takes everything in at one ingress, to a
+  station block that feeds each item on (`floor_plan.layIngress`).
+  `state commit` and `state built` keep the line with the factory (`;
+  toward` in the log), and its later plans run along it. A design takes
+  `toward <x> / <y>` or `toward best` (`L`, `Shift`-`L`); the ghost draws
+  fac's line, stations, and spurs, and stands the box on it, its ingress
+  at the place.
+  `fac scout` finds places: at each free node of a resource the plan
+  mines, the line `--toward best` takes, keeping the candidates no other
+  beats on fit, line and spurs, stations, longest spur, and nearness to
+  the player's factories (`src/plan/scout.zig`), with each count typed for
+  whoever picks. The search steps (`scout.Search`), cheapest possible
+  place first, and `--events` prints each step; a design's `scout` plays
+  them back on the map and `pick` takes a candidate as its place and line.
+  How a player, an agent, and a decision model choose
+  among what fac computes, and how a search shows itself in fac-view, is
+  in `docs/system-one.md`. Not yet: recipes and
+  alternates as decisions, nudging the ghost, a bus that routes around
+  the box, and a shared session (`--listen`).
 
 Next comes each machine's port positions, which no public source gives,
 so a floor's manifolds sit on real ports, then denser floors (blocks

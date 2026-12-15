@@ -1,0 +1,11 @@
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+$ fac plan rip max --toward best
+exit: 2
+--- stdout
+--- stderr
+fac: --toward best picks a line for goals at rates, not max: give a rate
+Run 'fac help' for usage.
+--- file fac.state
+origin -104,000 / -203,000
+radius 100

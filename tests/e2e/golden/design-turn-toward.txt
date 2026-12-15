@@ -1,0 +1,45 @@
+--- file s.txt
+turn toward -60,000 / -222,000
+place -60,000 / -212,000
+turn toward -60,000 / -222,000
+turn toward -50,000 / -212,000
+turn toward -60,000 / -212,000
+show
+# setup: fac state radius 400
+$ fac design rip.design rip 5 --script s.txt
+exit: 0
+--- stdout
+new design rip.design: each decision is a line in it
+logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn toward -60,000 / -222,000
+no factory on the map to turn: it needs a goal and an origin
+> place -60,000 / -212,000
+logged place -60,000 / -212,000: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn 90
+logged turn 90: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn 180
+logged turn 180: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn toward -60,000 / -212,000
+that point is the factory's middle: its input has no way to face it
+> show
+design rip.design: rip 5; place -60,000 / -212,000; turn 180
+4 decisions in effect, 4 in the file
+floor: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+state: origin none, radius 400 m
+map: 6 nodes in reach within 400 m
+--- stderr
+--- file fac.state
+radius 400
+--- file rip.design
+# fac design: a decision a line, in order; 'fac design <file>' replays it
+goal rip 5
+place -60,000 / -212,000
+turn 90
+turn 180
+--- file s.txt
+turn toward -60,000 / -222,000
+place -60,000 / -212,000
+turn toward -60,000 / -222,000
+turn toward -50,000 / -212,000
+turn toward -60,000 / -212,000
+show

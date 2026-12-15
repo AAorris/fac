@@ -1,0 +1,7 @@
+$ fac scout 'heavy modular frame' 1 --near '-300,000 / -300,000' --within 10
+exit: 0
+--- stdout
+Scout: places for 1 Heavy Modular Frame per minute, each with the line from it that covers the most with least line and spurs, 300 m either side (fac's default; set yours with 'fac state radius').
+Places within 10 m of -300,000 / -300,000.
+Tried 0 places; 0 with a line that covers the supply. No candidate: no free node of a resource it mines is there; widen --within or move --near.
+--- stderr

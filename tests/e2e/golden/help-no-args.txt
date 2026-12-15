@@ -15,6 +15,7 @@ Commands:
   machine <name or key>                                        Describe a machine: power, size, the milestone that unlocks it, and what it makes or extracts
   resources                                                    List raw resources, their map nodes, and map limits
   resource <name or key>                                       Describe a raw resource: nodes by purity, extraction
+  scout <item> <rate> ...                                      Find places to stand a factory so one transport line collects what it needs: the candidates no other beats on line and spurs, stations, longest spur, and nearness to your factories, under your radius (300 m when the state sets none)
   nodes                                                        List map nodes and wells with their positions
   layout row <machine> <n>                                     Lay out n machines in a row at their real size: the floor they take, and any overlaps
   layout grid <machine> <n> <rows>                             Lay out rows of n machines side by side, each row as 'layout row' sets it
@@ -46,9 +47,11 @@ Flags:
   --consumes <name or key>                                     recipes: only those that take this item
   --alternate                                                  recipes: only alternate recipes
   --resource <name or key>                                     nodes: only nodes of this resource
-  --near "<x> / <y>"                                           nodes: only those near this map position, nearest first
-  --within <meters>                                            nodes: the radius for --near (default 300)
-  --state <path>                                               plan, layout floor, state, map, design: the log to use (default fac.state)
+  --near "<x> / <y>"                                           scout, nodes: only nodes near this map position, nearest first; for scout, only places near it
+  --within <meters>                                            scout, nodes: the radius for --near (default 300)
+  --origin "<x> / <y>"                                         plan, layout floor: plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place
+  --toward "<x> / <y>"|best                                    plan, layout floor, state commit, state built: run the factory's transport line from your origin toward this map position: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs. state commit and state built keep it with the factory, and its later plans use it; plan and layout floor log nothing
+  --state <path>                                               plan, scout, layout floor, state, map, design: the log to use (default fac.state)
   --at <n>                                                     state show: replay only the first n events
   --part <id>                                                  state built: log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more
   --pitch <meters>                                             layout row, layout grid, layout pair: how far apart machines stand along a row (default the least that fits, in whole meters)
@@ -64,6 +67,7 @@ Flags:
   --ui                                                         map, design: open the session in fac-view's window too: what you do there is typed here as commands
   --script <file>                                              map, design: run these commands, one a line, then end (with --ui, the window stays open)
   --record <file>                                              map, design: write each command done to this file, the camera as where it ended: a script that replays the session
+  --events                                                     scout: print the search as it goes, one JSON line an event: each place tried, its line, and the candidates that join and leave the front
 
 Names match loosely: "iron plate", "Iron-Plate", and "IronPlate" all find
 Iron Plate, and when no name matches, initials do: "hmf" finds Heavy

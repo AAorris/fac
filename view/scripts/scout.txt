@@ -1,0 +1,28 @@
+# Check 5: a scout played back. fac searches places for one Heavy Modular
+# Frame a minute around a coal node; the window shows each place tried,
+# the line from each, and the candidates standing and beaten, then a pick
+# takes one as the design's place and line.
+size 1280 720
+scene map
+place -113,216 / -44,145
+radius 350
+save
+camera top
+camera look -120,000 / -60,000
+camera dist 2600
+settle
+scout
+wait 20
+shot shots/scout-searching.png
+dump
+wait 300
+shot shots/scout-front.png
+dump
+pick 3
+camera look -140,000 / -35,000
+camera dist 1200
+settle
+shot shots/scout-picked.png
+dump
+show
+quit

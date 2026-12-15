@@ -1,0 +1,191 @@
+# setup: fac state power 60
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+# setup: fac state built
+$ fac state show --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "exists": true,
+  "events": 5,
+  "replayed": 5,
+  "tier": null,
+  "power_mw": 60,
+  "power_mw_fraction": "60",
+  "belt": null,
+  "pipe": null,
+  "origin": {
+    "x": -104000,
+    "y": -203000
+  },
+  "radius_m": 100,
+  "radius_m_fraction": "100",
+  "claimed": [],
+  "unlocked": [],
+  "built": [
+    {
+      "goals": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 5,
+          "per_minute_fraction": "5"
+        }
+      ],
+      "power_mw": 41.5,
+      "power_mw_fraction": "83/2",
+      "nodes": [
+        "BP_ResourceNode462"
+      ],
+      "share": "whole",
+      "parts": [],
+      "makes": null,
+      "steps": [
+        {
+          "part": "reinforced-iron-plate",
+          "recipe": {
+            "key": "Recipe_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "machine": {
+            "key": "Build_AssemblerMk1_C",
+            "name": "Assembler"
+          },
+          "machines": 1,
+          "clock_percent": 100,
+          "clock_percent_fraction": "100"
+        },
+        {
+          "part": "iron-plate",
+          "recipe": {
+            "key": "Recipe_IronPlate_C",
+            "name": "Iron Plate"
+          },
+          "machine": {
+            "key": "Build_ConstructorMk1_C",
+            "name": "Constructor"
+          },
+          "machines": 2,
+          "clock_percent": 75,
+          "clock_percent_fraction": "75"
+        },
+        {
+          "part": "screws",
+          "recipe": {
+            "key": "Recipe_Screw_C",
+            "name": "Screws"
+          },
+          "machine": {
+            "key": "Build_ConstructorMk1_C",
+            "name": "Constructor"
+          },
+          "machines": 2,
+          "clock_percent": 75,
+          "clock_percent_fraction": "75"
+        },
+        {
+          "part": "iron-rod",
+          "recipe": {
+            "key": "Recipe_IronRod_C",
+            "name": "Iron Rod"
+          },
+          "machine": {
+            "key": "Build_ConstructorMk1_C",
+            "name": "Constructor"
+          },
+          "machines": 1,
+          "clock_percent": 100,
+          "clock_percent_fraction": "100"
+        },
+        {
+          "part": "iron-ingot",
+          "recipe": {
+            "key": "Recipe_IngotIron_C",
+            "name": "Iron Ingot"
+          },
+          "machine": {
+            "key": "Build_SmelterMk1_C",
+            "name": "Smelter"
+          },
+          "machines": 2,
+          "clock_percent": 100,
+          "clock_percent_fraction": "100"
+        }
+      ],
+      "origin": {
+        "x": -104000,
+        "y": -203000
+      },
+      "takes": [],
+      "choices": {
+        "byproducts": [],
+        "passed": [],
+        "in": null,
+        "out": null,
+        "toward": {
+          "x": -40000,
+          "y": -140000
+        }
+      }
+    }
+  ],
+  "built_power_mw": 41.5,
+  "built_power_mw_fraction": "83/2",
+  "power_left_mw": 18.5,
+  "power_left_mw_fraction": "37/2",
+  "built_nodes": [
+    {
+      "id": "BP_ResourceNode462",
+      "resource": {
+        "key": "Desc_OreIron_C",
+        "name": "Iron Ore"
+      },
+      "purity": "pure",
+      "site": "node",
+      "position": {
+        "x": -37614,
+        "y": -142250,
+        "z": 7972
+      },
+      "distance_m": 899.87,
+      "distance_m_fraction": "89987/100"
+    }
+  ],
+  "committed": [],
+  "factories": [
+    {
+      "origin": {
+        "x": -104000,
+        "y": -203000
+      },
+      "goals": [
+        {
+          "item": {
+            "key": "Desc_IronPlateReinforced_C",
+            "name": "Reinforced Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 5,
+          "per_minute_fraction": "5"
+        }
+      ],
+      "built": [
+        0
+      ],
+      "committed": []
+    }
+  ],
+  "freed": []
+}
+--- stderr
+--- file fac.state
+power 60
+origin -104,000 / -203,000
+radius 100
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000

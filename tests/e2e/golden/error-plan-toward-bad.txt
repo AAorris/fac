@@ -1,0 +1,6 @@
+$ fac plan rip 1 --toward 'up here'
+exit: 2
+--- stdout
+--- stderr
+fac: --toward 'up here' is not a map position as the map shows it, such as "-249,899 / -190,381", or best
+Run 'fac help' for usage.

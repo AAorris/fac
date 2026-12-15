@@ -1,0 +1,8 @@
+# setup: fac state power 60
+$ fac state built rip 5 --toward best
+exit: 1
+--- stdout
+--- stderr
+fac: nothing was logged: --toward best found no line; it needs an origin and a radius, and a line from the origin toward a node of a resource it mines that covers what it takes
+--- file fac.state
+power 60

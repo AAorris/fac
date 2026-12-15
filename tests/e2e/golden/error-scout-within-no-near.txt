@@ -1,0 +1,6 @@
+$ fac scout 'heavy modular frame' 1 --within 300
+exit: 2
+--- stdout
+--- stderr
+fac: --within needs --near
+Run 'fac help' for usage.
