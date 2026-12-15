@@ -296,7 +296,21 @@ $ fac plan rip 5 --toward best
 Transport line from -104,000 / -203,000 toward -58,996 / -224,575 (fac chose it): 499.08 m of line and 0 m of spurs, 2 stations.
 ```
 
-Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `plan-toward-best`, `plan-toward-best-json`, `plan-toward-best-none`, `layout-floor-toward`, `error-plan-toward-bad`, `error-plan-toward-best-max`
+With a line, the floor takes it in at one ingress instead of an input
+port an item: everything comes in on the line to a station, `=` on the
+map, which sends each item on to the blocks that use it.
+
+<!-- golden: layout-floor-toward -->
+```text
+$ fac layout floor rip 5 --toward '-40,000 / -140,000'
+Everything comes in on the transport line, to the station = in column 1, which sends each item on.
+  >v.==>v.AAAAAAA>+v.DDDDDDD....CCCCCCC.v..EEEEEEEEEEE>v.
+```
+
+Play it: `fac layout floor 'heavy modular frame' 1 --toward best` with a
+radius of 2000 brings coal, iron ore, and limestone in on one line.
+
+Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `plan-toward-best`, `plan-toward-best-json`, `plan-toward-best-none`, `layout-floor-toward`, `layout-floor-toward-json`, `error-plan-toward-bad`, `error-plan-toward-best-max`
 
 ## The view: the map and a floor in 3D
 

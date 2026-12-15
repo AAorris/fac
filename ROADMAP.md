@@ -435,6 +435,8 @@ from them, and `fac layout` to show them (`src/space/`).
   the line (`src/plan/transport.zig`): a station where each spur meets it,
   what each stretch carries in, and its cost, line and spurs in meters;
   `--toward best` picks the cheapest line toward a node the plan mines.
+  With a line, `layout floor` takes everything in at one ingress, to a
+  station block that feeds each item on (`floor_plan.layIngress`).
   Not yet: recipes and
   alternates as decisions, nudging the ghost, a bus that routes around
   the box, and a shared session (`--listen`).

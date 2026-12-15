@@ -3610,6 +3610,10 @@ const FloorSnapshot = struct {
     /// What comes in on `in`, and what leaves by `out`.
     inputs: []const TerminalRow,
     outputs: []const TerminalRow,
+    /// With a transport line (`--toward`): everything in `inputs` comes in
+    /// on it at one cell, to a station that sends each item on; belts from
+    /// `input` start at the station. Null when each input has its own cell.
+    ingress: ?IngressRow = null,
     belts: []const BeltRow,
     /// Block inputs a recycled byproduct feeds, where the floor can back
     /// up and stop, in block order.
@@ -3672,6 +3676,21 @@ const FloorSnapshot = struct {
         unit: []const u8,
         per_minute: Rational,
         line: plan.Line,
+    };
+
+    const IngressRow = struct {
+        /// The edge cell the line comes in at, on the `in` side.
+        at: ?floor.Point,
+        /// The station's cells; a block of ports, not a building fac sizes.
+        station: floor.Rect,
+        /// Counted from the input side, from 0.
+        column: u32,
+        /// The line's cells from the edge to the station.
+        path: []const floor.Point,
+        /// What the line brings, in `inputs` order.
+        items: []const ItemRow,
+
+        const ItemRow = struct { item: Ref, unit: []const u8, per_minute: Rational };
     };
 
     const TerminalRow = struct {
@@ -3748,6 +3767,7 @@ const FloorSnapshot = struct {
         }
         try w.print("In on the {t} side, out on the {t} side (--in and --out to change).\n", .{ s.in, s.out });
         if (s.choices_from_log) try w.writeAll("Picks or sides kept with this factory in your log; flags change them ('fac plan' names them).\n");
+        if (s.ingress) |in| try w.print("Everything comes in on the transport line, to the station = in column {d}, which sends each item on.\n", .{in.column + 1});
         try w.print("Takes {d} m west to east by {d} m north to south, on {f}.\n", .{ s.width * s.cell_m, s.height * s.cell_m, count(s.foundations, "foundation") });
         try w.print("Belts: {d}, {f}, {f}.\n", .{ s.belts.len, count(s.crossings, "crossing"), count(s.loops, "loop") });
         try w.print("Score: {d} cells, lower is better: {d} of belt and {d} empty. Blocks stand {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, switch (s.columns_by) {
@@ -3804,7 +3824,7 @@ const FloorSnapshot = struct {
                 try w.writeAll("\n");
             }
         }
-        try w.writeAll("\nMap: a character a 2 m cell, north up. Letters are blocks, arrows belts,\n+ a crossing or a split, . open floor.\n\n");
+        try w.print("\nMap: a character a 2 m cell, north up. Letters are blocks, arrows belts,\n+ a crossing or a split, {s}. open floor.\n\n", .{if (s.ingress != null) "= the station, " else ""});
         for (s.map) |row| try w.print("  {s}\n", .{row});
     }
 
@@ -5563,7 +5583,8 @@ const Session = struct {
             .in = if (planned.choices.in) |side| floorSide(side) else parsed.sides.in,
             .out = if (planned.choices.out) |side| floorSide(side) else parsed.sides.out,
         };
-        const laid = floor_plan.lay(arena, c, planned.defaults, planned.plan, sides) catch |err| switch (err) {
+        // With a transport line, everything comes in on it, to a station.
+        const laid = floor_plan.layIngress(arena, c, planned.defaults, planned.plan, sides, planned.snapshot.transport != null) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Overflow, error.DivisionByZero => return session.fail(tooBig(parsed)),
             error.NoSize => return session.fail(.{
@@ -5639,6 +5660,20 @@ const Session = struct {
             .blocks = blocks,
             .inputs = try floorTerminals(arena, c, planned.defaults, laid.inputs),
             .outputs = try floorTerminals(arena, c, planned.defaults, laid.outputs),
+            .ingress = if (laid.ingress) |in| .{
+                .at = in.at,
+                .station = in.station,
+                .column = in.column,
+                .path = in.path,
+                .items = items: {
+                    const rows = try arena.alloc(FloorSnapshot.IngressRow.ItemRow, laid.inputs.len);
+                    for (rows, laid.inputs) |*row, t| {
+                        const item = c.items[t.item];
+                        row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = t.per_minute };
+                    }
+                    break :items rows;
+                },
+            } else null,
             .belts = belts,
             .risks = risks: {
                 const rows = try arena.alloc(FloorSnapshot.RiskRow, laid.risks.len);

@@ -109,7 +109,7 @@ an item, recipe, or machine.
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
-| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, loops, fitness, belt_cells, empty_cells, columns_by, choices_from_log, map` |
+| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, loops, fitness, belt_cells, empty_cells, columns_by, choices_from_log, map` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
@@ -1004,6 +1004,15 @@ and its risks carry `overflow` (`export|store|sink`, else `null`).
 `--pass <raw item>` adds `passed_per_minute` to the item's input (the part
 that passes) and an output with the same `passed_per_minute`, joined by a
 belt straight through: a through line blocks tap.
+
+Ingress: with a transport line (`--toward`, as on `plan`), everything in
+`inputs` comes in on the line at one edge cell, `ingress.at` (every
+input's `at` too), and runs along `ingress.path` to a station,
+`ingress.station`, in `column` 0, `=` on the map. Belts whose `from` is
+`input` start at the station's port for their item, not at the side.
+`items` is what the line brings, in `inputs` order. The station is a
+block of ports, not a building: fac has no size for a real one. Without a
+line `ingress` is `null` and the floor is as before.
 
 Score: `fitness` is `belt_cells` (cells belts take) plus `empty_cells`
 (open cells inside the rectangle), lower is better. fac lays the blocks

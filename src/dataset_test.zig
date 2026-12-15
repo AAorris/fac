@@ -666,6 +666,61 @@ test "every item in the game lays out as a floor that carries its plan" {
     }
 }
 
+test "every item in the game lays out with one transport line in, to a station that feeds what the side fed" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    const sides = std.enums.values(fac.floor.Side);
+    for (0..c.items.len) |index| {
+        const item: fac.catalog.ItemIndex = @intCast(index);
+        const p = try fac.plan.plan(a, c, d, dataset.map, .{}, item, .one);
+        const options: fac.floor.Options = .{ .in = sides[(index / 4) % 4], .out = sides[index % 4] };
+        const side = try fac.floor_plan.lay(a, c, d, p, options);
+        try testing.expect(side.ingress == null);
+        const f = fac.floor_plan.layIngress(a, c, d, p, options, true) catch |err| {
+            std.debug.print("laying out {s} with a station: {t}\n", .{ c.items[index].key, err });
+            return err;
+        };
+        // The same blocks and belts, in the same order and at the same rates.
+        try testing.expectEqual(side.blocks.len, f.blocks.len);
+        try testing.expectEqual(side.belts.len, f.belts.len);
+        for (side.belts, f.belts) |x, y| {
+            try testing.expectEqual(x.item, y.item);
+            try testing.expectEqual(x.per_minute, y.per_minute);
+            try testing.expectEqualDeep(x.from, y.from);
+            try testing.expectEqualDeep(x.to, y.to);
+        }
+        try testing.expectEqual(side.inputs.len, f.inputs.len);
+        const in = f.ingress orelse {
+            // Nothing to bring: nothing comes in, so there is no line.
+            try testing.expectEqual(@as(usize, 0), f.inputs.len);
+            continue;
+        };
+        // Every input comes in at the line's one cell, where its path starts.
+        for (f.inputs) |terminal| try testing.expectEqualDeep(in.at, terminal.at);
+        try testing.expect(in.path.len > 0);
+        try testing.expectEqualDeep(in.at.?, in.path[0]);
+        try testing.expectEqual(@as(u32, 0), in.column);
+        // The station stands clear of every block.
+        for (f.blocks) |block| {
+            const r = block.at;
+            const t = in.station;
+            const apart = r.x + r.width <= t.x or t.x + t.width <= r.x or r.y + r.height <= t.y or t.y + t.height <= r.y;
+            if (!apart) {
+                std.debug.print("{s}: the station overlaps a block\n", .{c.items[index].key});
+                return error.TestUnexpectedResult;
+            }
+        }
+        // And machines inside their blocks still do not overlap.
+        var all: std.ArrayList(fac.space.Placement) = .empty;
+        for (f.blocks) |block| try all.appendSlice(a, try fac.floor_plan.placements(a, f, block));
+        const every = try fac.space.boxes(a, c.machines, all.items);
+        try testing.expectEqual(@as(usize, 0), (try fac.space.overlaps(a, every)).len);
+    }
+}
+
 test "a surplus sinks as is, after one recipe, or not at all, as the game's sink takes it" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

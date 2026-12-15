@@ -103,6 +103,7 @@
     .{ .name = "plan-toward-origin", .setup = .{.{ "state", "radius", "100" }}, .args = .{ "plan", "rip", "5", "--origin", "-104,000 / -203,000", "--toward", "-40,000 / -140,000" } },
     .{ .name = "plan-toward-no-origin", .args = .{ "plan", "rip", "1", "--toward", "-40,000 / -140,000" } },
     .{ .name = "layout-floor-toward", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "layout", "floor", "rip", "5", "--toward", "-40,000 / -140,000" } },
+    .{ .name = "layout-floor-toward-json", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "2000" } }, .args = .{ "layout", "floor", "heavy modular frame", "1", "--toward", "best", "--json" } },
     .{ .name = "plan-toward-best", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "rip", "5", "--toward", "best" } },
     .{ .name = "plan-toward-best-json", .setup = .{ .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "plan", "rip", "5", "--toward", "best", "--json" } },
     .{ .name = "plan-toward-best-none", .args = .{ "plan", "rip", "5", "--toward", "best" } },
