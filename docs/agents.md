@@ -1114,7 +1114,9 @@ turns, in the order it flows; `from` and `to` are `{kind: input|block|output,
 index, label}`. `crossings` counts cells where two belts cross; `map` draws
 it all, a string a row: letters are blocks, `> < v ^` belts, `+` a crossing
 or a split, `.` open floor. `foundations` counts 8 m foundations from the
-corner. `fits` is false, with `limits` saying why, when the plan does not
+corner. A floor is at least 2 foundations (16 m, 8 cells) a side: a
+smaller one is grown, what was laid out in the middle (the odd cell east
+or south), its terminals' belts run on to the new edges. `fits` is false, with `limits` saying why, when the plan does not
 fit your state; the floor is laid out anyway, exit 0. With `max` and no
 rate that fits, `no_rate_fits` is true and the floor is the plan at 1 a
 minute. A block past the 52nd is `#` on the map and `#53` and on in

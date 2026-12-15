@@ -87,6 +87,7 @@
     .{ .name = "error-layout-bad-floors", .args = .{ "layout", "row", "constructor", "2", "--floors", "two" } },
     .{ .name = "error-layout-aisle-on-row", .args = .{ "layout", "row", "constructor", "2", "--aisle", "4" } },
     .{ .name = "layout-floor", .args = .{ "layout", "floor", "reinforced iron plate", "5" } },
+    .{ .name = "layout-floor-min-platform", .args = .{ "layout", "floor", "iron ingot", "30" } },
     .{ .name = "layout-floor-json", .args = .{ "layout", "floor", "iron plate", "30", "--json" } },
     .{ .name = "layout-floor-loop", .args = .{ "layout", "floor", "aluminum scrap", "1" } },
     .{ .name = "layout-floor-sides", .args = .{ "layout", "floor", "plastic", "20", "--in", "north", "--out", "north" } },

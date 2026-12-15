@@ -226,7 +226,17 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
   ....^<...................^<....................
 ```
 
-Cases: `layout-floor`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
+A small factory stands on a platform at least 2 foundations (16 m) a
+side: the floor laid out sits in the middle, and its belts run on out to
+the edges.
+
+<!-- golden: layout-floor-min-platform -->
+```text
+$ fac layout floor 'iron ingot' 30
+Takes 26 m west to east by 16 m north to south, on 8 foundations.
+```
+
+Cases: `layout-floor`, `layout-floor-min-platform`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
 
 ## Plan as if you stood elsewhere: --origin
 
