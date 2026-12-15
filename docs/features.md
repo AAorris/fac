@@ -414,6 +414,38 @@ as `fac plan --json` does.
 
 Cases: `world`, `world-json`, `world-empty`, `error-world-args`
 
+## The world in a window: fac map
+
+`fac map` is the whole playthrough in one place: every factory in your
+state stands on the map as `fac world` lays it out, built ones solid and
+committed ones outlined, each with its line, and the map redraws when the
+state log changes. Beside them stand planned factories, kept only in the
+session: `plan <item> <rate>` starts one at the map's origin, decisions
+(`place`, `toward`, `pass`, ...) go to the one selected, and `commit`
+logs it to your state, where it joins the world. `select <n>` (or a click
+on its box, Tab for the next, Shift-Tab for none) switches between them, `drop`
+takes one out, and `save <file>` keeps one in a design file that `fac
+design <file>` opens. `fac design <file>` is the same window with that
+file's factory planned and selected.
+
+<!-- golden: map-world -->
+```text
+$ fac map --script w.txt
+> plan 'iron ingot' 30
+> select next
+> commit
+world: 2 factories, 1 built in full, up to 41.50 MW built
+  factory 2, committed: 30 Iron Ingot at -58,996 / -224,575
+```
+
+Play it: with a state that has a factory or two, run `fac map --ui`,
+type `plan rip 5`, click the map to move it, `toward best`, then
+`commit`. `dump` lists the world (`world.factories`) and the planned
+factories not selected (`planned`), with `selected` naming the one that
+is.
+
+Cases: `map-world`
+
 ## The view: the map and a floor in 3D
 
 fac-view is a window on fac: the map's nodes as columns (color by resource,
@@ -532,7 +564,7 @@ logged turn 90: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
 unchanged: the design already says so
 > turn 45
 logged turn 45: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
-design rip.design: rip 5; place -60,000 / -212,000; turn 45
+planned factory 1 (in rip.design): rip 5; place -60,000 / -212,000; turn 45
 ```
  `zig build shots` in `view/` runs `view/scripts/design.txt`.
 

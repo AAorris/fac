@@ -23,10 +23,11 @@ map: 577 nodes and well satellites; click to set the origin
 > place 62,958 / -5,012
 logged place 62,958 / -5,012: 4 nodes in reach within 300 m
 > show
-design rip.design: rip 5; pass iron ore; place 62,958 / -5,012
+planned factory 1 (in rip.design): rip 5; pass iron ore; place 62,958 / -5,012
 3 decisions in effect, 3 in the file
 floor: 'scene floor' lays it out
 state: origin none, radius 300 m
+world: no factories yet
 map: 4 nodes in reach within 300 m
 --- stderr
 --- file r.txt

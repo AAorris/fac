@@ -17,10 +17,11 @@ undid place 0 / 0: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
 > save
 unchanged: origin -60,000 / -212,000; logged radius 300
 > show
-design rip.design: rip 5
+planned factory 1 (in rip.design): rip 5
 1 decisions in effect, 3 in the file
 floor: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
 state: origin -60,000 / -212,000, radius 300 m
+world: no factories yet
 map: 5 nodes in reach within 300 m
 --- stderr
 --- file fac.state

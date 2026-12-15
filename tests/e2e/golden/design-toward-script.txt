@@ -27,10 +27,11 @@ not logged: the transport line stands and turns the box, its ingress at the plac
 > toward best
 logged toward best: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
 > show
-design rip.design: rip 5; place -104,000 / -203,000; toward best
+planned factory 1 (in rip.design): rip 5; place -104,000 / -203,000; toward best
 4 decisions in effect, 4 in the file
 floor: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
 state: origin -104,000 / -203,000, radius 100 m
+world: no factories yet
 map: 0 nodes in reach within 100 m
 > commit
 unchanged: origin -104,000 / -203,000; unchanged: radius 100; logged commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 44; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -104,000 / -203,000; toward -58,996 / -224,575

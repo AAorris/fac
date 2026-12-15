@@ -20,10 +20,11 @@ unchanged: the design already says so
 > place -60,000 / -212,000
 logged place -60,000 / -212,000: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
 > show
-design rip.design: rip 5; pass iron ore; place -60,000 / -212,000
+planned factory 1 (in rip.design): rip 5; pass iron ore; place -60,000 / -212,000
 3 decisions in effect, 5 in the file
 floor: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
 state: origin none, radius 300 m
+world: no factories yet
 map: 5 nodes in reach within 300 m
 > commit
 logged origin -60,000 / -212,000; logged radius 300; logged commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 44; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -60,000 / -212,000; pass Desc_OreIron_C

@@ -1,0 +1,106 @@
+--- file w.txt
+show
+plan rotor 4
+select none
+origin -58,996 / -224,575
+plan 'iron ingot' 30
+select 1
+select next
+select 3
+save ingot.design
+select none
+commit
+select 1
+drop
+show
+select 1
+commit
+show
+# setup: fac state power 100
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+# setup: fac state built
+$ fac map --script w.txt
+exit: 0
+--- stdout
+map: 577 nodes and well satellites; origin -104,000 / -203,000, radius 100 m; 1 factory, 1 built in full, up to 41.50 MW built; 'help' lists the commands
+> show
+state: origin -104,000 / -203,000, radius 100 m
+world: 1 factory, 1 built in full, up to 41.50 MW built
+  factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000
+map: 0 nodes in reach within 100 m
+> plan rotor 4
+planned factory 1: rotor 4; place -104,000 / -203,000; 0 nodes in reach within 100 m. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
+> select none
+none selected: a map click sets the origin; 'plan <item> <rate>' starts a planned factory
+> origin -58,996 / -224,575
+origin -58,996 / -224,575: 1 node in reach within 100 m; 'save' logs it to your state
+> plan 'iron ingot' 30
+planned factory 2: iron ingot 30; place -58,996 / -224,575; 1 node in reach within 100 m. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
+> select 1
+selected planned factory 1: rotor 4; place -104,000 / -203,000; 0 nodes in reach within 100 m
+> select next
+selected planned factory 2: iron ingot 30; place -58,996 / -224,575; 1 node in reach within 100 m
+> select 3
+there are 2 planned factories: select 1 to 2
+> save ingot.design
+saved planned factory 2 to ingot.design: 2 decisions; its decisions go there from now on, and 'fac design ingot.design' opens it
+> select none
+none selected: a map click sets the origin; 'plan <item> <rate>' starts a planned factory
+> commit
+no planned factory selected: 'plan <item> <rate>' starts one, 'select <n>' picks one
+> select 1
+selected planned factory 1: rotor 4; place -104,000 / -203,000; 0 nodes in reach within 100 m
+> drop
+dropped planned factory 1: rotor 4; place -104,000 / -203,000
+> show
+planned factory 1 (in ingot.design): iron ingot 30; place -58,996 / -224,575
+state: origin -104,000 / -203,000, radius 100 m
+world: 1 factory, 1 built in full, up to 41.50 MW built
+  factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000
+map: 0 nodes in reach within 100 m
+> select 1
+selected planned factory 1: iron ingot 30; place -58,996 / -224,575; 1 node in reach within 100 m
+> commit
+logged origin -58,996 / -224,575; unchanged: radius 100; logged commit Desc_IronIngot_C 30; steps Recipe_IngotIron_C 1 at 100%; power 6.5; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -58,996 / -224,575
+> show
+planned factory 1 (in ingot.design): iron ingot 30; place -58,996 / -224,575
+2 decisions in effect, 2 in the file
+floor: 'scene floor' lays it out
+state: origin -58,996 / -224,575, radius 100 m
+world: 2 factories, 1 built in full, up to 41.50 MW built
+  factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000
+  factory 2, committed: 30 Iron Ingot at -58,996 / -224,575
+map: 1 node in reach within 100 m
+--- stderr
+--- file fac.state
+power 100
+origin -104,000 / -203,000
+radius 100
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+origin -58,996 / -224,575
+commit Desc_IronIngot_C 30; steps Recipe_IngotIron_C 1 at 100%; power 6.5; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -58,996 / -224,575
+--- file ingot.design
+# fac design: a decision a line, in order; 'fac design <file>' replays it
+goal 'iron ingot' 30
+place -58,996 / -224,575
+--- file w.txt
+show
+plan rotor 4
+select none
+origin -58,996 / -224,575
+plan 'iron ingot' 30
+select 1
+select next
+select 3
+save ingot.design
+select none
+commit
+select 1
+drop
+show
+select 1
+commit
+show

@@ -4,9 +4,10 @@ show
 $ fac map --script m.txt
 exit: 0
 --- stdout
-map: 577 nodes and well satellites; origin -60,000 / -212,000, radius 300 m; 'help' lists the commands
+map: 577 nodes and well satellites; origin -60,000 / -212,000, radius 300 m; no factories yet; 'help' lists the commands
 > show
 state: origin -60,000 / -212,000, radius 300 m
+world: no factories yet
 map: 5 nodes in reach within 300 m
 --- stderr
 --- file fac.state

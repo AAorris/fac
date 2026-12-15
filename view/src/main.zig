@@ -59,6 +59,11 @@ const App = struct {
     /// Lines typed on stdin, queued by the reader thread for the next frame.
     typed: std.ArrayList([]u8) = .empty,
     typed_mutex: std.Io.Mutex = .init,
+    /// Typed lines wait this many frames more, after a typed `wait`.
+    typed_wait: u32 = 0,
+    /// Typed lines wait up to this many frames more for the camera to
+    /// settle, after a typed `settle`.
+    typed_settle: u32 = 0,
     /// Set when the window closed: the reader thread keeps no more lines.
     closed: bool = false,
 };
@@ -220,16 +225,49 @@ fn readStdin() void {
 }
 
 /// Runs the lines typed since the last frame.
+/// Runs the lines typed since the last frame, paced as a script's are: a
+/// `shot` is taken once the frame it asks for draws, before the lines after
+/// it run; `wait` and `settle` hold the lines after them.
 fn runTyped(arena: std.mem.Allocator) !void {
-    app.typed_mutex.lockUncancelable(app.io);
-    const lines = try arena.dupe([]u8, app.typed.items);
-    app.typed.clearRetainingCapacity();
-    app.typed_mutex.unlock(app.io);
-    for (lines) |typed| {
-        defer app.gpa.free(typed);
-        try effect(try app.s.applyTyped(arena, typed, &app.stdout.interface));
+    const cam = &app.s.view.camera;
+    if (app.typed_wait > 0) {
+        app.typed_wait -= 1;
+        return;
+    }
+    if (app.typed_settle > 0) {
+        app.typed_settle -= 1;
+        if (!cam.settled() and app.typed_settle > 0) return;
+        cam.snap();
+        app.typed_settle = 0;
+    }
+    // A shot asked for is taken after this frame draws: the lines after it
+    // run on the next.
+    if (app.pending_shot != null) return;
+    while (true) {
+        app.typed_mutex.lockUncancelable(app.io);
+        const typed = if (app.typed.items.len > 0) app.typed.orderedRemove(0) else null;
+        app.typed_mutex.unlock(app.io);
+        const text = typed orelse return;
+        defer app.gpa.free(text);
+        const e = try app.s.applyTyped(arena, text, &app.stdout.interface);
+        try effect(e);
+        switch (e) {
+            .none => {},
+            .shot, .quit => return,
+            .wait => |n| if (n > 0) {
+                app.typed_wait = n - 1;
+                return;
+            },
+            .settle => if (!cam.settled()) {
+                app.typed_settle = typed_settle_frames;
+                return;
+            } else cam.snap(),
+        }
     }
 }
+
+/// The most frames a typed `settle` holds the lines after it.
+const typed_settle_frames = 600;
 
 fn effect(e: view.View.Effect) !void {
     switch (e) {
@@ -475,7 +513,8 @@ fn drawMap(v: *view.View, arena: std.mem.Allocator) void {
         const pin = @max(4, v.camera.now.distance / 400);
         box(.{ center[0] - pin, center[1] - pin, 0 }, .{ center[0] + pin, center[1] + pin, pin * 12 }, .{ 1, 0.85, 0.3 });
     }
-    if (v.factory) |g| drawFactory(v, g, arena);
+    drawWorld(v, arena);
+    if (v.factory) |g| drawFactory(v, g, arena, .selected);
     if (v.scout) |sc| drawScout(v, sc);
 }
 
@@ -549,23 +588,79 @@ fn ribbon(a: [2]f64, b: [2]f64, half: f64, z: f64, rgb: [3]f32) void {
     c.sgl_end();
 }
 
+/// The world: each factory in the state as fac laid it out, built ones
+/// solid, part-built ones lower and tan, committed ones an outline; and the
+/// planned factories not selected, a violet outline.
+fn drawWorld(v: *view.View, arena: std.mem.Allocator) void {
+    if (v.world) |w| for (w.factories) |wf| {
+        const g = wf.ghost orelse continue;
+        drawFactory(v, g, arena, switch (wf.status) {
+            .built => .built,
+            .part_built => .part_built,
+            .committed => .committed,
+        });
+    };
+    for (v.planned) |p| if (p.ghost) |g| drawFactory(v, g, arena, .planned);
+}
+
+/// How a factory's box is drawn: the selected planned one as a dark tile,
+/// a built one as a slab, a committed or other planned one as an outline.
+const Look = enum {
+    selected,
+    built,
+    part_built,
+    committed,
+    planned,
+
+    /// The slab's fill and height in meters, or none.
+    fn fill(look: Look) ?struct { rgb: [3]f32, height: f64 } {
+        return switch (look) {
+            .selected => .{ .rgb = .{ 0.10, 0.30, 0.36 }, .height = 0.6 },
+            .built => .{ .rgb = .{ 0.30, 0.36, 0.44 }, .height = 4 },
+            .part_built => .{ .rgb = .{ 0.44, 0.38, 0.26 }, .height = 2 },
+            .committed, .planned => null,
+        };
+    }
+
+    fn edge(look: Look) [3]f32 {
+        return switch (look) {
+            .selected => .{ 0.55, 0.95, 1 },
+            .built => .{ 0.82, 0.87, 0.93 },
+            .part_built => .{ 0.95, 0.8, 0.5 },
+            .committed => .{ 0.95, 0.95, 0.95 },
+            .planned => .{ 0.75, 0.55, 1 },
+        };
+    }
+};
+
+/// A slab over a turned box: its top at `height`, and its four sides.
+fn slab(corners: [4][2]f64, height: f64, rgb: [3]f32) void {
+    c.sgl_begin_quads();
+    color(rgb, 1);
+    quad(flat3(corners[0], height), flat3(corners[1], height), flat3(corners[2], height), flat3(corners[3], height));
+    color(rgb, 0.75);
+    for (0..4) |k| {
+        const a = corners[k];
+        const b = corners[(k + 1) % 4];
+        quad(flat3(a, 0), flat3(b, 0), flat3(b, height), flat3(a, height));
+    }
+    c.sgl_end();
+}
+
 /// The factory as a black box on the map: its edges, the side its inputs
 /// come in (green) and the side its outputs leave (orange), a post at each
 /// input and output, and the trunk out of the input side, a lane per mined resource,
 /// with a straight spur from every node the plan picked. With a transport
 /// line, fac's line instead: a station where each spur joins it.
-fn drawFactory(v: *view.View, g: view.ghost.Ghost, arena: std.mem.Allocator) void {
+fn drawFactory(v: *view.View, g: view.ghost.Ghost, arena: std.mem.Allocator, look: Look) void {
     // Meters a pixel or so across, so lines stay seen from far away.
     const unit = @max(1, v.camera.now.distance / 600);
     const corners = g.corners();
-    c.sgl_begin_quads();
-    c.sgl_c3f(0.10, 0.30, 0.36);
-    quad(flat3(corners[0], 0.6), flat3(corners[1], 0.6), flat3(corners[2], 0.6), flat3(corners[3], 0.6));
-    c.sgl_end();
-    c.sgl_begin_lines();
-    c.sgl_c3f(0.55, 0.95, 1);
-    for (0..4) |k| line(flat(corners[k], 1), flat(corners[(k + 1) % 4], 1));
-    c.sgl_end();
+    const top: f64 = if (look.fill()) |fill| fill.height else 0;
+    if (look.fill()) |fill| slab(corners, fill.height, fill.rgb);
+    // An outline a little wider than a line, so a committed factory reads
+    // from afar.
+    for (0..4) |k| ribbon(corners[k], corners[(k + 1) % 4], if (look == .selected) 0.3 * unit else 0.8 * unit, top + 0.4, look.edge());
 
     // A floor's side is a pair of its corners, whatever the turn: west is
     // the south-west corner to the north-west one.
@@ -578,7 +673,7 @@ fn drawFactory(v: *view.View, g: view.ghost.Ghost, arena: std.mem.Allocator) voi
             .south => .{ 2, 3 },
             .west => .{ 3, 0 },
         };
-        ribbon(corners[ends[0]], corners[ends[1]], 1.2 * unit, 1.4, edge[1]);
+        ribbon(corners[ends[0]], corners[ends[1]], 1.2 * unit, top + 0.8, edge[1]);
     }
 
     // A node the plan picked stands taller than the columns around it.
@@ -802,6 +897,10 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_V => if (v.camera.goal.ortho) .camera_persp else .camera_iso,
             c.SAPP_KEYCODE_F12 => .{ .shot = try arena.print("fac-view-{d}.png", .{v.frames}) },
             c.SAPP_KEYCODE_ESCAPE => .quit,
+            // The planned factories: Tab selects the next, Shift-Tab none,
+            // Delete drops the selected one.
+            c.SAPP_KEYCODE_TAB => .{ .select = if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .none else .next },
+            c.SAPP_KEYCODE_DELETE => .drop,
             // A design's decisions, as their lines.
             c.SAPP_KEYCODE_P => passSelected(),
             c.SAPP_KEYCODE_I => .{ .in = nextSide(app.s.design.in, .west) },

@@ -41,6 +41,7 @@ pub const floor_scene = @import("floor_scene.zig");
 pub const ghost = @import("ghost.zig");
 pub const png = @import("png.zig");
 pub const scout_scene = @import("scout_scene.zig");
+pub const world_scene = @import("world_scene.zig");
 
 pub const Camera = camera.Camera;
 pub const Command = command.Command;
@@ -101,6 +102,28 @@ pub const View = struct {
     scout: ?scout_scene.Scout = null,
     /// Holds the scout; reset with each one.
     scout_arena: std.heap.ArenaAllocator,
+    /// Every factory in the state, built or committed, as `fac world` lays
+    /// it out; null until read, or when fac could not.
+    world: ?world_scene.World = null,
+    /// Why there is no world, when fac could not give one.
+    world_note: []const u8 = "",
+    /// Holds the world; reset each time the state is read.
+    world_arena: std.heap.ArenaAllocator,
+    /// The planned factories a session holds that are not the one selected
+    /// (that one is `factory`): each laid out by the session, drawn faint.
+    planned: []const Planned = &.{},
+    /// The number of the planned factory `factory` shows, when a session
+    /// has one selected.
+    selected_planned: ?usize = null,
+
+    /// A planned factory not selected, as the map shows it.
+    pub const Planned = struct {
+        /// Its number in the session, from 1: `select <number>`.
+        number: usize,
+        /// Its goals, as typed.
+        goals: []const u8,
+        ghost: ?ghost.Ghost,
+    };
 
     /// Starts on the map, at the state's origin and radius when it sets
     /// them, else framing the whole map.
@@ -115,6 +138,7 @@ pub const View = struct {
             .scene_arena = .init(gpa),
             .factory_arena = .init(gpa),
             .scout_arena = .init(gpa),
+            .world_arena = .init(gpa),
         };
         errdefer v.deinit();
         @memset(v.in_reach, false);
@@ -157,10 +181,13 @@ pub const View = struct {
         v.scene_arena.deinit();
         v.factory_arena.deinit();
         v.scout_arena.deinit();
+        v.world_arena.deinit();
     }
 
-    /// Reads the origin and radius from `fac state show --json`.
+    /// Reads the origin and radius from `fac state show --json`, and the
+    /// world from `fac world --json`.
     pub fn loadState(v: *View) !void {
+        try v.loadWorld();
         var arena: std.heap.ArenaAllocator = .init(v.gpa);
         defer arena.deinit();
         const result = try v.runFac(arena.allocator(), &.{ "state", "show" });
@@ -186,6 +213,26 @@ pub const View = struct {
             v.radius_cm = std.math.cast(u32, cm.round()) orelse break :radius;
         }
         v.updateReach();
+    }
+
+    /// Reads every factory in the state from `fac world --json`.
+    pub fn loadWorld(v: *View) !void {
+        _ = v.world_arena.reset(.retain_capacity);
+        v.world = null;
+        v.world_note = "";
+        const a = v.world_arena.allocator();
+        const result = try v.runFac(a, &.{"world"});
+        const answer = world_scene.decode(a, v.data, result.code, result.stdout, result.stderr) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Malformed => {
+                v.world_note = "fac world gave JSON the view cannot read";
+                return;
+            },
+        };
+        switch (answer) {
+            .world => |w| v.world = w,
+            .failure => |failure| v.world_note = failure.message,
+        }
     }
 
     pub const Result = struct { code: u8, stdout: []const u8, stderr: []const u8 };
@@ -296,7 +343,7 @@ pub const View = struct {
                 try out.flush();
             },
             .quit => return .quit,
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }
@@ -364,7 +411,15 @@ pub const View = struct {
             v.factory_note = "no place yet: click the map to place the factory";
             return;
         };
-        const a = v.factory_arena.allocator();
+        const laid = try v.layGhost(v.factory_arena.allocator(), origin, floor_args, plan_args, stand, degrees);
+        v.factory = laid.ghost;
+        v.factory_note = laid.note;
+    }
+
+    /// A factory laid out at `origin` as `layFactory` lays one, in `a`:
+    /// its box, or null with why in `note`.
+    pub fn layGhost(v: *View, a: Allocator, origin: map_point.MapPoint, floor_args: []const []const u8, plan_args: []const []const u8, stand: ?map_point.MapPoint, degrees: u16) !struct { ghost: ?ghost.Ghost, note: []const u8 } {
+        var note: []const u8 = "";
         const at = try a.print("{f}", .{origin});
         var words: std.ArrayList([]const u8) = .empty;
         try words.appendSlice(a, &.{ "layout", "floor" });
@@ -373,17 +428,11 @@ pub const View = struct {
         const laid = try v.runFac(a, words.items);
         const answer = floor_scene.decode(a, laid.code, laid.stdout, laid.stderr) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Malformed => {
-                v.factory_note = "fac layout floor gave JSON the view cannot read";
-                return;
-            },
+            error.Malformed => return .{ .ghost = null, .note = "fac layout floor gave JSON the view cannot read" },
         };
         const floor = switch (answer) {
             .floor => |floor| floor,
-            .failure => |failure| {
-                v.factory_note = failure.message;
-                return;
-            },
+            .failure => |failure| return .{ .ghost = null, .note = failure.message },
         };
         words.clearRetainingCapacity();
         try words.append(a, "plan");
@@ -393,15 +442,15 @@ pub const View = struct {
         const answer_plan = ghost.decodePlan(a, planned.code, planned.stdout, planned.stderr) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Malformed => blk: {
-                v.factory_note = "fac plan gave JSON the view cannot read";
+                note = "fac plan gave JSON the view cannot read";
                 break :blk ghost.Planned{ .sites = &.{}, .line = null };
             },
         };
         const sites = answer_plan.sites;
         // With no radius logged fac assumes nodes, so there is nothing to
         // project: say what to do rather than show buses with no lines.
-        if (sites.len == 0 and floor.inputs.len > 0 and v.factory_note.len == 0) {
-            v.factory_note = "the plan picks no nodes here: set a radius ('radius <m>', then 'save') so fac picks nodes in reach";
+        if (sites.len == 0 and floor.inputs.len > 0 and note.len == 0) {
+            note = "the plan picks no nodes here: set a radius ('radius <m>', then 'save') so fac picks nodes in reach";
         }
         const laid_out: ghost.Ghost = .{
             .floor = floor,
@@ -410,7 +459,7 @@ pub const View = struct {
             .degrees = degrees % 360,
             .line = answer_plan.line,
         };
-        v.factory = if (answer_plan.line) |l| laid_out.standOnLine(l.from, l.toward) else laid_out;
+        return .{ .ghost = if (answer_plan.line) |l| laid_out.standOnLine(l.from, l.toward) else laid_out, .note = note };
     }
 
     /// Frames the whole scene from above, north up.
@@ -689,9 +738,47 @@ pub const View = struct {
             .in_reach = reach.items,
             .floor = floor_dump,
             .factory = try v.factoryDump(a),
+            .selected = v.selected_planned,
+            .planned = try v.plannedDump(a),
+            .world = try v.worldDump(a),
             .scout = try v.scoutDump(a),
             .message = v.message,
         }, .{}, out);
+    }
+
+    /// A box on the map as `dump` shows it: its middle, its size, and its
+    /// turn, in meters in the game's frame (x east, y south).
+    const MapBoxDump = struct { center_m: [2]f64, width_m: f64, height_m: f64, degrees: u16, line_m: ?f64, stations: usize };
+
+    fn boxDump(g: ghost.Ghost) MapBoxDump {
+        return .{
+            .center_m = .{ @round(g.center[0] * 100) / 100, @round(g.center[1] * 100) / 100 },
+            .width_m = g.widthM(),
+            .height_m = g.heightM(),
+            .degrees = g.degrees,
+            .line_m = if (g.line) |l| l.length_m else null,
+            .stations = if (g.line) |l| l.stations.len else 0,
+        };
+    }
+
+    const WorldDump = struct { note: []const u8, factories: []const Row = &.{} };
+    const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump };
+    const PlannedDump = struct { number: usize, goals: []const u8, box: ?MapBoxDump };
+
+    /// The world as `dump` shows it: each factory, its status, goals, and
+    /// box; none until read, with `note` saying why.
+    fn worldDump(v: *View, a: Allocator) !WorldDump {
+        const w = v.world orelse return .{ .note = v.world_note };
+        const rows = try a.alloc(Row, w.factories.len);
+        for (rows, w.factories) |*row, f| row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null };
+        return .{ .note = v.world_note, .factories = rows };
+    }
+
+    /// The planned factories not selected, as `dump` shows them.
+    fn plannedDump(v: *View, a: Allocator) ![]const PlannedDump {
+        const rows = try a.alloc(PlannedDump, v.planned.len);
+        for (rows, v.planned) |*row, p| row.* = .{ .number = p.number, .goals = p.goals, .box = if (p.ghost) |g| boxDump(g) else null };
+        return rows;
     }
 
     /// The scout as `dump` shows it: what fac searched, how far the
@@ -778,7 +865,11 @@ pub const View = struct {
             return lines.items;
         }
         try lines.append(arena, try arena.print("Scout {s} {s}: {d} places, {d} candidate{s} no other beats. 'pick <n>' takes one.", .{ sc.goals, where, sc.places, sc.ranked.len, if (sc.ranked.len == 1) "" else "s" }));
-        for (sc.ranked, 1..) |k, rank| {
+        // The best few: the rest are in 'dump' and the scout's answer, so
+        // the list stays on the screen.
+        const shown = @min(sc.ranked.len, max_hud_candidates);
+        defer if (shown < sc.ranked.len) lines.append(arena, arena.print("  and {d} more: 'dump' lists them all", .{sc.ranked.len - shown}) catch "") catch {}; // the HUD only loses a line
+        for (sc.ranked[0..shown], 1..) |k, rank| {
             const cand = sc.candidates[k];
             try lines.append(arena, try arena.print("  {d}{s} {f}: {d:.0} m line + {d:.0} m spurs, {d} station{s}, longest spur {d:.0} m{s}{s}", .{
                 rank,
@@ -794,6 +885,53 @@ pub const View = struct {
             }));
         }
         return lines.items;
+    }
+
+    /// The scout's candidates the HUD lists; the rest it counts.
+    pub const max_hud_candidates = 6;
+
+    /// The world in a few lines: how many factories, the power built, and
+    /// each factory, latest last.
+    pub fn worldLines(v: *View, arena: Allocator) ![]const []const u8 {
+        var lines: std.ArrayList([]const u8) = .empty;
+        const w = v.world orelse {
+            if (v.world_note.len > 0) try lines.append(arena, try arena.print("World: {s}", .{v.world_note}));
+            return lines.items;
+        };
+        if (w.factories.len == 0) return lines.items;
+        var counts = [_]usize{ 0, 0, 0 };
+        for (w.factories) |f| counts[@backingInt(f.status)] += 1;
+        try lines.append(arena, try arena.print("World: {d} {s} ({d} built, {d} part built, {d} committed), {d:.2} MW built{s}.", .{
+            w.factories.len,
+            if (w.factories.len == 1) "factory" else "factories",
+            counts[@backingInt(world_scene.Status.built)],
+            counts[@backingInt(world_scene.Status.part_built)],
+            counts[@backingInt(world_scene.Status.committed)],
+            w.built_power_mw,
+            if (w.power_mw) |mw| try arena.print(" of {d:.2} MW", .{mw}) else "",
+        }));
+        const shown = @min(w.factories.len, max_hud_factories);
+        for (w.factories[w.factories.len - shown ..]) |f| try lines.append(arena, try arena.print("  {d} {s}: {s}{s}", .{
+            f.number, statusWord(f.status), f.goals, if (f.place == null) " (no place)" else "",
+        }));
+        if (shown < w.factories.len) try lines.append(arena, try arena.print("  and {d} more before them: 'show' lists them all", .{w.factories.len - shown}));
+        return lines.items;
+    }
+
+    /// The world's factories the HUD lists, the latest; the rest it counts.
+    pub const max_hud_factories = 6;
+
+    /// Frames a circle of the map, `half_m` meters around `center`, from
+    /// above, north up.
+    pub fn frameArea(v: *View, center: map_point.MapPoint, half_m: f64) void {
+        const ortho = v.camera.goal.ortho;
+        v.camera.goal = .{
+            .target = camera.toRender(center.x, center.y, 0),
+            .yaw = 0,
+            .pitch = camera.max_pitch,
+            .distance = @max(half_m * 1.15 / @tan(camera.radians(v.camera.fov_y) / 2), 10),
+            .ortho = ortho,
+        };
     }
 
     /// The factory on the map as `dump` shows it: where its box stands, its
@@ -963,6 +1101,7 @@ pub const View = struct {
                 } else {
                     try lines.append(arena, try arena.print("No origin yet: click the map. Radius {f} m.", .{try map_point.cmToMeters(v.radius_cm)}));
                 }
+                for (try v.worldLines(arena)) |line| try lines.append(arena, line);
                 for (try v.factoryLines(arena)) |line| try lines.append(arena, line);
                 for (try v.scoutLines(arena)) |line| try lines.append(arena, line);
                 try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, Shift-S scout, 1-9 pick, F fit, T top, V iso, F12 shot.");
@@ -1057,6 +1196,14 @@ pub const View = struct {
                     }
                     _ = in_side;
                 }
+                if (v.world) |w| for (w.factories) |f| {
+                    const g = f.ghost orelse continue;
+                    try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("{d} {s}: {s}", .{ f.number, statusWord(f.status), f.goals }) });
+                };
+                for (v.planned) |p| {
+                    const g = p.ghost orelse continue;
+                    try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("planned {d}: {s}", .{ p.number, p.goals }) });
+                }
                 if (v.scout) |sc| for (sc.candidates, sc.status) |cand, status| {
                     if (status != .standing and sc.picked != cand.number) continue;
                     const at = camera.toRender(cand.place.x, cand.place.y, 0);
@@ -1120,6 +1267,15 @@ fn exact(arena: Allocator, fraction: []const u8) []const u8 {
 
 fn cmToMeters3(v: space.Vec3) [3]f64 {
     return .{ @as(f64, @floatFromInt(v.x)) / 100, @as(f64, @floatFromInt(v.y)) / 100, @as(f64, @floatFromInt(v.z)) / 100 };
+}
+
+/// A status as the HUD writes it.
+pub fn statusWord(status: world_scene.Status) []const u8 {
+    return switch (status) {
+        .built => "built",
+        .part_built => "part built",
+        .committed => "committed",
+    };
 }
 
 pub fn firstLine(text: []const u8) []const u8 {
@@ -1268,4 +1424,5 @@ test {
     _ = command;
     _ = floor_scene;
     _ = ghost;
+    _ = world_scene;
 }

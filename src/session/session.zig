@@ -1,13 +1,19 @@
-//! A session: `fac map` and `fac design`. One model, the view and a design,
-//! that every input drives with the same command lines: a line typed at the
-//! REPL, a script's line, and what the window's mouse and keys do. Each
-//! line gets one answer, as text or a JSON line, so the terminal shows what
-//! the window did, and a recording of the lines replays the session.
+//! A session: `fac map` and `fac design`. One model, the view of the world
+//! and the planned factories, that every input drives with the same command
+//! lines: a line typed at the REPL, a script's line, and what the window's
+//! mouse and keys do. Each line gets one answer, as text or a JSON line, so
+//! the terminal shows what the window did, and a recording of the lines
+//! replays the session.
 //!
-//! Decisions (`goal`, `pass`, `in`, ...) go to the design file, an event log
-//! of command lines; the state goes through `fac state` as always. Nothing
-//! is kept anywhere else: a session watches both files and shows a change
-//! made from another shell or by an agent.
+//! The world is the state: every factory built or committed, as `fac world`
+//! lays it out. A planned factory is a design: `fac design <file>` opens
+//! one kept in its file, and `plan <goals>` starts one kept only in the
+//! session until it is committed, saved to a file, or dropped. Decisions
+//! (`goal`, `pass`, `in`, ...) go to the selected planned factory, and to
+//! its design file when it has one, an event log of command lines; the
+//! state goes through `fac state` as always. A session watches the state
+//! log and the design file and shows a change made from another shell or
+//! by an agent.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -46,6 +52,21 @@ const Stamp = struct { size: u64, mtime: std.Io.Timestamp };
 /// A decision this session made; `logged` is false when it changed nothing.
 const Undoable = struct { command: Command, logged: bool };
 
+/// A planned factory while another is selected: its design, and its box as
+/// the map shows it.
+const Slot = struct {
+    /// Its design file; null while it is kept only in the session.
+    path: ?[]const u8,
+    log: std.ArrayList(Command) = .empty,
+    design: Design = .{},
+    undoable: std.ArrayList(Undoable) = .empty,
+    stamp: ?Stamp = null,
+    file_bad: ?[]const u8 = null,
+    /// Holds its box; reset each time it is laid out.
+    arena: *std.heap.ArenaAllocator,
+    ghost: ?view_mod.ghost.Ghost = null,
+};
+
 pub const Session = struct {
     gpa: Allocator,
     io: std.Io,
@@ -78,6 +99,15 @@ pub const Session = struct {
     file_bad: ?[]const u8 = null,
     /// The script line that stopped `runScript`, as a sentence.
     script_failure: ?[]const u8 = null,
+    /// The planned factories, in the order they came. The selected one's
+    /// design is the one in `log`, `design`, `undoable`, `design_path`,
+    /// `stamps[1]`, and `file_bad`; its slot here is out of date until
+    /// another is selected.
+    planned: std.ArrayList(Slot) = .empty,
+    /// The planned factory decisions go to, from 0.
+    selected: ?usize = null,
+    /// Holds the list of planned factories the view draws.
+    planned_arena: std.heap.ArenaAllocator,
 
     pub const Error = error{Refused};
 
@@ -96,6 +126,7 @@ pub const Session = struct {
             .design_path = options.design_path,
             .state_path = options.state_path orelse default_state_path,
             .arena = .init(gpa),
+            .planned_arena = .init(gpa),
         };
         errdefer s.deinit();
         if (s.kind == .design) {
@@ -114,6 +145,9 @@ pub const Session = struct {
             };
             try s.log.appendSlice(a, log);
             s.design = try design.replay(a, log);
+            try s.planned.append(a, try s.newSlot(path));
+            s.selected = 0;
+            try s.syncPlanned();
             s.showOrigin();
             try s.refreshFactory();
             try s.view.setScene(.floor, try s.floorArgs(a));
@@ -128,14 +162,19 @@ pub const Session = struct {
             s.view.fit();
             s.view.camera.snap();
         } else {
-            try s.note(out, "opened", try scratch.print("map: {d} nodes and well satellites; {s}; 'help' lists the commands", .{ s.view.data.map.nodes.len, try s.stateText(scratch) }));
+            try s.note(out, "opened", try scratch.print("map: {d} nodes and well satellites; {s}; {s}; 'help' lists the commands", .{ s.view.data.map.nodes.len, try s.stateText(scratch), try s.worldText(scratch) }));
         }
         s.stamps[0] = s.stampOf(s.state_path);
         return s;
     }
 
     pub fn deinit(s: *Session) void {
+        for (s.planned.items) |slot| {
+            slot.arena.deinit();
+            s.gpa.destroy(slot.arena);
+        }
         s.view.deinit();
+        s.planned_arena.deinit();
         s.arena.deinit();
     }
 
@@ -166,11 +205,36 @@ pub const Session = struct {
 
     fn applyNow(s: *Session, arena: Allocator, c: Command, out: *Writer) !View.Effect {
         switch (c) {
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
+            // With none selected, goals start a planned factory.
+            .goal => |words| if (s.selected == null) try s.startPlan(arena, c, words, out) else try s.decide(c, out),
+            .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
+            .plan => |words| try s.startPlan(arena, c, words, out),
+            .select => |which| try s.select(arena, c, which, out),
+            .drop => try s.drop(arena, c, out),
+            .save_design => |path| try s.saveDesign(arena, c, path, out),
             .click => |p| switch (s.view.scene) {
                 .map => {
                     const point = s.view.pickMap(p.x, p.y) orelse {
                         try s.say(out, c, false, s.view.message);
+                        return .none;
+                    };
+                    const meters: view_mod.ghost.Point = .{ @as(f64, @floatFromInt(point.x)) / 100, @as(f64, @floatFromInt(point.y)) / 100 };
+                    // A planned factory's box, not the selected one's,
+                    // selects it.
+                    for (s.planned.items, 0..) |slot, k| {
+                        if (s.selected == k) continue;
+                        const g = slot.ghost orelse continue;
+                        if (!view_mod.world_scene.holds(g, meters)) continue;
+                        const meant: Command = .{ .select = .{ .number = @intCast(k + 1) } };
+                        try s.recordCamera();
+                        try s.select(arena, meant, meant.select, out);
+                        try s.recordLine(meant);
+                        return .none;
+                    }
+                    // With none selected, a factory of the world says what
+                    // it is.
+                    if (s.selected == null) if (s.view.world) |w| if (w.at(meters)) |k| {
+                        try s.say(out, c, true, try s.factoryText(arena, w.factories[k]));
                         return .none;
                     };
                     // What a click means, as a line: the recording keeps it. In
@@ -178,7 +242,7 @@ pub const Session = struct {
                     // its nodes are picked around, unless there is no origin yet
                     // or the click asks to place it.
                     // With a line the box stands on it, so a click moves the place.
-                    const meant: Command = if (s.kind != .design) .{ .origin = point } else if (p.place or s.view.origin == null or s.design.toward != null) .{ .place = point } else .{ .stand = point };
+                    const meant: Command = if (s.selected == null) .{ .origin = point } else if (p.place or s.view.origin == null or s.design.toward != null) .{ .place = point } else .{ .stand = point };
                     try s.recordCamera();
                     try s.setOrigin(arena, meant, point, out);
                     try s.recordLine(meant);
@@ -215,7 +279,7 @@ pub const Session = struct {
                 try s.say(out, c, std.mem.startsWith(u8, s.view.message, "logged") or std.mem.startsWith(u8, s.view.message, "unchanged"), s.view.message);
             },
             .scene => |scene| {
-                if (s.kind == .design and scene.kind == .floor and scene.args.len == 0) {
+                if (s.selected != null and scene.kind == .floor and scene.args.len == 0) {
                     try s.view.setScene(.floor, try s.floorArgs(arena));
                     if (s.design.goal.len == 0) s.view.message = no_goal;
                 } else {
@@ -245,7 +309,7 @@ pub const Session = struct {
     /// `origin`, a map click in `fac map`: the origin to save; in a design,
     /// `place`, a decision.
     fn setOrigin(s: *Session, arena: Allocator, c: Command, p: map_point.MapPoint, out: *Writer) !void {
-        if (s.kind == .design or c == .place) return s.decide(if (c == .stand) .{ .stand = p } else .{ .place = p }, out);
+        if (s.selected != null or c == .place) return s.decide(if (c == .stand) .{ .stand = p } else .{ .place = p }, out);
         s.view.setOrigin(p);
         try s.say(out, c, true, try arena.print("origin {f}: {s}; 'save' logs it to your state", .{ p, try s.reachText(arena) }));
     }
@@ -254,7 +318,7 @@ pub const Session = struct {
     /// design and fac lays the design out, as fac logs a state event only
     /// when it changes the state and reads.
     fn decide(s: *Session, c: Command, out: *Writer) !void {
-        if (s.kind != .design) return s.say(out, c, false, "only a design session makes decisions: fac design <file> <item> <rate>");
+        if (s.selected == null) return s.say(out, c, false, no_planned);
         var scratch: std.heap.ArenaAllocator = .init(s.gpa);
         defer scratch.deinit();
         const t = scratch.allocator();
@@ -294,7 +358,10 @@ pub const Session = struct {
     /// it changed.
     fn undo(s: *Session, t: Allocator, out: *Writer) !void {
         const c: Command = .undo;
-        const last = s.undoable.pop() orelse return s.say(out, c, false, try t.print("nothing of this session's to undo: an earlier decision comes out of {s} when you remove its line", .{s.design_path.?}));
+        const last = s.undoable.pop() orelse return s.say(out, c, false, if (s.design_path) |path|
+            try t.print("nothing of this session's to undo: an earlier decision comes out of {s} when you remove its line", .{path})
+        else
+            "nothing of this session's to undo for this planned factory");
         var line: Writer.Allocating = .init(t);
         try command.format(last.command, &line.writer);
         if (!last.logged) return s.say(out, c, true, try t.print("undid {s}: it had changed nothing", .{line.written()}));
@@ -335,18 +402,23 @@ pub const Session = struct {
         return if (s.view.scene == .floor) s.floorText(t) else s.reachText(t);
     }
 
-    /// Reads the state's origin and radius again; a design's place stays
-    /// on the map.
+    /// Reads the state's origin, radius, and world again; a design's place
+    /// stays on the map, and each planned factory is laid out on the state
+    /// as it is now.
     fn loadState(s: *Session) !void {
         try s.view.loadState();
         s.showOrigin();
         try s.refreshFactory();
+        for (s.planned.items, 0..) |*slot, k| {
+            if (s.selected != k) try s.layParked(slot);
+        }
+        try s.syncPlanned();
     }
 
     /// Lays the design's factory out on the map, at its place turned as it
     /// says, or takes it off when there is no goal.
     fn refreshFactory(s: *Session) !void {
-        if (s.kind != .design) return;
+        if (s.selected == null) return s.view.clearFactory("");
         if (s.design.goal.len == 0) return s.view.clearFactory("");
         var scratch: std.heap.ArenaAllocator = .init(s.gpa);
         defer scratch.deinit();
@@ -357,7 +429,7 @@ pub const Session = struct {
     /// In a design, the map shows its place, or the state's origin when it
     /// has none: an undone place does not linger to be saved.
     fn showOrigin(s: *Session) void {
-        if (s.kind == .design) s.view.setOrigin(s.design.place orelse s.view.state_origin);
+        if (s.selected != null) s.view.setOrigin(s.design.place orelse s.view.state_origin);
     }
 
     /// Lays the design's floor out again, the camera where it is, and puts
@@ -369,9 +441,9 @@ pub const Session = struct {
         // The view's own floor words are in the scene's memory, which laying
         // out again resets: copy them first.
         const a = s.arena.allocator();
-        const args = if (s.kind == .design) try s.floorArgs(a) else if (s.view.floor) |f| try dupeWords(a, f.args[2..]) else return;
+        const args = if (s.selected != null) try s.floorArgs(a) else if (s.view.floor) |f| try dupeWords(a, f.args[2..]) else return;
         try s.view.layOut(.floor, args);
-        if (s.kind == .design and s.design.goal.len == 0) s.view.message = no_goal;
+        if (s.selected != null and s.design.goal.len == 0) s.view.message = no_goal;
     }
 
     /// The design's floor, as fac lays it out at the design's place.
@@ -385,7 +457,7 @@ pub const Session = struct {
     /// radius, as `save` does, then the plan as `fac state commit` with its
     /// choices. fac logs only what changes.
     fn commit(s: *Session, arena: Allocator, c: Command, out: *Writer) !void {
-        if (s.kind != .design) return s.say(out, c, false, "commit needs a design: fac design <file> <item> <rate>");
+        if (s.selected == null) return s.say(out, c, false, no_planned);
         if (s.design.goal.len == 0) return s.say(out, c, false, "nothing to commit: the design has no goal yet");
         var said: std.ArrayList([]const u8) = .empty;
         var ok = true;
@@ -409,9 +481,175 @@ pub const Session = struct {
             ok = result.code == view_mod.exit_ok;
             try said.append(arena, if (ok) try view_mod.loggedOf(arena, result.stdout) else view_mod.messageOf(arena, result.stderr));
         }
+        // Committed, a planned factory kept only in the session is in the
+        // world now: it leaves the planned ones.
+        if (ok and s.design_path == null) {
+            try said.append(arena, try arena.print("planned factory {d} is in the world now, committed", .{s.selected.? + 1}));
+            try s.removeSelected();
+        }
         try s.loadState();
         s.stamps[0] = s.stampOf(s.state_path);
         try s.say(out, c, ok, try std.mem.join(arena, "; ", said.items));
+    }
+
+    // ------------------------------------------------------------ planned
+
+    fn newSlot(s: *Session, path: ?[]const u8) !Slot {
+        const arena = try s.gpa.create(std.heap.ArenaAllocator);
+        arena.* = .init(s.gpa);
+        return .{ .path = path, .arena = arena };
+    }
+
+    /// Starts a planned factory with `words` as its goals, at the map's
+    /// origin when there is one, and selects it: fac lays it out first,
+    /// and goals it does not take start nothing.
+    fn startPlan(s: *Session, arena: Allocator, c: Command, words: []const []const u8, out: *Writer) !void {
+        const a = s.arena.allocator();
+        var log: std.ArrayList(Command) = .empty;
+        try log.append(a, .{ .goal = try dupeWords(a, words) });
+        // The map's origin: the state's, or one clicked since.
+        if (s.view.origin) |o| try log.append(a, .{ .place = o });
+        const next = try design.replay(a, log.items);
+        if (try s.refusal(arena, next)) |why| return s.say(out, c, false, why);
+        try s.park();
+        var slot = try s.newSlot(null);
+        slot.log = log;
+        slot.design = next;
+        try s.planned.append(a, slot);
+        try s.unpark(s.planned.items.len - 1);
+        try s.say(out, c, true, try arena.print("planned factory {d}: {s}; {s}. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out", .{ s.selected.? + 1, try s.design.summary(arena), try s.nowText(arena) }));
+    }
+
+    /// Selects a planned factory, or none: the one selected before is laid
+    /// out where it stands and waits.
+    fn select(s: *Session, arena: Allocator, c: Command, which: command.Select, out: *Writer) !void {
+        const n = s.planned.items.len;
+        const target: ?usize = switch (which) {
+            .none => null,
+            .next => if (n == 0) return s.say(out, c, false, no_planned) else if (s.selected) |k| (k + 1) % n else 0,
+            .number => |m| if (m > n) return s.say(out, c, false, if (n == 0) no_planned else try arena.print("there {s} {d} planned factor{s}: select 1 to {d}", .{ if (n == 1) "is" else "are", n, if (n == 1) "y" else "ies", n })) else m - 1,
+        };
+        if (std.meta.eql(target, s.selected)) return s.say(out, c, true, if (target) |k| try arena.print("planned factory {d} is selected already", .{k + 1}) else "none is selected already");
+        try s.reloadDesign(out);
+        try s.park();
+        if (target) |k| try s.unpark(k);
+        try s.say(out, c, true, if (target) |k|
+            try arena.print("selected planned factory {d}: {s}; {s}", .{ k + 1, try s.design.summary(arena), try s.nowText(arena) })
+        else
+            "none selected: a map click sets the origin; 'plan <item> <rate>' starts a planned factory");
+    }
+
+    /// Takes the selected planned factory out of the session.
+    fn drop(s: *Session, arena: Allocator, c: Command, out: *Writer) !void {
+        const k = s.selected orelse return s.say(out, c, false, "nothing selected to drop: 'select <n>' first");
+        const summary = try s.design.summary(arena);
+        const path = s.design_path;
+        try s.removeSelected();
+        try s.say(out, c, true, try arena.print("dropped planned factory {d}: {s}{s}", .{ k + 1, summary, if (path) |p| try arena.print("; {s} stays as it is", .{p}) else "" }));
+    }
+
+    /// Writes the selected planned factory's decisions to a new design
+    /// file, which keeps them from then on: `fac design <file>` opens it.
+    fn saveDesign(s: *Session, arena: Allocator, c: Command, path: []const u8, out: *Writer) !void {
+        const k = s.selected orelse return s.say(out, c, false, no_planned);
+        if (s.design_path) |was| {
+            if (std.mem.eql(u8, was, path)) return s.say(out, c, true, try arena.print("planned factory {d} is kept in {s} already", .{ k + 1, path }));
+        }
+        if (s.stampOf(path) != null) return s.say(out, c, false, try arena.print("not saved: {s} is there already; name a new file", .{path}));
+        var text: Writer.Allocating = .init(arena);
+        try text.writer.writeAll(design.header);
+        for (s.log.items) |line| {
+            try command.format(line, &text.writer);
+            try text.writer.writeByte('\n');
+        }
+        try s.dir.writeFile(s.io, .{ .sub_path = path, .data = text.written() });
+        s.design_path = try s.arena.allocator().dupe(u8, path);
+        s.stamps[1] = s.stampOf(path);
+        s.file_bad = null;
+        try s.say(out, c, true, try arena.print("saved planned factory {d} to {s}: {d} decision{s}; its decisions go there from now on, and 'fac design {s}' opens it", .{ k + 1, path, s.log.items.len, plural(s.log.items.len), path }));
+    }
+
+    /// Takes the selected planned factory out, and selects none.
+    fn removeSelected(s: *Session) !void {
+        const k = s.selected orelse return;
+        const slot = s.planned.orderedRemove(k);
+        slot.arena.deinit();
+        s.gpa.destroy(slot.arena);
+        s.selected = null;
+        s.clearWorking();
+        s.view.setOrigin(s.view.state_origin);
+        try s.syncPlanned();
+        try s.refreshScene();
+    }
+
+    fn clearWorking(s: *Session) void {
+        s.design_path = null;
+        s.log = .empty;
+        s.design = .{};
+        s.undoable = .empty;
+        s.stamps[1] = null;
+        s.file_bad = null;
+        s.view.clearFactory("");
+    }
+
+    /// Puts the selected planned factory aside, laid out where it stands,
+    /// and selects none.
+    fn park(s: *Session) !void {
+        const k = s.selected orelse return;
+        const slot = &s.planned.items[k];
+        slot.path = s.design_path;
+        slot.log = s.log;
+        slot.design = s.design;
+        slot.undoable = s.undoable;
+        slot.stamp = s.stamps[1];
+        slot.file_bad = s.file_bad;
+        try s.layParked(slot);
+        s.selected = null;
+        s.clearWorking();
+        s.view.setOrigin(s.view.state_origin);
+        try s.syncPlanned();
+    }
+
+    /// Selects planned factory `k`, from 0, with none selected.
+    fn unpark(s: *Session, k: usize) !void {
+        std.debug.assert(s.selected == null);
+        const slot = &s.planned.items[k];
+        s.design_path = slot.path;
+        s.log = slot.log;
+        s.design = slot.design;
+        s.undoable = slot.undoable;
+        s.stamps[1] = slot.stamp;
+        s.file_bad = slot.file_bad;
+        _ = slot.arena.reset(.retain_capacity);
+        slot.ghost = null;
+        s.selected = k;
+        try s.syncPlanned();
+        try s.refreshScene();
+    }
+
+    /// Lays a planned factory not selected out on the map, at its place
+    /// or the state's origin.
+    fn layParked(s: *Session, slot: *Slot) !void {
+        _ = slot.arena.reset(.retain_capacity);
+        slot.ghost = null;
+        if (slot.design.goal.len == 0) return;
+        const origin = slot.design.place orelse s.view.state_origin orelse return;
+        const a = slot.arena.allocator();
+        slot.ghost = (try s.view.layGhost(a, origin, try slot.design.args(a), try slot.design.planArgs(a), slot.design.stand, slot.design.turn)).ghost;
+    }
+
+    /// Tells the view which planned factories to draw, and which is
+    /// selected.
+    fn syncPlanned(s: *Session) !void {
+        _ = s.planned_arena.reset(.retain_capacity);
+        const a = s.planned_arena.allocator();
+        var list: std.ArrayList(View.Planned) = .empty;
+        for (s.planned.items, 0..) |slot, k| {
+            if (s.selected == k) continue;
+            try list.append(a, .{ .number = k + 1, .goals = try std.mem.join(a, " ", slot.design.goal), .ghost = slot.ghost });
+        }
+        s.view.planned = list.items;
+        s.view.selected_planned = if (s.selected) |k| k + 1 else null;
     }
 
     /// Scouts places for the design's goals with `fac scout --events`,
@@ -423,7 +661,7 @@ pub const Session = struct {
             s.view.clearScout();
             return s.say(out, c, true, "the scout is off the map");
         }
-        if (s.kind != .design) return s.say(out, c, false, "scout needs a design, for its goals: fac design <file> <item> <rate>");
+        if (s.selected == null) return s.say(out, c, false, "scout needs a planned factory, for its goals: 'plan <item> <rate>' starts one");
         if (s.design.goal.len == 0) return s.say(out, c, false, "nothing to scout for: the design has no goal yet");
         var words: std.ArrayList([]const u8) = .empty;
         try words.append(arena, "scout");
@@ -442,6 +680,11 @@ pub const Session = struct {
         }
         const goals = try std.mem.join(arena, " ", s.design.goal);
         if (try s.view.runScout(words.items, goals)) |why| return s.say(out, c, false, try arena.print("fac scout: {s}", .{why}));
+        // The camera frames the area searched, so the playback is seen.
+        switch (area) {
+            .around => |m| if (center) |p| s.view.frameArea(p, @floatFromInt(m)) else s.view.fit(),
+            .map, .off => s.view.fit(),
+        }
         const sc = s.view.scout.?; // set by a scout that ran
         if (sc.ranked.len == 0) return s.say(out, c, true, try arena.print("scouted {d} places {s}: no candidate; a wider radius ('radius <m>', then 'save') or a wider area reaches more", .{ sc.places, where }));
         var parts: std.ArrayList([]const u8) = .empty;
@@ -468,7 +711,7 @@ pub const Session = struct {
     /// become the design's `place` and `toward`, two decisions, each
     /// logged as any other. The design file notes where they came from.
     fn pick(s: *Session, arena: Allocator, c: Command, rank: u16, out: *Writer) !void {
-        if (s.kind != .design) return s.say(out, c, false, "pick needs a design: fac design <file> <item> <rate>");
+        if (s.selected == null) return s.say(out, c, false, no_planned);
         const sc = if (s.view.scout) |*sc| sc else return s.say(out, c, false, "nothing to pick from: 'scout' first");
         if (rank > sc.ranked.len) return s.say(out, c, false, try arena.print("the scout has {d} candidate{s}: pick 1 to {d}", .{ sc.ranked.len, if (sc.ranked.len == 1) "" else "s", sc.ranked.len }));
         sc.finish();
@@ -489,14 +732,15 @@ pub const Session = struct {
         const t = scratch.allocator();
         // An edit made outside comes in first, as for a decision.
         try s.reloadDesign(out);
+        const path = s.design_path orelse return; // kept only in the session: nowhere to note it
         const before = try s.readDesign(t);
         var text: Writer.Allocating = .init(t);
         try text.writer.writeAll(if (before.len == 0) design.header else before);
         if (text.written().len > 0 and text.written()[text.written().len - 1] != '\n') try text.writer.writeByte('\n');
         try text.writer.writeAll(line);
         try text.writer.writeByte('\n');
-        try s.dir.writeFile(s.io, .{ .sub_path = s.design_path.?, .data = text.written() });
-        s.stamps[1] = s.stampOf(s.design_path.?);
+        try s.dir.writeFile(s.io, .{ .sub_path = path, .data = text.written() });
+        s.stamps[1] = s.stampOf(path);
     }
 
     /// Notices a change to the state log or the design file made by
@@ -657,7 +901,34 @@ pub const Session = struct {
 
     fn reachText(s: *Session, arena: Allocator) ![]const u8 {
         if (s.view.origin == null) return arena.print("no origin yet, so no nodes in reach within {f} m: click the map or type 'origin <x> / <y>'", .{try map_point.cmToMeters(s.view.radius_cm)});
-        return arena.print("{d} nodes in reach within {f} m", .{ s.view.reachCount(), try map_point.cmToMeters(s.view.radius_cm) });
+        const n = s.view.reachCount();
+        return arena.print("{d} node{s} in reach within {f} m", .{ n, plural(n), try map_point.cmToMeters(s.view.radius_cm) });
+    }
+
+    /// Where the selected planned factory is kept: ` (in <file>)`, or
+    /// nothing when only the session holds it.
+    fn keptText(s: *Session, arena: Allocator) ![]const u8 {
+        return if (s.design_path) |p| arena.print(" (in {s})", .{p}) else "";
+    }
+
+    /// The world in a line.
+    fn worldText(s: *Session, arena: Allocator) ![]const u8 {
+        const w = s.view.world orelse return if (s.view.world_note.len > 0) s.view.world_note else "no world";
+        if (w.factories.len == 0) return "no factories yet";
+        var built: usize = 0;
+        for (w.factories) |f| built += @intFromBool(f.status == .built);
+        return arena.print("{d} {s}, {d} built in full, up to {d:.2} MW built", .{ w.factories.len, if (w.factories.len == 1) "factory" else "factories", built, w.built_power_mw });
+    }
+
+    /// A factory of the world in a line.
+    fn factoryText(s: *Session, arena: Allocator, f: view_mod.world_scene.Factory) ![]const u8 {
+        _ = s;
+        return arena.print("factory {d}, {s}: {s}{s}", .{
+            f.number,
+            view_mod.statusWord(f.status),
+            f.goals,
+            if (f.place) |p| try arena.print(" at {f}", .{map_point.MapPoint{ .x = @intFromFloat(@round(p[0] * 100)), .y = @intFromFloat(@round(p[1] * 100)) }}) else " (no place)",
+        });
     }
 
     fn stateText(s: *Session, arena: Allocator) ![]const u8 {
@@ -667,7 +938,7 @@ pub const Session = struct {
 
     /// The floor in a line, or why there is none.
     fn floorText(s: *Session, arena: Allocator) ![]const u8 {
-        const f = s.view.laidFloor() orelse return if (s.kind == .design and s.design.goal.len == 0) no_goal else s.view.message;
+        const f = s.view.laidFloor() orelse return if (s.selected != null and s.design.goal.len == 0) no_goal else s.view.message;
         return arena.print("{d} x {d} m, {d} block{s}, {d} belt{s}, {d} crossing{s}; {s}", .{
             f.width * f.cell_m,                                           f.height * f.cell_m,
             f.blocks.len,                                                 plural(f.blocks.len),
@@ -686,15 +957,21 @@ pub const Session = struct {
 
     fn showText(s: *Session, arena: Allocator) ![]const u8 {
         var lines: std.ArrayList([]const u8) = .empty;
-        if (s.kind == .design) {
-            try lines.append(arena, try arena.print("design {s}: {s}", .{ s.design_path.?, try s.design.summary(arena) }));
-            try lines.append(arena, try arena.print("{d} decisions in effect, {d} in the file", .{ (try design.effective(arena, s.log.items)).len, s.log.items.len }));
+        if (s.selected) |k| {
+            try lines.append(arena, try arena.print("planned factory {d}{s}: {s}", .{ k + 1, try s.keptText(arena), try s.design.summary(arena) }));
+            try lines.append(arena, try arena.print("{d} decisions in effect, {d} in the {s}", .{ (try design.effective(arena, s.log.items)).len, s.log.items.len, if (s.design_path == null) "session" else "file" }));
             try lines.append(arena, if (s.view.scene == .floor)
                 try arena.print("floor: {s}", .{try s.floorText(arena)})
             else
                 "floor: 'scene floor' lays it out");
         }
+        for (s.planned.items, 0..) |slot, k| {
+            if (s.selected == k) continue;
+            try lines.append(arena, try arena.print("planned factory {d}{s}: {s}", .{ k + 1, if (slot.path) |p| try arena.print(" (in {s})", .{p}) else "", try slot.design.summary(arena) }));
+        }
         try lines.append(arena, try arena.print("state: {s}", .{try s.stateText(arena)}));
+        try lines.append(arena, try arena.print("world: {s}", .{try s.worldText(arena)}));
+        if (s.view.world) |w| for (w.factories) |f| try lines.append(arena, try arena.print("  {s}", .{try s.factoryText(arena, f)}));
         if (s.view.origin != null) try lines.append(arena, try arena.print("map: {s}", .{try s.reachText(arena)}));
         return std.mem.join(arena, "\n", lines.items);
     }
@@ -702,8 +979,16 @@ pub const Session = struct {
     /// The HUD: the design first, then what the view shows.
     pub fn hud(s: *Session, arena: Allocator) ![]const []const u8 {
         var lines: std.ArrayList([]const u8) = .empty;
-        if (s.kind == .design) {
-            try lines.append(arena, try arena.print("Design {s}: {s}", .{ s.design_path.?, try s.design.summary(arena) }));
+        if (s.planned.items.len > 1 or (s.planned.items.len == 1 and s.selected == null)) {
+            var parts: std.ArrayList([]const u8) = .empty;
+            for (s.planned.items, 0..) |slot, k| {
+                const goals = if (s.selected == k) s.design.goal else slot.design.goal;
+                try parts.append(arena, try arena.print("{d}{s} {s}", .{ k + 1, if (s.selected == k) "*" else "", try std.mem.join(arena, " ", goals) }));
+            }
+            try lines.append(arena, try arena.print("Planned: {s}. Tab selects the next, Shift-Tab none, Del drops it.", .{try std.mem.join(arena, "; ", parts.items)}));
+        }
+        if (s.selected) |k| {
+            try lines.append(arena, try arena.print("Planned {d}{s}: {s}", .{ k + 1, try s.keptText(arena), try s.design.summary(arena) }));
             try lines.append(arena, "Click a block or an input; P pass it, I/O turn the sides, R input toward the mouse, Shift-R 15 degrees, L line toward the mouse, Shift-L fac's line, U undo, M map/floor (a map click moves the factory, shift-click the origin), C commit.");
         }
         try lines.appendSlice(arena, try s.view.hud(arena));
@@ -713,7 +998,8 @@ pub const Session = struct {
     // ------------------------------------------------------------ files
 
     fn readDesign(s: *Session, arena: Allocator) ![]const u8 {
-        return s.dir.readFileAlloc(s.io, s.design_path.?, arena, .limited(1 << 20)) catch |err| switch (err) {
+        const path = s.design_path orelse return "";
+        return s.dir.readFileAlloc(s.io, path, arena, .limited(1 << 20)) catch |err| switch (err) {
             error.FileNotFound => "",
             else => |e| return e,
         };
@@ -722,6 +1008,7 @@ pub const Session = struct {
     /// Appends a decision's line to the design file, keeping what is there
     /// (comments included); a new file starts with a header.
     fn appendDesign(s: *Session, c: Command) !void {
+        const path = s.design_path orelse return; // kept only in the session
         var scratch: std.heap.ArenaAllocator = .init(s.gpa);
         defer scratch.deinit();
         const t = scratch.allocator();
@@ -731,8 +1018,8 @@ pub const Session = struct {
         if (text.written().len > 0 and text.written()[text.written().len - 1] != '\n') try text.writer.writeByte('\n');
         try command.format(c, &text.writer);
         try text.writer.writeByte('\n');
-        try s.dir.writeFile(s.io, .{ .sub_path = s.design_path.?, .data = text.written() });
-        s.stamps[1] = s.stampOf(s.design_path.?);
+        try s.dir.writeFile(s.io, .{ .sub_path = path, .data = text.written() });
+        s.stamps[1] = s.stampOf(path);
     }
 
     fn stampOf(s: *Session, path: []const u8) ?Stamp {
@@ -787,11 +1074,18 @@ pub const Session = struct {
 };
 
 const no_goal = "no goal yet: type 'goal <item> <rate>', such as 'goal rip 5'";
+const no_planned = "no planned factory selected: 'plan <item> <rate>' starts one, 'select <n>' picks one";
 const no_window = "no window here, so no shot: open the session with --ui to write one";
 
 pub const help_text =
     \\A session takes one command a line; the window's mouse and keys send the same.
-    \\Decisions, kept in the design file (fac design):
+    \\The world: every factory in your state, built (solid) or committed (outlined), as 'fac world' lays it out.
+    \\Planned factories, each a design; decisions go to the selected one:
+    \\  plan <item> <rate> ...    start one at the map's origin, and select it; 'goal' with none selected does too
+    \\  select <n> | next | none  pick one, by its number; a click on its box; Tab next, Shift-Tab none
+    \\  drop                      take the selected one out of the session (Del); its design file stays
+    \\  save <file>               keep the selected one in a new design file: 'fac design <file>' opens it
+    \\Decisions, kept in its design file when it has one:
     \\  goal <item> <rate> ...    what the factory makes, as 'fac plan' takes it
     \\  pass <raw item>           run its extractors at full clock; pass the rest out
     \\  export <item>             let its byproducts leave the factory
@@ -813,7 +1107,7 @@ pub const help_text =
     \\  origin <x> / <y>          set the origin, as a click on the map does (fac map)
     \\  radius <m>                how far nodes may be
     \\  save                      log the origin and radius
-    \\  commit                    log the design: its place as your origin, then 'state commit'
+    \\  commit                    log the selected one: its place as your origin, then 'state commit'; it joins the world
     \\The view:
     \\  scene map | scene floor [<goals>]   show the map, or the floor
     \\  camera top | fit | iso | persp | orbit <yaw> <pitch> | dist <m> | look <x> / <y>
@@ -844,6 +1138,8 @@ fn dupeCommand(arena: Allocator, c: Command) Allocator.Error!Command {
         .pass => |item| .{ .pass = try arena.dupe(u8, item) },
         .@"export" => |item| .{ .@"export" = try arena.dupe(u8, item) },
         .byproduct => |text| .{ .byproduct = try arena.dupe(u8, text) },
+        .plan => |words| .{ .plan = try dupeWords(arena, words) },
+        .save_design => |path| .{ .save_design = try arena.dupe(u8, path) },
         else => c,
     };
 }

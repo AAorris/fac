@@ -105,15 +105,7 @@ pub fn decode(arena: std.mem.Allocator, code: u8, stdout: []const u8, stderr: []
             error.OutOfMemory => return error.OutOfMemory,
             else => return error.Malformed,
         };
-        // Outside bytes: bound every number the view turns into an integer
-        // or multiplies, so a bad answer is an error, not a panic.
-        if (f.cell_m <= 0 or f.cell_m > max_cell_m) return error.Malformed;
-        if (f.width < 0 or f.height < 0 or f.width > max_cells or f.height > max_cells) return error.Malformed;
-        for (f.blocks) |block| {
-            for (block.placements) |p| {
-                if (!(@abs(p.x_m) <= max_meters) or !(@abs(p.y_m) <= max_meters)) return error.Malformed;
-            }
-        }
+        try check(f);
         return .{ .floor = f };
     }
     if (stderr.len > max_bytes) return error.Malformed;
@@ -122,6 +114,18 @@ pub fn decode(arena: std.mem.Allocator, code: u8, stdout: []const u8, stderr: []
         else => return error.Malformed,
     };
     return .{ .failure = failure };
+}
+
+/// Outside bytes: bounds every number the view turns into an integer or
+/// multiplies, so a bad answer is an error, not a panic.
+pub fn check(f: Floor) error{Malformed}!void {
+    if (f.cell_m <= 0 or f.cell_m > max_cell_m) return error.Malformed;
+    if (f.width < 0 or f.height < 0 or f.width > max_cells or f.height > max_cells) return error.Malformed;
+    for (f.blocks) |block| {
+        for (block.placements) |p| {
+            if (!(@abs(p.x_m) <= max_meters) or !(@abs(p.y_m) <= max_meters)) return error.Malformed;
+        }
+    }
 }
 
 const testing = std.testing;

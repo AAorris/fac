@@ -1183,6 +1183,31 @@ fac design <file> [<item> <rate> ...] [--pass <item>] [--export <item>] [--bypro
 fac state commit --design <file> [--state <log>] [--json]
 ```
 
+A session shows the world: every factory in the state, as `fac world`
+lays it out, read again whenever the state log changes. Beside it are
+planned factories, each a design; decisions go to the one selected. `fac
+design <file>` opens with that file's factory planned and selected; `plan
+<goals>` starts one kept only in the session, at the map's origin, and
+selects it (a `goal` with none selected does the same). A planned factory
+kept only in the session leaves it when committed (it is in the world
+then), dropped, or when the session ends unless saved to a file.
+
+| Command | Does |
+|---|---|
+| `plan <item> <rate> ...` | Starts a planned factory with these goals, placed at the map's origin, and selects it; goals fac does not lay out start nothing (`not logged: ...`) |
+| `select <n>`, `select next`, `select none` | Selects planned factory n (from 1), the next, or none; the one before stays where it stands. A click on a planned factory's box selects it; Tab is `select next`, Shift-Tab `select none` |
+| `drop` | Takes the selected planned factory out of the session (Delete); a design file it was kept in stays as it is. The numbers after it move down one |
+| `save <file>` | Keeps the selected planned factory in a new design file, its decisions so far written there: later decisions are appended to it, and `fac design <file>` opens it. An existing file is not overwritten (`not saved: ... is there already`) |
+
+With none selected, a map click on a factory of the world answers what it
+is (`factory 2, committed: 30 Iron Ingot at ...`); elsewhere it sets the
+origin, as in `fac map`. `dump` adds `selected` (the number of the planned
+factory `factory` shows, or null), `planned` (the others: `[{number,
+goals, box}]`), and `world` (`{note, factories: [{number, status, goals,
+box}]}`), where a `box` is `{center_m: [x, y], width_m, height_m, degrees,
+line_m, stations}` in meters in the game's frame, or null for a factory
+fac laid no floor out for.
+
 A design file is an event log of decisions, one a line, `#` comments
 kept; replay is pure, and `undo` is an event too, as in the state log.
 Opening a file replays it; the goals and flags on the command line are
@@ -1223,8 +1248,8 @@ A session also takes every fac-view command (below) and these:
 |---|---|
 | `origin <x> / <y>` | The origin to save (`fac map`); in a design, a `place` |
 | `radius <m>`, `save` | As in fac-view: `save` logs the origin and radius |
-| `commit` | Logs the design: `fac state origin <place>`, `fac state radius`, then `fac state commit` with its goals and choices; fac logs only what changes |
-| `show` | The design, the floor, the state, the nodes in reach |
+| `commit` | Logs the selected planned factory: `fac state origin <place>`, `fac state radius`, then `fac state commit` with its goals and choices; fac logs only what changes. One kept only in the session then leaves the planned ones: it is in the world |
+| `show` | The selected planned factory, its floor, the others planned, the state, the world's factories, the nodes in reach |
 | `help` | The commands |
 | `quit` | Ends the session |
 
