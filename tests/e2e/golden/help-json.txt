@@ -187,7 +187,10 @@ exit: 0
         "--out",
         "--export",
         "--byproduct",
-        "--pass"
+        "--pass",
+        "--pack",
+        "--fill",
+        "--use"
       ],
       "example": "fac layout floor heavy modular frame 1 --in south --out north --json"
     },
@@ -669,6 +672,30 @@ exit: 0
         "state commit",
         "state built",
         "design"
+      ]
+    },
+    {
+      "name": "--pack",
+      "value": "<columns|anneal|spring>",
+      "help": "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, or pulled together by springs along belts and spread out",
+      "commands": [
+        "layout floor"
+      ]
+    },
+    {
+      "name": "--fill",
+      "value": "<percent>",
+      "help": "with --pack anneal or spring, the fill to aim at: the percent of the floor blocks cover, from 10 to 90 (default: try 80 down to 30 and keep the lowest score)",
+      "commands": [
+        "layout floor"
+      ]
+    },
+    {
+      "name": "--use",
+      "value": "<alternate recipe>",
+      "help": "make what this alternate recipe makes with it, in place of the default, in this plan only (nothing is logged); repeat for more",
+      "commands": [
+        "layout floor"
       ]
     },
     {

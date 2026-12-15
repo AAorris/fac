@@ -1,0 +1,5 @@
+$ fac layout floor rip 5 --use 'reinforced iron plate'
+exit: 1
+--- stdout
+--- stderr
+fac: Reinforced Iron Plate (Recipe_IronPlateReinforced_C) is a standard recipe; only alternate recipes are unlocked one by one

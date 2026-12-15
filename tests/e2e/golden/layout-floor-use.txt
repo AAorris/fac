@@ -1,0 +1,47 @@
+$ fac layout floor rip 5 --use 'stitched iron plate'
+exit: 0
+--- stdout
+Floor plan: 5 Reinforced Iron Plate per minute.
+In on the west side, out on the east side (--in and --out to change).
+Takes 80 m west to east by 28 m north to south, on 40 foundations.
+Belts: 7, 0 crossings, 0 loops.
+Score: 354 cells, lower is better: 38 of belt and 316 empty. Blocks stand as near the input side as they go.
+
+Blocks, from the input side:
+  A  1 x Smelter at 83.333333%, Iron Ingot: 14 x 8 m, column 1
+    in   25 Iron Ore    belt Mk 1
+    out  25 Iron Ingot  belt Mk 1
+  B  1 x Smelter at 55.555556%, Copper Ingot: 14 x 8 m, column 1
+    in   16.666667 Copper Ore    belt Mk 1
+    out  16.666667 Copper Ingot  belt Mk 1
+  C  2 x Constructor at 55.555556%, Wire: 14 x 16 m, column 2
+    in   16.666667 Copper Ingot  belt Mk 1
+    out  33.333333 Wire          belt Mk 1
+  D  1 x Constructor at 83.333333%, Iron Plate: 14 x 8 m, column 2
+    in   25 Iron Ingot         belt Mk 1
+    out  16.666667 Iron Plate  belt Mk 1
+  E  1 x Assembler at 88.888889%, Alternate: Stitched Iron Plate: 22 x 12 m, column 3
+    in   16.666667 Iron Plate     belt Mk 1
+    in   33.333333 Wire           belt Mk 1
+    out  5 Reinforced Iron Plate  belt Mk 1
+Comes in: 16.666667 Copper Ore, 25 Iron Ore.
+Goes out: 5 Reinforced Iron Plate.
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ...............DDDDDDD..................
+  ...............DDDDDDD..................
+  ....AAAAAAA....DDDDDDD>v................
+  ....AAAAAAA.>>>DDDDDDD.v................
+  >v..AAAAAAA>^..........v..EEEEEEEEEEE...
+  .>>>AAAAAAA............v..EEEEEEEEEEE...
+  ...............CCCCCCC.v..EEEEEEEEEEE>v.
+  ...............CCCCCCC.>>>EEEEEEEEEEE.>>
+  ....BBBBBBB....CCCCCCC....EEEEEEEEEEE...
+  ....BBBBBBB....CCCCCCC..>>EEEEEEEEEEE...
+  >>v.BBBBBBB>>v.CCCCCCC>>^...............
+  ..>>BBBBBBB..>>CCCCCCC..................
+  ...............CCCCCCC..................
+  ...............CCCCCCC..................
+--- stderr

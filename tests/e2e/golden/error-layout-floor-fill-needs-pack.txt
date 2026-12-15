@@ -1,0 +1,6 @@
+$ fac layout floor rip 5 --fill 60
+exit: 2
+--- stdout
+--- stderr
+fac: --fill needs --pack anneal or --pack spring
+Run 'fac help' for usage.

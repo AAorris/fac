@@ -1,0 +1,48 @@
+$ fac layout floor 'aluminum scrap' 120 --pack spring
+exit: 0
+--- stdout
+Floor plan: 120 Aluminum Scrap per minute.
+In on the west side, out on the east side (--in and --out to change).
+Takes 80 m west to east by 18 m north to south, on 30 foundations.
+Belts: 7, 3 crossings, 1 loop.
+Score: 180 cells, lower is better: 99 of belt and 81 empty. Blocks packed by springs along belts, then spread.
+Fill: 50% of the floor is blocks, aiming at 80%.
+
+Blocks, from the input side:
+  A  1 x Refinery at 66.666667%, Alumina Solution: 30 x 12 m, column 1
+    in   80 Bauxite                 belt Mk 2
+    in   120 m3 of Water            pipe Mk 1
+    out  80 m3 of Alumina Solution  pipe Mk 1
+    out  33.333333 Silica           belt Mk 1
+  B  1 x Refinery at 33.333333%, Aluminum Scrap: 30 x 12 m, column 2
+    in   80 m3 of Alumina Solution  pipe Mk 1
+    in   40 Coal                    belt Mk 1
+    out  120 Aluminum Scrap         belt Mk 2
+    out  40 m3 of Water             pipe Mk 1
+Comes in: 40 Coal, 80 Bauxite, 80 m3 of Water.
+Goes out: 120 Aluminum Scrap, 33.333333 Silica (surplus).
+  to sink Silica: as is, 20 points each
+Byproducts (--byproduct <item>=<picks> to change):
+  Silica 33.333333: recycle; 33.333333 more than is used, out the output side, unpicked
+  Water 40 m3: recycle; 40 m3 used again, no overflow: if its user takes less, it backs up and stops its maker
+Loops back:
+  40 m3 of Water from block B to block A
+Overflow risks, where a recycled byproduct feeds a block. If the block takes
+less than comes, the byproduct backs up and stops its maker. Give the
+recycled belt priority and pick where the rest overflows, such as
+--byproduct water=recycle+sink, or let it leave with --export:
+  A  40 m3 of Water recycled, 80 m3 of Water fresh on the same input, in a loop
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ...AAAAAAAAAAAAAAA...BBBBBBBBBBBBBBB....
+  ...AAAAAAAAAAAAAAA...BBBBBBBBBBBBBBB....
+  ...AAAAAAAAAAAAAAAv..BBBBBBBBBBBBBBB>>>>
+  >>>AAAAAAAAAAAAAAA>>>BBBBBBBBBBBBBBB....
+  ...AAAAAAAAAAAAAAAv..BBBBBBBBBBBBBBBv...
+  >>+AAAAAAAAAAAAAAAv.^BBBBBBBBBBBBBBBv...
+  >>+>>>>>>>>>>>>>>>+>^...............v...
+  ..^...............>>>>>>>>>>>>>>>>>>+>>>
+  ..^<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<...
+--- stderr

@@ -17,6 +17,9 @@ const Budgets = struct {
     plan_hmf_cold_ms: f64,
     plan_acu_cold_ms: f64,
     plan_goals_cold_ms: f64,
+    floor_hmf_cold_ms: f64,
+    floor_hmf_anneal_cold_ms: f64,
+    floor_hmf_spring_cold_ms: f64,
     line_best_hmf_ms: f64,
     layout_floor_line_hmf_ms: f64,
     scout_hmf_ms: f64,
@@ -69,6 +72,10 @@ pub fn main(init: std.process.Init) !u8 {
         try measure(io, "fac plan ACU (cold process)", budgets.plan_acu_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "adaptive control unit", "1", "--json", "--state", "bench-no-such.state" } }),
         // Three goals in one plan, as a milestone asks.
         try measure(io, "fac plan 3 goals (cold process)", budgets.plan_goals_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "plan", "heavy modular frame", "1", "computer", "2", "smart plating", "2", "--json", "--state", "bench-no-such.state" } }),
+        // A floor in columns, then packed: each packer tries six fills.
+        try measure(io, "fac layout floor HMF (cold)", budgets.floor_hmf_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "layout", "floor", "heavy modular frame", "1", "--json", "--state", "bench-no-such.state" } }),
+        try measure(io, "floor HMF --pack anneal (cold)", budgets.floor_hmf_anneal_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "layout", "floor", "heavy modular frame", "1", "--pack", "anneal", "--json", "--state", "bench-no-such.state" } }),
+        try measure(io, "floor HMF --pack spring (cold)", budgets.floor_hmf_spring_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "layout", "floor", "heavy modular frame", "1", "--pack", "spring", "--json", "--state", "bench-no-such.state" } }),
         // A design's line, as the view asks it each time the line moves.
         try measure(io, "line best HMF (in process)", budgets.line_best_hmf_ms, lineBestHmf, .{init.gpa}),
         try measure(io, "floor on a line HMF (in process)", budgets.layout_floor_line_hmf_ms, layoutFloorLineHmf, .{init.gpa}),

@@ -1,0 +1,6 @@
+$ fac layout floor rip 5 --pack anneal --fill 95
+exit: 2
+--- stdout
+--- stderr
+fac: --fill '95' is not a whole percent from 10 to 90
+Run 'fac help' for usage.

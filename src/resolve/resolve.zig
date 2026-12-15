@@ -347,6 +347,19 @@ pub const Defaults = struct {
         }
     };
 
+    /// These defaults with `recipe` making its first output, in place of
+    /// that item's default, and the resolution order worked out again.
+    /// Fails with `Loop` when the defaults then depend on each other in a
+    /// loop, naming the item in `diagnostic`.
+    pub fn using(d: Defaults, arena: Allocator, c: Catalog, recipe: RecipeIndex, diagnostic: *Diagnostic) Error!Defaults {
+        const sources = try arena.dupe(Source, d.sources);
+        sources[c.recipes[recipe].outputs[0].item] = .{ .recipe = recipe };
+        var with = d;
+        with.sources = sources;
+        with.order = try resolutionOrder(arena, c, sources, diagnostic);
+        return with;
+    }
+
     /// The items `recipe` is the default for, in item order.
     pub fn defaultFor(d: Defaults, arena: Allocator, recipe: RecipeIndex) Allocator.Error![]const ItemIndex {
         var items: std.ArrayList(ItemIndex) = .empty;

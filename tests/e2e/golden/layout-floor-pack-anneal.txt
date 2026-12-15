@@ -1,0 +1,43 @@
+$ fac layout floor rip 5 --pack anneal
+exit: 0
+--- stdout
+Floor plan: 5 Reinforced Iron Plate per minute.
+In on the west side, out on the east side (--in and --out to change).
+Takes 106 m west to east by 18 m north to south, on 42 foundations.
+Belts: 7, 1 crossing, 0 loops.
+Score: 229 cells, lower is better: 64 of belt and 165 empty. Blocks packed by annealing, as chip floorplanners pack.
+Fill: 51% of the floor is blocks, aiming at 80%.
+
+Blocks, from the input side:
+  A  2 x Smelter at 100%, Iron Ingot: 14 x 12 m, column 1
+    in   60 Iron Ore    belt Mk 1
+    out  60 Iron Ingot  belt Mk 1
+  D  2 x Constructor at 75%, Iron Plate: 14 x 16 m, column 2
+    in   45 Iron Ingot  belt Mk 1
+    out  30 Iron Plate  belt Mk 1
+  B  1 x Constructor at 100%, Iron Rod: 14 x 8 m, column 3
+    in   15 Iron Ingot  belt Mk 1
+    out  15 Iron Rod    belt Mk 1
+  C  2 x Constructor at 75%, Screws: 14 x 16 m, column 4
+    in   15 Iron Rod  belt Mk 1
+    out  60 Screws    belt Mk 1
+  E  1 x Assembler at 100%, Reinforced Iron Plate: 22 x 12 m, column 5
+    in   30 Iron Plate            belt Mk 1
+    in   60 Screws                belt Mk 1
+    out  5 Reinforced Iron Plate  belt Mk 1
+Comes in: 60 Iron Ore.
+Goes out: 5 Reinforced Iron Plate.
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ..........>>>>>>>>>>v........>>>>>>>>>v..............
+  ...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...
+  ...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...
+  ...AAAAAAA^.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE>>>
+  >>>AAAAAAAv.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE...
+  ...AAAAAAAv.DDDDDDD>>>>>>>>>+^CCCCCCCv.EEEEEEEEEEE...
+  ...AAAAAAA>>DDDDDDD.........>>CCCCCCC>>EEEEEEEEEEE...
+  ............DDDDDDD...........CCCCCCC................
+  ............DDDDDDD...........CCCCCCC................
+--- stderr

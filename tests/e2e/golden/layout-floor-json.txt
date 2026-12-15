@@ -351,6 +351,10 @@ exit: 0
   "belt_cells": 14,
   "empty_cells": 72,
   "columns_by": "early",
+  "placed_by": "columns",
+  "fill_target": null,
+  "pack_asked": "columns",
+  "block_cells": 98,
   "choices_from_log": false,
   "map": [
     "...AAAAAAA...BBBBBBB...",

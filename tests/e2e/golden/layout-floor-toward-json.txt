@@ -2242,6 +2242,10 @@ exit: 0
   "belt_cells": 546,
   "empty_cells": 4354,
   "columns_by": "early",
+  "placed_by": "columns",
+  "fill_target": null,
+  "pack_asked": "columns",
+  "block_cells": 1202,
   "choices_from_log": false,
   "map": [
     "..........................CCCCCCC................................................................................",

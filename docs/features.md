@@ -670,6 +670,60 @@ miners' clock; commit one with picks and sides and plan it again.
 
 Cases: `plan-byproduct`, `plan-byproduct-json`, `plan-byproduct-sulfuric`, `plan-byproduct-unused`, `plan-byproduct-bad`, `plan-byproduct-twice`, `plan-byproduct-cannot-sink`, `plan-pass`, `plan-pass-json`, `plan-pass-full`, `plan-pass-not-raw`, `layout-floor-pass`, `layout-floor-overflow`, `layout-floor-overflow-json`, `state-commit-choices`, `state-commit-choices-plan`, `state-commit-choices-floor`, `state-commit-choices-show`, `state-commit-choices-show-json`, `state-commit-choices-built`, `state-commit-choices-built-side`, `state-commit-choices-change`
 
+## Packing a floor to a target fill
+
+Factories are shaped like a DAG, so columns by depth leave a lot of open
+floor: 17 to 35% of a floor is blocks on most goals. Chip designers meet
+the same problem placing blocks on a die, and `--pack` borrows two of
+their placers. `anneal` packs blocks as a sequence pair (two orders of
+the blocks that say which is left of and above which) and anneals the
+pair toward the least area plus belt length. `spring` pulls blocks
+together along their belts, spreads them back out by area, and slides
+them north and west into the gaps. Each pads every block so blocks cover
+about the `--fill` asked, then routes the belts with a maze router that
+keeps every floor rule, and crops the floor. Without `--fill`, it tries
+80% down to 30% and keeps the lowest score, then the fewest crossings.
+When no packed floor routes, blocks stand in columns and the floor says
+so.
+
+<!-- golden: layout-floor-pack-anneal -->
+```text
+$ fac layout floor rip 5 --pack anneal
+...
+Score: 229 cells, lower is better: 64 of belt and 165 empty. Blocks packed by annealing, as chip floorplanners pack.
+Fill: 51% of the floor is blocks, aiming at 80%.
+...
+  ..........>>>>>>>>>>v........>>>>>>>>>v..............
+  ...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...
+  ...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...
+  ...AAAAAAA^.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE>>>
+  >>>AAAAAAAv.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE...
+  ...AAAAAAAv.DDDDDDD>>>>>>>>>+^CCCCCCCv.EEEEEEEEEEE...
+  ...AAAAAAA>>DDDDDDD.........>>CCCCCCC>>EEEEEEEEEEE...
+  ............DDDDDDD...........CCCCCCC................
+  ............DDDDDDD...........CCCCCCC................
+```
+
+`--use <alternate recipe>` makes what that alternate makes with it, in
+this plan only, so a floor can try a recipe that fills its gaps. Nothing
+is logged, and your unlocked alternates (`fac state unlock`) stay as they are.
+
+<!-- golden: layout-floor-use-pack -->
+```text
+$ fac layout floor rip 5 --use 'steel screws' --pack anneal
+...
+Score: 164 cells, lower is better: 55 of belt and 109 empty. Blocks packed by annealing, as chip floorplanners pack.
+Fill: 62% of the floor is blocks, aiming at 80%.
+...
+```
+
+Play it: `fac layout floor hmf 1` and `fac layout floor hmf 1 --pack
+anneal`, and compare the score, the fill, and the map; add `--fill 40`
+and `--fill 60`; try `--pack spring`; then a few `--use` alternates from
+`fac recipes --produces screws --alternate` and watch the score.
+
+Cases: `layout-floor-pack-anneal`, `layout-floor-pack-spring`, `layout-floor-pack-json`, `layout-floor-pack-fill`, `layout-floor-pack-too-full`, `layout-floor-use`, `layout-floor-use-pack`, `layout-floor-toward-pack`, `error-layout-floor-bad-pack`, `error-layout-floor-bad-fill`, `error-layout-floor-fill-needs-pack`, `error-layout-floor-use-not-alternate`
+
 ## Your state as an event log
 
 `fac state` logs your limits one line at a time in `fac.state`: tier,

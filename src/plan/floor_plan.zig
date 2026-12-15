@@ -26,6 +26,7 @@ const catalog = @import("../catalog/catalog.zig");
 const resolve = @import("../resolve/resolve.zig");
 const space = @import("../space/space.zig");
 const floor = @import("../floor/floor.zig");
+const pack = @import("../floor/pack.zig");
 const plan = @import("plan.zig");
 
 const Catalog = catalog.Catalog;
@@ -161,6 +162,12 @@ pub const Floor = struct {
     belt_cells: u64,
     empty_cells: u64,
     columns_by: floor.Columns,
+    /// How blocks were placed, and the fill the packer aimed at
+    /// (`floor.Floor`).
+    placed_by: floor.Placer = .columns,
+    fill_target: ?u8 = null,
+    /// Cells blocks cover: over `width` times `height`, the floor's fill.
+    block_cells: u64 = 0,
     /// Block inputs a recycled byproduct feeds, where the floor can back
     /// up and stop, in block order.
     risks: []const Risk,
@@ -387,7 +394,7 @@ pub fn layIngress(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Pla
         .outputs = @intCast(outputs.items.len),
         .edges = edges,
     };
-    const laid = try floor.lay(arena, graph, options);
+    const laid = try pack.lay(arena, graph, options);
 
     for (blocks.items, laid.nodes[0..blocks.items.len], laid.columns[0..blocks.items.len]) |*block, rect, column| {
         block.at = rect;
@@ -459,6 +466,9 @@ pub fn layIngress(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Pla
         .belt_cells = laid.belt_cells,
         .empty_cells = laid.empty_cells,
         .columns_by = laid.columns_by,
+        .placed_by = laid.placed_by,
+        .fill_target = laid.fill_target,
+        .block_cells = laid.blockCells(),
         .risks = risks.items,
         .map = try floor.draw(arena, laid, letters),
     };

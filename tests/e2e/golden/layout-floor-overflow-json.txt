@@ -868,6 +868,10 @@ exit: 0
   "belt_cells": 154,
   "empty_cells": 338,
   "columns_by": "early",
+  "placed_by": "columns",
+  "fill_target": null,
+  "pack_asked": "columns",
+  "block_cells": 180,
   "choices_from_log": false,
   "map": [
     "......AAAAAAAAAAAAAAA.....>>>>>>>>>>>>>>>>>v....",
