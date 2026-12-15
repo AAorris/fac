@@ -14,6 +14,7 @@ exit: 0
       "flags": [
         "--json",
         "--state",
+        "--origin",
         "--export",
         "--byproduct",
         "--pass"
@@ -165,6 +166,7 @@ exit: 0
       "flags": [
         "--json",
         "--state",
+        "--origin",
         "--in",
         "--out",
         "--export",
@@ -488,6 +490,15 @@ exit: 0
       "help": "the radius for --near (default 300)",
       "commands": [
         "nodes"
+      ]
+    },
+    {
+      "name": "--origin",
+      "value": "\"<x> / <y>\"",
+      "help": "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place",
+      "commands": [
+        "plan",
+        "layout floor"
       ]
     },
     {

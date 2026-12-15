@@ -420,8 +420,15 @@ from them, and `fac layout` to show them (`src/space/`).
   undo), logged only when fac lays the design out; `commit` logs it to
   the state through `fac state`. No daemon: the session watches the state
   log and the design file. `--record` writes a script that replays the
-  session. Not yet: the floor's spot and turn on the map, recipes and
-  alternates as decisions, and a shared session (`--listen`).
+  session. The floor's spot and turn on the map: a design's `turn`
+  and `stand` decisions and a ghost (a black box at its stand, apart from
+  the place the plan's nodes are picked around, its input and output
+  sides, and one trunk out of the middle of its input side, a lane per
+  mined resource, with the plan's nodes joined to their lanes by straight
+  spurs), laid out by fac as if the player stood at the place
+  (`--origin` on `plan` and `layout floor`). Not yet: recipes and
+  alternates as decisions, nudging the ghost, a bus that routes around
+  the box, and a shared session (`--listen`).
 
 Next comes each machine's port positions, which no public source gives,
 so a floor's manifolds sit on real ports, then denser floors (blocks

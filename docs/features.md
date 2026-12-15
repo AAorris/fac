@@ -228,6 +228,27 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 
 Cases: `layout-floor`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
 
+## Plan as if you stood elsewhere: --origin
+
+`--origin "<x> / <y>"` on `plan` and `layout floor` plans as if your origin
+were that map position: its nodes in reach, its radius, and the factory of
+those goals there. It logs nothing, so you can ask what a place gives
+before you go to it, or move a factory's ghost on the map (the view, below)
+and see which nodes it would take. Your log's radius, tier, power, and the
+rest still apply.
+
+Play it: the state says the origin you asked, not the one you logged.
+
+<!-- golden: plan-origin -->
+```text
+$ fac plan rip 1 --origin '-60,000 / -212,000'
+Plan: 1 Reinforced Iron Plate per minute.
+State: fac.state, 2 events: origin -60,000 / -212,000, radius 1000 m.
+  pure  120  -47,085 / -141,055  721.1 m    BP_ResourceNode55_1215
+```
+
+Cases: `plan-origin`, `plan-origin-json`, `layout-floor-origin`, `error-plan-origin-bad`
+
 ## The view: the map and a floor in 3D
 
 fac-view is a window on fac: the map's nodes as columns (color by resource,
@@ -250,7 +271,24 @@ $ zig build run -- map
 
 Left drag orbits, right drag pans, the wheel zooms, a click sets the
 origin, `[` and `]` change the radius, `S` saves, `F` frames the scene,
-`T` looks straight down, `F12` writes a PNG, `Esc` quits. Then the
+`T` looks straight down, `F12` writes a PNG, `Esc` quits. In a design
+(below), the map also shows the factory as a ghost: a black box at its
+place, the size of fac's floor, with its input side in green and its
+output side in orange, a post at each input and output, and one trunk
+running out of the middle of the input side: a lane per resource the plan
+mines, 4 m apart and each only as long as its farthest node's junction,
+with a straight spur from every node the plan picked to its lane, the
+lanes in the order whose spurs cross the fewest others. `R` turns the ghost so its input face points at
+the mouse, `Shift`-`R` turns it on to the next multiple of 15 degrees
+clockwise, a click moves it, and the lines follow, so you can set it where the nodes line up
+along the trunk: the HUD gives each lane's nodes and the length of all
+its spurs, and a node behind the input is drawn dimmer, running to the
+lane's start. The box and the origin are apart: the origin (the pin and its
+radius ring, the `place` of the design) fixes which nodes fac picks, as
+if you stood there (`--origin`, above), and a click moves only the box
+(`stand`), so you can slide the factory back until its nodes all lie away
+from it without the picks changing. A shift-click moves the origin, and
+with no origin yet the first click sets it. Then the
 checks, as scripts, with their PNGs in `view/zig-out/shots` (and the
 design session's, `design-*.png`):
 
@@ -311,14 +349,36 @@ Then type the lines yourself (`fac design rip.design`, then `help`), or
 open the window: build `view/` (`cd view`, `zig build`), and run
 `view/zig-out/bin/fac design rip.design --ui`. Click an input and press
 `P` to pass it, `I` and `O` to turn the sides, `U` to undo, `M` for the
-map (click to place), `C` to commit; each shows in the terminal as its
-line. `zig build shots` in `view/` runs `view/scripts/design.txt`.
+map (click to place, `R` to turn the factory there), `C` to commit; each
+shows in the terminal as its line. A turn is a decision, `turn 90` (any
+whole degree below 360, clockwise from the floor as laid out; `turn toward
+<x> / <y>` turns the input to face a point, and is kept as the turn that
+does), and
+so is where the box stands, `stand <x> / <y>`; both are kept in the design
+file, and the state does not know either (a commit logs the place as the
+origin):
 
-Cases: `map-script`, `map-script-json`, `map-script-bad-line`, `map-script-bad-line-json`, `map-state-origin`, `map-no-input`, `design-script`, `design-script-json`, `design-replay`, `design-bad-goal`, `design-script-missing`, `design-undo-session`, `design-undo-place`, `design-bad-undo-file`, `design-bad-file`, `design-flags`, `design-bad-side`, `design-record`, `design-ui-missing`, `state-commit-design`, `state-commit-design-elsewhere`, `state-commit-design-bad-undo`, `state-commit-design-and-goals`
+<!-- golden: design-turn-script -->
+```text
+$ fac design rip.design rip 5 --script s.txt
+> turn 90
+logged turn 90: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+> turn 90
+unchanged: the design already says so
+> turn 45
+logged turn 45: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+design rip.design: rip 5; place -60,000 / -212,000; turn 45
+```
+ `zig build shots` in `view/` runs `view/scripts/design.txt`.
+
+Cases: `map-script`, `map-script-json`, `map-script-bad-line`, `map-script-bad-line-json`, `map-state-origin`, `map-no-input`, `design-script`, `design-script-json`, `design-replay`, `design-bad-goal`, `design-script-missing`, `design-undo-session`, `design-undo-place`, `design-bad-undo-file`, `design-bad-file`, `design-flags`, `design-bad-side`, `design-record`, `design-ui-missing`, `design-turn-script`, `design-turn-toward`, `design-stand-script`, `state-commit-design`, `state-commit-design-elsewhere`, `state-commit-design-bad-undo`, `state-commit-design-and-goals`
 
 Also tested by the session tests in `src/dataset_test.zig` (the watch, and
 a recording that replays to the same design, place, and camera) and
-`src/session/design.zig` (replay, undo, and a fuzz test of the file).
+`src/session/design.zig` (replay, undo, and a fuzz test of the file), and
+the ghost's geometry and the factory on the map by `src/view/ghost.zig`
+(turns, the trunk's lanes and their order, and each spur at a right angle) and the session test of a
+design's factory in `src/dataset_test.zig`.
 ## Byproducts: recycle, export, or sink
 
 Each factory decides what to do with each byproduct. By default fac

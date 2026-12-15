@@ -115,6 +115,7 @@ pub const Session = struct {
             try s.log.appendSlice(a, log);
             s.design = try design.replay(a, log);
             s.showOrigin();
+            try s.refreshFactory();
             try s.view.setScene(.floor, try s.floorArgs(a));
             if (s.design.goal.len == 0) s.view.message = no_goal;
             try s.note(out, "opened", if (text.len == 0)
@@ -165,15 +166,18 @@ pub const Session = struct {
 
     fn applyNow(s: *Session, arena: Allocator, c: Command, out: *Writer) !View.Effect {
         switch (c) {
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .undo => try s.decide(c, out),
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .undo => try s.decide(c, out),
             .click => |p| switch (s.view.scene) {
                 .map => {
                     const point = s.view.pickMap(p.x, p.y) orelse {
                         try s.say(out, c, false, s.view.message);
                         return .none;
                     };
-                    // What a click means, as a line: the recording keeps it.
-                    const meant: Command = if (s.kind == .design) .{ .place = point } else .{ .origin = point };
+                    // What a click means, as a line: the recording keeps it. In
+                    // a design it moves the factory's box and leaves the origin
+                    // its nodes are picked around, unless there is no origin yet
+                    // or the click asks to place it.
+                    const meant: Command = if (s.kind != .design) .{ .origin = point } else if (p.place or s.view.origin == null) .{ .place = point } else .{ .stand = point };
                     try s.recordCamera();
                     try s.setOrigin(arena, meant, point, out);
                     try s.recordLine(meant);
@@ -184,6 +188,20 @@ pub const Session = struct {
                 },
             },
             .origin => |p| try s.setOrigin(arena, c, p, out),
+            .turn_toward => |p| {
+                // Facing a point is the turn that does it: that is what the
+                // design file keeps.
+                const point: [2]f64 = .{ @as(f64, @floatFromInt(p.x)) / 100, @as(f64, @floatFromInt(p.y)) / 100 };
+                const degrees = if (s.view.factory) |g| g.turnToward(point) else null;
+                if (degrees) |d| {
+                    try s.decide(.{ .turn = d }, out);
+                } else {
+                    try s.say(out, c, false, if (s.view.factory == null)
+                        "no factory on the map to turn: it needs a goal and an origin"
+                    else
+                        "that point is the factory's middle: its input has no way to face it");
+                }
+            },
             .radius => |cm| {
                 _ = try s.view.apply(c, out);
                 try s.say(out, c, true, try arena.print("radius {f} m: {s}", .{ try map_point.cmToMeters(cm), try s.reachText(arena) }));
@@ -191,6 +209,8 @@ pub const Session = struct {
             .save => {
                 _ = try s.view.apply(c, out);
                 s.stamps[0] = s.stampOf(s.state_path);
+                // A saved radius changes which nodes fac picks for the ghost.
+                try s.refreshFactory();
                 try s.say(out, c, std.mem.startsWith(u8, s.view.message, "logged") or std.mem.startsWith(u8, s.view.message, "unchanged"), s.view.message);
             },
             .scene => |scene| {
@@ -222,7 +242,7 @@ pub const Session = struct {
     /// `origin`, a map click in `fac map`: the origin to save; in a design,
     /// `place`, a decision.
     fn setOrigin(s: *Session, arena: Allocator, c: Command, p: map_point.MapPoint, out: *Writer) !void {
-        if (s.kind == .design or c == .place) return s.decide(.{ .place = p }, out);
+        if (s.kind == .design or c == .place) return s.decide(if (c == .stand) .{ .stand = p } else .{ .place = p }, out);
         s.view.setOrigin(p);
         try s.say(out, c, true, try arena.print("origin {f}: {s}; 'save' logs it to your state", .{ p, try s.reachText(arena) }));
     }
@@ -313,6 +333,18 @@ pub const Session = struct {
     fn loadState(s: *Session) !void {
         try s.view.loadState();
         s.showOrigin();
+        try s.refreshFactory();
+    }
+
+    /// Lays the design's factory out on the map, at its place turned as it
+    /// says, or takes it off when there is no goal.
+    fn refreshFactory(s: *Session) !void {
+        if (s.kind != .design) return;
+        if (s.design.goal.len == 0) return s.view.clearFactory("");
+        var scratch: std.heap.ArenaAllocator = .init(s.gpa);
+        defer scratch.deinit();
+        const t = scratch.allocator();
+        try s.view.layFactory(try s.design.args(t), try s.design.planArgs(t), s.design.stand, s.design.turn);
     }
 
     /// In a design, the map shows its place, or the state's origin when it
@@ -325,6 +357,7 @@ pub const Session = struct {
     /// its place on the map.
     fn refreshScene(s: *Session) !void {
         s.showOrigin();
+        try s.refreshFactory();
         if (s.view.scene != .floor) return;
         // The view's own floor words are in the scene's memory, which laying
         // out again resets: copy them first.
@@ -576,7 +609,7 @@ pub const Session = struct {
         var lines: std.ArrayList([]const u8) = .empty;
         if (s.kind == .design) {
             try lines.append(arena, try arena.print("Design {s}: {s}", .{ s.design_path.?, try s.design.summary(arena) }));
-            try lines.append(arena, "Click a block or an input; P pass it, I/O turn the sides, U undo, M map/floor, C commit.");
+            try lines.append(arena, "Click a block or an input; P pass it, I/O turn the sides, R input toward the mouse, Shift-R 15 degrees, U undo, M map/floor (a map click moves the factory, shift-click the origin), C commit.");
         }
         try lines.appendSlice(arena, try s.view.hud(arena));
         return lines.items;
@@ -669,7 +702,10 @@ pub const help_text =
     \\  export <item>             let its byproducts leave the factory
     \\  byproduct <item>=<picks>  recycle, export, store, sink, joined by +
     \\  in <side> / out <side>    north, east, south, or west
-    \\  place <x> / <y>           where the factory stands; a click on the map
+    \\  place <x> / <y>           the origin its nodes are picked around; a shift-click on the map
+    \\  stand <x> / <y>           where the factory's box stands on the map, apart from the place; a click
+    \\  turn <degrees>            how it faces on the map, clockwise, 0 to 359; Shift-R turns it 15 more
+    \\  turn toward <x> / <y>    turn it so its input faces that point; R faces it at the mouse
     \\  undo                      take back this session's latest decision
     \\Your state, through 'fac state':
     \\  origin <x> / <y>          set the origin, as a click on the map does (fac map)
@@ -679,7 +715,7 @@ pub const help_text =
     \\The view:
     \\  scene map | scene floor [<goals>]   show the map, or the floor
     \\  camera top | fit | iso | persp | orbit <yaw> <pitch> | dist <m> | look <x> / <y>
-    \\  click <px> <py>           the map: set the origin or place; a floor: select
+    \\  click <px> <py> [place]   the map: set the origin (fac map); in a design move the factory, or with place its origin; a floor: select
     \\  settle | wait <n> | shot <file.png> | dump | size <w> <h>
     \\  show, help, quit
 ;

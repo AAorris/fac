@@ -22,6 +22,11 @@ pub const Design = struct {
     in: ?command.Side = null,
     out: ?command.Side = null,
     place: ?map_point.MapPoint = null,
+    /// Where its box stands on the map, apart from the place its nodes are
+    /// picked around; the place when none.
+    stand: ?map_point.MapPoint = null,
+    /// How it faces on the map, in degrees clockwise: 0, 90, 180, or 270.
+    turn: u16 = 0,
 
     pub fn eql(a: Design, b: Design) bool {
         if (!eqlWords(a.goal, b.goal) or !eqlWords(a.passes, b.passes)) return false;
@@ -29,23 +34,30 @@ pub const Design = struct {
         for (a.picks, b.picks) |x, y| {
             if (!std.ascii.eqlIgnoreCase(x.item, y.item) or !std.mem.eql(u8, x.handling, y.handling)) return false;
         }
-        return a.in == b.in and a.out == b.out and std.meta.eql(a.place, b.place);
+        return a.in == b.in and a.out == b.out and std.meta.eql(a.place, b.place) and std.meta.eql(a.stand, b.stand) and a.turn == b.turn;
     }
 
     /// The words after `layout floor` or `state commit`: the goals, then a
     /// flag for each choice.
     pub fn args(d: Design, arena: Allocator) Allocator.Error![]const []const u8 {
-        var words: std.ArrayList([]const u8) = .empty;
-        try words.appendSlice(arena, d.goal);
-        for (d.passes) |item| try words.appendSlice(arena, &.{ "--pass", item });
-        for (d.picks) |pick| try words.appendSlice(arena, &.{ "--byproduct", try arena.print("{s}={s}", .{ pick.item, pick.handling }) });
+        var words: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(try d.planArgs(arena)));
         if (d.in) |side| try words.appendSlice(arena, &.{ "--in", @tagName(side) });
         if (d.out) |side| try words.appendSlice(arena, &.{ "--out", @tagName(side) });
         return words.items;
     }
 
+    /// The words after `plan`: the goals, then a flag for each pass and pick,
+    /// and none for the sides, which only a floor has.
+    pub fn planArgs(d: Design, arena: Allocator) Allocator.Error![]const []const u8 {
+        var words: std.ArrayList([]const u8) = .empty;
+        try words.appendSlice(arena, d.goal);
+        for (d.passes) |item| try words.appendSlice(arena, &.{ "--pass", item });
+        for (d.picks) |pick| try words.appendSlice(arena, &.{ "--byproduct", try arena.print("{s}={s}", .{ pick.item, pick.handling }) });
+        return words.items;
+    }
+
     /// The design in a line: `rip 5; pass iron ore; water recycle+sink; in
-    /// west; place -60,000 / -212,000`.
+    /// west; place -60,000 / -212,000; stand -59,000 / -212,000; turn 90`.
     pub fn summary(d: Design, arena: Allocator) Allocator.Error![]const u8 {
         var parts: std.ArrayList([]const u8) = .empty;
         try parts.append(arena, if (d.goal.len > 0) try std.mem.join(arena, " ", d.goal) else "no goal yet");
@@ -54,6 +66,8 @@ pub const Design = struct {
         if (d.in) |side| try parts.append(arena, try arena.print("in {t}", .{side}));
         if (d.out) |side| try parts.append(arena, try arena.print("out {t}", .{side}));
         if (d.place) |p| try parts.append(arena, try arena.print("place {f}", .{p}));
+        if (d.stand) |p| try parts.append(arena, try arena.print("stand {f}", .{p}));
+        if (d.turn != 0) try parts.append(arena, try arena.print("turn {d}", .{d.turn}));
         return std.mem.join(arena, "; ", parts.items);
     }
 };
@@ -98,6 +112,8 @@ pub fn replay(arena: Allocator, log: []const Command) ReplayError!Design {
         .in => |side| d.in = side,
         .out => |side| d.out = side,
         .place => |p| d.place = p,
+        .stand => |p| d.stand = p,
+        .turn => |degrees| d.turn = degrees,
         else => unreachable, // `effective` keeps decisions only
     };
     d.passes = passes.items;
@@ -208,6 +224,35 @@ test "replay folds decisions; a later pick or side replaces the earlier" {
     try testing.expectEqualStrings("rip 10; pass iron ore; water recycle+sink; in west; place 1,000 / 2,000", try d.summary(a));
     const words = try d.args(a);
     try testing.expectEqualStrings("rip 10 --pass iron ore --byproduct water=recycle+sink --in west", try std.mem.join(a, " ", words));
+}
+
+test "a turn is a decision: the last stands, a quarter turn is not a flag of the floor, and undo takes it back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const log = try parseAll(a, &.{ "goal rip 5", "place 1,000 / 2,000", "turn 90", "turn 270" });
+    const d = try replay(a, log);
+    try testing.expectEqual(@as(u16, 270), d.turn);
+    try testing.expectEqualStrings("rip 5; place 1,000 / 2,000; turn 270", try d.summary(a));
+    // The turn is the box's on the map: fac lays the floor out the same.
+    try testing.expectEqualStrings("rip 5", try std.mem.join(a, " ", try d.args(a)));
+    try testing.expectEqualStrings("rip 5", try std.mem.join(a, " ", try d.planArgs(a)));
+    const undone = try replay(a, try parseAll(a, &.{ "goal rip 5", "turn 90", "turn 270", "undo" }));
+    try testing.expectEqual(@as(u16, 90), undone.turn);
+    const none = try replay(a, try parseAll(a, &.{ "goal rip 5", "turn 90", "undo" }));
+    try testing.expectEqual(@as(u16, 0), none.turn);
+    try testing.expectEqualStrings("rip 5", try none.summary(a));
+    // Turning to where it already faces changes nothing.
+    try testing.expect(none.eql(try replay(a, try parseAll(a, &.{ "goal rip 5", "turn 0" }))));
+}
+
+test "planArgs carry the choices of the plan and not the sides" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try replay(a, try parseAll(a, &.{ "goal rip 5", "pass iron ore", "byproduct water=recycle+sink", "in north", "out south" }));
+    try testing.expectEqualStrings("rip 5 --pass iron ore --byproduct water=recycle+sink", try std.mem.join(a, " ", try d.planArgs(a)));
+    try testing.expectEqualStrings("rip 5 --pass iron ore --byproduct water=recycle+sink --in north --out south", try std.mem.join(a, " ", try d.args(a)));
 }
 
 test "undo cancels the latest decision still in effect, one at a time" {

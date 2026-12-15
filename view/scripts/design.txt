@@ -20,6 +20,16 @@ click 639.5 359.5
 radius 400
 wait 2
 shot shots/design-place.png
+# The ghost: the black box at the place, a quarter turn at a time, with a
+# bus out of each input and the plan's nodes projected onto it. Fac picks
+# nodes in the saved radius, so save it first.
+save
+turn 90
+settle
+shot shots/design-ghost.png
+turn 270
+settle
+shot shots/design-ghost-turned.png
 commit
 show
 scene floor

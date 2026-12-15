@@ -416,6 +416,7 @@ const Flag = enum {
     resource,
     near,
     within,
+    origin,
     state,
     at,
     part,
@@ -435,7 +436,7 @@ const Flag = enum {
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .design, .script, .record => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .origin, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .design, .script, .record => true,
             .json, .alternate, .ui => false,
         };
     }
@@ -452,7 +453,7 @@ const Flag = enum {
             .json, .alternate, .ui => null,
             .design, .script, .record => "<file>",
             .machine, .produces, .consumes, .resource => "<name or key>",
-            .near => "\"<x> / <y>\"",
+            .near, .origin => "\"<x> / <y>\"",
             .within => "<meters>",
             .state => "<path>",
             .at => "<n>",
@@ -479,6 +480,7 @@ const Flag = enum {
             .resource => "only nodes of this resource",
             .near => "only those near this map position, nearest first",
             .within => "the radius for --near (default 300)",
+            .origin => "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place",
             .state => "the log to use (default " ++ default_state_path ++ ")",
             .at => "replay only the first n events",
             .part => "log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more",
@@ -514,7 +516,7 @@ const Spec = struct {
 };
 
 const specs = [_]Spec{
-    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .@"export", .byproduct, .pass }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
+    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .@"export", .byproduct, .pass }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
     .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json}, .example = "fac items --json" },
     .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
     .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
@@ -527,7 +529,7 @@ const specs = [_]Spec{
     .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
     .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
     .{ .command = .layout_pair, .usage = "layout pair <machine> <n>", .summary = "Lay out two rows of n machines facing each other across an aisle", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .aisle, .floors }, .example = "fac layout pair assembler 6 --aisle 4 --json" },
-    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .in, .out, .@"export", .byproduct, .pass }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
+    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .in, .out, .@"export", .byproduct, .pass }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
     .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
     .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
     .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
@@ -761,6 +763,9 @@ const Parsed = struct {
     resource: ?[]const u8 = null,
     near: ?[]const u8 = null,
     within: ?[]const u8 = null,
+    /// `--origin`, and read: where to plan as if the player stood.
+    origin: ?[]const u8 = null,
+    origin_point: ?MapPoint = null,
     /// `near` and `within`, read: a map point in centimeters, and a radius.
     center: ?catalog.Position = null,
     radius_cm: u64 = default_radius_m * catalog.Position.cm_per_meter,
@@ -1043,6 +1048,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             .resource => setValue(&parsed.resource, value.?),
             .near => setValue(&parsed.near, value.?),
             .within => setValue(&parsed.within, value.?),
+            .origin => setValue(&parsed.origin, value.?),
             .state => setValue(&parsed.state_file, value.?),
             .at => setValue(&parsed.at, value.?),
             .part => repeatable: {
@@ -1150,6 +1156,12 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             return error.Usage;
         };
         parsed.center = .{ .x = point.x, .y = point.y, .z = 0 };
+    }
+    if (parsed.origin) |text| {
+        parsed.origin_point = MapPoint.parse(text) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--origin", .value = text, .expected = "a map position as the map shows it, such as \"-249,899 / -190,381\"" } };
+            return error.Usage;
+        };
     }
     if (parsed.within) |text| {
         if (parsed.near == null) {
@@ -5166,7 +5178,10 @@ const Session = struct {
         const rates = looked.rates;
         const path = parsed.state_file orelse default_state_path;
         const log = try session.readLog(path) orelse return .{ .exit = exit_failed };
-        const now = try state.replay(arena, log.events);
+        // `--origin` plans as if the player stood there: an origin event
+        // after the log's own, which is never written.
+        const events = if (parsed.origin_point) |point| try std.mem.concat(arena, state.Event, &.{ log.events, &.{.{ .origin = point }} }) else log.events;
+        const now = try state.replay(arena, events);
         const flagged = try session.picking(try session.defaultRule() orelse return .{ .exit = exit_failed }, parsed.byproducts, parsed.passes) orelse return .{ .exit = exit_failed };
         const too_big = tooBig(parsed);
         // Committed plans of other goals hold their power and nodes; with

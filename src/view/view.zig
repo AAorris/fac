@@ -38,6 +38,7 @@ pub const Fac = struct {
 pub const camera = @import("camera.zig");
 pub const command = @import("command.zig");
 pub const floor_scene = @import("floor_scene.zig");
+pub const ghost = @import("ghost.zig");
 pub const png = @import("png.zig");
 
 pub const Camera = camera.Camera;
@@ -88,6 +89,13 @@ pub const View = struct {
     frames: u64 = 0,
     /// Holds the floor and messages; reset with each scene.
     scene_arena: std.heap.ArenaAllocator,
+    /// A design's factory as a black box on the map, when it has a goal and
+    /// a place; a session lays it out (`layFactory`).
+    factory: ?ghost.Ghost = null,
+    /// Why there is no factory on the map, or what its plan could not say.
+    factory_note: []const u8 = "",
+    /// Holds the factory; reset each time it is laid out.
+    factory_arena: std.heap.ArenaAllocator,
 
     /// Starts on the map, at the state's origin and radius when it sets
     /// them, else framing the whole map.
@@ -100,6 +108,7 @@ pub const View = struct {
             .camera = .init(.{ .target = .{ 0, 0, 0 }, .yaw = 0, .pitch = camera.max_pitch, .distance = 1000 }),
             .in_reach = try gpa.alloc(bool, data.map.nodes.len),
             .scene_arena = .init(gpa),
+            .factory_arena = .init(gpa),
         };
         errdefer v.deinit();
         @memset(v.in_reach, false);
@@ -118,6 +127,7 @@ pub const View = struct {
     pub fn deinit(v: *View) void {
         v.gpa.free(v.in_reach);
         v.scene_arena.deinit();
+        v.factory_arena.deinit();
     }
 
     /// Reads the origin and radius from `fac state show --json`.
@@ -257,7 +267,7 @@ pub const View = struct {
                 try out.flush();
             },
             .quit => return .quit,
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .undo, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .undo, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }
@@ -301,6 +311,72 @@ pub const View = struct {
             v.floor = .{ .args = words.items, .answer = answer };
             if (answer == .failure) v.message = answer.failure.message;
         }
+    }
+
+    /// Takes the factory off the map.
+    pub fn clearFactory(v: *View, note: []const u8) void {
+        _ = v.factory_arena.reset(.retain_capacity);
+        v.factory = null;
+        v.factory_note = note;
+    }
+
+    /// Lays the factory out on the map, turned `degrees`: fac lays the
+    /// floor out (`layout floor <floor_args>`) and picks the plan's nodes
+    /// (`plan <plan_args>`), both as if the player stood at the origin, which
+    /// logs nothing. The box stands at `stand`, or at the origin; where it
+    /// stands does not change which nodes are picked. The box and its lines
+    /// are drawn from what fac answers; a failure of either says why in
+    /// `factory_note`.
+    pub fn layFactory(v: *View, floor_args: []const []const u8, plan_args: []const []const u8, stand: ?map_point.MapPoint, degrees: u16) !void {
+        v.clearFactory("");
+        const origin = v.origin orelse {
+            v.factory_note = "no place yet: click the map to place the factory";
+            return;
+        };
+        const a = v.factory_arena.allocator();
+        const at = try a.print("{f}", .{origin});
+        var words: std.ArrayList([]const u8) = .empty;
+        try words.appendSlice(a, &.{ "layout", "floor" });
+        try words.appendSlice(a, floor_args);
+        try words.appendSlice(a, &.{ "--origin", at });
+        const laid = try v.runFac(a, words.items);
+        const answer = floor_scene.decode(a, laid.code, laid.stdout, laid.stderr) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Malformed => {
+                v.factory_note = "fac layout floor gave JSON the view cannot read";
+                return;
+            },
+        };
+        const floor = switch (answer) {
+            .floor => |floor| floor,
+            .failure => |failure| {
+                v.factory_note = failure.message;
+                return;
+            },
+        };
+        words.clearRetainingCapacity();
+        try words.append(a, "plan");
+        try words.appendSlice(a, plan_args);
+        try words.appendSlice(a, &.{ "--origin", at });
+        const planned = try v.runFac(a, words.items);
+        const sites = ghost.decodeSites(a, planned.code, planned.stdout, planned.stderr) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Malformed => blk: {
+                v.factory_note = "fac plan gave JSON the view cannot read";
+                break :blk &.{};
+            },
+        };
+        // With no radius logged fac assumes nodes, so there is nothing to
+        // project: say what to do rather than show buses with no lines.
+        if (sites.len == 0 and floor.inputs.len > 0 and v.factory_note.len == 0) {
+            v.factory_note = "the plan picks no nodes here: set a radius ('radius <m>', then 'save') so fac picks nodes in reach";
+        }
+        v.factory = .{
+            .floor = floor,
+            .sites = sites,
+            .center = .{ @as(f64, @floatFromInt((stand orelse origin).x)) / 100, @as(f64, @floatFromInt((stand orelse origin).y)) / 100 },
+            .degrees = degrees % 360,
+        };
     }
 
     /// Frames the whole scene from above, north up.
@@ -578,8 +654,87 @@ pub const View = struct {
             .radius_m = @as(f64, @floatFromInt(v.radius_cm)) / 100,
             .in_reach = reach.items,
             .floor = floor_dump,
+            .factory = try v.factoryDump(a),
             .message = v.message,
         }, .{}, out);
+    }
+
+    /// The factory on the map as `dump` shows it: where its box stands, its
+    /// sides as they stand now, and each bus with its nodes' spurs. Meters
+    /// in the game's frame (x east, y south), to the centimeter.
+    const FactoryDump = struct {
+        turn_degrees: u16,
+        center_m: [2]f64,
+        width_m: f64,
+        height_m: f64,
+        fits: bool,
+        in: []const u8,
+        out: []const u8,
+        /// Which way each side faces, in degrees clockwise from north.
+        in_bearing_degrees: u16,
+        out_bearing_degrees: u16,
+        corners_m: [4][2]f64,
+        outputs: []const struct { item: []const u8, at_m: [2]f64 },
+        buses: []const struct {
+            item: []const u8,
+            per_minute: f64,
+            from_m: [2]f64,
+            to_m: [2]f64,
+            nodes: usize,
+            behind: usize,
+            spur_total_m: f64,
+            spurs: []const struct { id: []const u8, along_m: f64, across_m: f64, length_m: f64 },
+        },
+        note: []const u8,
+    };
+
+    fn factoryDump(v: *View, a: Allocator) !?FactoryDump {
+        const g = v.factory orelse {
+            if (v.factory_note.len == 0) return null;
+            return .{ .turn_degrees = 0, .center_m = .{ 0, 0 }, .width_m = 0, .height_m = 0, .fits = false, .in = "", .out = "", .in_bearing_degrees = 0, .out_bearing_degrees = 0, .corners_m = @splat(.{ 0, 0 }), .outputs = &.{}, .buses = &.{}, .note = v.factory_note };
+        };
+        const Out = @typeInfo(@FieldType(FactoryDump, "outputs")).pointer.child;
+        const in_side = command.parseSide(g.floor.in) orelse .west;
+        const out_side = command.parseSide(g.floor.out) orelse .east;
+        var outputs: std.ArrayList(Out) = .empty;
+        for (g.floor.outputs) |t| {
+            const edge = g.port(out_side, t) orelse continue;
+            try outputs.append(a, .{ .item = t.item.name, .at_m = round2(edge.at) });
+        }
+        const Bus = @typeInfo(@FieldType(FactoryDump, "buses")).pointer.child;
+        const Spur = @typeInfo(@FieldType(Bus, "spurs")).pointer.child;
+        var buses: std.ArrayList(Bus) = .empty;
+        for (try g.buses(a)) |bus| {
+            const spurs = try a.alloc(Spur, bus.spurs.len);
+            for (spurs, bus.spurs) |*row, spur| row.* = .{ .id = spur.id, .along_m = round1(spur.along_m), .across_m = round1(spur.across_m), .length_m = round1(spur.length_m) };
+            try buses.append(a, .{
+                .item = bus.item.name,
+                .per_minute = bus.per_minute,
+                .from_m = round2(bus.from),
+                .to_m = round2(bus.to),
+                .nodes = bus.spurs.len,
+                .behind = bus.behind,
+                .spur_total_m = round1(bus.spur_total_m),
+                .spurs = spurs,
+            });
+        }
+        var corners: [4][2]f64 = undefined;
+        for (&corners, g.corners()) |*out, corner| out.* = round2(corner);
+        return .{
+            .turn_degrees = g.degrees,
+            .center_m = round2(g.center),
+            .width_m = g.widthM(),
+            .height_m = g.heightM(),
+            .fits = g.floor.fits,
+            .in = @tagName(g.sideNow(in_side)),
+            .out = @tagName(g.sideNow(out_side)),
+            .in_bearing_degrees = g.bearing(in_side),
+            .out_bearing_degrees = g.bearing(out_side),
+            .corners_m = corners,
+            .outputs = outputs.items,
+            .buses = buses.items,
+            .note = v.factory_note,
+        };
     }
 
     pub const MachineBox = struct {
@@ -624,6 +779,7 @@ pub const View = struct {
                 } else {
                     try lines.append(arena, try arena.print("No origin yet: click the map. Radius {f} m.", .{try map_point.cmToMeters(v.radius_cm)}));
                 }
+                for (try v.factoryLines(arena)) |line| try lines.append(arena, line);
                 try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, F fit, T top, V iso, F12 shot.");
             },
             .floor => {
@@ -639,6 +795,33 @@ pub const View = struct {
             },
         }
         if (v.message.len > 0) try lines.append(arena, v.message);
+        return lines.items;
+    }
+
+    /// What the factory on the map says about itself, a line each.
+    fn factoryLines(v: *View, arena: Allocator) ![]const []const u8 {
+        var lines: std.ArrayList([]const u8) = .empty;
+        const g = v.factory orelse {
+            if (v.factory_note.len > 0) try lines.append(arena, v.factory_note);
+            return lines.items;
+        };
+        const in_side = command.parseSide(g.floor.in) orelse .west;
+        const out_side = command.parseSide(g.floor.out) orelse .east;
+        try lines.append(arena, try arena.print("Factory {d:.0} x {d:.0} m, turned {d} degrees: the input faces {d}, the output {d} (degrees clockwise from north){s}.", .{
+            g.widthM(), g.heightM(), g.degrees, g.bearing(in_side), g.bearing(out_side), if (g.floor.fits) "" else "; does not fit your state",
+        }));
+        if (v.origin) |o| {
+            const away = std.math.hypot(g.center[0] - @as(f64, @floatFromInt(o.x)) / 100, g.center[1] - @as(f64, @floatFromInt(o.y)) / 100);
+            try lines.append(arena, try arena.print("  Stands {d:.0} m from the origin, which stays: its radius and nodes do not move with it.", .{away}));
+        }
+        for (try g.buses(arena)) |bus| {
+            try lines.append(arena, try arena.print("  {s} lane: {d} node{s}, spurs {d:.0} m in all{s}", .{
+                bus.item.name,                                         bus.spurs.len,
+                if (bus.spurs.len == 1) "" else "s",                   bus.spur_total_m,
+                if (bus.behind > 0) ", some behind the input" else "",
+            }));
+        }
+        if (v.factory_note.len > 0) try lines.append(arena, v.factory_note);
         return lines.items;
     }
 
@@ -663,7 +846,19 @@ pub const View = struct {
     pub fn labels(v: *View, arena: Allocator) ![]const Label {
         var out: std.ArrayList(Label) = .empty;
         switch (v.scene) {
-            .map => if (v.origin) |o| try out.append(arena, .{ .at = camera.toRender(o.x, o.y, 0), .text = try arena.print("origin {f}", .{o}) }),
+            .map => {
+                if (v.origin) |o| try out.append(arena, .{ .at = camera.toRender(o.x, o.y, 0), .text = try arena.print("origin {f}", .{o}) });
+                if (v.factory) |g| {
+                    const in_side = command.parseSide(g.floor.in) orelse .west;
+                    const out_side = command.parseSide(g.floor.out) orelse .east;
+                    for (try g.buses(arena)) |bus| try out.append(arena, .{ .at = .{ bus.from[0], -bus.from[1], 10 }, .text = try arena.print("in {s}", .{bus.item.name}) });
+                    for (g.floor.outputs) |t| {
+                        const edge = g.port(out_side, t) orelse continue;
+                        try out.append(arena, .{ .at = .{ edge.at[0], -edge.at[1], 10 }, .text = try arena.print("out {s}", .{t.item.name}) });
+                    }
+                    _ = in_side;
+                }
+            },
             .floor => if (v.laidFloor()) |f| {
                 const cell: f64 = @floatFromInt(f.cell_m);
                 for (f.blocks) |b| {
@@ -685,6 +880,14 @@ pub const View = struct {
         return out.items;
     }
 };
+
+fn round1(x: f64) f64 {
+    return @round(x * 10) / 10;
+}
+
+fn round2(p: [2]f64) [2]f64 {
+    return .{ @round(p[0] * 100) / 100, @round(p[1] * 100) / 100 };
+}
 
 fn flows(comptime Flow: type, arena: Allocator, terminals: []const floor_scene.Terminal) Allocator.Error![]const Flow {
     const rows = try arena.alloc(Flow, terminals.len);
@@ -857,4 +1060,5 @@ test {
     _ = camera;
     _ = command;
     _ = floor_scene;
+    _ = ghost;
 }

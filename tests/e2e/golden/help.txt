@@ -48,6 +48,7 @@ Flags:
   --resource <name or key>                                     nodes: only nodes of this resource
   --near "<x> / <y>"                                           nodes: only those near this map position, nearest first
   --within <meters>                                            nodes: the radius for --near (default 300)
+  --origin "<x> / <y>"                                         plan, layout floor: plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place
   --state <path>                                               plan, layout floor, state, map, design: the log to use (default fac.state)
   --at <n>                                                     state show: replay only the first n events
   --part <id>                                                  state built: log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more

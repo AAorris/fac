@@ -1809,6 +1809,186 @@ test "a design shows its place on the map, else the state's origin, which save a
     try testing.expect(std.mem.startsWith(u8, out.written(), "unchanged"));
 }
 
+test "a design's factory stands on the map at its place, turns with turn, and takes its nodes onto a bus" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    // A radius, so fac picks nodes in reach of the place; no origin.
+    try testing.expectEqual(@as(u8, 0), try in.fac().run(a, &.{ "state", "radius", "500" }, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    // No place and no origin yet: nothing stands on the map, and it says why.
+    try testing.expect(s.view.factory == null);
+    try testing.expect(std.mem.indexOf(u8, s.view.factory_note, "click the map") != null);
+
+    // BP_ResourceNode207, a pure iron node, stands at 273,730 / -148,173.
+    _ = try s.applyLine(a, "place 273,730 / -148,173", &out.writer);
+    const g = s.view.factory orelse return error.TestExpectedFactory;
+    try testing.expectEqual(@as(u16, 0), g.degrees);
+    try testing.expectEqual(@as(f64, 2737.30), g.center[0]);
+    try testing.expectEqual(@as(f64, -1481.73), g.center[1]);
+    const buses = try g.buses(a);
+    try testing.expect(buses.len >= 1);
+    var found = false;
+    for (buses) |bus| {
+        try testing.expectEqualStrings("Iron Ore", bus.item.name);
+        for (bus.spurs) |spur| found = found or std.mem.eql(u8, spur.id, "BP_ResourceNode207");
+    }
+    try testing.expect(found);
+    // The box's middle is the place, the box as big as fac's floor.
+    const corners = g.corners();
+    try testing.expectApproxEqAbs(g.center[0], (corners[0][0] + corners[2][0]) / 2, 1e-9);
+    try testing.expectApproxEqAbs(g.center[1], (corners[0][1] + corners[2][1]) / 2, 1e-9);
+
+    // A turn is a decision: the box turns about its middle, and the floor
+    // fac laid out is the same one.
+    const width = g.widthM();
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "turn 90", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "logged turn 90"));
+    const turned = s.view.factory orelse return error.TestExpectedFactory;
+    try testing.expectEqual(@as(u16, 90), turned.degrees);
+    try testing.expectEqual(width, turned.widthM());
+    try testing.expectEqual(fac.view.command.Side.north, turned.sideNow(.west));
+    try testing.expectEqual(@as(f64, 2737.30), turned.center[0]);
+    // Turning where it already faces logs nothing; turning back and undo too.
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "turn 90", &out.writer);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "unchanged") != null);
+    _ = try s.applyLine(a, "undo", &out.writer);
+    _ = try s.applyLine(a, "undo", &out.writer);
+    try testing.expectEqual(@as(u16, 0), s.view.factory.?.degrees);
+
+    // Any whole degree turns the box about its middle, and facing a point
+    // is the turn that does it: the design file keeps the degrees.
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "turn 15", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "logged turn 15"));
+    const slight = s.view.factory orelse return error.TestExpectedFactory;
+    try testing.expectEqual(@as(u16, 15), slight.degrees);
+    try testing.expectEqual(@as(u16, 285), slight.bearing(.west));
+    for (slight.corners()) |corner| {
+        const away = std.math.hypot(corner[0] - slight.center[0], corner[1] - slight.center[1]);
+        try testing.expectApproxEqAbs(std.math.hypot(width / 2, slight.heightM() / 2), away, 1e-9);
+    }
+    out.clearRetainingCapacity();
+    // North of the middle: the input side (west at no turn) faces north at 90.
+    _ = try s.applyLine(a, "turn toward 273,730 / -158,173", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "logged turn 90"));
+    try testing.expectEqual(@as(u16, 90), s.view.factory.?.degrees);
+    const design_text = try tmp.dir.readFileAlloc(testing.io, "rip.design", a, .limited(1 << 16));
+    try testing.expect(std.mem.indexOf(u8, design_text, "toward") == null);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "turn toward 273,730 / -148,173", &out.writer);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "middle") != null);
+
+    // The dump says where the box stands, which sides, and each bus.
+    _ = try s.applyLine(a, "undo", &out.writer);
+    _ = try s.applyLine(a, "undo", &out.writer);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "turn 180", &out.writer);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "dump", &out.writer);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "\"turn_degrees\":180") != null);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "\"in\":\"east\",\"out\":\"west\"") != null);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "BP_ResourceNode207") != null);
+
+    // Laying the factory out asks fac as if the player stood at the place,
+    // and logs nothing: the player's log still holds only its radius.
+    const log = try tmp.dir.readFileAlloc(testing.io, "fac.state", a, .limited(4096));
+    try testing.expectEqualStrings("radius 500\n", log);
+}
+
+test "the factory's box moves apart from the origin its nodes are picked around" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(@as(u8, 0), try in.fac().run(a, &.{ "state", "radius", "500" }, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    _ = try s.applyLine(a, "place 273,730 / -148,173", &out.writer);
+    // Copies: laying the factory out again resets the memory it stands in.
+    const before = s.view.factory orelse return error.TestExpectedFactory;
+    const before_ids = try spurIds(a, before);
+    try testing.expect(before_ids.len > 0);
+    const before_bus = (try before.buses(a))[0];
+    const was_along = before_bus.spurs[0].along_m;
+    const was_across = before_bus.spurs[0].across_m;
+    const was_buses = (try before.buses(a)).len;
+
+    // Standing elsewhere: the box moves, the origin, the radius, and the
+    // nodes fac picked do not; the spurs are measured from the new spot.
+    _ = try s.applyLine(a, "stand 273,730 / -146,173", &out.writer);
+    const moved = s.view.factory orelse return error.TestExpectedFactory;
+    try expectOrigin(s.view.origin, 273_730, -148_173);
+    try testing.expectEqual(@as(f64, 2737.30), moved.center[0]);
+    try testing.expectEqual(@as(f64, -1461.73), moved.center[1]);
+    const moved_ids = try spurIds(a, moved);
+    try testing.expectEqualStrings(before_ids, moved_ids);
+    try testing.expectEqual(was_buses, (try moved.buses(a)).len);
+    const now = (try moved.buses(a))[0].spurs[0];
+    try testing.expect(was_along != now.along_m or was_across != now.across_m);
+
+    // A click moves the box; a click that asks to place moves the origin.
+    // The middle of the screen is the point the camera looks at.
+    _ = try s.applyLine(a, "scene map", &out.writer);
+    _ = try s.applyLine(a, "camera look 270,000 / -150,000", &out.writer);
+    _ = try s.applyLine(a, "camera top", &out.writer);
+    s.view.camera.snap();
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "click 639.5 359.5", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "logged stand 270,000 / -150,000"));
+    try expectOrigin(s.view.origin, 273_730, -148_173);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "click 639.5 359.5 place", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "logged place 270,000 / -150,000"));
+    try expectOrigin(s.view.origin, 270_000, -150_000);
+
+    // Undo takes the stand back first, in order.
+    _ = try s.applyLine(a, "undo", &out.writer);
+    try expectOrigin(s.view.origin, 273_730, -148_173);
+}
+
+fn spurIds(arena: std.mem.Allocator, g: fac.view.ghost.Ghost) ![]const u8 {
+    var ids: std.ArrayList(u8) = .empty;
+    for (try g.buses(arena)) |bus| for (bus.spurs) |spur| try ids.appendSlice(arena, try arena.dupe(u8, spur.id));
+    return ids.items;
+}
+
+test "a factory with no radius to pick nodes in says so" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var s = try testSession(&in, "rip.design", &out.writer, a);
+    defer s.deinit();
+    _ = try s.applyLine(a, "place 273,730 / -148,173", &out.writer);
+    try testing.expect(s.view.factory != null);
+    try testing.expect(std.mem.indexOf(u8, s.view.factory_note, "set a radius") != null);
+    for (try s.view.factory.?.buses(a)) |bus| try testing.expectEqual(@as(usize, 0), bus.spurs.len);
+
+    // Saving a radius lets fac pick nodes: the ghost's buses fill in.
+    _ = try s.applyLine(a, "radius 500", &out.writer);
+    _ = try s.applyLine(a, "save", &out.writer);
+    try testing.expectEqualStrings("", s.view.factory_note);
+    var spurs: usize = 0;
+    for (try s.view.factory.?.buses(a)) |bus| spurs += bus.spurs.len;
+    try testing.expect(spurs > 0);
+}
+
 test "a map session opens on the state's origin" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

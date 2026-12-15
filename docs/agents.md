@@ -707,6 +707,12 @@ Fields, from real runs:
   `extraction[].through_line` the line that carries both in (`null`
   without a pass; `totals.belt_mk` and `pipe_mk` count it), and
   `totals.passed` lists `{item, unit, per_minute}` that passes through.
+- `--origin "<x> / <y>"` (on `plan` and `layout floor`): plan as if the
+  state's origin were this map position, for this call only: nothing is
+  logged, and the state's radius, tier, and the rest still apply. The
+  plan's `state.origin` and its extraction nodes are those of that place.
+  A value that is not a map position is a usage error, exit 2. fac-view
+  asks this of every factory it draws on the map.
 - `choices_from_log`: whether picks, passes, or sides came from the
   factory's line in the log (`fac state commit` or `fac state built` with
   the same goals at the same origin keep them); a note names them. A
@@ -1028,6 +1034,8 @@ decisions made after it. You may write or edit the file yourself.
 | `byproduct <item>=<picks>` | `--byproduct` |
 | `in <side>` / `out <side>` | `--in` / `--out`: north, east, south, or west |
 | `place <x> / <y>` | Where the factory stands: a click on the map in a design |
+| `stand <x> / <y>` | Where the factory's box stands on the map, apart from `place`; the place when none. The nodes fac picks, the radius, and what a commit logs stay those of `place`. A click on the map in a design sends this once the design has an origin; a shift-click sends `place` (`click <px> <py> place`) |
+| `turn <degrees>` | How the factory faces on the map: whole degrees clockwise from the floor as laid out, 0 to 359 (360 or more is a usage error). The floor fac lays out does not change, and the state does not know it. `turn toward <x> / <y>` is not a decision: it turns the input side to face that point and logs the `turn` that does (`R` in the window faces the mouse, `Shift`-`R` turns to the next multiple of 15) |
 | `undo` | In the file, cancel the latest decision still in effect; in a session, take back that session's latest decision |
 
 A decision is logged only when `fac layout floor` takes the design with
@@ -1078,8 +1086,8 @@ design file that does not read fails the session, exit 1, naming the line.
 arguments; without it, fac fails, exit 1. `cd view && zig build` puts fac
 and fac-view side by side in `view/zig-out/bin`. In the window a click on
 a floor selects a block or an input, and keys make decisions: `P` passes
-the selected item, `I` and `O` turn the sides, `U` undoes, `M` switches
-map and floor, `C` commits. Each is answered in the terminal, after its
+the selected item, `I` and `O` turn the sides, `R` turns the factory on
+the map, `U` undoes, `M` switches map and floor, `C` commits. Each is answered in the terminal, after its
 line, as if typed.
 ## fac-view: the map and a floor in a window
 
@@ -1139,8 +1147,26 @@ nothing), and `floor`: `command`, `error` (fac's message, or null),
 `fits`, `width_m`, `height_m`, `blocks` (`label`, `machine`, `machines`,
 `placed`), `inputs` and `outputs` (`item`, `per_minute`, `surplus`,
 `passed_per_minute`), `belts` (a count), and `boxes` (each machine's box,
-`min_m` and `max_m`, in the floor's frame). The dump is for reading what
-is on screen; for exact numbers, ask fac itself.
+`min_m` and `max_m`, in the floor's frame). In a design with a goal and
+a place, `factory` is the ghost on the map (else `null`): `turn_degrees`,
+`center_m` (where the box stands: the `stand`, else the place), `width_m`, `height_m`, `fits`, `in` and `out` (the sides as
+they stand after the turn, the nearest when it is turned between them),
+`in_bearing_degrees` and `out_bearing_degrees` (the way each side faces,
+degrees clockwise from north), `corners_m` (north-west one first, clockwise),
+`outputs` (`item`, `at_m`), `buses` (the trunk's lanes, one per resource
+the plan mines, each running out of one ingress at the middle of the input
+side, 4 m apart, only as far as its farthest node's junction: `item`,
+`per_minute`, `from_m`, `to_m`, `nodes`, `behind`, `spur_total_m`, and
+`spurs` of `id`, `along_m`, `across_m`, `length_m`), and `note`, why a part is missing (no
+place yet, no radius for fac to pick nodes). Positions are map meters, x
+east and y south, to the centimeter. From a real run, a heavy modular frame
+turned 90 degrees: `"turn_degrees":90,"center_m":[2808.89,-1558.13],"width_m":216,"height_m":236,"fits":true,"in":"north","out":"south"`.
+A spur's `along_m` is how far out along the trunk its node projects,
+negative when the node lies behind the ingress (its line then runs to the
+lane's start); `across_m` is the distance across from the trunk's middle,
+positive to its right as it runs out. The lanes stand side by side in the
+order whose spurs cross the fewest other lanes. The dump is for reading what is on screen; for exact numbers,
+ask fac itself.
 
 On Linux with no screen, run it under a virtual display with software GL
 (packages: `xvfb libgl1-mesa-dri libx11-dev libxi-dev libxcursor-dev

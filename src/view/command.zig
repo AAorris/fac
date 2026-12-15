@@ -37,8 +37,10 @@ pub const Command = union(enum) {
     pan: struct { dx: f64, dy: f64 },
     /// Wheel ticks: up zooms in.
     scroll: f64,
-    /// A click at a pixel: on the map, the factory's origin.
-    click: struct { x: f64, y: f64 },
+    /// A click at a pixel: on the map, the factory's origin; in a design,
+    /// where the factory's box stands, or with `place` the origin it takes
+    /// its nodes from (a shift-click in the window).
+    click: struct { x: f64, y: f64, place: bool = false },
     /// The factory's radius, in whole centimeters.
     radius: u32,
     /// Append the origin and radius to the state log.
@@ -72,6 +74,15 @@ pub const Command = union(enum) {
     out: Side,
     /// Where the factory stands on the map: its origin when committed.
     place: map_point.MapPoint,
+    /// Where the factory's box stands on the map, apart from the place its
+    /// nodes are picked around; the place when none is given.
+    stand: map_point.MapPoint,
+    /// How the factory faces on the map, in whole degrees clockwise from the
+    /// floor as laid out, 0 to 359.
+    turn: u16,
+    /// Turn the factory so its input side faces this map point: it becomes
+    /// the `turn` that does, which is what the design file keeps.
+    turn_toward: map_point.MapPoint,
     /// Cancel the latest decision still in effect.
     undo,
 
@@ -88,7 +99,7 @@ pub const Command = union(enum) {
     /// Whether the line belongs in a design file.
     pub fn isDecision(command: Command) bool {
         return switch (command) {
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .undo => true,
+            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .undo => true,
             else => false,
         };
     }
@@ -161,8 +172,8 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         return .{ .scroll = try float(rest[0]) };
     }
     if (eql(verb, "click")) {
-        if (rest.len != 2) return error.Invalid;
-        return .{ .click = .{ .x = try float(rest[0]), .y = try float(rest[1]) } };
+        if (rest.len != 2 and !(rest.len == 3 and eql(rest[2], "place"))) return error.Invalid;
+        return .{ .click = .{ .x = try float(rest[0]), .y = try float(rest[1]), .place = rest.len == 3 } };
     }
     if (eql(verb, "radius")) {
         if (rest.len != 1) return error.Invalid;
@@ -178,10 +189,21 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (rest.len != 1) return error.Invalid;
         return .{ .shot = rest[0] };
     }
-    if (eql(verb, "origin") or eql(verb, "place")) {
+    if (eql(verb, "origin") or eql(verb, "place") or eql(verb, "stand")) {
         if (rest.len == 0) return error.Invalid;
         const p = map_point.MapPoint.parse(try std.mem.join(arena, " ", rest)) orelse return error.Invalid;
+        if (eql(verb, "stand")) return .{ .stand = p };
         return if (eql(verb, "origin")) .{ .origin = p } else .{ .place = p };
+    }
+    if (eql(verb, "turn")) {
+        if (rest.len >= 2 and eql(rest[0], "toward")) {
+            const p = map_point.MapPoint.parse(try std.mem.join(arena, " ", rest[1..])) orelse return error.Invalid;
+            return .{ .turn_toward = p };
+        }
+        if (rest.len != 1) return error.Invalid;
+        const degrees = try uint(rest[0]);
+        if (degrees >= 360) return error.Invalid;
+        return .{ .turn = @intCast(degrees) };
     }
     if (eql(verb, "goal")) {
         if (rest.len < 2) return error.Invalid;
@@ -240,7 +262,7 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .drag => |d| try writer.print("drag {d} {d}", .{ d.dx, d.dy }),
         .pan => |d| try writer.print("pan {d} {d}", .{ d.dx, d.dy }),
         .scroll => |s| try writer.print("scroll {d}", .{s}),
-        .click => |c| try writer.print("click {d} {d}", .{ c.x, c.y }),
+        .click => |c| try writer.print("click {d} {d}{s}", .{ c.x, c.y, if (c.place) " place" else "" }),
         .radius => |cm| try writer.print("radius {f}", .{map_point.cmToMeters(cm) catch unreachable}), // a u32 of cm over 100 always reduces
         .save => try writer.writeAll("save"),
         .settle => try writer.writeAll("settle"),
@@ -262,6 +284,9 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .in => |side| try writer.print("in {t}", .{side}),
         .out => |side| try writer.print("out {t}", .{side}),
         .place => |p| try writer.print("place {f}", .{p}),
+        .stand => |p| try writer.print("stand {f}", .{p}),
+        .turn => |degrees| try writer.print("turn {d}", .{degrees}),
+        .turn_toward => |p| try writer.print("turn toward {f}", .{p}),
         .undo => try writer.writeAll("undo"),
         .commit => try writer.writeAll("commit"),
         .show => try writer.writeAll("show"),
@@ -358,6 +383,12 @@ test "every command reads back as it writes" {
         "in north",
         "out east",
         "place 1,000 / -2,000",
+        "stand 1,500 / -2,500",
+        "click 10 20 place",
+        "turn 0",
+        "turn 15",
+        "turn 359",
+        "turn toward -60,000 / -222,000",
         "undo",
         "commit",
         "show",
@@ -369,6 +400,20 @@ test "every command reads back as it writes" {
         try format(command, &out.writer);
         try testing.expectEqualStrings(line, out.written());
     }
+}
+
+test "a turn is a whole number of degrees below 360" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try testing.expectEqual(@as(u16, 180), (try parse(a, "turn 180")).turn);
+    try testing.expectEqual(@as(u16, 45), (try parse(a, "turn 45")).turn);
+    for ([_][]const u8{ "turn", "turn 360", "turn -90", "turn 1.5", "turn 90 90", "turn left", "turn toward", "turn toward up" }) |line| {
+        try testing.expectError(error.Invalid, parse(a, line));
+    }
+    try testing.expect((try parse(a, "turn 90")).isDecision());
+    // Facing a point becomes a turn; the design file keeps only the turn.
+    try testing.expect(!(try parse(a, "turn toward 1,000 / 2,000")).isDecision());
 }
 
 test "words with spaces, quotes, or nothing read back as they were" {
