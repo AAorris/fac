@@ -1,0 +1,50 @@
+$ fac layout floor rip 5 --use 'steel screws' --pack anneal
+exit: 0
+--- stdout
+Floor plan: 5 Reinforced Iron Plate per minute.
+In on the west side, out on the east side (--in and --out to change).
+Takes 72 m west to east by 24 m north to south, on 27 foundations.
+Belts: 9, 2 crossings, 0 loops.
+Score: 164 cells, lower is better: 55 of belt and 109 empty. Blocks packed by annealing, as chip floorplanners pack.
+Fill: 62% of the floor is blocks, aiming at 80%.
+
+Blocks, from the input side:
+  A  2 x Smelter at 75%, Iron Ingot: 14 x 12 m, column 1
+    in   45 Iron Ore    belt Mk 1
+    out  45 Iron Ingot  belt Mk 1
+  B  1 x Foundry at 10.25641%, Steel Ingot: 16 x 12 m, column 1
+    in   4.615385 Iron Ore     belt Mk 1
+    in   4.615385 Coal         belt Mk 1
+    out  4.615385 Steel Ingot  belt Mk 1
+  C  1 x Constructor at 7.692308%, Steel Beam: 14 x 8 m, column 2
+    in   4.615385 Steel Ingot  belt Mk 1
+    out  1.153846 Steel Beam   belt Mk 1
+  D  2 x Constructor at 75%, Iron Plate: 14 x 16 m, column 2
+    in   45 Iron Ingot  belt Mk 1
+    out  30 Iron Plate  belt Mk 1
+  E  1 x Constructor at 23.076923%, Alternate: Steel Screws: 14 x 8 m, column 3
+    in   1.153846 Steel Beam  belt Mk 1
+    out  60 Screws            belt Mk 1
+  F  1 x Assembler at 100%, Reinforced Iron Plate: 22 x 12 m, column 3
+    in   30 Iron Plate            belt Mk 1
+    in   60 Screws                belt Mk 1
+    out  5 Reinforced Iron Plate  belt Mk 1
+Comes in: 4.615385 Coal, 49.615385 Iron Ore.
+Goes out: 5 Reinforced Iron Plate.
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ...BBBBBBBB..CCCCCCC..EEEEEEE.......
+  ...BBBBBBBB..CCCCCCC..EEEEEEE.......
+  ...BBBBBBBBv.CCCCCCCv.EEEEEEE>>>>>v.
+  .>>BBBBBBBB>>CCCCCCC>>EEEEEEE.....v.
+  .^.BBBBBBBB..DDDDDDD..FFFFFFFFFFF.v.
+  >+>BBBBBBBB..DDDDDDD..FFFFFFFFFFF.v.
+  .^.AAAAAAA...DDDDDDD..FFFFFFFFFFF>+>
+  .^.AAAAAAA...DDDDDDD>>FFFFFFFFFFF.v.
+  .^.AAAAAAAv..DDDDDDD^.FFFFFFFFFFF.v.
+  >+>AAAAAAA>>>DDDDDDD.^FFFFFFFFFFF.v.
+  ...AAAAAAA...DDDDDDD.^<<<<<<<<<<<<<.
+  ...AAAAAAA...DDDDDDD................
+--- stderr

@@ -109,7 +109,7 @@ an item, recipe, or machine.
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
-| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, loops, fitness, belt_cells, empty_cells, columns_by, choices_from_log, map` |
+| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--pack columns\|anneal\|spring] [--fill percent] [--use alternate ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, loops, fitness, belt_cells, empty_cells, columns_by, placed_by, fill_target, pack_asked, block_cells, choices_from_log, map` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
@@ -969,6 +969,19 @@ out by two column rules, `columns_by`: `early` (each block as near the
 input side as it goes) and `late` (as near what it feeds as it goes), and
 keeps the lower score, then fewer crossings; the ports stay where `in` and
 `out` say.
+
+Packing: `--pack anneal` or `--pack spring` places blocks as chip
+floorplanners do instead (`placed_by`): `anneal` anneals a sequence pair
+toward the least area plus belt length, `spring` pulls blocks together
+along belts, spreads them by area, and slides them into gaps. Blocks are
+padded so they cover about `fill_target` percent of the floor
+(`--fill 10..90`; without it, 80 down to 30 are tried and the lowest
+score kept), belts are maze-routed under the same floor rules, and the
+floor is cropped. `block_cells` over `width` times `height` is the fill
+reached. When no packed floor routes, `placed_by` is `columns` while
+`pack_asked` keeps the placer asked for, and the text says so.
+`--use <alternate>` makes what that alternate makes with it in this plan
+only; it logs nothing.
 
 Everything is in cells of `cell_m` (2 m, one belt lane): `x` east and `y`
 south from the northwest corner. `path` lists the cells where a belt

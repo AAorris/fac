@@ -12,6 +12,7 @@ pub const resolve = @import("resolve/resolve.zig");
 pub const state = @import("state/state.zig");
 pub const space = @import("space/space.zig");
 pub const floor = @import("floor/floor.zig");
+pub const floor_pack = @import("floor/pack.zig");
 pub const plan = @import("plan/plan.zig");
 pub const floor_plan = @import("plan/floor_plan.zig");
 pub const cli = @import("cli/cli.zig");
@@ -33,6 +34,7 @@ test {
     _ = @import("state/log.zig");
     _ = @import("space/space.zig");
     _ = @import("floor/floor.zig");
+    _ = @import("floor/pack.zig");
     _ = @import("plan/plan.zig");
     _ = @import("plan/suggest.zig");
     _ = @import("plan/floor_plan.zig");

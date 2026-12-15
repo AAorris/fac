@@ -42,6 +42,13 @@
 // on the same Linux machine: three goals (Heavy Modular Frame, Computer,
 // Smart Plating) 0.87 ms cold, against 0.86 for ACU alone. Like the other
 // cold budgets it is set for Windows process start, not this machine.
+//
+// The floor budgets were added 2026-12-15 with `--pack`, measured on Linux
+// (x86_64, ReleaseSafe): `fac layout floor hmf 1` in columns 1.25 ms,
+// packed by annealing 121.7 ms, by springs 37.7 ms (each packer tries six
+// fills and routes each). Budgets add the Windows process start (about 13
+// ms) and 30%. The columns floor matches the other cold commands.
+//
 .{
     .catalog_init_ms = 0.1,
     .help_cold_ms = 18,
@@ -52,4 +59,7 @@
     .plan_hmf_cold_ms = 19,
     .plan_acu_cold_ms = 19,
     .plan_goals_cold_ms = 19,
+    .floor_hmf_cold_ms = 19,
+    .floor_hmf_anneal_cold_ms = 165,
+    .floor_hmf_spring_cold_ms = 66,
 }

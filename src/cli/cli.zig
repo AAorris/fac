@@ -428,6 +428,9 @@ const Flag = enum {
     @"export",
     byproduct,
     pass,
+    pack,
+    fill,
+    use,
     design,
     ui,
     script,
@@ -435,7 +438,7 @@ const Flag = enum {
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .design, .script, .record => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .pack, .fill, .use, .design, .script, .record => true,
             .json, .alternate, .ui => false,
         };
     }
@@ -464,6 +467,9 @@ const Flag = enum {
             .@"export" => "<item>",
             .byproduct => "<item>=<recycle|export|store|sink, joined by +>",
             .pass => "<raw item>",
+            .pack => "<columns|anneal|spring>",
+            .fill => "<percent>",
+            .use => "<alternate recipe>",
         };
     }
 
@@ -491,6 +497,9 @@ const Flag = enum {
             .@"export" => "let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more",
             .byproduct => "where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more",
             .pass => "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
+            .pack => "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, or pulled together by springs along belts and spread out",
+            .fill => "with --pack anneal or spring, the fill to aim at: the percent of the floor blocks cover, from 10 to 90 (default: try 80 down to 30 and keep the lowest score)",
+            .use => "make what this alternate recipe makes with it, in place of the default, in this plan only (nothing is logged); repeat for more",
             .design => "commit what this design file says, in place of goals and flags (see 'design')",
             .ui => "open the session in fac-view's window too: what you do there is typed here as commands",
             .script => "run these commands, one a line, then end (with --ui, the window stays open)",
@@ -527,7 +536,7 @@ const specs = [_]Spec{
     .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
     .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
     .{ .command = .layout_pair, .usage = "layout pair <machine> <n>", .summary = "Lay out two rows of n machines facing each other across an aisle", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .aisle, .floors }, .example = "fac layout pair assembler 6 --aisle 4 --json" },
-    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .in, .out, .@"export", .byproduct, .pass }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
+    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .in, .out, .@"export", .byproduct, .pass, .pack, .fill, .use }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
     .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
     .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
     .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
@@ -783,6 +792,10 @@ const Parsed = struct {
     floors: ?[]const u8 = null,
     in: ?[]const u8 = null,
     out: ?[]const u8 = null,
+    pack: ?[]const u8 = null,
+    fill: ?[]const u8 = null,
+    /// `--use`, each time it is given, in order.
+    uses: []const []const u8 = &.{},
     /// `--export` and `--byproduct`, each time one is given, in order:
     /// `--export <item>` is `--byproduct <item>=export`.
     byproducts: []const ByproductPick = &.{},
@@ -990,6 +1003,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     var parts: std.ArrayList([]const u8) = .empty;
     var byproducts: std.ArrayList(ByproductPick) = .empty;
     var passes: std.ArrayList([]const u8) = .empty;
+    var uses: std.ArrayList([]const u8) = .empty;
     var index: usize = name_words;
     while (index < args.len) : (index += 1) {
         const arg: []const u8 = args[index];
@@ -1055,6 +1069,12 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             .floors => setValue(&parsed.floors, value.?),
             .in => setValue(&parsed.in, value.?),
             .out => setValue(&parsed.out, value.?),
+            .pack => setValue(&parsed.pack, value.?),
+            .use => repeatable: {
+                try uses.append(arena, value.?);
+                break :repeatable false;
+            },
+            .fill => setValue(&parsed.fill, value.?),
             .@"export" => repeatable: {
                 try byproducts.append(arena, .{ .item = value.?, .handling = .{ .recycle = false, .@"export" = true } });
                 break :repeatable false;
@@ -1107,6 +1127,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     parsed.parts = parts.items;
     parsed.byproducts = byproducts.items;
     parsed.passes = passes.items;
+    parsed.uses = uses.items;
     if (spec.command == .plan or spec.command == .layout_floor or (spec.command == .state_commit and !commit_design) or spec.command == .state_free or (spec.command == .state_built and words.items.len > 0) or (spec.command == .design and words.items.len > 0)) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
@@ -1128,6 +1149,26 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
                     return error.Usage;
                 };
             }
+        }
+    }
+    if (spec.command == .layout_floor) {
+        if (parsed.pack) |text| {
+            parsed.sides.pack.placer = std.meta.stringToEnum(floor.Placer, text) orelse {
+                usage_error.* = .{ .invalid_value = .{ .flag = "--pack", .value = text, .expected = "a placer: columns, anneal, or spring" } };
+                return error.Usage;
+            };
+        }
+        if (parsed.fill) |text| {
+            const percent = std.fmt.parseInt(u8, text, 10) catch null;
+            if (percent == null or percent.? < 10 or percent.? > 90) {
+                usage_error.* = .{ .invalid_value = .{ .flag = "--fill", .value = text, .expected = "a whole percent from 10 to 90" } };
+                return error.Usage;
+            }
+            if (parsed.sides.pack.placer == .columns) {
+                usage_error.* = .{ .needs_flag = .{ .flag = "--fill", .needs = "--pack anneal or --pack spring" } };
+                return error.Usage;
+            }
+            parsed.sides.pack.fill = percent;
         }
     }
     if (spec.command.eventKind()) |kind| switch (kind) {
@@ -3529,6 +3570,16 @@ const FloorSnapshot = struct {
     /// `early`: blocks as near the input side as they go; `late`: as near
     /// what they feed.
     columns_by: floor.Columns = .early,
+    /// How blocks were placed (`--pack`): `columns`, `anneal`, or
+    /// `spring`; with `columns`, `columns_by` says which rule.
+    placed_by: floor.Placer = .columns,
+    /// The fill the packer aimed at, in percent; null for `columns`.
+    fill_target: ?u8 = null,
+    /// The placer `--pack` asked for. When it differs from `placed_by`,
+    /// no packed floor routed and blocks stand in columns.
+    pack_asked: floor.Placer = .columns,
+    /// Cells blocks cover. Over `width` times `height`, the floor's fill.
+    block_cells: u64 = 0,
     /// Whether byproduct picks, passes, or sides come from the factory's
     /// latest line in the log, as `fac plan` notes.
     choices_from_log: bool = false,
@@ -3646,10 +3697,23 @@ const FloorSnapshot = struct {
         if (s.choices_from_log) try w.writeAll("Picks or sides kept with this factory in your log; flags change them ('fac plan' names them).\n");
         try w.print("Takes {d} m west to east by {d} m north to south, on {f}.\n", .{ s.width * s.cell_m, s.height * s.cell_m, count(s.foundations, "foundation") });
         try w.print("Belts: {d}, {f}, {f}.\n", .{ s.belts.len, count(s.crossings, "crossing"), count(s.loops, "loop") });
-        try w.print("Score: {d} cells, lower is better: {d} of belt and {d} empty. Blocks stand {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, switch (s.columns_by) {
-            .early => "as near the input side as they go",
-            .late => "as near what they feed as they go",
-        } });
+        switch (s.placed_by) {
+            .columns => {
+                try w.print("Score: {d} cells, lower is better: {d} of belt and {d} empty. Blocks stand {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, switch (s.columns_by) {
+                    .early => "as near the input side as they go",
+                    .late => "as near what they feed as they go",
+                } });
+                if (s.pack_asked != .columns) try w.writeAll("Packing found no floor whose belts all route, so blocks stand in columns; try a lower --fill.\n");
+            },
+            .anneal, .spring => {
+                try w.print("Score: {d} cells, lower is better: {d} of belt and {d} empty. Blocks packed {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, switch (s.placed_by) {
+                    .anneal => "by annealing, as chip floorplanners pack",
+                    else => "by springs along belts, then spread",
+                } });
+                const area: u64 = @intCast(s.width * s.height);
+                try w.print("Fill: {d}% of the floor is blocks, aiming at {d}%.\n", .{ s.block_cells * 100 / area, s.fill_target orelse 0 });
+            },
+        }
 
         try w.writeAll("\nBlocks, from the input side:\n");
         const order = try out.arena.dupe(BlockRow, s.blocks);
@@ -5179,7 +5243,27 @@ const Session = struct {
         for (named, 0..) |*goal, index| goal.* = .{ .item = targets[index], .per_minute = rates[index].? };
         // The factory's choices from the log, unless flags give them.
         const chosen = try session.choose(flagged, parsed, now, named);
-        const defaults = chosen.defaults;
+        var defaults = chosen.defaults;
+        for (parsed.uses) |name| {
+            const recipe = try session.findAlternate(name) orelse return .{ .exit = exit_failed };
+            const made = session.data.recipes[recipe].outputs[0].item;
+            if (session.data.items[made].raw) return .{ .exit = try session.fail(.{
+                .@"error" = .failed,
+                .message = try arena.print("{s} makes {s}, a raw resource, which fac extracts and never makes", .{ session.data.recipes[recipe].name, session.data.items[made].name }),
+                .exit_code = exit_failed,
+                .query = name,
+            }) };
+            var diagnostic: resolve.Defaults.Diagnostic = .{};
+            defaults = defaults.using(arena, session.data, recipe, &diagnostic) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return .{ .exit = try session.fail(.{
+                    .@"error" = .failed,
+                    .message = try arena.print("with {s}, the recipes that make {s} would loop through each other", .{ session.data.recipes[recipe].name, session.data.items[diagnostic.item].name }),
+                    .exit_code = exit_failed,
+                    .query = name,
+                }) },
+            };
+        }
         const seen = now.seenBy(arena, named) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return .{ .exit = try session.fail(too_big) },
@@ -5401,6 +5485,7 @@ const Session = struct {
         const sides: floor.Options = .{
             .in = if (planned.choices.in) |side| floorSide(side) else parsed.sides.in,
             .out = if (planned.choices.out) |side| floorSide(side) else parsed.sides.out,
+            .pack = parsed.sides.pack,
         };
         const laid = floor_plan.lay(arena, c, planned.defaults, planned.plan, sides) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -5495,6 +5580,10 @@ const Session = struct {
             .belt_cells = laid.belt_cells,
             .empty_cells = laid.empty_cells,
             .columns_by = laid.columns_by,
+            .placed_by = laid.placed_by,
+            .fill_target = laid.fill_target,
+            .pack_asked = sides.pack.placer,
+            .block_cells = laid.block_cells,
             .choices_from_log = snapshot.choices_from_log,
             .map = laid.map,
         });
