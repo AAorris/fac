@@ -36,6 +36,7 @@ test {
     _ = @import("plan/plan.zig");
     _ = @import("plan/suggest.zig");
     _ = @import("plan/transport.zig");
+    _ = @import("plan/scout.zig");
     _ = @import("plan/floor_plan.zig");
     _ = @import("cli/cli.zig");
     _ = @import("cli/json.zig");

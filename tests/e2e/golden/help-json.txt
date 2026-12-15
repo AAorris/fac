@@ -107,6 +107,19 @@ exit: 0
       "example": "fac resource iron ore --json"
     },
     {
+      "name": "scout",
+      "usage": "scout <item> <rate> ...",
+      "summary": "Find places to stand a factory so one transport line collects what it needs: the candidates no other beats on line and spurs, stations, longest spur, and nearness to your factories, under your radius (300 m when the state sets none)",
+      "query": "<item> <rate> ...",
+      "flags": [
+        "--json",
+        "--state",
+        "--near",
+        "--within"
+      ],
+      "example": "fac scout heavy modular frame 1 --near \"-113,216 / -44,145\" --within 1000 --json"
+    },
+    {
       "name": "nodes",
       "usage": "nodes",
       "summary": "List map nodes and wells with their positions",
@@ -415,6 +428,7 @@ exit: 0
         "machine",
         "resources",
         "resource",
+        "scout",
         "nodes",
         "layout row",
         "layout grid",
@@ -483,8 +497,9 @@ exit: 0
     {
       "name": "--near",
       "value": "\"<x> / <y>\"",
-      "help": "only those near this map position, nearest first",
+      "help": "only nodes near this map position, nearest first; for scout, only places near it",
       "commands": [
+        "scout",
         "nodes"
       ]
     },
@@ -493,6 +508,7 @@ exit: 0
       "value": "<meters>",
       "help": "the radius for --near (default 300)",
       "commands": [
+        "scout",
         "nodes"
       ]
     },
@@ -522,6 +538,7 @@ exit: 0
       "help": "the log to use (default fac.state)",
       "commands": [
         "plan",
+        "scout",
         "layout floor",
         "state tier",
         "state power",

@@ -2113,3 +2113,36 @@ test "a map session opens on the state's origin" {
     defer s.deinit();
     try testing.expect(std.mem.endsWith(u8, out.written(), "origin -60,000 / -212,000, radius 300 m; 'help' lists the commands\n"));
 }
+
+test "a scout's candidates are each their place's best line, none beats another, and the place found by hand is one" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    const goals = [_]fac.resolve.ItemRate{.{ .item = try itemIndex(c, "Desc_ModularFrameHeavy_C"), .per_minute = .one }};
+    const s: fac.state.State = .{ .radius = 35000 };
+    // Within 1 km of the coal node the demo stood on, found by hand with
+    // a loop of `fac plan --toward best` over every coal node.
+    const by_hand: @FieldType(fac.plan.scout.Area, "near") = .{ .x = -113216, .y = -44145 };
+    const found = try fac.plan.scout.scout(a, c, d, dataset.map, s, &goals, .{ .near = by_hand, .within_cm = 100000 });
+    try testing.expect(found.places > 0);
+    try testing.expect(found.candidates.len > 0);
+    try testing.expect(found.candidates.len <= found.covered and found.covered <= found.places);
+    var hand = false;
+    for (found.candidates, 0..) |x, i| {
+        for (found.candidates) |y| try testing.expect(!fac.plan.scout.dominates(y.features, x.features));
+        if (i > 0) try testing.expect(found.candidates[i - 1].features.cost_cm <= x.features.cost_cm);
+        // What `fac plan --origin <place> --toward best` gives there.
+        var at = s;
+        at.origin = x.place;
+        const b = (try fac.plan.transport.best(a, c, d, dataset.map, at, &goals)).?;
+        try testing.expectEqual(b.toward, x.best.toward);
+        try testing.expectEqual(b.transport.cost(), x.features.cost_cm);
+        try testing.expectEqual(b.transport.stations.len, x.features.stations);
+        // The line collects every resource the plan mines.
+        try testing.expectEqual(b.plan.extraction.len, x.features.resources);
+        if (x.place.x == by_hand.x and x.place.y == by_hand.y) hand = true;
+    }
+    try testing.expect(hand);
+}

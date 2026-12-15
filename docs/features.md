@@ -325,6 +325,38 @@ Transport line from -104,000 / -203,000 toward -40,000 / -140,000: 898.05 m of l
 
 Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `plan-toward-best`, `plan-toward-best-json`, `plan-toward-best-none`, `layout-floor-toward`, `layout-floor-toward-json`, `state-commit-toward`, `state-built-toward`, `state-built-toward-none`, `state-places-toward`, `state-places-toward-show-json`, `error-plan-toward-bad`, `error-plan-toward-best-max`
 
+## Scout a place: fac scout
+
+`fac scout <goals>` asks where to stand a factory so one transport line
+collects what it needs. Each free node of a resource the plan mines is a
+place; at each, fac takes the line `--toward best` would, and keeps the
+candidates no other place beats on every count: fitting your state, line
+and spurs, stations, the longest spur, and how near your built and
+committed factories it stands. It ranks none of these above the others,
+so each candidate is best at something; the table lists them cheapest
+first, with what binds when a plan does not fit. `--near` and `--within`
+keep to an area. The radius is your state's, else 300 m. It logs nothing:
+take a candidate with `fac plan <goals> --origin <place> --toward
+<toward>`, or `place` and `toward` in a design. `docs/system-one.md` says
+how a player, an agent, or a decision model picks among them.
+
+Play it: 1 km around a coal node, five places each win somewhere. The
+third, with its 41 m longest spur, is the one found by hand for the demo.
+
+<!-- golden: scout -->
+```text
+$ fac state radius 350
+$ fac scout 'heavy modular frame' 1 --near '-113,216 / -44,145' --within 1000
+Tried 20 places; 20 with a line that covers the supply. 5 candidates that no other beats on line and spurs, stations, longest spur:
+1  -166,731 / -26,566   -133,445 / -35,240  606.63  343.97  262.66   221.02          3         Coal, Iron Ore, Limestone  yes
+3  -113,216 / -44,145   -166,731 / -26,566  623.98  563.28  60.7     41.1            4         Coal, Iron Ore, Limestone  yes
+```
+
+Build something nearby and nearness counts too: a place that lost on
+line and spurs alone can stand for being near it (`scout-near-factory`).
+
+Cases: `scout`, `scout-json`, `scout-near-factory`, `scout-default-radius`, `scout-empty-area`, `error-scout-max`, `error-scout-no-rate`, `error-scout-within-no-near`
+
 ## The view: the map and a floor in 3D
 
 fac-view is a window on fac: the map's nodes as columns (color by resource,

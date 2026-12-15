@@ -245,6 +245,15 @@ nodes twice.
    short spurs rather than a belt to each node. `--toward best` lets fac
    pick the line; commit with the same `--toward` and fac keeps the line
    with the factory, so later plans there run along it.
+   When the player asks where to build ("where should the frames go?"),
+   run `fac scout <goals> --json`, with `--near "<x> / <y>" --within <m>`
+   when they name an area. It gives the places no other beats, each with
+   its line and what it is best at (line and spurs, stations, longest
+   spur, nearness to their factories, and what binds when it does not
+   fit). Offer the two or three that differ most, say what each trades,
+   and let the player pick; then plan it with `--origin <place> --toward
+   <toward>`. A model choosing for the player is a proposal, never a
+   commit: `docs/system-one.md`.
 2. **Plan** the goal (section 2) and give the build list (section 3).
 3. **Commit** the plan they chose: `fac state commit rip 5 --json` (or
    several goals: `rip 5 rotor 4`). fac plans it under the state as it

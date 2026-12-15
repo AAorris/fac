@@ -1,0 +1,19 @@
+# setup: fac state radius 350
+$ fac scout 'heavy modular frame' 1 --near '-113,216 / -44,145' --within 1000
+exit: 0
+--- stdout
+Scout: places for 1 Heavy Modular Frame per minute, each with the line from it that covers the most with least line and spurs, 350 m either side.
+Places within 1000 m of -113,216 / -44,145.
+Tried 20 places; 20 with a line that covers the supply. 5 candidates that no other beats on line and spurs, stations, longest spur:
+
+#  Place                Toward              Cost m  Line m  Spurs m  Longest spur m  Stations  Collects                   Fits, or what binds
+1  -166,731 / -26,566   -133,445 / -35,240  606.63  343.97  262.66   221.02          3         Coal, Iron Ore, Limestone  yes
+2  -129,015 / -39,541   -166,731 / -26,566  621.57  398.85  222.72   164.56          3         Coal, Iron Ore, Limestone  yes
+3  -113,216 / -44,145   -166,731 / -26,566  623.98  563.28  60.7     41.1            4         Coal, Iron Ore, Limestone  yes
+4  -145,781 / -31,969   -129,015 / -39,541  718.47  183.96  534.51   216.35          2         Coal, Iron Ore, Limestone  yes
+5  -107,739 / -130,640  -55,555 / -129,406  745.82  521.98  223.84   142.53          2         Coal, Iron Ore, Limestone  yes
+
+To take one: fac plan <goals> --origin <place> --toward <toward>, or in a design, place and toward.
+--- stderr
+--- file fac.state
+radius 350

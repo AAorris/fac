@@ -106,6 +106,7 @@ pub const floor_plan = @import("floor_plan.zig");
 
 /// A factory's transport line (`--toward`): `transport.zig`.
 pub const transport = @import("transport.zig");
+pub const scout = @import("scout.zig");
 const suggestions = @import("suggest.zig");
 /// What makes a plan fit (ROADMAP.md step 7): `suggest.zig`.
 pub const Suggestions = suggestions.Suggestions;

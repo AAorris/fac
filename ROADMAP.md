@@ -442,7 +442,13 @@ from them, and `fac layout` to show them (`src/space/`).
   `toward <x> / <y>` or `toward best` (`L`, `Shift`-`L`); the ghost draws
   fac's line, stations, and spurs, and stands the box on it, its ingress
   at the place.
-  Not yet: recipes and
+  `fac scout` finds places: at each free node of a resource the plan
+  mines, the line `--toward best` takes, keeping the candidates no other
+  beats on fit, line and spurs, stations, longest spur, and nearness to
+  the player's factories (`src/plan/scout.zig`), with each count typed for
+  whoever picks. How a player, an agent, and a decision model choose
+  among what fac computes, and how a search shows itself in fac-view, is
+  in `docs/system-one.md`. Not yet: recipes and
   alternates as decisions, nudging the ghost, a bus that routes around
   the box, and a shared session (`--listen`).
 

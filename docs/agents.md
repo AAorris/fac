@@ -110,6 +110,7 @@ an item, recipe, or machine.
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
 | `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, loops, fitness, belt_cells, empty_cells, columns_by, choices_from_log, map` |
+| `scout <item> <rate> [<item> <rate> ...] [--near "x / y"] [--within m]` | `goals, radius_m, radius_set, near, within_m, places, covered, counts, candidates: [{rank, place_node, place, toward, fits, binds, cost_m, length_m, spur_m, longest_spur_m, stations, most_per_station, resources, power_mw, nearest_factory_m, transport}]` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
@@ -555,6 +556,7 @@ Other questions, and the call that answers each:
 | What Adaptive Control Unit needs | `fac recipe adaptive control unit --json` |
 | Where Crude Oil is, and the most the map gives | `fac resource crude oil --json` (`map_max_per_minute` is 5040 m3) |
 | Which nodes are near the player's base | `fac nodes --near "<x> / <y>" --within 400 --json` |
+| Where to stand a factory so one line collects what it needs | `fac scout heavy modular frame 1 --near "<x> / <y>" --within 1000 --json` (see Scouting a place) |
 | What a Manufacturer makes, and its power | `fac machine manufacturer --json` |
 
 To size a chain for a rate, do not scale recipes yourself: `fac plan` does
@@ -813,6 +815,53 @@ $ fac plan reinforced iron plate 5 --json      # exit 1, stderr:
 tier 0 and fitting. Tell the player what to unlock next (the Part
 Assembly milestone, tier 2); once they have it, `fac state tier 2` and
 the plan fits, up to 767.5 a minute.
+
+## Scouting a place
+
+`fac scout <goals>` finds places to stand a factory. Each free node of a
+resource the plan mines is a place (not one a built or committed line
+stands on); at each, fac plans the line `--toward best` would from there
+(`--origin <place> --toward best`), and keeps the candidates no other
+beats on every one of `counts`: `fits` (fitting beats not), then less
+`cost_m`, fewer `stations`, a shorter `longest_spur_m`, and a nearer
+`nearest_factory_m`. No count outranks another, so fac does not pick:
+`candidates` holds the front, cheapest first (then fewest stations, then
+the map's order), `rank` from 1, for you, the player, or a decision model
+to choose by what the player wants. `docs/system-one.md` says how.
+
+- `place` and `place_node`: where the factory stands, a node's position.
+  Pass it as `--origin` to `plan`, `layout floor`, or the commit, or as
+  `place` in a design.
+- `toward`: its line, as `--toward` or a design's `toward`. A line of
+  length 0 (every node at the factory's station) still names the node it
+  was tried toward.
+- `binds`: what stops a plan fitting, as `limits` names it: `"power"`, a
+  resource (supply), or a machine (tier); `[]` when `fits`.
+- `most_per_station`: per minute, what joins at the busiest station.
+  `resources`: what the line collects, by name in order.
+  `nearest_factory_m`: to the origin of the nearest factory you built or
+  committed; `null` with none. `transport`: the line in full, as `fac
+  plan` gives it.
+- `places`: places tried; `covered`: those with a line that covers the
+  supply. `--near` and `--within` (default 300 m) keep places to an area;
+  `near` and `within_m` echo them, `null` without.
+- The radius is the state's (`radius_set` true), else 300 m. It logs
+  nothing. A rate of `max` is a usage error, exit 2: plan with max first,
+  then scout the rate it gave. The whole map is a few hundred places and
+  about 2 s; an area of 1 km about 0.15 s.
+
+```sh
+fac state radius 350
+fac scout heavy modular frame 1 --near "-113,216 / -44,145" --within 1000 --json
+```
+
+```json
+  "places": 20,
+  "covered": 20,
+      "place_node": "BP_ResourceNode115",
+      "binds": [],
+      "cost_m": 606.63,
+```
 
 ## Several goals at once
 

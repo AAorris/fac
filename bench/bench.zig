@@ -19,6 +19,7 @@ const Budgets = struct {
     plan_goals_cold_ms: f64,
     line_best_hmf_ms: f64,
     layout_floor_line_hmf_ms: f64,
+    scout_hmf_ms: f64,
 };
 
 const warmup_runs = 2;
@@ -71,6 +72,7 @@ pub fn main(init: std.process.Init) !u8 {
         // A design's line, as the view asks it each time the line moves.
         try measure(io, "line best HMF (in process)", budgets.line_best_hmf_ms, lineBestHmf, .{init.gpa}),
         try measure(io, "floor on a line HMF (in process)", budgets.layout_floor_line_hmf_ms, layoutFloorLineHmf, .{init.gpa}),
+        try measure(io, "scout HMF, 1 km (in process)", budgets.scout_hmf_ms, scoutHmf, .{init.gpa}),
     };
 
     try out.print("{s: <34}{s: >11}{s: >11}{s: >11}  result\n", .{ "benchmark", "median", "min", "budget" });
@@ -187,6 +189,20 @@ fn lineBestHmf(gpa: std.mem.Allocator) !void {
     const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
     const goals = hmfOne(c);
     std.mem.doNotOptimizeAway((try fac.plan.transport.best(a, c, d, dataset.map, line_state, &goals)).?.tried);
+}
+
+/// `fac scout` for one Heavy Modular Frame a minute within 1 km of a coal
+/// node: the best line at each of 20 places, and the front of them.
+fn scoutHmf(gpa: std.mem.Allocator) !void {
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
+    const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
+    const goals = hmfOne(c);
+    const area: fac.plan.scout.Area = .{ .near = .{ .x = -113_216, .y = -44_145 }, .within_cm = 100_000 };
+    std.mem.doNotOptimizeAway((try fac.plan.scout.scout(a, c, d, dataset.map, .{ .radius = 35_000 }, &goals, area)).candidates.len);
 }
 
 /// One Heavy Modular Frame a minute planned along a given line, and its

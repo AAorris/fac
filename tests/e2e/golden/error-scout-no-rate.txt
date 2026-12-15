@@ -1,0 +1,6 @@
+$ fac scout 'heavy modular frame'
+exit: 2
+--- stdout
+--- stderr
+fac: 'scout' needs an item and a rate per minute, such as 'heavy modular frame 1', or several items and rates
+Run 'fac help' for usage.

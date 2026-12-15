@@ -99,7 +99,9 @@ cd view && zig build shots      # run view/scripts/*.txt; PNGs in view/zig-out/s
 `docs/agents.md` is the guide for an AI agent that drives fac: the JSON
 contract, failures, and a worked example. `docs/features.md` is the feature
 map: every feature, how to play it, and its cases. `docs/review.md` is
-how to review a change. `.claude/skills/play/SKILL.md` is
+how to review a change. `docs/system-one.md` is how fac, the player, an
+LLM, and a fast decision model share a design: fac computes, models
+choose from closed lists, and a search shows itself as it runs. `.claude/skills/play/SKILL.md` is
 the skill an agent uses to play along with the player: their words to state
 events, plans, the next step, and a build list. `README.md`, that skill,
 and `docs/features.md` quote fac's output in blocks marked `<!-- golden:

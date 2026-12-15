@@ -50,6 +50,12 @@
 // plan along one line and its floor with one ingress, 0.22 ms. A design
 // that moves its line asks fac both, in a process each, so live redesign
 // is the process start (about 14 ms each) plus these.
+//
+// `scout_hmf_ms` was added 2026-12-15 for `fac scout`, on the same machine:
+// one HMF a minute within 1 km of a coal node, 350 m either side of a line,
+// the best line at each of 20 places, 116.39 ms (best line search at each
+// place, about 6 ms apiece at that radius). The whole map, 283 places,
+// takes about 1.9 s in a cold process.
 .{
     .catalog_init_ms = 0.1,
     .help_cold_ms = 18,
@@ -62,4 +68,5 @@
     .plan_goals_cold_ms = 19,
     .line_best_hmf_ms = 19,
     .layout_floor_line_hmf_ms = 0.3,
+    .scout_hmf_ms = 150,
 }
