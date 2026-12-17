@@ -780,30 +780,198 @@ fn drawFloor(v: *view.View, arena: std.mem.Allocator) void {
         c.sgl_end();
     }
     const machines = v.machineBoxes(arena) catch &.{};
-    for (0..laid.blocks.len) |index| {
-        var lo: view.Vec3 = .{ std.math.inf(f64), std.math.inf(f64), 0.15 };
-        var hi: view.Vec3 = .{ -std.math.inf(f64), -std.math.inf(f64), 0 };
-        for (machines) |m| {
-            if (m.block != index) continue;
-            lo = .{ @min(lo[0], cm(m.box.min.x)), @min(lo[1], -cm(m.box.max.y)), lo[2] };
-            hi = .{ @max(hi[0], cm(m.box.max.x)), @max(hi[1], -cm(m.box.min.y)), @max(hi[2], cm(m.box.max.z)) };
+    const flow: Frame = .of(laid.in);
+    for (laid.blocks, 0..) |b, index| {
+        const rows = blockRows(arena, machines, index, flow) catch continue;
+        drawManifolds(laid, b, index, rows, flow, cell);
+        // One prism a row, so a folded block's manifolds between its rows
+        // stay in sight.
+        for (rows) |row| {
+            var lo: view.Vec3 = .{ std.math.inf(f64), std.math.inf(f64), 0.15 };
+            var hi: view.Vec3 = .{ -std.math.inf(f64), -std.math.inf(f64), 0 };
+            for (row.machines) |m| {
+                lo = .{ @min(lo[0], cm(m.box.min.x)), @min(lo[1], -cm(m.box.max.y)), lo[2] };
+                hi = .{ @max(hi[0], cm(m.box.max.x)), @max(hi[1], -cm(m.box.min.y)), @max(hi[2], cm(m.box.max.z)) };
+            }
+            if (hi[2] <= lo[2]) continue;
+            prism(lo, hi, .{ .top = palette.top, .south = palette.south, .north = palette.north, .east = palette.east, .west = palette.west });
+            edges(lo, hi, palette.top_edge, palette.side_edge);
+            c.sgl_begin_lines();
+            color(palette.top_edge, 1);
+            for (row.machines) |m| {
+                const x = [2]f64{ cm(m.box.min.x), cm(m.box.max.x) };
+                const y = [2]f64{ -cm(m.box.max.y), -cm(m.box.min.y) };
+                // Only the sides inside the prism: its own edges are drawn.
+                const z = hi[2] + 0.03;
+                for (x) |at| if (at > lo[0] + 0.05 and at < hi[0] - 0.05) line(.{ at, y[0], z }, .{ at, y[1], z });
+                for (y) |at| if (at > lo[1] + 0.05 and at < hi[1] - 0.05) line(.{ x[0], at, z }, .{ x[1], at, z });
+            }
+            c.sgl_end();
         }
-        if (hi[2] <= lo[2]) continue;
-        prism(lo, hi, .{ .top = palette.top, .south = palette.south, .north = palette.north, .east = palette.east, .west = palette.west });
-        edges(lo, hi, palette.top_edge, palette.side_edge);
-        c.sgl_begin_lines();
-        color(palette.top_edge, 1);
-        for (machines) |m| {
-            if (m.block != index) continue;
-            const x = [2]f64{ cm(m.box.min.x), cm(m.box.max.x) };
-            const y = [2]f64{ -cm(m.box.max.y), -cm(m.box.min.y) };
-            // Only the sides inside the prism: its own edges are drawn.
-            const z = hi[2] + 0.03;
-            for (x) |at| if (at > lo[0] + 0.05 and at < hi[0] - 0.05) line(.{ at, y[0], z }, .{ at, y[1], z });
-            for (y) |at| if (at > lo[1] + 0.05 and at < hi[1] - 0.05) line(.{ x[0], at, z }, .{ x[1], at, z });
-        }
-        c.sgl_end();
     }
+}
+
+/// The floor seen along its flow: `u` from the input side to the output
+/// side, `v` along a block's row of machines. In the view's meters, y north.
+const Frame = struct {
+    /// Whether the flow runs along x (in west or east) or along y.
+    along_x: bool,
+    /// +1 when the flow runs toward +x or +y.
+    sign: f64,
+
+    fn of(in: []const u8) Frame {
+        if (std.mem.eql(u8, in, "east")) return .{ .along_x = true, .sign = -1 };
+        if (std.mem.eql(u8, in, "north")) return .{ .along_x = false, .sign = -1 };
+        if (std.mem.eql(u8, in, "south")) return .{ .along_x = false, .sign = 1 };
+        return .{ .along_x = true, .sign = 1 };
+    }
+
+    /// A view point as `u`, `v`.
+    fn uv(fr: Frame, p: [2]f64) [2]f64 {
+        return if (fr.along_x) .{ fr.sign * p[0], p[1] } else .{ fr.sign * p[1], p[0] };
+    }
+
+    /// `u`, `v` back as a view point.
+    fn point(fr: Frame, u: f64, v: f64) [2]f64 {
+        return if (fr.along_x) .{ fr.sign * u, v } else .{ v, fr.sign * u };
+    }
+
+    /// A box's reach along the flow and along the row.
+    fn spans(fr: Frame, lo: [2]f64, hi: [2]f64) struct { u: [2]f64, v: [2]f64 } {
+        const a = fr.uv(lo);
+        const b = fr.uv(hi);
+        return .{ .u = .{ @min(a[0], b[0]), @max(a[0], b[0]) }, .v = .{ @min(a[1], b[1]), @max(a[1], b[1]) } };
+    }
+};
+
+/// One row of a block's machines, across the flow.
+const Row = struct {
+    machines: []const view.View.MachineBox,
+    /// Where its machines start and end along the flow.
+    u: [2]f64,
+};
+
+/// A block's machines by row, from the input side: machines that start
+/// at the same place along the flow stand in one row.
+fn blockRows(arena: std.mem.Allocator, machines: []const view.View.MachineBox, index: usize, flow: Frame) ![]const Row {
+    var rows: std.ArrayList(Row) = .empty;
+    var members: std.ArrayList(std.ArrayList(view.View.MachineBox)) = .empty;
+    for (machines) |m| {
+        if (m.block != index) continue;
+        const span = flow.spans(.{ cm(m.box.min.x), -cm(m.box.max.y) }, .{ cm(m.box.max.x), -cm(m.box.min.y) });
+        const k = for (rows.items, 0..) |row, k| {
+            if (@abs(row.u[0] - span.u[0]) < 0.5) break k;
+        } else blk: {
+            try rows.append(arena, .{ .machines = &.{}, .u = span.u });
+            try members.append(arena, .empty);
+            break :blk rows.items.len - 1;
+        };
+        rows.items[k].u = .{ @min(rows.items[k].u[0], span.u[0]), @max(rows.items[k].u[1], span.u[1]) };
+        try members.items[k].append(arena, m);
+    }
+    for (rows.items, members.items) |*row, list| row.machines = list.items;
+    std.mem.sort(Row, rows.items, {}, struct {
+        fn less(_: void, a: Row, b: Row) bool {
+            return a.u[0] < b.u[0];
+        }
+    }.less);
+    return rows.items;
+}
+
+/// A block's manifolds, flat on its plate: in each row a line for each
+/// item in, beside its machines on the input side, and a line for each
+/// item out on the output side, with a tap to every machine. A belt from
+/// outside joins its item's line at the block's side; a folded block's
+/// rows share a lane across one end, where fac feeds and collects them.
+fn drawManifolds(laid: view.floor_scene.Floor, b: view.floor_scene.Block, index: usize, rows: []const Row, flow: Frame, cell: f64) void {
+    if (rows.len == 0) return;
+    _ = index;
+    const x0 = @as(f64, @floatFromInt(b.at.x)) * cell;
+    const y0 = @as(f64, @floatFromInt(b.at.y)) * cell;
+    const x1 = x0 + @as(f64, @floatFromInt(b.at.width)) * cell;
+    const y1 = y0 + @as(f64, @floatFromInt(b.at.height)) * cell;
+    const block = flow.spans(.{ x0, -y1 }, .{ x1, -y0 });
+    const row_w = (block.u[1] - block.u[0]) / @as(f64, @floatFromInt(rows.len));
+    // Along the row: where the machines stand, and the shared lane at the
+    // end with more room, for a folded block.
+    var mv: [2]f64 = .{ std.math.inf(f64), -std.math.inf(f64) };
+    for (rows) |row| for (row.machines) |m| {
+        const span = flow.spans(.{ cm(m.box.min.x), -cm(m.box.max.y) }, .{ cm(m.box.max.x), -cm(m.box.min.y) });
+        mv = .{ @min(mv[0], span.v[0]), @max(mv[1], span.v[1]) };
+    };
+    const shared: ?f64 = if (rows.len < 2) null else if (mv[0] - block.v[0] >= block.v[1] - mv[1])
+        (block.v[0] + mv[0]) / 2
+    else
+        (mv[1] + block.v[1]) / 2;
+    const z = 0.2;
+    const half = 0.3;
+    for ([_][]const view.floor_scene.Port{ b.inputs, b.outputs }, 0..) |ports, side| {
+        const into = side == 0;
+        for (ports, 0..) |port, k| {
+            const rgb = view.colorOf(port.item.key);
+            const n: f64 = @floatFromInt(ports.len);
+            const lane = struct {
+                fn at(row: Row, r: usize, into_: bool, k_: usize, n_: f64, start: f64, w: f64) f64 {
+                    const rs = start + @as(f64, @floatFromInt(r)) * w;
+                    const lo = if (into_) rs else row.u[1];
+                    const hi = if (into_) row.u[0] else rs + w;
+                    return lo + (@as(f64, @floatFromInt(k_)) + 0.5) * (hi - lo) / n_;
+                }
+            }.at;
+            // Where the belt meets this side, along the row: its end beside
+            // the block, or the side's middle.
+            const port_v = portV(laid, port.item.key, block, flow, cell, into) orelse (block.v[0] + block.v[1]) / 2;
+            const port_row = if (into) 0 else rows.len - 1;
+            for (rows, 0..) |row, r| {
+                const lu = lane(row, r, into, k, n, block.u[0], row_w);
+                var reach: [2]f64 = .{ std.math.inf(f64), -std.math.inf(f64) };
+                for (row.machines) |m| {
+                    const span = flow.spans(.{ cm(m.box.min.x), -cm(m.box.max.y) }, .{ cm(m.box.max.x), -cm(m.box.min.y) });
+                    const mid = (span.v[0] + span.v[1]) / 2;
+                    reach = .{ @min(reach[0], mid), @max(reach[1], mid) };
+                    // The tap, from the line to the machine's face.
+                    segment(flow.point(lu, mid), flow.point(if (into) row.u[0] else row.u[1], mid), half, z, rgb);
+                }
+                if (r == port_row) reach = .{ @min(reach[0], port_v), @max(reach[1], port_v) };
+                if (shared) |sv| reach = .{ @min(reach[0], sv), @max(reach[1], sv) };
+                segment(flow.point(lu, reach[0]), flow.point(lu, reach[1]), half, z, rgb);
+                if (r == port_row) {
+                    // From the block's side, where the belt ends, to the line.
+                    const edge = if (into) block.u[0] - cell / 2 else block.u[1] + cell / 2;
+                    segment(flow.point(edge, port_v), flow.point(lu, port_v), half, z, rgb);
+                }
+            }
+            if (shared) |sv| {
+                const first = lane(rows[0], 0, into, k, n, block.u[0], row_w);
+                const last = lane(rows[rows.len - 1], rows.len - 1, into, k, n, block.u[0], row_w);
+                segment(flow.point(first, sv), flow.point(last, sv), half, z, rgb);
+            }
+        }
+    }
+}
+
+/// Along the row, where a belt carrying `key` ends beside the block's
+/// input side (`into`) or starts beside its output side, if one does.
+fn portV(laid: view.floor_scene.Floor, key: []const u8, block: anytype, flow: Frame, cell: f64, into: bool) ?f64 {
+    for (laid.belts) |belt| {
+        if (belt.path.len == 0 or !std.mem.eql(u8, belt.item.key, key)) continue;
+        const end = flow.uv(cellMiddle(if (into) belt.path[belt.path.len - 1] else belt.path[0], cell));
+        const beside = if (into) block.u[0] - cell else block.u[1] + cell;
+        if (@abs(end[0] - beside) < 0.5 * cell + 0.01 and end[1] > block.v[0] and end[1] < block.v[1]) return end[1];
+    }
+    return null;
+}
+
+/// A flat belt from `a` to `b`, along x or y, `half` meters to each side.
+fn segment(a: [2]f64, b: [2]f64, half: f64, z: f64, rgb: [3]f32) void {
+    c.sgl_begin_quads();
+    color(rgb, 1);
+    const lx = @min(a[0], b[0]) - half;
+    const hx = @max(a[0], b[0]) + half;
+    const ly = @min(a[1], b[1]) - half;
+    const hy = @max(a[1], b[1]) + half;
+    quad(.{ f(lx), f(ly), f(z) }, .{ f(hx), f(ly), f(z) }, .{ f(hx), f(hy), f(z) }, .{ f(lx), f(hy), f(z) });
+    c.sgl_end();
 }
 
 /// Where two belts cross at right angles, away from either one's ends:

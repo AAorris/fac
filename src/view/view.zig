@@ -1107,7 +1107,9 @@ pub const View = struct {
                         .at = .{ x, -y, if (top > 0) top else 12 },
                         .lead = b.label,
                         .text = if (b.outputs.len > 0) b.outputs[0].item.name else b.recipe.name,
-                        .detail = try arena.print("{s} \u{d7}{d} \u{b7} {s}%", .{ b.machine.name, b.machines, exact(arena, b.clock_percent_fraction) }),
+                        // The clock to a tenth, as a label has room for; the HUD
+                        // gives it exactly when the block is picked.
+                        .detail = try arena.print("{s} \u{d7}{d} \u{b7} {d}%", .{ b.machine.name, b.machines, @round(b.clock_percent * 10) / 10 }),
                         .anchor = .center,
                     });
                 }
