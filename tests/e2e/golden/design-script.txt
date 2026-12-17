@@ -9,20 +9,20 @@ $ fac design rip.design rip 5 --pass 'iron ore' --script s.txt
 exit: 0
 --- stdout
 new design rip.design: each decision is a line in it
-logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
-logged pass iron ore: 110 x 36 m, 5 blocks, 8 belts, 0 crossings; fits your state
+logged goal rip 5: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
+logged pass iron ore: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > in north
-logged in north: 38 x 110 m, 5 blocks, 8 belts, 0 crossings; fits your state
+logged in north: 30 x 82 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > undo
-undid in north: 110 x 36 m, 5 blocks, 8 belts, 0 crossings; fits your state
+undid in north: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > pass iron ore
 unchanged: the design already says so
 > place -60,000 / -212,000
-logged place -60,000 / -212,000: 110 x 36 m, 5 blocks, 8 belts, 0 crossings; fits your state
+logged place -60,000 / -212,000: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > show
 design rip.design: rip 5; pass iron ore; place -60,000 / -212,000
 3 decisions in effect, 5 in the file
-floor: 110 x 36 m, 5 blocks, 8 belts, 0 crossings; fits your state
+floor: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 state: origin none, radius 300 m
 map: 5 nodes in reach within 300 m
 > commit
