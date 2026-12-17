@@ -44,6 +44,8 @@ const App = struct {
     exit_code: u8 = 0,
     depth_pipeline: c.sgl_pipeline = .{},
     overlay_pipeline: c.sgl_pipeline = .{},
+    /// Text at twice the font's size: a block's name and the HUD's title.
+    big_text: c.sdtx_context = .{},
     /// The mouse: which button is down, where it went down, and whether it
     /// moved far enough to be a drag rather than a click.
     button: ?c.sapp_mousebutton = null,
@@ -243,8 +245,9 @@ fn onInit() callconv(.c) void {
     c.sg_setup(&.{ .environment = c.sglue_environment(), .logger = .{ .func = c.slog_func } });
     c.sgl_setup(&.{ .max_vertices = 1 << 20, .max_commands = 1 << 14, .logger = .{ .func = c.slog_func } });
     var text: c.sdtx_desc_t = .{ .logger = .{ .func = c.slog_func } };
-    text.fonts[0] = c.sdtx_font_cpc();
+    text.fonts[0] = font();
     c.sdtx_setup(&text);
+    app.big_text = c.sdtx_make_context(&.{ .char_buf_size = 1 << 14 });
     var depth: c.sg_pipeline_desc = .{};
     depth.depth.write_enabled = true;
     depth.depth.compare = c.SG_COMPAREFUNC_LESS_EQUAL;
@@ -346,12 +349,44 @@ fn shoot(arena: std.mem.Allocator, path: []const u8) !void {
 // Drawing. Everything is in meters, x east, y north, z up
 // (`view.camera`); sokol_gl does the matrices.
 
-const background = [3]f32{ 0.07, 0.08, 0.10 };
+/// fac-view's palette, from its mockup: a dark, flat ground, blocks in
+/// greys lit from above (the top lightest, the south and east sides
+/// darker), color kept for belts and resources, and one accent.
+const palette = struct {
+    const background = rgb(0x121519);
+    const slab = rgb(0x15191E);
+    const slab_edge = rgb(0x2A2F36);
+    const grid = rgb(0x1F242B);
+    const footprint = rgb(0x1A1E24);
+    const footprint_edge = rgb(0x3A424D);
+    const top = rgb(0x2A313A);
+    const south = rgb(0x20262E);
+    const east = rgb(0x181D23);
+    const north = rgb(0x252B33);
+    const west = rgb(0x1C2128);
+    const top_edge = rgb(0x5A636F);
+    const side_edge = rgb(0x4A525E);
+    const accent = rgb(0xE5B567);
+    const text = rgb(0xE5E8EC);
+    const body = rgb(0xC9CED6);
+    const detail = rgb(0x9AA1AB);
+    const muted = rgb(0x8A919C);
+    const chip_edge = rgb(0x2A2F36);
+    const accent_edge = rgb(0x5A4A2A);
+    const map_major = rgb(0x2A2F36);
+    const map_minor = rgb(0x1E232A);
+    const dimmed = rgb(0x353B44);
+
+    fn rgb(hex: u24) [3]f32 {
+        return view.rgbOf(hex);
+    }
+};
 
 fn draw(arena: std.mem.Allocator) void {
     const v = &app.s.view;
     var pass: c.sg_pass = .{ .swapchain = c.sglue_swapchain() };
-    pass.action.colors[0] = .{ .load_action = c.SG_LOADACTION_CLEAR, .clear_value = .{ .r = background[0], .g = background[1], .b = background[2], .a = 1 } };
+    const bg = palette.background;
+    pass.action.colors[0] = .{ .load_action = c.SG_LOADACTION_CLEAR, .clear_value = .{ .r = bg[0], .g = bg[1], .b = bg[2], .a = 1 } };
     c.sg_begin_pass(&pass);
 
     const w: f32 = @floatFromInt(v.width);
@@ -375,7 +410,8 @@ fn draw(arena: std.mem.Allocator) void {
         .map => drawMap(v, arena),
         .floor => drawFloor(v, arena),
     }
-    c.sgl_draw();
+    // One sgl_draw a frame, in drawText: sokol_gl uploads its vertices at
+    // the first draw of a frame, so a second would miss the overlay's.
     drawText(v, arena);
 }
 
@@ -389,6 +425,23 @@ fn color(rgb: [3]f32, scale: f32) void {
 
 /// A box from `lo` to `hi`, its six faces shaded by which way they face.
 fn box(lo: view.Vec3, hi: view.Vec3, rgb: [3]f32) void {
+    prism(lo, hi, .{
+        .top = rgb,
+        .south = scaled(rgb, 0.77),
+        .north = scaled(rgb, 0.85),
+        .east = scaled(rgb, 0.58),
+        .west = scaled(rgb, 0.66),
+    });
+}
+
+fn scaled(rgb: [3]f32, k: f32) [3]f32 {
+    return .{ rgb[0] * k, rgb[1] * k, rgb[2] * k };
+}
+
+const Faces = struct { top: [3]f32, south: [3]f32, north: [3]f32, east: [3]f32, west: [3]f32 };
+
+/// A box from `lo` to `hi`, each face its own flat color.
+fn prism(lo: view.Vec3, hi: view.Vec3, faces: Faces) void {
     const x0 = f(lo[0]);
     const y0 = f(lo[1]);
     const z0 = f(lo[2]);
@@ -396,15 +449,44 @@ fn box(lo: view.Vec3, hi: view.Vec3, rgb: [3]f32) void {
     const y1 = f(hi[1]);
     const z1 = f(hi[2]);
     c.sgl_begin_quads();
-    color(rgb, 1.0); // top
+    color(faces.top, 1);
     quad(.{ x0, y0, z1 }, .{ x1, y0, z1 }, .{ x1, y1, z1 }, .{ x0, y1, z1 });
-    color(rgb, 0.8); // south and north
+    color(faces.south, 1);
     quad(.{ x0, y0, z0 }, .{ x1, y0, z0 }, .{ x1, y0, z1 }, .{ x0, y0, z1 });
+    color(faces.north, 1);
     quad(.{ x0, y1, z0 }, .{ x1, y1, z0 }, .{ x1, y1, z1 }, .{ x0, y1, z1 });
-    color(rgb, 0.62); // west and east
+    color(faces.west, 1);
     quad(.{ x0, y0, z0 }, .{ x0, y1, z0 }, .{ x0, y1, z1 }, .{ x0, y0, z1 });
+    color(faces.east, 1);
     quad(.{ x1, y0, z0 }, .{ x1, y1, z0 }, .{ x1, y1, z1 }, .{ x1, y0, z1 });
     c.sgl_end();
+}
+
+/// The edges of a box from `lo` to `hi`, a hair outside its faces so the
+/// depth test keeps them: the top's in `top`, the rest in `sides`.
+fn edges(lo: view.Vec3, hi: view.Vec3, top: [3]f32, sides: [3]f32) void {
+    const e = 0.03;
+    const x0 = lo[0] - e;
+    const y0 = lo[1] - e;
+    const z0 = lo[2];
+    const x1 = hi[0] + e;
+    const y1 = hi[1] + e;
+    const z1 = hi[2] + e;
+    c.sgl_begin_lines();
+    color(sides, 1);
+    for ([_][2]f64{ .{ x0, y0 }, .{ x1, y0 }, .{ x1, y1 }, .{ x0, y1 } }) |p| line(.{ p[0], p[1], z0 }, .{ p[0], p[1], z1 });
+    rect(x0, y0, x1, y1, z0);
+    color(top, 1);
+    rect(x0, y0, x1, y1, z1);
+    c.sgl_end();
+}
+
+/// A rectangle's outline at height `z`, inside a `sgl_begin_lines`.
+fn rect(x0: f64, y0: f64, x1: f64, y1: f64, z: f64) void {
+    line(.{ x0, y0, z }, .{ x1, y0, z });
+    line(.{ x1, y0, z }, .{ x1, y1, z });
+    line(.{ x1, y1, z }, .{ x0, y1, z });
+    line(.{ x0, y1, z }, .{ x0, y0, z });
 }
 
 fn quad(a: [3]f32, b: [3]f32, d: [3]f32, e: [3]f32) void {
@@ -440,14 +522,14 @@ fn drawMap(v: *view.View, arena: std.mem.Allocator) void {
         }
     }
     c.sgl_begin_quads();
-    c.sgl_c3f(0.11, 0.13, 0.15);
+    color(palette.slab, 1);
     quad(.{ f(lo[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(hi[1]), -0.5 }, .{ f(lo[0]), f(hi[1]), -0.5 });
     c.sgl_end();
-    grid(lo, hi, 1000, 0, .{ 0.26, 0.29, 0.33 });
-    if (v.camera.now.distance < 2500) grid(lo, hi, 100, 0, .{ 0.17, 0.19, 0.22 });
+    if (v.camera.now.distance < 2500) grid(lo, hi, 100, 0, palette.map_minor);
+    grid(lo, hi, 1000, 0.1, palette.map_major);
 
     // Each node a column, its height by purity, its color by resource;
-    // with an origin set, those out of reach dimmed.
+    // with an origin set, those out of reach grey.
     const any_origin = v.origin != null;
     const half: f64 = @max(6, v.camera.now.distance / 250);
     for (nodes, v.in_reach) |node, in| {
@@ -457,23 +539,25 @@ fn drawMap(v: *view.View, arena: std.mem.Allocator) void {
             .normal => 50,
             .pure => 100,
         }) * @max(1, v.camera.now.distance / 2500);
-        const rgb = view.colorOf(v.data.items[node.resource].key);
-        const scale: f32 = if (!any_origin or in) 1 else 0.35;
-        box(.{ p[0] - half, p[1] - half, 0 }, .{ p[0] + half, p[1] + half, tall }, .{ rgb[0] * scale, rgb[1] * scale, rgb[2] * scale });
+        const rgb = if (!any_origin or in) view.colorOf(v.data.items[node.resource].key) else palette.dimmed;
+        box(.{ p[0] - half, p[1] - half, 0 }, .{ p[0] + half, p[1] + half, tall }, rgb);
     }
 
     if (v.origin) |o| {
         const center = view.camera.toRender(o.x, o.y, 0);
         const r = @as(f64, @floatFromInt(v.radius_cm)) / 100;
-        c.sgl_begin_line_strip();
-        c.sgl_c3f(1, 0.85, 0.3);
-        for (0..129) |k| {
-            const a = @as(f64, @floatFromInt(k)) / 128 * std.math.tau;
-            c.sgl_v3f(f(center[0] + @cos(a) * r), f(center[1] + @sin(a) * r), 1);
+        // The reach, dashed as the mockup draws it.
+        c.sgl_begin_lines();
+        color(palette.accent, 1);
+        const dashes = 96;
+        for (0..dashes) |k| {
+            const a0 = @as(f64, @floatFromInt(k)) / dashes * std.math.tau;
+            const a1 = (@as(f64, @floatFromInt(k)) + 0.55) / dashes * std.math.tau;
+            line(.{ center[0] + @cos(a0) * r, center[1] + @sin(a0) * r, 1 }, .{ center[0] + @cos(a1) * r, center[1] + @sin(a1) * r, 1 });
         }
         c.sgl_end();
         const pin = @max(4, v.camera.now.distance / 400);
-        box(.{ center[0] - pin, center[1] - pin, 0 }, .{ center[0] + pin, center[1] + pin, pin * 12 }, .{ 1, 0.85, 0.3 });
+        box(.{ center[0] - pin, center[1] - pin, 0 }, .{ center[0] + pin, center[1] + pin, pin * 12 }, palette.accent);
     }
     if (v.factory) |g| drawFactory(v, g, arena);
     if (v.scout) |sc| drawScout(v, sc);
@@ -494,7 +578,7 @@ fn drawScout(v: *view.View, sc: view.scout_scene.Scout) void {
         .none => if (last_place) |at| box(.{ at[0] - unit * 2.5, -at[1] - unit * 2.5, 0 }, .{ at[0] + unit * 2.5, -at[1] + unit * 2.5, unit * 8 }, .{ 0.8, 0.25, 0.2 }),
         else => {},
     };
-    const gold = [3]f32{ 1, 0.8, 0.25 };
+    const gold = palette.accent;
     const green = [3]f32{ 0.4, 1, 0.5 };
     // Beaten first, so standing lines draw over them.
     for (sc.candidates, sc.status) |cand, status| {
@@ -634,120 +718,355 @@ fn drawLine(g: view.ghost.Ghost, l: view.ghost.Line, unit: f64, half: f64, tall:
     }
 }
 
+/// A floor cell's middle, in meters, in the drawing frame (y north).
+fn cellMiddle(at: view.floor_scene.Cell, cell: f64) [2]f64 {
+    return .{ (@as(f64, @floatFromInt(at.x)) + 0.5) * cell, -(@as(f64, @floatFromInt(at.y)) + 0.5) * cell };
+}
+
 fn drawFloor(v: *view.View, arena: std.mem.Allocator) void {
     const laid = v.laidFloor() orelse return;
     const cell: f64 = @floatFromInt(laid.cell_m);
     const fw = @as(f64, @floatFromInt(laid.width)) * cell;
     const fh = @as(f64, @floatFromInt(laid.height)) * cell;
-    // The floor: y south in fac's floor, y north here.
+    // The floor, its edge, and an 8 m grid: y south in fac's floor, y
+    // north here.
     c.sgl_begin_quads();
-    c.sgl_c3f(0.2, 0.22, 0.25);
+    color(palette.slab, 1);
     quad(.{ 0, 0, 0 }, .{ f(fw), 0, 0 }, .{ f(fw), f(-fh), 0 }, .{ 0, f(-fh), 0 });
     c.sgl_end();
-    grid(.{ 0, -fh }, .{ fw, 0 }, 8, 0.02, .{ 0.32, 0.35, 0.39 });
+    grid(.{ 0, -fh }, .{ fw, 0 }, 8, 0.01, palette.grid);
+    c.sgl_begin_lines();
+    color(palette.slab_edge, 1);
+    rect(0, -fh, fw, 0, 0.02);
+    c.sgl_end();
 
-    // Blocks: a low slab each, then its machines as fac placed them.
+    // Belts first, flat on the floor and under the blocks: a ribbon 0.8 m
+    // wide through the cells where each turns, colored by item; loops and
+    // byproducts ride a little higher so they read apart.
+    for (laid.belts) |belt| {
+        const rgb = view.colorOf(belt.item.key);
+        const z: f64 = if (belt.loop) 1.2 else if (belt.byproduct) 0.8 else 0.2;
+        const shade: f32 = if (belt.overflow) 0.55 else 1;
+        c.sgl_begin_quads();
+        color(rgb, shade);
+        if (belt.path.len >= 2) for (belt.path[0 .. belt.path.len - 1], belt.path[1..]) |a, b| {
+            const pa = cellMiddle(a, cell);
+            const pb = cellMiddle(b, cell);
+            const lx = @min(pa[0], pb[0]) - 0.4;
+            const hx = @max(pa[0], pb[0]) + 0.4;
+            const ly = @min(pa[1], pb[1]) - 0.4;
+            const hy = @max(pa[1], pb[1]) + 0.4;
+            quad(.{ f(lx), f(ly), f(z) }, .{ f(hx), f(ly), f(z) }, .{ f(hx), f(hy), f(z) }, .{ f(lx), f(hy), f(z) });
+        };
+        c.sgl_end();
+    }
+    for (crossings(arena, laid.belts) catch &.{}) |at| ring(cellMiddle(at, cell), 2.4, 0.3, 1.5, palette.accent);
+
+    // Each block: its footprint, a dark plate with a lit edge, then its
+    // machines as one prism inset on it, the top lit and the south and
+    // east sides darker, with a line on top between machines.
     for (laid.blocks) |b| {
         const x0 = @as(f64, @floatFromInt(b.at.x)) * cell;
         const y0 = @as(f64, @floatFromInt(b.at.y)) * cell;
         const x1 = x0 + @as(f64, @floatFromInt(b.at.width)) * cell;
         const y1 = y0 + @as(f64, @floatFromInt(b.at.height)) * cell;
-        const rgb = view.colorOf(b.machine.key);
-        box(.{ x0, -y1, 0 }, .{ x1, -y0, 0.15 }, .{ rgb[0] * 0.4, rgb[1] * 0.4, rgb[2] * 0.4 });
-    }
-    const machines = v.machineBoxes(arena) catch &.{};
-    for (machines) |m| {
-        const rgb = view.colorOf(laid.blocks[m.block].machine.key);
-        const lo = m.box.min;
-        const hi = m.box.max;
-        box(.{ cm(lo.x), -cm(hi.y), 0.15 }, .{ cm(hi.x), -cm(lo.y), cm(hi.z) }, rgb);
-    }
-
-    // Belts: a flat ribbon a meter wide through the cells where each turns,
-    // colored by item; loops ride higher so they read apart.
-    for (laid.belts) |belt| {
-        const rgb = view.colorOf(belt.item.key);
-        const z: f64 = if (belt.loop) 1.2 else if (belt.byproduct) 0.8 else 0.5;
-        const shade: f32 = if (belt.overflow) 0.55 else 1;
         c.sgl_begin_quads();
-        color(rgb, shade);
-        if (belt.path.len >= 2) for (belt.path[0 .. belt.path.len - 1], belt.path[1..]) |a, b| {
-            const ax = (@as(f64, @floatFromInt(a.x)) + 0.5) * cell;
-            const ay = -(@as(f64, @floatFromInt(a.y)) + 0.5) * cell;
-            const bx = (@as(f64, @floatFromInt(b.x)) + 0.5) * cell;
-            const by = -(@as(f64, @floatFromInt(b.y)) + 0.5) * cell;
-            const lx = @min(ax, bx) - 0.5;
-            const hx = @max(ax, bx) + 0.5;
-            const ly = @min(ay, by) - 0.5;
-            const hy = @max(ay, by) + 0.5;
-            quad(.{ f(lx), f(ly), f(z) }, .{ f(hx), f(ly), f(z) }, .{ f(hx), f(hy), f(z) }, .{ f(lx), f(hy), f(z) });
-        };
+        color(palette.footprint, 1);
+        quad(.{ f(x0), f(-y1), 0.05 }, .{ f(x1), f(-y1), 0.05 }, .{ f(x1), f(-y0), 0.05 }, .{ f(x0), f(-y0), 0.05 });
+        c.sgl_end();
+        c.sgl_begin_lines();
+        color(palette.footprint_edge, 1);
+        rect(x0, -y1, x1, -y0, 0.06);
         c.sgl_end();
     }
+    const machines = v.machineBoxes(arena) catch &.{};
+    for (0..laid.blocks.len) |index| {
+        var lo: view.Vec3 = .{ std.math.inf(f64), std.math.inf(f64), 0.15 };
+        var hi: view.Vec3 = .{ -std.math.inf(f64), -std.math.inf(f64), 0 };
+        for (machines) |m| {
+            if (m.block != index) continue;
+            lo = .{ @min(lo[0], cm(m.box.min.x)), @min(lo[1], -cm(m.box.max.y)), lo[2] };
+            hi = .{ @max(hi[0], cm(m.box.max.x)), @max(hi[1], -cm(m.box.min.y)), @max(hi[2], cm(m.box.max.z)) };
+        }
+        if (hi[2] <= lo[2]) continue;
+        prism(lo, hi, .{ .top = palette.top, .south = palette.south, .north = palette.north, .east = palette.east, .west = palette.west });
+        edges(lo, hi, palette.top_edge, palette.side_edge);
+        c.sgl_begin_lines();
+        color(palette.top_edge, 1);
+        for (machines) |m| {
+            if (m.block != index) continue;
+            const x = [2]f64{ cm(m.box.min.x), cm(m.box.max.x) };
+            const y = [2]f64{ -cm(m.box.max.y), -cm(m.box.min.y) };
+            // Only the sides inside the prism: its own edges are drawn.
+            const z = hi[2] + 0.03;
+            for (x) |at| if (at > lo[0] + 0.05 and at < hi[0] - 0.05) line(.{ at, y[0], z }, .{ at, y[1], z });
+            for (y) |at| if (at > lo[1] + 0.05 and at < hi[1] - 0.05) line(.{ x[0], at, z }, .{ x[1], at, z });
+        }
+        c.sgl_end();
+    }
+}
 
-    // Terminals: a post at each edge cell a belt starts or ends at.
-    for ([_][]const view.floor_scene.Terminal{ laid.inputs, laid.outputs }, 0..) |list, side| {
-        for (list) |t| {
-            const at = t.at orelse continue;
-            const x = (@as(f64, @floatFromInt(at.x)) + 0.5) * cell;
-            const y = -(@as(f64, @floatFromInt(at.y)) + 0.5) * cell;
-            const rgb = view.colorOf(t.item.key);
-            const tall: f64 = if (side == 0) 3 else 5;
-            box(.{ x - 0.8, y - 0.8, 0 }, .{ x + 0.8, y + 0.8, tall }, rgb);
+/// Where two belts cross at right angles, away from either one's ends:
+/// the cells the floor's crossings are in, to mark.
+fn crossings(arena: std.mem.Allocator, belts: []const view.floor_scene.Belt) ![]const view.floor_scene.Cell {
+    var out: std.ArrayList(view.floor_scene.Cell) = .empty;
+    for (belts, 0..) |a, i| {
+        for (belts[i + 1 ..]) |b| {
+            if (a.path.len < 2 or b.path.len < 2) continue;
+            for (a.path[0 .. a.path.len - 1], a.path[1..]) |a0, a1| {
+                for (b.path[0 .. b.path.len - 1], b.path[1..]) |b0, b1| {
+                    const at = (crossing(a0, a1, b0, b1) orelse crossing(b0, b1, a0, a1)) orelse continue;
+                    for (out.items) |seen| {
+                        if (seen.x == at.x and seen.y == at.y) break;
+                    } else try out.append(arena, at);
+                }
+            }
         }
     }
+    return out.items;
+}
+
+/// Where a run along x from `h0` to `h1` crosses a run along y from `v0`
+/// to `v1`, inside both and not at either's end.
+fn crossing(h0: view.floor_scene.Cell, h1: view.floor_scene.Cell, v0: view.floor_scene.Cell, v1: view.floor_scene.Cell) ?view.floor_scene.Cell {
+    if (h0.y != h1.y or v0.x != v1.x or h0.x == h1.x or v0.y == v1.y) return null;
+    const x = v0.x;
+    const y = h0.y;
+    if (x <= @min(h0.x, h1.x) or x >= @max(h0.x, h1.x)) return null;
+    if (y <= @min(v0.y, v1.y) or y >= @max(v0.y, v1.y)) return null;
+    return .{ .x = x, .y = y };
+}
+
+/// A flat ring around `at`, `r` meters out and `width` wide, at height `z`.
+fn ring(at: [2]f64, r: f64, width: f64, z: f64, rgb: [3]f32) void {
+    c.sgl_begin_quads();
+    color(rgb, 1);
+    const n = 32;
+    for (0..n) |k| {
+        const a0 = @as(f64, @floatFromInt(k)) / n * std.math.tau;
+        const a1 = @as(f64, @floatFromInt(k + 1)) / n * std.math.tau;
+        const r0 = r - width / 2;
+        const r1 = r + width / 2;
+        quad(
+            .{ f(at[0] + @cos(a0) * r0), f(at[1] + @sin(a0) * r0), f(z) },
+            .{ f(at[0] + @cos(a0) * r1), f(at[1] + @sin(a0) * r1), f(z) },
+            .{ f(at[0] + @cos(a1) * r1), f(at[1] + @sin(a1) * r1), f(z) },
+            .{ f(at[0] + @cos(a1) * r0), f(at[1] + @sin(a1) * r0), f(z) },
+        );
+    }
+    c.sgl_end();
 }
 
 fn cm(x: i64) f64 {
     return @as(f64, @floatFromInt(x)) / 100;
 }
 
-/// The HUD, top left, and labels beside what they name. sokol_debugtext
-/// works in character cells of 8 pixels, scaled by its canvas.
+// Text. sokol_debugtext works in character cells of 8 pixels, scaled by
+// its canvas: the default context draws at 8 pixels, `app.big_text` at
+// `title_scale` times that, for names.
+const title_scale = 1.5;
+
+/// The font: the CPC's, with the few signs fac-view writes that it lacks
+/// put where Latin-1 has them, so `printText` can map them.
+fn font() c.sdtx_font_desc_t {
+    const Font = struct {
+        var data: [2048]u8 = undefined;
+    };
+    const cpc = c.sdtx_font_cpc();
+    const from: [*]const u8 = @ptrCast(cpc.data.ptr.?);
+    @memcpy(&Font.data, from[0..2048]);
+    for ([_]struct { u8, [8]u8 }{
+        .{ 0xB7, .{ 0, 0, 0, 0x18, 0x18, 0, 0, 0 } }, // middle dot
+        .{ 0xD7, .{ 0, 0, 0x66, 0x3C, 0x18, 0x3C, 0x66, 0 } }, // multiplication sign
+        .{ 0xB0, .{ 0x38, 0x6C, 0x38, 0, 0, 0, 0, 0 } }, // degree sign
+    }) |glyph| @memcpy(Font.data[@as(usize, glyph[0]) * 8 ..][0..8], &glyph[1]);
+    return .{ .data = .{ .ptr = &Font.data, .size = Font.data.len }, .first_char = 0, .last_char = 255 };
+}
+
+/// `text`, UTF-8, as the font's bytes: the signs it has where it has
+/// them, a minus as a hyphen, and anything else as a question mark.
+fn fontBytes(arena: std.mem.Allocator, text: []const u8) [:0]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    const view_utf8 = std.unicode.Utf8View.init(text) catch return arena.dupeSentinel(u8, text, 0) catch "";
+    var it = view_utf8.iterator();
+    while (it.nextCodepoint()) |cp| {
+        const byte: u8 = switch (cp) {
+            0x20...0x7E, 0xB0, 0xB7, 0xD7 => @intCast(cp),
+            0x2212, 0x2013, 0x2014 => '-',
+            else => '?',
+        };
+        out.append(arena, byte) catch return "";
+    }
+    return out.toOwnedSliceSentinel(arena, 0) catch "";
+}
+
+/// Writes `text` with its left end at pixel `x`, its top at pixel `y`, in
+/// the current context at `scale` (1 for 8 pixels, 2 for 16).
+fn textAt(arena: std.mem.Allocator, text: []const u8, x: f64, y: f64, scale: f64, rgb: [3]f32) void {
+    const cellpx = 8 * scale;
+    c.sdtx_pos(@floatCast(x / cellpx), @floatCast(y / cellpx));
+    c.sdtx_color3f(rgb[0], rgb[1], rgb[2]);
+    c.sdtx_puts(fontBytes(arena, text).ptr);
+}
+
+/// How wide `text` draws, in pixels, at `scale`.
+fn textWidth(text: []const u8, scale: f64) f64 {
+    const n = std.unicode.utf8CountCodepoints(text) catch text.len;
+    return @as(f64, @floatFromInt(n)) * 8 * scale;
+}
+
+/// A rectangle in pixels on the overlay, filled or outlined.
+fn pixelRect(x: f64, y: f64, w: f64, h: f64, rgb: [3]f32, alpha: f32, filled: bool) void {
+    if (filled) {
+        c.sgl_begin_quads();
+        c.sgl_c4f(rgb[0], rgb[1], rgb[2], alpha);
+        quad(.{ f(x), f(y), 0 }, .{ f(x + w), f(y), 0 }, .{ f(x + w), f(y + h), 0 }, .{ f(x), f(y + h), 0 });
+    } else {
+        c.sgl_begin_lines();
+        c.sgl_c4f(rgb[0], rgb[1], rgb[2], alpha);
+        const x0 = x + 0.5;
+        const y0 = y + 0.5;
+        rect(x0, y0, x0 + w - 1, y0 + h - 1, 0);
+    }
+    c.sgl_end();
+}
+
+/// The HUD, top left: its first line the title, in the accent; then the
+/// rest, the keys dimmer. On a floor, what it holds as
+/// chips along the bottom and the camera under them, as the mockup has.
+/// Labels sit beside what they name.
 fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     const w: f32 = @floatFromInt(v.width);
     const h: f32 = @floatFromInt(v.height);
     const lines = app.s.hud(arena) catch &.{};
+    const laid = if (v.scene == .floor) v.laidFloor() else null;
 
-    // A dark panel behind the HUD.
-    var longest: usize = 0;
-    for (lines) |l| longest = @max(longest, l.len);
     c.sgl_defaults();
     c.sgl_load_pipeline(app.overlay_pipeline);
     c.sgl_matrix_mode_projection();
     c.sgl_ortho(0, w, h, 0, -1, 1);
-    c.sgl_begin_quads();
-    c.sgl_c4f(0, 0, 0, 0.6);
-    const pw: f32 = @floatFromInt(longest * 8 + 16);
-    const ph: f32 = @floatFromInt(lines.len * 12 + 12);
-    quad(.{ 0, 0, 0 }, .{ pw, 0, 0 }, .{ pw, ph, 0 }, .{ 0, ph, 0 });
-    c.sgl_end();
-    c.sgl_draw();
 
+    c.sdtx_set_context(app.big_text);
+    c.sdtx_canvas(w / title_scale, h / title_scale);
+    c.sdtx_set_context(c.sdtx_default_context());
     c.sdtx_canvas(w, h);
-    c.sdtx_color3f(0.92, 0.94, 0.96);
-    for (lines, 0..) |l, k| {
-        c.sdtx_pos(1, 1 + @as(f32, @floatFromInt(k)) * 1.5);
-        printText(arena, l);
+
+    // The lines the chips say again are left out of the HUD.
+    const stats = if (laid) |l| std.fmt.allocPrint(arena, "{d} x {d} m, ", .{ l.width * l.cell_m, l.height * l.cell_m }) catch "" else "";
+    var hud_lines: std.ArrayList([]const u8) = .empty;
+    for (lines) |l| {
+        if (stats.len > 0 and std.mem.startsWith(u8, l, stats)) continue;
+        hud_lines.append(arena, l) catch {}; // a line short of memory is a line not shown
     }
 
+    // A faint panel behind the HUD, so it reads over the map.
+    var widest: f64 = 0;
+    for (hud_lines.items) |l| widest = @max(widest, textWidth(l, 1));
+    const pad = 12.0;
+    const title_h = 15.0;
+    const line_h = 13.0;
+    const panel_h = pad * 2 + title_h + @as(f64, @floatFromInt(hud_lines.items.len -| 1)) * line_h;
+    if (hud_lines.items.len > 0) pixelRect(0, 0, widest + pad * 2, panel_h, palette.background, 0.82, true);
+
+    for (hud_lines.items, 0..) |l, k| {
+        if (k == 0) {
+            textAt(arena, l, pad, pad, 1, palette.accent);
+            continue;
+        }
+        const keys = std.mem.indexOf(u8, l, "drag ") != null or std.mem.startsWith(u8, l, "Click a block");
+        textAt(arena, l, pad, pad + title_h + @as(f64, @floatFromInt(k - 1)) * line_h, 1, if (keys) palette.muted else palette.body);
+    }
+
+    if (laid) |l| drawChips(v, arena, l, w, h);
+
+    // Labels: a block's on its top, a port's beside it.
     const labels = v.labels(arena) catch &.{};
-    c.sdtx_color3f(1, 0.9, 0.55);
     for (labels) |label| {
         const p = v.camera.project(label.at, w, h) orelse continue;
         if (p[0] < 0 or p[1] < 0 or p[0] > w or p[1] > h) continue;
-        // Pulled back left when it would run off the right edge.
-        const text_w: f64 = @floatFromInt(label.text.len * 8);
-        const x = @max(0, @min(p[0], @as(f64, w) - text_w));
-        c.sdtx_pos(@floatCast(x / 8), @floatCast(p[1] / 8));
-        printText(arena, label.text);
+        drawLabel(arena, v.scene, label, p, w);
     }
-    c.sdtx_draw();
+
+    c.sgl_draw();
+    c.sdtx_context_draw(c.sdtx_default_context());
+    c.sdtx_context_draw(app.big_text);
 }
 
-fn printText(arena: std.mem.Allocator, text: []const u8) void {
-    const z = arena.dupeSentinel(u8, text, 0) catch return;
-    c.sdtx_puts(z.ptr);
+/// One label at pixel `p`: on the floor a block's letter in the accent and
+/// its name at twice the size over what makes it, or a port's swatch with
+/// its way and its flow beside it; on the map one line.
+fn drawLabel(arena: std.mem.Allocator, scene: view.Scene, label: view.View.Label, p: [2]f64, w: f32) void {
+    if (scene == .map) {
+        // Pulled back left when it would run off the right edge.
+        const x = @max(0, @min(p[0], @as(f64, w) - textWidth(label.text, 1)));
+        textAt(arena, label.text, x, p[1], 1, palette.body);
+        return;
+    }
+    if (label.lead.len > 0) {
+        // A block: two lines centered on its top.
+        const title_w = textWidth(label.lead, title_scale) + textWidth(label.text, title_scale);
+        const x = p[0] - title_w / 2;
+        const y = p[1] - 8 * title_scale - 2;
+        c.sdtx_set_context(app.big_text);
+        textAt(arena, label.lead, x, y, title_scale, palette.accent);
+        textAt(arena, label.text, x + textWidth(label.lead, title_scale), y, title_scale, palette.text);
+        c.sdtx_set_context(c.sdtx_default_context());
+        textAt(arena, label.detail, p[0] - textWidth(label.detail, 1) / 2, p[1] + 3, 1, palette.detail);
+        return;
+    }
+    // A port: a swatch at it, its way above its flow beside it.
+    const swatch = 10.0;
+    pixelRect(p[0] - swatch / 2, p[1] - swatch / 2, swatch, swatch, if (label.item.len > 0) view.colorOf(label.item) else palette.body, 1, true);
+    const gap = 10.0;
+    const wide = @max(textWidth(label.heading, 1), textWidth(label.text, 1));
+    const beside = switch (label.anchor) {
+        .start => p[0] + swatch / 2 + gap,
+        .end => p[0] - swatch / 2 - gap - wide,
+        .center => p[0] - wide / 2,
+    };
+    // Kept on the screen when the port is near its edge.
+    const x = std.math.clamp(beside, 4, @max(4, @as(f64, w) - wide - 4));
+    const y = if (label.anchor == .center) p[1] + swatch else p[1] - 11;
+    const align_right = label.anchor == .end;
+    textAt(arena, label.heading, if (align_right) x + wide - textWidth(label.heading, 1) else x, y, 1, palette.muted);
+    textAt(arena, label.text, if (align_right) x + wide - textWidth(label.text, 1) else x, y + 12, 1, palette.body);
+}
+
+/// Along the bottom of a floor: what it holds as chips, a crossing in the
+/// accent, and under them how the camera looks.
+fn drawChips(v: *view.View, arena: std.mem.Allocator, laid: view.floor_scene.Floor, w: f32, h: f32) void {
+    _ = w;
+    var byproducts: usize = 0;
+    for (laid.belts) |belt| byproducts += @intFromBool(belt.byproduct);
+    const Chip = struct { text: []const u8, rgb: [3]f32, edge: [3]f32 };
+    const plural = struct {
+        fn s(n: anytype) []const u8 {
+            return if (n == 1) "" else "s";
+        }
+    }.s;
+    const chips = [_]Chip{
+        .{ .text = std.fmt.allocPrint(arena, "{d} block{s}", .{ laid.blocks.len, plural(laid.blocks.len) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
+        .{ .text = std.fmt.allocPrint(arena, "{d} belt{s}", .{ laid.belts.len, plural(laid.belts.len) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
+        .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s}", .{ laid.crossings, plural(laid.crossings) }) catch "", .rgb = if (laid.crossings > 0) palette.accent else palette.body, .edge = if (laid.crossings > 0) palette.accent_edge else palette.chip_edge },
+        .{ .text = std.fmt.allocPrint(arena, "{d} foundation{s}", .{ laid.foundations, plural(laid.foundations) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
+        .{ .text = if (byproducts == 0) "byproducts: none" else std.fmt.allocPrint(arena, "byproducts: {d} belt{s}", .{ byproducts, plural(byproducts) }) catch "", .rgb = palette.muted, .edge = palette.chip_edge },
+        .{ .text = if (laid.fits) "fits" else "does not fit", .rgb = if (laid.fits) palette.muted else palette.accent, .edge = if (laid.fits) palette.chip_edge else palette.accent_edge },
+    };
+    const caption_y = @as(f64, h) - 22;
+    const chip_h = 20.0;
+    const chip_y = caption_y - chip_h - 10;
+    var x: f64 = 12;
+    for (chips) |chip| {
+        const cw = textWidth(chip.text, 1) + 16;
+        pixelRect(x, chip_y, cw, chip_h, chip.edge, 1, false);
+        textAt(arena, chip.text, x + 8, chip_y + 6, 1, chip.rgb);
+        x += cw + 8;
+    }
+    const cam = v.camera.now;
+    const caption = std.fmt.allocPrint(arena, "{d} \u{d7} {d} m \u{b7} {d} m grid \u{b7} {s}, yaw {d:.0}\u{b0}, pitch {d:.1}\u{b0}", .{
+        laid.width * laid.cell_m, laid.height * laid.cell_m, 8, if (cam.ortho) "orthographic" else "perspective", cam.yaw, cam.pitch,
+    }) catch "";
+    textAt(arena, caption, 12, caption_y, 1, palette.muted);
 }
 
 // Input: every event becomes a command, the same a script would give.
