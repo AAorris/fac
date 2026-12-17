@@ -35,6 +35,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const floor = @import("floor.zig");
+const straighten = @import("straighten.zig");
 
 const Graph = floor.Graph;
 const Floor = floor.Floor;
@@ -52,8 +53,9 @@ const seed = 0xF100_0FAC;
 
 /// Lays `graph` out as `options.pack` says: in columns with `floor.lay`,
 /// or packed. Packed, it tries each fill of `targets` (or the one asked
-/// for) and keeps the fittest floor, then the fewest crossings. Where no
-/// packed floor routes, the floor is laid in columns.
+/// for) and keeps the fittest floor, then the fewest crossings, and
+/// straightens the one it keeps. Where no packed floor routes, the floor
+/// is laid in columns.
 pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Floor {
     const placer = options.pack.placer;
     if (placer == .columns or graph.nodes.len == 0) return floor.lay(arena, graph, options);
@@ -67,7 +69,18 @@ pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Flo
         }
         best = laid;
     }
-    return best orelse floor.lay(arena, graph, options);
+    var laid = best orelse return floor.lay(arena, graph, options);
+    // The floor kept, its belts laid again with fewer turns as `floor.lay`
+    // lays its own (`straighten.zig`), then turned to face `options.in`.
+    const out: Side = @fromBackingInt(@backingInt(Side.west) +% options.in.turnsTo(options.out));
+    try straighten.straighten(arena, graph, &laid, out);
+    try floor.setTerminals(arena, graph, &laid);
+    try floor.measure(arena, &laid);
+    laid.bends = straighten.bends(graph, laid, out);
+    const turns = Side.west.turnsTo(options.in);
+    var turned: u2 = 0;
+    while (turned != turns) : (turned +%= 1) laid = try floor.turnClockwise(arena, laid);
+    return laid;
 }
 
 /// A block's size and its padded footprint, west to east and north to
@@ -94,6 +107,9 @@ const Setup = struct {
     out: Side,
 };
 
+/// `graph` packed at fill `target` (percent), routed and scored but not
+/// straightened, facing west as `lay` works on it; null when it does not
+/// pack.
 fn packAt(arena: Allocator, graph: Graph, options: Options, placer: floor.Placer, target: u8) Allocator.Error!?Floor {
     const n = graph.nodes.len;
     const loops = try arena.alloc(bool, graph.edges.len);
@@ -130,9 +146,6 @@ fn packAt(arena: Allocator, graph: Graph, options: Options, placer: floor.Placer
         var laid = (try route(arena, setup, at, margin)) orelse continue;
         laid.placed_by = placer;
         laid.fill_target = target;
-        const turns = Side.west.turnsTo(options.in);
-        var turned: u2 = 0;
-        while (turned != turns) : (turned +%= 1) laid = try floor.turnClockwise(arena, laid);
         return laid;
     }
     return null;
@@ -874,6 +887,7 @@ fn route(arena: Allocator, setup: Setup, at: []const Point, margin: i64) Allocat
     };
     try crop(arena, &result, setup.out);
     try floor.measure(arena, &result);
+    result.bends = straighten.bends(graph, result, setup.out);
     return result;
 }
 

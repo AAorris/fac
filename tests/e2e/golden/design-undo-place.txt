@@ -9,17 +9,17 @@ show
 $ fac design rip.design --script s.txt
 exit: 0
 --- stdout
-design rip.design: rip 5; 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+design rip.design: rip 5; 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > place 0 / 0
-logged place 0 / 0: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged place 0 / 0: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > undo
-undid place 0 / 0: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+undid place 0 / 0: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > save
 unchanged: origin -60,000 / -212,000; logged radius 300
 > show
 design rip.design: rip 5
 1 decisions in effect, 3 in the file
-floor: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+floor: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 state: origin -60,000 / -212,000, radius 300 m
 map: 5 nodes in reach within 300 m
 --- stderr

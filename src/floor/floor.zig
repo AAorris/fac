@@ -30,6 +30,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const straighten = @import("straighten.zig");
 
 /// A side of the floor, clockwise from north.
 pub const Side = enum(u2) {
@@ -129,6 +130,10 @@ pub const Floor = struct {
     belt_cells: u64 = 0,
     /// Cells neither a block nor a belt covers.
     empty_cells: u64 = 0,
+    /// Turns along belts, counting a belt that leaves its start or meets
+    /// its end other than straight out of or into its side
+    /// (`straighten.bends`).
+    bends: u64 = 0,
     /// Which column rule laid it out (`Columns`).
     columns_by: Columns = .early,
     /// How its blocks were placed; `columns_by` counts only for `columns`.
@@ -143,10 +148,10 @@ pub const Floor = struct {
         return cells;
     }
 
-    /// What `lay` keeps the least of: fewer belts and less empty floor.
-    /// Ties go to fewer crossings.
+    /// What `lay` keeps the least of: fewer belts, less empty floor, and
+    /// fewer turns, a turn counted as a cell. Ties go to fewer crossings.
     pub fn fitness(f: Floor) u64 {
-        return f.belt_cells + f.empty_cells;
+        return f.belt_cells + f.empty_cells + f.bends;
     }
 };
 
@@ -194,7 +199,7 @@ pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Flo
     var best: ?Floor = null;
     for (std.enums.values(Columns)) |rule| {
         const column = try columnsBy(arena, graph, loops, topo, rule);
-        var laid = try layColumns(arena, graph, options, loops, column);
+        var laid = try layColumns(arena, graph, options, loops, column, true);
         laid.columns_by = rule;
         if (best) |b| {
             const better = laid.fitness() < b.fitness() or (laid.fitness() == b.fitness() and laid.crossings < b.crossings);
@@ -246,8 +251,9 @@ pub fn columnsBy(arena: Allocator, graph: Graph, loops: []const bool, topo: []co
     return column;
 }
 
-/// Steps 3 on of `lay`, with each node's column given.
-fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, column: []const u32) Allocator.Error!Floor {
+/// Steps 3 on of `lay`, with each node's column given; step 6 only when
+/// `straight`.
+fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, column: []const u32, straight: bool) Allocator.Error!Floor {
     const n = graph.nodes.len;
     const edges = graph.edges;
     var columns: u32 = 0;
@@ -498,33 +504,44 @@ fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, c
         belt.* = try simplify(arena, path.items);
     }
 
-    // Blocks and terminals.
+    // Blocks.
     const rects = try arena.alloc(Rect, n);
     for (rects, all[0..n]) |*rect, item| rect.* = .{ .x = column_x[item.column] + 1, .y = item.y + shift, .width = item.width, .height = item.height };
-    const inputs = try arena.alloc(?Point, graph.inputs);
-    const outputs = try arena.alloc(?Point, graph.outputs);
-    @memset(inputs, null);
-    @memset(outputs, null);
-    for (edges, belts) |e, belt| {
-        if (e.from == .terminal and inputs[e.from.terminal] == null) inputs[e.from.terminal] = belt[0];
-        if (e.to == .terminal and outputs[e.to.terminal] == null) outputs[e.to.terminal] = belt[belt.len - 1];
-    }
 
     var result: Floor = .{
         .width = width,
         .height = height,
         .nodes = rects,
         .columns = column,
-        .inputs = inputs,
-        .outputs = outputs,
+        .inputs = &.{},
+        .outputs = &.{},
         .belts = belts,
         .loops = loops,
         .crossings = crossings,
     };
+    // 6. Straighten: each belt laid again with fewer turns.
+    if (straight) try straighten.straighten(arena, graph, &result, out_inside);
+    try setTerminals(arena, graph, &result);
     try measure(arena, &result);
+    result.bends = straighten.bends(graph, result, out_inside);
     var turned: u2 = 0;
     while (turned != turns) : (turned +%= 1) result = try turnClockwise(arena, result);
     return result;
+}
+
+/// Sets `inputs` and `outputs`: where each terminal's first belt starts
+/// or ends.
+pub fn setTerminals(arena: Allocator, graph: Graph, f: *Floor) Allocator.Error!void {
+    const inputs = try arena.alloc(?Point, graph.inputs);
+    const outputs = try arena.alloc(?Point, graph.outputs);
+    @memset(inputs, null);
+    @memset(outputs, null);
+    for (graph.edges, f.belts) |e, belt| {
+        if (e.from == .terminal and inputs[e.from.terminal] == null) inputs[e.from.terminal] = belt[0];
+        if (e.to == .terminal and outputs[e.to.terminal] == null) outputs[e.to.terminal] = belt[belt.len - 1];
+    }
+    f.inputs = inputs;
+    f.outputs = outputs;
 }
 
 /// Sets `belt_cells` and `empty_cells`.
@@ -1004,6 +1021,7 @@ pub fn turnClockwise(arena: Allocator, f: Floor) Allocator.Error!Floor {
         .crossings = f.crossings,
         .belt_cells = f.belt_cells,
         .empty_cells = f.empty_cells,
+        .bends = f.bends,
         .columns_by = f.columns_by,
         .placed_by = f.placed_by,
         .fill_target = f.fill_target,
@@ -1169,15 +1187,17 @@ test "a chain lays out west to east with no crossings" {
     // A border, a channel, a block with its spare cells, a channel, a
     // block, a channel, a border: 1 + 1 + 5 + 1 + 4 + 1 + 1 cells.
     try testing.expectEqual(@as(i64, 14), f.width);
-    // Every belt steps one row between a block's output and the next
-    // block's input: outputs leave on even rows and inputs arrive on odd.
+    // Laid in columns, every belt steps a row between a block's output and
+    // the next block's input (outputs leave on even rows and inputs arrive
+    // on odd); straightened, each runs on one row.
     const map = try draw(arena, f, "AB");
     const expected = [_][]const u8{
-        "...AAA...BB>v.",
-        "...AAA.>>BB.>>",
-        ">v.AAA>^......",
-        ".>>AAA........",
+        ">>>AAA>>>BB>>>",
+        "...AAA...BB...",
+        "...AAA........",
+        "...AAA........",
     };
+    try testing.expectEqual(@as(u64, 0), f.bends);
     try testing.expectEqual(expected.len, map.len);
     for (expected, map) |want, got| try testing.expectEqualStrings(want, got);
 }
@@ -1288,10 +1308,18 @@ test "property: every floor keeps its belts apart, and counts its crossings (see
             @memset(loops, false);
             const topo = try flowOrder(arena, graph, loops);
             for (std.enums.values(Columns)) |rule| {
-                const one = try layColumns(arena, graph, options, loops, try columnsBy(arena, graph, loops, topo, rule));
+                const column = try columnsBy(arena, graph, loops, topo, rule);
+                const one = try layColumns(arena, graph, options, loops, column, true);
                 try testing.expectEqual(one.crossings, try checkFloor(graph, one, options));
                 try testing.expect(f.fitness() <= one.fitness());
                 try testing.expectEqual(@as(u64, @intCast(one.width * one.height)) - one.empty_cells - one.belt_cells, one.blockCells());
+                // Straightening never adds a crossing or a turn.
+                const rough = try layColumns(arena, graph, options, loops, column, false);
+                try testing.expectEqual(rough.crossings, try checkFloor(graph, rough, options));
+                try testing.expect(one.crossings <= rough.crossings);
+                try testing.expect(one.bends <= rough.bends);
+                try testing.expectEqual(rough.width, one.width);
+                try testing.expectEqual(rough.height, one.height);
             }
         }
         // Forward edges run west to east, column by column.

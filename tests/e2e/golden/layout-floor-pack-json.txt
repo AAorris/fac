@@ -445,16 +445,24 @@ exit: 0
           "y": 3
         },
         {
-          "x": 10,
+          "x": 11,
+          "y": 3
+        },
+        {
+          "x": 11,
           "y": 0
         },
         {
-          "x": 20,
+          "x": 19,
           "y": 0
         },
         {
+          "x": 19,
+          "y": 1
+        },
+        {
           "x": 20,
-          "y": 4
+          "y": 1
         }
       ]
     },
@@ -490,12 +498,8 @@ exit: 0
           "y": 3
         },
         {
-          "x": 10,
-          "y": 6
-        },
-        {
           "x": 11,
-          "y": 6
+          "y": 3
         }
       ]
     },
@@ -576,12 +580,16 @@ exit: 0
           "y": 0
         },
         {
-          "x": 38,
+          "x": 37,
           "y": 0
         },
         {
+          "x": 37,
+          "y": 1
+        },
+        {
           "x": 38,
-          "y": 4
+          "y": 1
         }
       ]
     },
@@ -614,7 +622,7 @@ exit: 0
       "path": [
         {
           "x": 28,
-          "y": 3
+          "y": 4
         },
         {
           "x": 28,
@@ -655,15 +663,11 @@ exit: 0
       "path": [
         {
           "x": 37,
-          "y": 5
-        },
-        {
-          "x": 37,
-          "y": 6
+          "y": 2
         },
         {
           "x": 38,
-          "y": 6
+          "y": 2
         }
       ]
     },
@@ -710,9 +714,10 @@ exit: 0
   "byproducts": [],
   "crossings": 1,
   "loops": 0,
-  "fitness": 229,
-  "belt_cells": 64,
-  "empty_cells": 165,
+  "fitness": 239,
+  "belt_cells": 52,
+  "empty_cells": 177,
+  "bends": 10,
   "columns_by": "early",
   "placed_by": "anneal",
   "fill_target": 80,
@@ -720,13 +725,13 @@ exit: 0
   "block_cells": 248,
   "choices_from_log": false,
   "map": [
-    "..........>>>>>>>>>>v........>>>>>>>>>v..............",
-    "...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...",
-    "...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...",
-    "...AAAAAAA^.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE>>>",
-    ">>>AAAAAAAv.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE...",
-    "...AAAAAAAv.DDDDDDD>>>>>>>>>+^CCCCCCCv.EEEEEEEEEEE...",
-    "...AAAAAAA>>DDDDDDD.........>>CCCCCCC>>EEEEEEEEEEE...",
+    "...........>>>>>>>>v.........>>>>>>>>v...............",
+    "...AAAAAAA.^DDDDDDD>>BBBBBBB.^CCCCCCC>>EEEEEEEEEEE...",
+    "...AAAAAAA.^DDDDDDD..BBBBBBB.^CCCCCCC>>EEEEEEEEEEE...",
+    "...AAAAAAA>+DDDDDDD..BBBBBBB.^CCCCCCC..EEEEEEEEEEE>>>",
+    ">>>AAAAAAA..DDDDDDD..BBBBBBBv^CCCCCCC..EEEEEEEEEEE...",
+    "...AAAAAAA..DDDDDDD>>>>>>>>>+^CCCCCCC..EEEEEEEEEEE...",
+    "...AAAAAAA..DDDDDDD.........>>CCCCCCC..EEEEEEEEEEE...",
     "............DDDDDDD...........CCCCCCC................",
     "............DDDDDDD...........CCCCCCC................"
   ]

@@ -173,7 +173,7 @@ exit: 0
       "per_minute_fraction": "45",
       "at": {
         "x": 0,
-        "y": 2
+        "y": 0
       },
       "surplus": false,
       "sink": null,
@@ -194,7 +194,7 @@ exit: 0
       "per_minute_fraction": "30",
       "at": {
         "x": 22,
-        "y": 5
+        "y": 0
       },
       "surplus": false,
       "sink": null,
@@ -235,19 +235,11 @@ exit: 0
       "path": [
         {
           "x": 10,
-          "y": 2
-        },
-        {
-          "x": 11,
-          "y": 2
-        },
-        {
-          "x": 11,
-          "y": 5
+          "y": 0
         },
         {
           "x": 12,
-          "y": 5
+          "y": 0
         }
       ]
     },
@@ -280,19 +272,11 @@ exit: 0
       "path": [
         {
           "x": 20,
-          "y": 4
-        },
-        {
-          "x": 21,
-          "y": 4
-        },
-        {
-          "x": 21,
-          "y": 5
+          "y": 0
         },
         {
           "x": 22,
-          "y": 5
+          "y": 0
         }
       ]
     },
@@ -325,19 +309,11 @@ exit: 0
       "path": [
         {
           "x": 0,
-          "y": 2
-        },
-        {
-          "x": 1,
-          "y": 2
-        },
-        {
-          "x": 1,
-          "y": 3
+          "y": 0
         },
         {
           "x": 2,
-          "y": 3
+          "y": 0
         }
       ]
     }
@@ -348,8 +324,9 @@ exit: 0
   "crossings": 0,
   "loops": 0,
   "fitness": 86,
-  "belt_cells": 14,
-  "empty_cells": 72,
+  "belt_cells": 9,
+  "empty_cells": 77,
+  "bends": 0,
   "columns_by": "early",
   "placed_by": "columns",
   "fill_target": null,
@@ -357,12 +334,12 @@ exit: 0
   "block_cells": 98,
   "choices_from_log": false,
   "map": [
+    ">>>AAAAAAA>>>BBBBBBB>>>",
     "...AAAAAAA...BBBBBBB...",
     "...AAAAAAA...BBBBBBB...",
-    ">v.AAAAAAA>v.BBBBBBB...",
-    ".>>AAAAAAA.v.BBBBBBB...",
-    "...AAAAAAA.v.BBBBBBB>v.",
-    "...AAAAAAA.>>BBBBBBB.>>",
+    "...AAAAAAA...BBBBBBB...",
+    "...AAAAAAA...BBBBBBB...",
+    "...AAAAAAA...BBBBBBB...",
     ".............BBBBBBB...",
     ".............BBBBBBB..."
   ]

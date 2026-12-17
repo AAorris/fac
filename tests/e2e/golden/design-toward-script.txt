@@ -13,31 +13,31 @@ $ fac design rip.design rip 5 --script s.txt
 exit: 0
 --- stdout
 new design rip.design: each decision is a line in it
-logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > place -104,000 / -203,000
-logged place -104,000 / -203,000: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged place -104,000 / -203,000: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > radius 100
 radius 100 m: 0 nodes in reach within 100 m
 > save
 logged origin -104,000 / -203,000; logged radius 100
 > toward -40,000 / -140,000
-logged toward -40,000 / -140,000: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged toward -40,000 / -140,000: 110 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn 90
 not logged: the transport line stands and turns the box, its ingress at the place and its input along the line; move the place or the line, or 'toward none' to place the box by hand
 > toward best
-logged toward best: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged toward best: 110 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > show
 design rip.design: rip 5; place -104,000 / -203,000; toward best
 4 decisions in effect, 4 in the file
-floor: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+floor: 110 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 state: origin -104,000 / -203,000, radius 100 m
 map: 0 nodes in reach within 100 m
 > commit
 unchanged: origin -104,000 / -203,000; unchanged: radius 100; logged commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 44; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -104,000 / -203,000; toward -58,996 / -224,575
 > toward none
-logged toward none: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged toward none: 110 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn 90
-logged turn 90: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged turn 90: 110 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 --- stderr
 --- file fac.state
 origin -104,000 / -203,000

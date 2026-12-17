@@ -10,21 +10,21 @@ $ fac design rip.design rip 5 --script s.txt
 exit: 0
 --- stdout
 new design rip.design: each decision is a line in it
-logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn toward -60,000 / -222,000
 no factory on the map to turn: it needs a goal and an origin
 > place -60,000 / -212,000
-logged place -60,000 / -212,000: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged place -60,000 / -212,000: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn 90
-logged turn 90: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged turn 90: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn 180
-logged turn 180: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged turn 180: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn toward -60,000 / -212,000
 that point is the factory's middle: its input has no way to face it
 > show
 design rip.design: rip 5; place -60,000 / -212,000; turn 180
 4 decisions in effect, 4 in the file
-floor: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+floor: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 state: origin none, radius 400 m
 map: 6 nodes in reach within 400 m
 --- stderr

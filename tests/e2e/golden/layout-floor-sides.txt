@@ -5,7 +5,7 @@ Floor plan: 20 Plastic per minute.
 In on the north side, out on the north side (--in and --out to change).
 Takes 16 m west to east by 42 m north to south, on 12 foundations.
 Belts: 3, 0 crossings, 0 loops.
-Score: 84 cells, lower is better: 53 of belt and 31 empty. Blocks stand as near the input side as they go.
+Score: 88 cells, lower is better: 45 of belt, 39 empty, and 4 turns at a cell each. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  1 x Refinery at 100%, Plastic: 12 x 28 m, column 1
@@ -21,9 +21,9 @@ Byproducts (--byproduct <item>=<picks> to change):
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.
 
-  ^^...v..
-  ^^..v<..
-  ^^..v...
+  ^^.....v
+  ^^.....v
+  ^^.....v
   ^^AAAAAA
   ^^AAAAAA
   ^^AAAAAA
@@ -38,8 +38,8 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
   ^^AAAAAA
   ^^AAAAAA
   ^^AAAAAA
-  ^^.v.v..
-  ^^<<.v..
-  ^<<<<<..
+  ^^<v....
+  ^<<<....
+  ........
   ........
 --- stderr

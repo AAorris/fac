@@ -12,23 +12,23 @@ show
 $ fac design rip.design --script s.txt
 exit: 0
 --- stdout
-design rip.design: rip 5; pass iron ore; 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+design rip.design: rip 5; pass iron ore; 110 x 36 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > undo
 nothing of this session's to undo: an earlier decision comes out of rip.design when you remove its line
 > in north
-logged in north: 38 x 110 m, 5 blocks, 8 belts, 1 crossing; fits your state
+logged in north: 38 x 110 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > pass iron ore
 unchanged: the design already says so
 > undo
 undid pass iron ore: it had changed nothing
 > undo
-undid in north: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+undid in north: 110 x 36 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > undo
 nothing of this session's to undo: an earlier decision comes out of rip.design when you remove its line
 > show
 design rip.design: rip 5; pass iron ore
 2 decisions in effect, 4 in the file
-floor: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+floor: 110 x 36 m, 5 blocks, 8 belts, 0 crossings; fits your state
 state: origin none, radius 300 m
 --- stderr
 --- file rip.design

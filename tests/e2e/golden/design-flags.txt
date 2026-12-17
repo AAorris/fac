@@ -2,11 +2,11 @@ $ fac design rip.design rip 5 --export water --byproduct 'Iron Ore=recycle' --in
 exit: 0
 --- stdout
 new design rip.design: each decision is a line in it
-logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
-logged export water: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
-logged byproduct Iron Ore=recycle: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
-logged in north: 30 x 100 m, 5 blocks, 7 belts, 1 crossing; fits your state
-logged out south: 28 x 100 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
+logged export water: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
+logged byproduct Iron Ore=recycle: 100 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
+logged in north: 30 x 100 m, 5 blocks, 7 belts, 0 crossings; fits your state
+logged out south: 28 x 100 m, 5 blocks, 7 belts, 0 crossings; fits your state
 --- stderr
 --- file rip.design
 # fac design: a decision a line, in order; 'fac design <file>' replays it
