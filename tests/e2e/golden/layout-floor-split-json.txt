@@ -1,0 +1,1713 @@
+$ fac layout floor computer 1 --split --json
+exit: 0
+--- stdout
+{
+  "goals": [
+    {
+      "item": {
+        "key": "Desc_Computer_C",
+        "name": "Computer"
+      },
+      "unit": "items",
+      "per_minute": 1,
+      "per_minute_fraction": "1"
+    }
+  ],
+  "decompressing": [
+    {
+      "recipe": {
+        "key": "Recipe_Wire_C",
+        "name": "Wire"
+      },
+      "ratio": 2,
+      "ratio_fraction": "2"
+    }
+  ],
+  "links": [
+    {
+      "item": {
+        "key": "Desc_Cable_C",
+        "name": "Cable"
+      },
+      "unit": "items",
+      "per_minute": 8,
+      "per_minute_fraction": "8",
+      "from": 2,
+      "to": 1
+    },
+    {
+      "item": {
+        "key": "Desc_CopperIngot_C",
+        "name": "Copper Ingot"
+      },
+      "unit": "items",
+      "per_minute": 8,
+      "per_minute_fraction": "8",
+      "from": 1,
+      "to": 2
+    }
+  ],
+  "items_per_minute": 16,
+  "items_per_minute_fraction": "16",
+  "fluid_per_minute": 0,
+  "fluid_per_minute_fraction": "0",
+  "score": 1482,
+  "machines": 8,
+  "kept": {
+    "items_per_minute": 24,
+    "items_per_minute_fraction": "24",
+    "fluid_per_minute": 0,
+    "fluid_per_minute_fraction": "0",
+    "score": 1442,
+    "machines": 8
+  },
+  "one_floor": {
+    "score": 1126,
+    "machines": 8
+  },
+  "floors": [
+    {
+      "number": 1,
+      "kind": "main",
+      "by": null,
+      "floor": {
+        "goals": [
+          {
+            "item": {
+              "key": "Desc_Computer_C",
+              "name": "Computer"
+            },
+            "unit": "items",
+            "per_minute": 1,
+            "per_minute_fraction": "1"
+          }
+        ],
+        "fits": true,
+        "no_rate_fits": false,
+        "limits": [],
+        "in": "west",
+        "out": "east",
+        "cell_m": 2,
+        "width": 77,
+        "height": 24,
+        "foundations": 120,
+        "blocks": [
+          {
+            "label": "A",
+            "column": 0,
+            "recipe": {
+              "key": "Recipe_IngotCopper_C",
+              "name": "Copper Ingot"
+            },
+            "machine": {
+              "key": "Build_SmelterMk1_C",
+              "name": "Smelter"
+            },
+            "machines": 1,
+            "rows": 1,
+            "clock_percent": 80,
+            "clock_percent_fraction": "80",
+            "at": {
+              "x": 5,
+              "y": 6,
+              "width": 7,
+              "height": 4
+            },
+            "inputs": [
+              {
+                "item": {
+                  "key": "Desc_OreCopper_C",
+                  "name": "Copper Ore"
+                },
+                "unit": "items",
+                "per_minute": 24,
+                "per_minute_fraction": "24",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "item": {
+                  "key": "Desc_CopperIngot_C",
+                  "name": "Copper Ingot"
+                },
+                "unit": "items",
+                "per_minute": 24,
+                "per_minute_fraction": "24",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "placements": [
+              {
+                "x_m": 17,
+                "x_m_fraction": "17",
+                "y_m": 14.5,
+                "y_m_fraction": "29/2",
+                "yaw_degrees": 270
+              }
+            ]
+          },
+          {
+            "label": "B",
+            "column": 1,
+            "recipe": {
+              "key": "Recipe_Plastic_C",
+              "name": "Plastic"
+            },
+            "machine": {
+              "key": "Build_OilRefinery_C",
+              "name": "Refinery"
+            },
+            "machines": 2,
+            "rows": 1,
+            "clock_percent": 80,
+            "clock_percent_fraction": "80",
+            "at": {
+              "x": 18,
+              "y": 14,
+              "width": 14,
+              "height": 10
+            },
+            "inputs": [
+              {
+                "item": {
+                  "key": "Desc_LiquidOil_C",
+                  "name": "Crude Oil"
+                },
+                "unit": "m3",
+                "per_minute": 48,
+                "per_minute_fraction": "48",
+                "line": {
+                  "carrier": "pipe",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "item": {
+                  "key": "Desc_Plastic_C",
+                  "name": "Plastic"
+                },
+                "unit": "items",
+                "per_minute": 32,
+                "per_minute_fraction": "32",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_HeavyOilResidue_C",
+                  "name": "Heavy Oil Residue"
+                },
+                "unit": "m3",
+                "per_minute": 16,
+                "per_minute_fraction": "16",
+                "line": {
+                  "carrier": "pipe",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "placements": [
+              {
+                "x_m": 49,
+                "x_m_fraction": "49",
+                "y_m": 33,
+                "y_m_fraction": "33",
+                "yaw_degrees": 270
+              },
+              {
+                "x_m": 49,
+                "x_m_fraction": "49",
+                "y_m": 43,
+                "y_m_fraction": "43",
+                "yaw_degrees": 270
+              }
+            ]
+          },
+          {
+            "label": "C",
+            "column": 1,
+            "recipe": {
+              "key": "Recipe_CopperSheet_C",
+              "name": "Copper Sheet"
+            },
+            "machine": {
+              "key": "Build_ConstructorMk1_C",
+              "name": "Constructor"
+            },
+            "machines": 1,
+            "rows": 1,
+            "clock_percent": 80,
+            "clock_percent_fraction": "80",
+            "at": {
+              "x": 18,
+              "y": 4,
+              "width": 7,
+              "height": 4
+            },
+            "inputs": [
+              {
+                "item": {
+                  "key": "Desc_CopperIngot_C",
+                  "name": "Copper Ingot"
+                },
+                "unit": "items",
+                "per_minute": 16,
+                "per_minute_fraction": "16",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "item": {
+                  "key": "Desc_CopperSheet_C",
+                  "name": "Copper Sheet"
+                },
+                "unit": "items",
+                "per_minute": 8,
+                "per_minute_fraction": "8",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "placements": [
+              {
+                "x_m": 43,
+                "x_m_fraction": "43",
+                "y_m": 12,
+                "y_m_fraction": "12",
+                "yaw_degrees": 270
+              }
+            ]
+          },
+          {
+            "label": "D",
+            "column": 2,
+            "recipe": {
+              "key": "Recipe_CircuitBoard_C",
+              "name": "Circuit Board"
+            },
+            "machine": {
+              "key": "Build_AssemblerMk1_C",
+              "name": "Assembler"
+            },
+            "machines": 1,
+            "rows": 1,
+            "clock_percent": 53.333333,
+            "clock_percent_fraction": "160/3",
+            "at": {
+              "x": 40,
+              "y": 4,
+              "width": 11,
+              "height": 6
+            },
+            "inputs": [
+              {
+                "item": {
+                  "key": "Desc_CopperSheet_C",
+                  "name": "Copper Sheet"
+                },
+                "unit": "items",
+                "per_minute": 8,
+                "per_minute_fraction": "8",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_Plastic_C",
+                  "name": "Plastic"
+                },
+                "unit": "items",
+                "per_minute": 16,
+                "per_minute_fraction": "16",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "item": {
+                  "key": "Desc_CircuitBoard_C",
+                  "name": "Circuit Board"
+                },
+                "unit": "items",
+                "per_minute": 4,
+                "per_minute_fraction": "4",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "placements": [
+              {
+                "x_m": 92,
+                "x_m_fraction": "92",
+                "y_m": 12.5,
+                "y_m_fraction": "25/2",
+                "yaw_degrees": 270
+              }
+            ]
+          },
+          {
+            "label": "E",
+            "column": 3,
+            "recipe": {
+              "key": "Recipe_Computer_C",
+              "name": "Computer"
+            },
+            "machine": {
+              "key": "Build_ManufacturerMk1_C",
+              "name": "Manufacturer"
+            },
+            "machines": 1,
+            "rows": 1,
+            "clock_percent": 40,
+            "clock_percent_fraction": "40",
+            "at": {
+              "x": 58,
+              "y": 6,
+              "width": 14,
+              "height": 10
+            },
+            "inputs": [
+              {
+                "item": {
+                  "key": "Desc_CircuitBoard_C",
+                  "name": "Circuit Board"
+                },
+                "unit": "items",
+                "per_minute": 4,
+                "per_minute_fraction": "4",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_Cable_C",
+                  "name": "Cable"
+                },
+                "unit": "items",
+                "per_minute": 8,
+                "per_minute_fraction": "8",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              },
+              {
+                "item": {
+                  "key": "Desc_Plastic_C",
+                  "name": "Plastic"
+                },
+                "unit": "items",
+                "per_minute": 16,
+                "per_minute_fraction": "16",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "item": {
+                  "key": "Desc_Computer_C",
+                  "name": "Computer"
+                },
+                "unit": "items",
+                "per_minute": 1,
+                "per_minute_fraction": "1",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "placements": [
+              {
+                "x_m": 132,
+                "x_m_fraction": "132",
+                "y_m": 21,
+                "y_m_fraction": "21",
+                "yaw_degrees": 270
+              }
+            ]
+          }
+        ],
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_Cable_C",
+              "name": "Cable"
+            },
+            "unit": "items",
+            "per_minute": 8,
+            "per_minute_fraction": "8",
+            "at": {
+              "x": 0,
+              "y": 12
+            },
+            "surplus": false,
+            "sink": null,
+            "to": null,
+            "overflow": false,
+            "passed_per_minute": 0,
+            "passed_per_minute_fraction": "0"
+          },
+          {
+            "item": {
+              "key": "Desc_LiquidOil_C",
+              "name": "Crude Oil"
+            },
+            "unit": "m3",
+            "per_minute": 48,
+            "per_minute_fraction": "48",
+            "at": {
+              "x": 0,
+              "y": 16
+            },
+            "surplus": false,
+            "sink": null,
+            "to": null,
+            "overflow": false,
+            "passed_per_minute": 0,
+            "passed_per_minute_fraction": "0"
+          },
+          {
+            "item": {
+              "key": "Desc_OreCopper_C",
+              "name": "Copper Ore"
+            },
+            "unit": "items",
+            "per_minute": 24,
+            "per_minute_fraction": "24",
+            "at": {
+              "x": 0,
+              "y": 8
+            },
+            "surplus": false,
+            "sink": null,
+            "to": null,
+            "overflow": false,
+            "passed_per_minute": 0,
+            "passed_per_minute_fraction": "0"
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_Computer_C",
+              "name": "Computer"
+            },
+            "unit": "items",
+            "per_minute": 1,
+            "per_minute_fraction": "1",
+            "at": {
+              "x": 76,
+              "y": 11
+            },
+            "surplus": false,
+            "sink": null,
+            "to": null,
+            "overflow": false,
+            "passed_per_minute": 0,
+            "passed_per_minute_fraction": "0"
+          },
+          {
+            "item": {
+              "key": "Desc_CopperIngot_C",
+              "name": "Copper Ingot"
+            },
+            "unit": "items",
+            "per_minute": 8,
+            "per_minute_fraction": "8",
+            "at": {
+              "x": 76,
+              "y": 3
+            },
+            "surplus": false,
+            "sink": null,
+            "to": null,
+            "overflow": false,
+            "passed_per_minute": 0,
+            "passed_per_minute_fraction": "0"
+          },
+          {
+            "item": {
+              "key": "Desc_HeavyOilResidue_C",
+              "name": "Heavy Oil Residue"
+            },
+            "unit": "m3",
+            "per_minute": 16,
+            "per_minute_fraction": "16",
+            "at": {
+              "x": 76,
+              "y": 19
+            },
+            "surplus": true,
+            "sink": {
+              "item": {
+                "key": "Desc_HeavyOilResidue_C",
+                "name": "Heavy Oil Residue"
+              },
+              "sink": "process",
+              "points": null,
+              "recipe": {
+                "key": "Recipe_PetroleumCoke_C",
+                "name": "Petroleum Coke"
+              },
+              "machine": {
+                "key": "Build_OilRefinery_C",
+                "name": "Refinery"
+              },
+              "makes": [
+                {
+                  "key": "Desc_PetroleumCoke_C",
+                  "name": "Petroleum Coke"
+                }
+              ]
+            },
+            "to": null,
+            "overflow": false,
+            "passed_per_minute": 0,
+            "passed_per_minute_fraction": "0"
+          }
+        ],
+        "ingress": null,
+        "belts": [
+          {
+            "item": {
+              "key": "Desc_Cable_C",
+              "name": "Cable"
+            },
+            "unit": "items",
+            "per_minute": 8,
+            "per_minute_fraction": "8",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "input",
+              "index": 0,
+              "label": null
+            },
+            "to": {
+              "kind": "block",
+              "index": 4,
+              "label": "E"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 0,
+                "y": 12
+              },
+              {
+                "x": 2,
+                "y": 12
+              },
+              {
+                "x": 2,
+                "y": 13
+              },
+              {
+                "x": 4,
+                "y": 13
+              },
+              {
+                "x": 4,
+                "y": 12
+              },
+              {
+                "x": 15,
+                "y": 12
+              },
+              {
+                "x": 15,
+                "y": 11
+              },
+              {
+                "x": 17,
+                "y": 11
+              },
+              {
+                "x": 17,
+                "y": 10
+              },
+              {
+                "x": 35,
+                "y": 10
+              },
+              {
+                "x": 35,
+                "y": 13
+              },
+              {
+                "x": 39,
+                "y": 13
+              },
+              {
+                "x": 39,
+                "y": 12
+              },
+              {
+                "x": 54,
+                "y": 12
+              },
+              {
+                "x": 54,
+                "y": 11
+              },
+              {
+                "x": 57,
+                "y": 11
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_CircuitBoard_C",
+              "name": "Circuit Board"
+            },
+            "unit": "items",
+            "per_minute": 4,
+            "per_minute_fraction": "4",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 3,
+              "label": "D"
+            },
+            "to": {
+              "kind": "block",
+              "index": 4,
+              "label": "E"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 51,
+                "y": 6
+              },
+              {
+                "x": 53,
+                "y": 6
+              },
+              {
+                "x": 53,
+                "y": 9
+              },
+              {
+                "x": 57,
+                "y": 9
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_Computer_C",
+              "name": "Computer"
+            },
+            "unit": "items",
+            "per_minute": 1,
+            "per_minute_fraction": "1",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 4,
+              "label": "E"
+            },
+            "to": {
+              "kind": "output",
+              "index": 0,
+              "label": null
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 72,
+                "y": 10
+              },
+              {
+                "x": 74,
+                "y": 10
+              },
+              {
+                "x": 74,
+                "y": 11
+              },
+              {
+                "x": 76,
+                "y": 11
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_CopperIngot_C",
+              "name": "Copper Ingot"
+            },
+            "unit": "items",
+            "per_minute": 16,
+            "per_minute_fraction": "16",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 0,
+              "label": "A"
+            },
+            "to": {
+              "kind": "block",
+              "index": 2,
+              "label": "C"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 12,
+                "y": 8
+              },
+              {
+                "x": 14,
+                "y": 8
+              },
+              {
+                "x": 14,
+                "y": 7
+              },
+              {
+                "x": 17,
+                "y": 7
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_CopperIngot_C",
+              "name": "Copper Ingot"
+            },
+            "unit": "items",
+            "per_minute": 8,
+            "per_minute_fraction": "8",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 0,
+              "label": "A"
+            },
+            "to": {
+              "kind": "output",
+              "index": 1,
+              "label": null
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 12,
+                "y": 8
+              },
+              {
+                "x": 13,
+                "y": 8
+              },
+              {
+                "x": 13,
+                "y": 1
+              },
+              {
+                "x": 17,
+                "y": 1
+              },
+              {
+                "x": 17,
+                "y": 0
+              },
+              {
+                "x": 33,
+                "y": 0
+              },
+              {
+                "x": 33,
+                "y": 1
+              },
+              {
+                "x": 39,
+                "y": 1
+              },
+              {
+                "x": 39,
+                "y": 0
+              },
+              {
+                "x": 52,
+                "y": 0
+              },
+              {
+                "x": 52,
+                "y": 3
+              },
+              {
+                "x": 57,
+                "y": 3
+              },
+              {
+                "x": 57,
+                "y": 2
+              },
+              {
+                "x": 73,
+                "y": 2
+              },
+              {
+                "x": 73,
+                "y": 3
+              },
+              {
+                "x": 76,
+                "y": 3
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_CopperSheet_C",
+              "name": "Copper Sheet"
+            },
+            "unit": "items",
+            "per_minute": 8,
+            "per_minute_fraction": "8",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 2,
+              "label": "C"
+            },
+            "to": {
+              "kind": "block",
+              "index": 3,
+              "label": "D"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 25,
+                "y": 6
+              },
+              {
+                "x": 34,
+                "y": 6
+              },
+              {
+                "x": 34,
+                "y": 7
+              },
+              {
+                "x": 39,
+                "y": 7
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_LiquidOil_C",
+              "name": "Crude Oil"
+            },
+            "unit": "m3",
+            "per_minute": 48,
+            "per_minute_fraction": "48",
+            "line": {
+              "carrier": "pipe",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "input",
+              "index": 1,
+              "label": null
+            },
+            "to": {
+              "kind": "block",
+              "index": 1,
+              "label": "B"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 0,
+                "y": 16
+              },
+              {
+                "x": 3,
+                "y": 16
+              },
+              {
+                "x": 3,
+                "y": 17
+              },
+              {
+                "x": 4,
+                "y": 17
+              },
+              {
+                "x": 4,
+                "y": 16
+              },
+              {
+                "x": 16,
+                "y": 16
+              },
+              {
+                "x": 16,
+                "y": 19
+              },
+              {
+                "x": 17,
+                "y": 19
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_OreCopper_C",
+              "name": "Copper Ore"
+            },
+            "unit": "items",
+            "per_minute": 24,
+            "per_minute_fraction": "24",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "input",
+              "index": 2,
+              "label": null
+            },
+            "to": {
+              "kind": "block",
+              "index": 0,
+              "label": "A"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 0,
+                "y": 8
+              },
+              {
+                "x": 1,
+                "y": 8
+              },
+              {
+                "x": 1,
+                "y": 9
+              },
+              {
+                "x": 4,
+                "y": 9
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_Plastic_C",
+              "name": "Plastic"
+            },
+            "unit": "items",
+            "per_minute": 16,
+            "per_minute_fraction": "16",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 1,
+              "label": "B"
+            },
+            "to": {
+              "kind": "block",
+              "index": 3,
+              "label": "D"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 32,
+                "y": 16
+              },
+              {
+                "x": 36,
+                "y": 16
+              },
+              {
+                "x": 36,
+                "y": 9
+              },
+              {
+                "x": 39,
+                "y": 9
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_Plastic_C",
+              "name": "Plastic"
+            },
+            "unit": "items",
+            "per_minute": 16,
+            "per_minute_fraction": "16",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 1,
+              "label": "B"
+            },
+            "to": {
+              "kind": "block",
+              "index": 4,
+              "label": "E"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 32,
+                "y": 16
+              },
+              {
+                "x": 37,
+                "y": 16
+              },
+              {
+                "x": 37,
+                "y": 17
+              },
+              {
+                "x": 39,
+                "y": 17
+              },
+              {
+                "x": 39,
+                "y": 16
+              },
+              {
+                "x": 55,
+                "y": 16
+              },
+              {
+                "x": 55,
+                "y": 13
+              },
+              {
+                "x": 57,
+                "y": 13
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_HeavyOilResidue_C",
+              "name": "Heavy Oil Residue"
+            },
+            "unit": "m3",
+            "per_minute": 16,
+            "per_minute_fraction": "16",
+            "line": {
+              "carrier": "pipe",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 1,
+              "label": "B"
+            },
+            "to": {
+              "kind": "output",
+              "index": 2,
+              "label": null
+            },
+            "loop": false,
+            "byproduct": true,
+            "overflow": false,
+            "path": [
+              {
+                "x": 32,
+                "y": 20
+              },
+              {
+                "x": 38,
+                "y": 20
+              },
+              {
+                "x": 38,
+                "y": 21
+              },
+              {
+                "x": 39,
+                "y": 21
+              },
+              {
+                "x": 39,
+                "y": 20
+              },
+              {
+                "x": 56,
+                "y": 20
+              },
+              {
+                "x": 56,
+                "y": 19
+              },
+              {
+                "x": 57,
+                "y": 19
+              },
+              {
+                "x": 57,
+                "y": 18
+              },
+              {
+                "x": 75,
+                "y": 18
+              },
+              {
+                "x": 75,
+                "y": 19
+              },
+              {
+                "x": 76,
+                "y": 19
+              }
+            ]
+          }
+        ],
+        "risks": [],
+        "exported": [],
+        "byproducts": [
+          {
+            "item": {
+              "key": "Desc_HeavyOilResidue_C",
+              "name": "Heavy Oil Residue"
+            },
+            "unit": "m3",
+            "made_per_minute": 16,
+            "made_per_minute_fraction": "16",
+            "recycled_per_minute": 0,
+            "recycled_per_minute_fraction": "0",
+            "leaving_per_minute": 0,
+            "leaving_per_minute_fraction": "0",
+            "extra_per_minute": 16,
+            "extra_per_minute_fraction": "16",
+            "handling": "recycle",
+            "to": null,
+            "overflow": null,
+            "sink": null
+          }
+        ],
+        "crossings": 1,
+        "loops": 0,
+        "fitness": 1446,
+        "belt_cells": 303,
+        "empty_cells": 1143,
+        "columns_by": "late",
+        "placed_by": "columns",
+        "fill_target": null,
+        "pack_asked": "columns",
+        "block_cells": 402,
+        "choices_from_log": false,
+        "map": [
+          ".................>>>>>>>>>>>>>>>>v.....>>>>>>>>>>>>>v........................",
+          ".............>>>>^...............>>>>>>^............v........................",
+          ".............^......................................v....>>>>>>>>>>>>>>>>v...",
+          ".............^......................................>>>>>^...............>>>>",
+          ".............^....CCCCCCC...............DDDDDDDDDDD..........................",
+          ".............^....CCCCCCC...............DDDDDDDDDDD..........................",
+          ".....AAAAAAA.^....CCCCCCC>>>>>>>>>v.....DDDDDDDDDDD>>v....EEEEEEEEEEEEEE.....",
+          ".....AAAAAAA.^>>>>CCCCCCC.........>>>>>>DDDDDDDDDDD..v....EEEEEEEEEEEEEE.....",
+          ">v...AAAAAAA>+^.........................DDDDDDDDDDD..v....EEEEEEEEEEEEEE.....",
+          ".>>>>AAAAAAA........................>>>>DDDDDDDDDDD..>>>>>EEEEEEEEEEEEEE.....",
+          ".................>>>>>>>>>>>>>>>>>>v^.....................EEEEEEEEEEEEEE>>v..",
+          "...............>>^.................v^.................>>>>EEEEEEEEEEEEEE..>>>",
+          ">>v.>>>>>>>>>>>^...................v^..>>>>>>>>>>>>>>>^...EEEEEEEEEEEEEE.....",
+          "..>>^..............................>+>>^...............>>>EEEEEEEEEEEEEE.....",
+          "..................BBBBBBBBBBBBBB....^..................^..EEEEEEEEEEEEEE.....",
+          "..................BBBBBBBBBBBBBB....^..................^..EEEEEEEEEEEEEE.....",
+          ">>>v>>>>>>>>>>>>v.BBBBBBBBBBBBBB>>>>+v.>>>>>>>>>>>>>>>>^.....................",
+          "...>^...........v.BBBBBBBBBBBBBB.....>>^.....................................",
+          "................v.BBBBBBBBBBBBBB.........................>>>>>>>>>>>>>>>>>>v.",
+          "................>>BBBBBBBBBBBBBB........................>^.................>>",
+          "..................BBBBBBBBBBBBBB>>>>>>v>>>>>>>>>>>>>>>>>^....................",
+          "..................BBBBBBBBBBBBBB......>^.....................................",
+          "..................BBBBBBBBBBBBBB.............................................",
+          "..................BBBBBBBBBBBBBB............................................."
+        ]
+      }
+    },
+    {
+      "number": 2,
+      "kind": "local",
+      "by": {
+        "key": "Recipe_Cable_C",
+        "name": "Cable"
+      },
+      "floor": {
+        "goals": [
+          {
+            "item": {
+              "key": "Desc_Computer_C",
+              "name": "Computer"
+            },
+            "unit": "items",
+            "per_minute": 1,
+            "per_minute_fraction": "1"
+          }
+        ],
+        "fits": true,
+        "no_rate_fits": false,
+        "limits": [],
+        "in": "west",
+        "out": "east",
+        "cell_m": 2,
+        "width": 23,
+        "height": 4,
+        "foundations": 6,
+        "blocks": [
+          {
+            "label": "A",
+            "column": 0,
+            "recipe": {
+              "key": "Recipe_Wire_C",
+              "name": "Wire"
+            },
+            "machine": {
+              "key": "Build_ConstructorMk1_C",
+              "name": "Constructor"
+            },
+            "machines": 1,
+            "rows": 1,
+            "clock_percent": 53.333333,
+            "clock_percent_fraction": "160/3",
+            "at": {
+              "x": 3,
+              "y": 0,
+              "width": 7,
+              "height": 4
+            },
+            "inputs": [
+              {
+                "item": {
+                  "key": "Desc_CopperIngot_C",
+                  "name": "Copper Ingot"
+                },
+                "unit": "items",
+                "per_minute": 8,
+                "per_minute_fraction": "8",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "item": {
+                  "key": "Desc_Wire_C",
+                  "name": "Wire"
+                },
+                "unit": "items",
+                "per_minute": 16,
+                "per_minute_fraction": "16",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "placements": [
+              {
+                "x_m": 13,
+                "x_m_fraction": "13",
+                "y_m": 4,
+                "y_m_fraction": "4",
+                "yaw_degrees": 270
+              }
+            ]
+          },
+          {
+            "label": "B",
+            "column": 1,
+            "recipe": {
+              "key": "Recipe_Cable_C",
+              "name": "Cable"
+            },
+            "machine": {
+              "key": "Build_ConstructorMk1_C",
+              "name": "Constructor"
+            },
+            "machines": 1,
+            "rows": 1,
+            "clock_percent": 26.666667,
+            "clock_percent_fraction": "80/3",
+            "at": {
+              "x": 13,
+              "y": 0,
+              "width": 7,
+              "height": 4
+            },
+            "inputs": [
+              {
+                "item": {
+                  "key": "Desc_Wire_C",
+                  "name": "Wire"
+                },
+                "unit": "items",
+                "per_minute": 16,
+                "per_minute_fraction": "16",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "item": {
+                  "key": "Desc_Cable_C",
+                  "name": "Cable"
+                },
+                "unit": "items",
+                "per_minute": 8,
+                "per_minute_fraction": "8",
+                "line": {
+                  "carrier": "belt",
+                  "mk": 1,
+                  "count": 1
+                }
+              }
+            ],
+            "placements": [
+              {
+                "x_m": 33,
+                "x_m_fraction": "33",
+                "y_m": 4,
+                "y_m_fraction": "4",
+                "yaw_degrees": 270
+              }
+            ]
+          }
+        ],
+        "inputs": [
+          {
+            "item": {
+              "key": "Desc_CopperIngot_C",
+              "name": "Copper Ingot"
+            },
+            "unit": "items",
+            "per_minute": 8,
+            "per_minute_fraction": "8",
+            "at": {
+              "x": 0,
+              "y": 2
+            },
+            "surplus": false,
+            "sink": null,
+            "to": null,
+            "overflow": false,
+            "passed_per_minute": 0,
+            "passed_per_minute_fraction": "0"
+          }
+        ],
+        "outputs": [
+          {
+            "item": {
+              "key": "Desc_Cable_C",
+              "name": "Cable"
+            },
+            "unit": "items",
+            "per_minute": 8,
+            "per_minute_fraction": "8",
+            "at": {
+              "x": 22,
+              "y": 3
+            },
+            "surplus": false,
+            "sink": null,
+            "to": null,
+            "overflow": false,
+            "passed_per_minute": 0,
+            "passed_per_minute_fraction": "0"
+          }
+        ],
+        "ingress": null,
+        "belts": [
+          {
+            "item": {
+              "key": "Desc_Cable_C",
+              "name": "Cable"
+            },
+            "unit": "items",
+            "per_minute": 8,
+            "per_minute_fraction": "8",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 1,
+              "label": "B"
+            },
+            "to": {
+              "kind": "output",
+              "index": 0,
+              "label": null
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 20,
+                "y": 2
+              },
+              {
+                "x": 21,
+                "y": 2
+              },
+              {
+                "x": 21,
+                "y": 3
+              },
+              {
+                "x": 22,
+                "y": 3
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_CopperIngot_C",
+              "name": "Copper Ingot"
+            },
+            "unit": "items",
+            "per_minute": 8,
+            "per_minute_fraction": "8",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "input",
+              "index": 0,
+              "label": null
+            },
+            "to": {
+              "kind": "block",
+              "index": 0,
+              "label": "A"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 0,
+                "y": 2
+              },
+              {
+                "x": 1,
+                "y": 2
+              },
+              {
+                "x": 1,
+                "y": 3
+              },
+              {
+                "x": 2,
+                "y": 3
+              }
+            ]
+          },
+          {
+            "item": {
+              "key": "Desc_Wire_C",
+              "name": "Wire"
+            },
+            "unit": "items",
+            "per_minute": 16,
+            "per_minute_fraction": "16",
+            "line": {
+              "carrier": "belt",
+              "mk": 1,
+              "count": 1
+            },
+            "from": {
+              "kind": "block",
+              "index": 0,
+              "label": "A"
+            },
+            "to": {
+              "kind": "block",
+              "index": 1,
+              "label": "B"
+            },
+            "loop": false,
+            "byproduct": false,
+            "overflow": false,
+            "path": [
+              {
+                "x": 10,
+                "y": 2
+              },
+              {
+                "x": 11,
+                "y": 2
+              },
+              {
+                "x": 11,
+                "y": 3
+              },
+              {
+                "x": 12,
+                "y": 3
+              }
+            ]
+          }
+        ],
+        "risks": [],
+        "exported": [],
+        "byproducts": [
+          {
+            "item": {
+              "key": "Desc_HeavyOilResidue_C",
+              "name": "Heavy Oil Residue"
+            },
+            "unit": "m3",
+            "made_per_minute": 16,
+            "made_per_minute_fraction": "16",
+            "recycled_per_minute": 0,
+            "recycled_per_minute_fraction": "0",
+            "leaving_per_minute": 0,
+            "leaving_per_minute_fraction": "0",
+            "extra_per_minute": 16,
+            "extra_per_minute_fraction": "16",
+            "handling": "recycle",
+            "to": null,
+            "overflow": null,
+            "sink": null
+          }
+        ],
+        "crossings": 0,
+        "loops": 0,
+        "fitness": 36,
+        "belt_cells": 12,
+        "empty_cells": 24,
+        "columns_by": "early",
+        "placed_by": "columns",
+        "fill_target": null,
+        "pack_asked": "columns",
+        "block_cells": 56,
+        "choices_from_log": false,
+        "map": [
+          "...AAAAAAA...BBBBBBB...",
+          "...AAAAAAA...BBBBBBB...",
+          ">v.AAAAAAA>v.BBBBBBB>v.",
+          ".>>AAAAAAA.>>BBBBBBB.>>"
+        ]
+      }
+    }
+  ]
+}
+--- stderr

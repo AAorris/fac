@@ -21,6 +21,7 @@ const plan = @import("../plan/plan.zig");
 const space = @import("../space/space.zig");
 const floor = @import("../floor/floor.zig");
 const floor_plan = plan.floor_plan;
+const floor_split = plan.floor_split;
 const json_out = @import("json.zig");
 const view = @import("../view/view.zig");
 const session_mod = @import("../session/session.zig");
@@ -435,6 +436,8 @@ const Flag = enum {
     pass,
     pack,
     fill,
+    fold,
+    split,
     use,
     design,
     ui,
@@ -444,8 +447,8 @@ const Flag = enum {
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .origin, .toward, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .pack, .fill, .use, .design, .script, .record => true,
-            .json, .alternate, .ui, .events => false,
+            .machine, .produces, .consumes, .resource, .near, .within, .origin, .toward, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .pack, .fill, .fold, .use, .design, .script, .record => true,
+            .json, .alternate, .ui, .events, .split => false,
         };
     }
 
@@ -458,7 +461,7 @@ const Flag = enum {
     /// What the flag's value looks like in help, or null for a switch.
     fn placeholder(flag: Flag) ?[]const u8 {
         return switch (flag) {
-            .json, .alternate, .ui, .events => null,
+            .json, .alternate, .ui, .events, .split => null,
             .design, .script, .record => "<file>",
             .machine, .produces, .consumes, .resource => "<name or key>",
             .near, .origin => "\"<x> / <y>\"",
@@ -476,6 +479,7 @@ const Flag = enum {
             .pass => "<raw item>",
             .pack => "<columns|anneal|spring>",
             .fill => "<percent>",
+            .fold => "<machines|auto>",
             .use => "<alternate recipe>",
         };
     }
@@ -509,6 +513,8 @@ const Flag = enum {
             .pass => "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
             .pack => "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, or pulled together by springs along belts and spread out",
             .fill => "with --pack anneal or spring, the fill to aim at: the percent of the floor blocks cover, from 10 to 90 (default: try 80 down to 30 and keep the lowest score)",
+            .fold => "fold each block's machines into rows side by side, each row with its own manifolds: at most this many machines a row, or auto for the rows that make each block squarest (default: one row)",
+            .split => "split the floor in two or more: each step that makes more items than it takes (Screws from Iron Rod) stands on a local floor by what uses its output, so only the compact item travels between floors; the rest is the main floor",
             .use => "make what this alternate recipe makes with it, in place of the default, in this plan only (nothing is logged); repeat for more",
             .design => "commit what this design file says, in place of goals and flags (see 'design')",
             .ui => "open the session in fac-view's window too: what you do there is typed here as commands",
@@ -547,7 +553,7 @@ const specs = [_]Spec{
     .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
     .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
     .{ .command = .layout_pair, .usage = "layout pair <machine> <n>", .summary = "Lay out two rows of n machines facing each other across an aisle", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .aisle, .floors }, .example = "fac layout pair assembler 6 --aisle 4 --json" },
-    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .toward, .in, .out, .@"export", .byproduct, .pass, .pack, .fill, .use }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
+    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .toward, .in, .out, .@"export", .byproduct, .pass, .pack, .fill, .fold, .split, .use }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
     .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
     .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
     .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
@@ -815,6 +821,10 @@ const Parsed = struct {
     out: ?[]const u8 = null,
     pack: ?[]const u8 = null,
     fill: ?[]const u8 = null,
+    fold: ?[]const u8 = null,
+    /// For `layout floor`: `--fold`, read.
+    fold_read: floor_plan.Fold = .none,
+    split: bool = false,
     /// `--use`, each time it is given, in order.
     uses: []const []const u8 = &.{},
     /// `--export` and `--byproduct`, each time one is given, in order:
@@ -1099,6 +1109,8 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
                 break :repeatable false;
             },
             .fill => setValue(&parsed.fill, value.?),
+            .fold => setValue(&parsed.fold, value.?),
+            .split => set(&parsed.split),
             .@"export" => repeatable: {
                 try byproducts.append(arena, .{ .item = value.?, .handling = .{ .recycle = false, .@"export" = true } });
                 break :repeatable false;
@@ -1193,6 +1205,18 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
                 return error.Usage;
             }
             parsed.sides.pack.fill = percent;
+        }
+        if (parsed.fold) |text| {
+            if (std.ascii.eqlIgnoreCase(text, "auto")) {
+                parsed.fold_read = .auto;
+            } else {
+                const most = std.fmt.parseInt(u32, text, 10) catch null;
+                if (most == null or most.? < 1 or most.? > max_floor_machines) {
+                    usage_error.* = .{ .invalid_value = .{ .flag = "--fold", .value = text, .expected = "auto or the most machines a row, a whole number from 1" } };
+                    return error.Usage;
+                }
+                parsed.fold_read = .{ .rows_of = most.? };
+            }
         }
     }
     if (spec.command.eventKind()) |kind| switch (kind) {
@@ -3869,6 +3893,8 @@ const FloorSnapshot = struct {
         recipe: Ref,
         machine: Ref,
         machines: u64,
+        /// Rows the machines stand in, side by side (`--fold`).
+        rows: u32 = 1,
         clock_percent: Rational,
         /// The cells it covers.
         at: floor.Rect,
@@ -4018,7 +4044,9 @@ const FloorSnapshot = struct {
             try out.safe(b.machine.name);
             try w.print(" at {f}%, ", .{b.clock_percent});
             try out.safe(b.recipe.name);
-            try w.print(": {d} x {d} m, column {d}\n", .{ b.at.width * s.cell_m, b.at.height * s.cell_m, b.column + 1 });
+            try w.print(": {d} x {d} m, column {d}", .{ b.at.width * s.cell_m, b.at.height * s.cell_m, b.column + 1 });
+            if (b.rows > 1) try w.print(", in {d} rows", .{b.rows});
+            try w.writeAll("\n");
             var ports = try out.table(null);
             for (b.inputs) |port| try ports.row(&.{ "  in", try PlanSnapshot.amountText(out, port.per_minute, port.unit, port.item.name), try PlanSnapshot.lineText(out, port.line) });
             for (b.outputs) |port| try ports.row(&.{ "  out", try PlanSnapshot.amountText(out, port.per_minute, port.unit, port.item.name), try PlanSnapshot.lineText(out, port.line) });
@@ -4086,6 +4114,113 @@ const FloorSnapshot = struct {
             .input => "the input side",
             .output => "the output side",
         };
+    }
+};
+
+/// `fac layout floor --split`: a main floor and a local floor by each user
+/// of a decompressing step's output (`floor_split.zig`), and what travels
+/// between them, measured against the same floors with every step on the
+/// main floor's side (`kept`) and against the plan as one floor.
+const SplitSnapshot = struct {
+    goals: []const PlanSnapshot.GoalRow,
+    /// Steps that make more items than they take, by belt.
+    decompressing: []const StepRow,
+    /// What one floor sends another, by item.
+    links: []const LinkRow,
+    /// Of `links`: items on belts, and m3 in pipes.
+    items_per_minute: Rational,
+    fluid_per_minute: Rational,
+    /// Belt cells plus empty cells, every floor.
+    score: u64,
+    machines: u64,
+    /// The same floors with each decompressing step on the main floor.
+    kept: Kept,
+    one_floor: OneFloor,
+    /// Main first.
+    floors: []const FloorRow,
+
+    const StepRow = struct {
+        recipe: Ref,
+        /// Items out over items in, by belt.
+        ratio: Rational,
+    };
+
+    const LinkRow = struct {
+        item: Ref,
+        unit: []const u8,
+        per_minute: Rational,
+        /// Floor numbers, from 1, main first.
+        from: u32,
+        to: u32,
+    };
+
+    const Kept = struct {
+        items_per_minute: Rational,
+        fluid_per_minute: Rational,
+        score: u64,
+        machines: u64,
+    };
+
+    const OneFloor = struct {
+        score: u64,
+        machines: u64,
+    };
+
+    const FloorRow = struct {
+        /// From 1, main first.
+        number: u32,
+        kind: floor_split.Kind,
+        /// For a local floor, the recipe of the step it stands by.
+        by: ?Ref,
+        floor: FloorSnapshot,
+    };
+
+    fn text(s: SplitSnapshot, out: *Output) Error!void {
+        const w = out.w;
+        const goals = try out.arena.alloc([]const u8, s.goals.len);
+        for (s.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+        try w.print("Split floors: {s} per minute.\n", .{try PlanSnapshot.listText(out, goals)});
+        if (s.decompressing.len == 0) {
+            try w.writeAll("No step makes more items than it takes, so there is one floor.\n");
+        } else {
+            const parts = try out.arena.alloc([]const u8, s.decompressing.len);
+            for (s.decompressing, parts) |step, *part| part.* = try out.arena.print("{s} {f} to 1", .{ step.recipe.name, step.ratio });
+            try w.print("Decompressing, items out to items in: {s}.\n", .{try std.mem.join(out.arena, ", ", parts)});
+            try w.print("{f}: the main floor, and a local floor by each step that uses what one makes.\n", .{count(s.floors.len, "floor")});
+        }
+        if (s.decompressing.len > 0) try s.compared(out);
+        for (s.floors) |row| {
+            var buffer: std.Io.Writer.Allocating = .init(out.arena);
+            var inner: Output = .{ .arena = out.arena, .w = &buffer.writer };
+            try row.floor.text(&inner);
+            const all = buffer.written();
+            // Its own first line names the goals: the heading says which floor.
+            const rest = if (std.mem.findScalar(u8, all, '\n')) |end| all[end + 1 ..] else all;
+            if (row.by) |by| {
+                try w.print("\nFloor {d}, local, by {s}:\n", .{ row.number, by.name });
+            } else {
+                try w.print("\nFloor {d}, main:\n", .{row.number});
+            }
+            try w.writeAll(rest);
+        }
+    }
+
+    /// What travels and the score, against the same floors with every
+    /// decompressing step on the main floor, and against one floor.
+    fn compared(s: SplitSnapshot, out: *Output) Error!void {
+        const w = out.w;
+        try w.print("Between floors: {s}; with decompressing steps on the main floor, {s}.\n", .{ try trafficText(out, s.items_per_minute, s.fluid_per_minute), try trafficText(out, s.kept.items_per_minute, s.kept.fluid_per_minute) });
+        try w.print("Score: {d} cells over every floor; with decompressing steps on the main floor, {d}; as one floor, {d}.\n", .{ s.score, s.kept.score, s.one_floor.score });
+        try w.print("Machines: {d}; as one floor, {d}.\n", .{ s.machines, s.one_floor.machines });
+        for (s.links) |link| {
+            try w.print("  {s} from floor {d} to floor {d}\n", .{ try PlanSnapshot.amountText(out, link.per_minute, link.unit, link.item.name), link.from, link.to });
+        }
+    }
+
+    fn trafficText(out: *Output, items: Rational, fluid: Rational) Error![]const u8 {
+        const solid = try out.arena.print("{f} items a minute", .{items});
+        if (!fluid.isPositive()) return solid;
+        return out.arena.print("{s} and {f} m3 a minute", .{ solid, fluid });
     }
 };
 
@@ -6031,17 +6166,33 @@ const Session = struct {
             .out = if (planned.choices.out) |side| floorSide(side) else parsed.sides.out,
             .pack = parsed.sides.pack,
         };
+        if (parsed.split) return session.showSplit(parsed, planned, sides);
         // With a transport line, everything comes in on it, to a station.
-        const laid = floor_plan.layIngress(arena, c, planned.defaults, planned.plan, sides, planned.snapshot.transport != null) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.DivisionByZero => return session.fail(tooBig(parsed)),
-            error.NoSize => return session.fail(.{
+        const laid = floor_plan.layFolded(arena, c, planned.defaults, planned.plan, sides, planned.snapshot.transport != null, parsed.fold_read) catch |err| return session.layFailure(parsed, err);
+        return switch (try session.floorSnapshot(parsed, planned, planned.plan, laid, sides)) {
+            .snapshot => |snap| session.emit(snap),
+            .exit => |code| code,
+        };
+    }
+
+    fn layFailure(session: Session, parsed: Parsed, err: floor_plan.Error) Error!u8 {
+        return switch (err) {
+            error.OutOfMemory => error.OutOfMemory,
+            error.Overflow, error.DivisionByZero => session.fail(tooBig(parsed)),
+            error.NoSize => session.fail(.{
                 .@"error" = .failed,
                 .message = "a machine in the plan has no size in fac, so it cannot be laid out",
                 .exit_code = exit_failed,
                 .query = parsed.query,
             }),
         };
+    }
+
+    /// The snapshot of `laid`, a floor of `p`: the plan `planned` made, or
+    /// one floor's share of it.
+    fn floorSnapshot(session: Session, parsed: Parsed, planned: anytype, floor_p: plan.Plan, laid: floor_plan.Floor, sides: floor.Options) Error!union(enum) { snapshot: FloorSnapshot, exit: u8 } {
+        const arena = session.ctx.arena;
+        const c = session.data;
         const snapshot = planned.snapshot;
         var limits: std.ArrayList([]const u8) = .empty;
         for (snapshot.limits) |limit| {
@@ -6055,14 +6206,15 @@ const Session = struct {
             try arena.print("#{d}", .{index + 1});
         const blocks = try arena.alloc(FloorSnapshot.BlockRow, laid.blocks.len);
         for (blocks, laid.blocks, letters) |*row, block, letter| {
-            const recipe = c.recipes[planned.plan.steps[block.step].recipe];
+            const recipe = c.recipes[floor_p.steps[block.step].recipe];
             row.* = .{
                 .label = letter,
                 .column = block.column,
                 .recipe = .of(recipe),
                 .machine = .of(c.machines[block.machine]),
                 .machines = block.machines,
-                .clock_percent = block.clock.mul(.int(100)) catch return session.fail(tooBig(parsed)),
+                .rows = block.rows,
+                .clock_percent = block.clock.mul(.int(100)) catch return .{ .exit = try session.fail(tooBig(parsed)) },
                 .at = block.at,
                 .inputs = try floorPorts(arena, c, block.inputs),
                 .outputs = try floorPorts(arena, c, block.outputs),
@@ -6070,8 +6222,8 @@ const Session = struct {
                     const placed = try floor_plan.placements(arena, laid, block);
                     const rows = try arena.alloc(FloorSnapshot.PlacementRow, placed.len);
                     for (rows, placed) |*placement, p| placement.* = .{
-                        .x_m = Rational.init(p.at.x, map_point.cm_per_meter) catch return session.fail(tooBig(parsed)),
-                        .y_m = Rational.init(p.at.y, map_point.cm_per_meter) catch return session.fail(tooBig(parsed)),
+                        .x_m = Rational.init(p.at.x, map_point.cm_per_meter) catch return .{ .exit = try session.fail(tooBig(parsed)) },
+                        .y_m = Rational.init(p.at.y, map_point.cm_per_meter) catch return .{ .exit = try session.fail(tooBig(parsed)) },
                         .yaw_degrees = @as(u16, @backingInt(p.yaw)) * 90,
                     };
                     break :placements rows;
@@ -6095,7 +6247,7 @@ const Session = struct {
             };
         }
         const foundation_cells = 8 * map_point.cm_per_meter / floor_plan.cell_cm;
-        return session.emit(FloorSnapshot{
+        return .{ .snapshot = FloorSnapshot{
             .goals = snapshot.goals,
             .fits = snapshot.fits,
             .no_rate_fits = planned.none_fits,
@@ -6145,6 +6297,70 @@ const Session = struct {
             .block_cells = laid.block_cells,
             .choices_from_log = snapshot.choices_from_log,
             .map = laid.map,
+        } };
+    }
+
+    /// `layout floor --split`: the floors, and against them the same
+    /// floors with each decompressing step on the main floor, and the plan
+    /// as one floor.
+    fn showSplit(session: Session, parsed: Parsed, planned: anytype, sides: floor.Options) Error!u8 {
+        const arena = session.ctx.arena;
+        const c = session.data;
+        const d = planned.defaults;
+        const p = planned.plan;
+        const one = floor_plan.layFolded(arena, c, d, p, sides, false, parsed.fold_read) catch |err| return session.layFailure(parsed, err);
+        const kept = floor_split.split(arena, c, d, p, sides, parsed.fold_read, false) catch |err| return session.layFailure(parsed, err);
+        const done = floor_split.split(arena, c, d, p, sides, parsed.fold_read, true) catch |err| return session.layFailure(parsed, err);
+        var one_machines: u64 = 0;
+        for (p.steps) |step| one_machines += step.whole.count;
+        const floors = try arena.alloc(SplitSnapshot.FloorRow, done.parts.len);
+        for (floors, done.parts, 0..) |*row, part, f| {
+            var snap = switch (try session.floorSnapshot(parsed, planned, part.plan, part.floor, sides)) {
+                .snapshot => |snap| snap,
+                .exit => |code| return code,
+            };
+            // What leaves for another floor is no surplus: it is sent on.
+            const outputs = try arena.dupe(FloorSnapshot.TerminalRow, snap.outputs);
+            for (outputs, part.floor.outputs) |*t, terminal| {
+                const sent = for (done.links) |link| {
+                    if (link.from == f and link.item == terminal.item) break true;
+                } else false;
+                if (!sent) continue;
+                t.surplus = false;
+                t.sink = null;
+                t.to = null;
+            }
+            snap.outputs = outputs;
+            row.* = .{
+                .number = @intCast(f + 1),
+                .kind = part.kind,
+                .by = if (part.anchor) |step| .of(c.recipes[p.steps[step].recipe]) else null,
+                .floor = snap,
+            };
+        }
+        const decompressing = try arena.alloc(SplitSnapshot.StepRow, done.decompressing.len);
+        for (decompressing, done.decompressing) |*row, step| {
+            row.* = .{
+                .recipe = .of(c.recipes[p.steps[step].recipe]),
+                .ratio = (floor_split.ratio(arena, c, p.steps[step]) catch return session.fail(tooBig(parsed))).?,
+            };
+        }
+        const links = try arena.alloc(SplitSnapshot.LinkRow, done.links.len);
+        for (links, done.links) |*row, link| {
+            const item = c.items[link.item];
+            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = link.per_minute, .from = link.from + 1, .to = link.to + 1 };
+        }
+        return session.emit(SplitSnapshot{
+            .goals = planned.snapshot.goals,
+            .decompressing = decompressing,
+            .links = links,
+            .items_per_minute = done.items,
+            .fluid_per_minute = done.fluid,
+            .score = done.score,
+            .machines = done.machines,
+            .kept = .{ .items_per_minute = kept.items, .fluid_per_minute = kept.fluid, .score = kept.score, .machines = kept.machines },
+            .one_floor = .{ .score = one.belt_cells + one.empty_cells, .machines = one_machines },
+            .floors = floors,
         });
     }
 

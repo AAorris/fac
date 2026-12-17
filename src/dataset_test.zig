@@ -666,6 +666,121 @@ test "every item in the game lays out as a floor that carries its plan" {
     }
 }
 
+test "every item in the game lays out folded, each row inside its block, no two machines overlapping" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    const folds = [_]fac.floor_plan.Fold{ .auto, .{ .rows_of = 1 }, .{ .rows_of = 2 } };
+    for (0..c.items.len) |index| {
+        const item: fac.catalog.ItemIndex = @intCast(index);
+        // Ten a minute, so most steps take more than one machine.
+        const p = try fac.plan.plan(a, c, d, dataset.map, .{}, item, .int(10));
+        var machines: u64 = 0;
+        for (p.steps) |step| machines += step.whole.count;
+        if (machines > 400) continue;
+        const one = try fac.floor_plan.lay(a, c, d, p, .{});
+        const fold = folds[index % folds.len];
+        const f = fac.floor_plan.layFolded(a, c, d, p, .{}, false, fold) catch |err| {
+            std.debug.print("folding {s}: {t}\n", .{ c.items[index].key, err });
+            return err;
+        };
+        // The same blocks and belts as one row a block.
+        try testing.expectEqual(one.blocks.len, f.blocks.len);
+        try testing.expectEqual(one.belts.len, f.belts.len);
+        var all: std.ArrayList(fac.space.Placement) = .empty;
+        for (f.blocks, one.blocks) |block, unfolded| {
+            try testing.expectEqual(unfolded.machines, block.machines);
+            switch (fold) {
+                .rows_of => |n| try testing.expect(block.perRow() <= n),
+                .auto => try testing.expect(@max(block.at.width, block.at.height) <= @max(unfolded.at.width, unfolded.at.height)),
+                .none => unreachable,
+            }
+            // No row stands empty.
+            try testing.expect((block.rows - 1) * block.perRow() < block.machines);
+            const placed = try fac.floor_plan.placements(a, f, block);
+            const cell = fac.floor_plan.cell_cm;
+            const area: fac.space.Box = .{
+                .min = .{ .x = block.at.x * cell, .y = block.at.y * cell, .z = 0 },
+                .max = .{ .x = (block.at.x + block.at.width) * cell, .y = (block.at.y + block.at.height) * cell, .z = std.math.maxInt(i32) },
+            };
+            for (try fac.space.boxes(a, c.machines, placed)) |box| {
+                if (!area.contains(box)) {
+                    std.debug.print("{s}: a folded {s} stands outside its block\n", .{ c.items[index].key, c.machines[block.machine].name });
+                    return error.TestUnexpectedResult;
+                }
+            }
+            try all.appendSlice(a, placed);
+        }
+        const every = try fac.space.boxes(a, c.machines, all.items);
+        try testing.expectEqual(@as(usize, 0), (try fac.space.overlaps(a, every)).len);
+    }
+}
+
+test "every item in the game splits into floors that carry its plan, and decompressing on site never sends more" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    var split_some: usize = 0;
+    for (0..c.items.len) |index| {
+        const item: fac.catalog.ItemIndex = @intCast(index);
+        const p = try fac.plan.plan(a, c, d, dataset.map, .{}, item, .one);
+        const done = fac.floor_split.split(a, c, d, p, .{}, .none, true) catch |err| {
+            std.debug.print("splitting {s}: {t}\n", .{ c.items[index].key, err });
+            return err;
+        };
+        const kept = try fac.floor_split.split(a, c, d, p, .{}, .none, false);
+        // The same floors either way, and the main floor first.
+        try testing.expectEqual(kept.parts.len, done.parts.len);
+        try testing.expectEqual(fac.floor_split.Kind.main, done.parts[0].kind);
+        if (done.parts.len > 1) split_some += 1;
+        // Every step's work, shared out, adds up to the plan's.
+        for (p.steps, 0..) |step, i| {
+            var sum = Rational.zero;
+            for (done.parts) |part| sum = try sum.add(part.plan.steps[i].exact);
+            try testing.expectEqual(step.exact, sum);
+        }
+        // The goal leaves whole, from one floor or another.
+        var goal = Rational.zero;
+        for (done.parts) |part| {
+            for (part.floor.outputs) |terminal| {
+                if (!terminal.surplus and terminal.item == item) goal = try goal.add(terminal.per_minute);
+            }
+        }
+        try testing.expectEqual(Rational.one, goal);
+        // A decompressing step by its user sends what it takes, never more
+        // than what it makes.
+        if (done.items.order(kept.items) == .gt) {
+            std.debug.print("{s}: {f} items travel decompressed on site, {f} kept on the main floor\n", .{ c.items[index].key, done.items, kept.items });
+            return error.TestUnexpectedResult;
+        }
+    }
+    try testing.expect(split_some > 0);
+}
+
+test "screws stand by the plates they go into, so rods travel, not screws" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    const rip = try itemIndex(c, "Desc_IronPlateReinforced_C");
+    const p = try fac.plan.plan(a, c, d, dataset.map, .{}, rip, .int(5));
+    const done = try fac.floor_split.split(a, c, d, p, .{}, .none, true);
+    const kept = try fac.floor_split.split(a, c, d, p, .{}, .none, false);
+    // 30 plates and 15 rods, where the screws' floor would take 60 screws.
+    try testing.expectEqual(Rational.int(45), done.items);
+    try testing.expectEqual(Rational.int(90), kept.items);
+    try testing.expectEqual(@as(usize, 2), done.parts.len);
+    try testing.expectEqual(@as(usize, 1), done.decompressing.len);
+    const screws = try itemIndex(c, "Desc_IronScrew_C");
+    try testing.expect(fac.floor_split.makes(done.parts[1].plan, screws));
+    try testing.expect(!fac.floor_split.makes(done.parts[0].plan, screws));
+}
+
 test "every item in the game lays out with one transport line in, to a station that feeds what the side fed" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

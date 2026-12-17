@@ -1,0 +1,33 @@
+$ fac layout floor plastic 20 --split
+exit: 0
+--- stdout
+Split floors: 20 Plastic per minute.
+No step makes more items than it takes, so there is one floor.
+
+Floor 1, main:
+In on the west side, out on the east side (--in and --out to change).
+Takes 42 m west to east by 12 m north to south, on 12 foundations.
+Belts: 3, 0 crossings, 0 loops.
+Score: 42 cells, lower is better: 14 of belt and 28 empty. Blocks stand as near the input side as they go.
+
+Blocks, from the input side:
+  A  1 x Refinery at 100%, Plastic: 28 x 12 m, column 1
+    in   30 m3 of Crude Oil          pipe Mk 1
+    out  20 Plastic                  belt Mk 1
+    out  10 m3 of Heavy Oil Residue  pipe Mk 1
+Comes in: 30 m3 of Crude Oil.
+Goes out: 10 m3 of Heavy Oil Residue (surplus), 20 Plastic.
+  to sink Heavy Oil Residue: not as is; run Petroleum Coke in a Refinery first
+Byproducts (--byproduct <item>=<picks> to change):
+  Heavy Oil Residue 10 m3: recycle; 10 m3 more than is used, out the output side, unpicked
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ...AAAAAAAAAAAAAA....
+  ...AAAAAAAAAAAAAA....
+  >v.AAAAAAAAAAAAAA>v..
+  .>>AAAAAAAAAAAAAA.>>>
+  ...AAAAAAAAAAAAAA>>v.
+  ...AAAAAAAAAAAAAA..>>
+--- stderr

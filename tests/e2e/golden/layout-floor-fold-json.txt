@@ -1,0 +1,388 @@
+$ fac layout floor 'iron plate' 60 --fold 2 --json
+exit: 0
+--- stdout
+{
+  "goals": [
+    {
+      "item": {
+        "key": "Desc_IronPlate_C",
+        "name": "Iron Plate"
+      },
+      "unit": "items",
+      "per_minute": 60,
+      "per_minute_fraction": "60"
+    }
+  ],
+  "fits": true,
+  "no_rate_fits": false,
+  "limits": [],
+  "in": "west",
+  "out": "east",
+  "cell_m": 2,
+  "width": 37,
+  "height": 10,
+  "foundations": 30,
+  "blocks": [
+    {
+      "label": "A",
+      "column": 0,
+      "recipe": {
+        "key": "Recipe_IngotIron_C",
+        "name": "Iron Ingot"
+      },
+      "machine": {
+        "key": "Build_SmelterMk1_C",
+        "name": "Smelter"
+      },
+      "machines": 3,
+      "rows": 2,
+      "clock_percent": 100,
+      "clock_percent_fraction": "100",
+      "at": {
+        "x": 3,
+        "y": 2,
+        "width": 14,
+        "height": 6
+      },
+      "inputs": [
+        {
+          "item": {
+            "key": "Desc_OreIron_C",
+            "name": "Iron Ore"
+          },
+          "unit": "items",
+          "per_minute": 90,
+          "per_minute_fraction": "90",
+          "line": {
+            "carrier": "belt",
+            "mk": 2,
+            "count": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_IronIngot_C",
+            "name": "Iron Ingot"
+          },
+          "unit": "items",
+          "per_minute": 90,
+          "per_minute_fraction": "90",
+          "line": {
+            "carrier": "belt",
+            "mk": 2,
+            "count": 1
+          }
+        }
+      ],
+      "placements": [
+        {
+          "x_m": 13,
+          "x_m_fraction": "13",
+          "y_m": 8.5,
+          "y_m_fraction": "17/2",
+          "yaw_degrees": 270
+        },
+        {
+          "x_m": 13,
+          "x_m_fraction": "13",
+          "y_m": 13.5,
+          "y_m_fraction": "27/2",
+          "yaw_degrees": 270
+        },
+        {
+          "x_m": 27,
+          "x_m_fraction": "27",
+          "y_m": 8.5,
+          "y_m_fraction": "17/2",
+          "yaw_degrees": 270
+        }
+      ]
+    },
+    {
+      "label": "B",
+      "column": 1,
+      "recipe": {
+        "key": "Recipe_IronPlate_C",
+        "name": "Iron Plate"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 3,
+      "rows": 2,
+      "clock_percent": 100,
+      "clock_percent_fraction": "100",
+      "at": {
+        "x": 20,
+        "y": 0,
+        "width": 14,
+        "height": 10
+      },
+      "inputs": [
+        {
+          "item": {
+            "key": "Desc_IronIngot_C",
+            "name": "Iron Ingot"
+          },
+          "unit": "items",
+          "per_minute": 90,
+          "per_minute_fraction": "90",
+          "line": {
+            "carrier": "belt",
+            "mk": 2,
+            "count": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_IronPlate_C",
+            "name": "Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 60,
+          "per_minute_fraction": "60",
+          "line": {
+            "carrier": "belt",
+            "mk": 1,
+            "count": 1
+          }
+        }
+      ],
+      "placements": [
+        {
+          "x_m": 47,
+          "x_m_fraction": "47",
+          "y_m": 6,
+          "y_m_fraction": "6",
+          "yaw_degrees": 270
+        },
+        {
+          "x_m": 47,
+          "x_m_fraction": "47",
+          "y_m": 14,
+          "y_m_fraction": "14",
+          "yaw_degrees": 270
+        },
+        {
+          "x_m": 61,
+          "x_m_fraction": "61",
+          "y_m": 6,
+          "y_m_fraction": "6",
+          "yaw_degrees": 270
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "item": {
+        "key": "Desc_OreIron_C",
+        "name": "Iron Ore"
+      },
+      "unit": "items",
+      "per_minute": 90,
+      "per_minute_fraction": "90",
+      "at": {
+        "x": 0,
+        "y": 4
+      },
+      "surplus": false,
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
+    }
+  ],
+  "outputs": [
+    {
+      "item": {
+        "key": "Desc_IronPlate_C",
+        "name": "Iron Plate"
+      },
+      "unit": "items",
+      "per_minute": 60,
+      "per_minute_fraction": "60",
+      "at": {
+        "x": 36,
+        "y": 5
+      },
+      "surplus": false,
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
+    }
+  ],
+  "ingress": null,
+  "belts": [
+    {
+      "item": {
+        "key": "Desc_IronIngot_C",
+        "name": "Iron Ingot"
+      },
+      "unit": "items",
+      "per_minute": 90,
+      "per_minute_fraction": "90",
+      "line": {
+        "carrier": "belt",
+        "mk": 2,
+        "count": 1
+      },
+      "from": {
+        "kind": "block",
+        "index": 0,
+        "label": "A"
+      },
+      "to": {
+        "kind": "block",
+        "index": 1,
+        "label": "B"
+      },
+      "loop": false,
+      "byproduct": false,
+      "overflow": false,
+      "path": [
+        {
+          "x": 17,
+          "y": 4
+        },
+        {
+          "x": 18,
+          "y": 4
+        },
+        {
+          "x": 18,
+          "y": 5
+        },
+        {
+          "x": 19,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "item": {
+        "key": "Desc_IronPlate_C",
+        "name": "Iron Plate"
+      },
+      "unit": "items",
+      "per_minute": 60,
+      "per_minute_fraction": "60",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      },
+      "from": {
+        "kind": "block",
+        "index": 1,
+        "label": "B"
+      },
+      "to": {
+        "kind": "output",
+        "index": 0,
+        "label": null
+      },
+      "loop": false,
+      "byproduct": false,
+      "overflow": false,
+      "path": [
+        {
+          "x": 34,
+          "y": 4
+        },
+        {
+          "x": 35,
+          "y": 4
+        },
+        {
+          "x": 35,
+          "y": 5
+        },
+        {
+          "x": 36,
+          "y": 5
+        }
+      ]
+    },
+    {
+      "item": {
+        "key": "Desc_OreIron_C",
+        "name": "Iron Ore"
+      },
+      "unit": "items",
+      "per_minute": 90,
+      "per_minute_fraction": "90",
+      "line": {
+        "carrier": "belt",
+        "mk": 2,
+        "count": 1
+      },
+      "from": {
+        "kind": "input",
+        "index": 0,
+        "label": null
+      },
+      "to": {
+        "kind": "block",
+        "index": 0,
+        "label": "A"
+      },
+      "loop": false,
+      "byproduct": false,
+      "overflow": false,
+      "path": [
+        {
+          "x": 0,
+          "y": 4
+        },
+        {
+          "x": 1,
+          "y": 4
+        },
+        {
+          "x": 1,
+          "y": 5
+        },
+        {
+          "x": 2,
+          "y": 5
+        }
+      ]
+    }
+  ],
+  "risks": [],
+  "exported": [],
+  "byproducts": [],
+  "crossings": 0,
+  "loops": 0,
+  "fitness": 146,
+  "belt_cells": 12,
+  "empty_cells": 134,
+  "columns_by": "early",
+  "placed_by": "columns",
+  "fill_target": null,
+  "pack_asked": "columns",
+  "block_cells": 224,
+  "choices_from_log": false,
+  "map": [
+    "....................BBBBBBBBBBBBBB...",
+    "....................BBBBBBBBBBBBBB...",
+    "...AAAAAAAAAAAAAA...BBBBBBBBBBBBBB...",
+    "...AAAAAAAAAAAAAA...BBBBBBBBBBBBBB...",
+    ">v.AAAAAAAAAAAAAA>v.BBBBBBBBBBBBBB>v.",
+    ".>>AAAAAAAAAAAAAA.>>BBBBBBBBBBBBBB.>>",
+    "...AAAAAAAAAAAAAA...BBBBBBBBBBBBBB...",
+    "...AAAAAAAAAAAAAA...BBBBBBBBBBBBBB...",
+    "....................BBBBBBBBBBBBBB...",
+    "....................BBBBBBBBBBBBBB..."
+  ]
+}
+--- stderr

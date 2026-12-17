@@ -724,6 +724,77 @@ and `--fill 60`; try `--pack spring`; then a few `--use` alternates from
 
 Cases: `layout-floor-pack-anneal`, `layout-floor-pack-spring`, `layout-floor-pack-json`, `layout-floor-pack-fill`, `layout-floor-pack-too-full`, `layout-floor-use`, `layout-floor-use-pack`, `layout-floor-toward-pack`, `error-layout-floor-bad-pack`, `error-layout-floor-bad-fill`, `error-layout-floor-fill-needs-pack`, `error-layout-floor-use-not-alternate`
 
+## Folded rows and split floors
+
+Two of the player's ideas for long lines, each behind a flag so a floor
+without them stays as it was.
+
+`--fold <machines|auto>` folds each block's machines into rows side by
+side, west to east, each row with its own manifolds at its share of the
+rate, fed from the block's input side and collected to its output side
+along a lane across its north end. A number is the most machines a row;
+`auto` gives each block the rows that make it squarest, up to 8. A long
+thin block leaves open floor beside it, so folding it cuts the score.
+
+<!-- golden: layout-floor-fold -->
+```text
+$ fac layout floor hmf 1 --fold auto
+...
+Takes 236 m west to east by 88 m north to south, on 330 foundations.
+...
+Score: 3946 cells, lower is better: 527 of belt and 3419 empty. Blocks stand as near the input side as they go.
+...
+  D  6 x Constructor at 87.5%, Screws: 28 x 28 m, column 3, in 2 rows
+...
+```
+
+`--split` compresses early and decompresses late. A step that makes more
+items than it takes, counting what belts carry, is decompressing (Screws:
+4 out for 1 Iron Rod in). It stands on a local floor by each step that
+uses its output, at that step's share in whole machines, so only the
+compact item travels between floors; the rest of the plan is the main
+floor. fac measures what travels against the same floors with every
+decompressing step on the main floor, and the score against one floor.
+Floors are laid out apart, each as its own floor: where they stand on the
+map and the line between them are not fac's yet.
+
+<!-- golden: layout-floor-split -->
+```text
+$ fac layout floor rip 5 --split
+Split floors: 5 Reinforced Iron Plate per minute.
+Decompressing, items out to items in: Screws 4 to 1.
+2 floors: the main floor, and a local floor by each step that uses what one makes.
+Between floors: 45 items a minute; with decompressing steps on the main floor, 90 items a minute.
+Score: 450 cells over every floor; with decompressing steps on the main floor, 364; as one floor, 452.
+Machines: 8; as one floor, 8.
+  30 Iron Plate from floor 1 to floor 2
+  15 Iron Rod from floor 1 to floor 2
+...
+Floor 2, local, by Reinforced Iron Plate:
+...
+  ....AAAAAAA..................
+  ....AAAAAAA..................
+  ....AAAAAAA....BBBBBBBBBBB...
+  ....AAAAAAA....BBBBBBBBBBB...
+  >v..AAAAAAA>v..BBBBBBBBBBB>v.
+  .>>>AAAAAAA.v>>BBBBBBBBBBB.>>
+  ....AAAAAAA.v^.BBBBBBBBBBB...
+  ....AAAAAAA.>+>BBBBBBBBBBB...
+  .............^...............
+  .............^...............
+  >>v>>>>>>>>>>^...............
+  ..>^.........................
+```
+
+Play it: `fac layout floor hmf 1` against `--fold auto`, then `--fold 2`
+(a fixed row length is often worse than auto), then add `--pack anneal`.
+`fac layout floor hmf 1 --split` sends 135 items a minute between floors
+where keeping screws on the main floor would send 292.5; try `computer 1
+--split` (Wire, 2 to 1, stands by Cable) and `plastic 20 --split` (no
+step decompresses).
+
+Cases: `layout-floor-fold`, `layout-floor-fold-rows`, `layout-floor-fold-json`, `error-layout-floor-bad-fold`, `layout-floor-split`, `layout-floor-split-two`, `layout-floor-split-json`, `layout-floor-split-none`
+
 ## Your state as an event log
 
 `fac state` logs your limits one line at a time in `fac.state`: tier,
