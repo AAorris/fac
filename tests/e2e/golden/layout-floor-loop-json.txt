@@ -19,9 +19,9 @@ exit: 0
   "in": "west",
   "out": "east",
   "cell_m": 2,
-  "width": 47,
-  "height": 14,
-  "foundations": 48,
+  "width": 36,
+  "height": 11,
+  "foundations": 27,
   "blocks": [
     {
       "label": "A",
@@ -38,7 +38,7 @@ exit: 0
       "clock_percent": 66.666667,
       "clock_percent_fraction": "200/3",
       "at": {
-        "x": 6,
+        "x": 2,
         "y": 0,
         "width": 15,
         "height": 6
@@ -105,8 +105,8 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 27,
-          "x_m_fraction": "27",
+          "x_m": 19,
+          "x_m_fraction": "19",
           "y_m": 5,
           "y_m_fraction": "5",
           "yaw_degrees": 270
@@ -128,7 +128,7 @@ exit: 0
       "clock_percent": 33.333333,
       "clock_percent_fraction": "100/3",
       "at": {
-        "x": 27,
+        "x": 19,
         "y": 4,
         "width": 15,
         "height": 6
@@ -195,8 +195,8 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 69,
-          "x_m_fraction": "69",
+          "x_m": 53,
+          "x_m_fraction": "53",
           "y_m": 13,
           "y_m_fraction": "13",
           "yaw_degrees": 270
@@ -273,7 +273,7 @@ exit: 0
       "per_minute": 120,
       "per_minute_fraction": "120",
       "at": {
-        "x": 46,
+        "x": 35,
         "y": 4
       },
       "surplus": false,
@@ -292,7 +292,7 @@ exit: 0
       "per_minute": 33.333333,
       "per_minute_fraction": "100/3",
       "at": {
-        "x": 46,
+        "x": 35,
         "y": 0
       },
       "surplus": true,
@@ -343,11 +343,11 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 21,
+          "x": 17,
           "y": 5
         },
         {
-          "x": 26,
+          "x": 18,
           "y": 5
         }
       ]
@@ -380,11 +380,11 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 42,
+          "x": 34,
           "y": 4
         },
         {
-          "x": 46,
+          "x": 35,
           "y": 4
         }
       ]
@@ -421,7 +421,7 @@ exit: 0
           "y": 6
         },
         {
-          "x": 26,
+          "x": 18,
           "y": 6
         }
       ]
@@ -458,7 +458,7 @@ exit: 0
           "y": 0
         },
         {
-          "x": 5,
+          "x": 1,
           "y": 0
         }
       ]
@@ -495,7 +495,7 @@ exit: 0
           "y": 5
         },
         {
-          "x": 5,
+          "x": 1,
           "y": 5
         }
       ]
@@ -528,11 +528,11 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 21,
+          "x": 17,
           "y": 0
         },
         {
-          "x": 46,
+          "x": 35,
           "y": 0
         }
       ]
@@ -565,19 +565,19 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 42,
+          "x": 34,
           "y": 9
         },
         {
-          "x": 42,
+          "x": 34,
           "y": 10
         },
         {
-          "x": 5,
+          "x": 1,
           "y": 10
         },
         {
-          "x": 5,
+          "x": 1,
           "y": 5
         }
       ]
@@ -646,9 +646,9 @@ exit: 0
   ],
   "crossings": 1,
   "loops": 1,
-  "fitness": 482,
-  "belt_cells": 118,
-  "empty_cells": 360,
+  "fitness": 220,
+  "belt_cells": 84,
+  "empty_cells": 132,
   "bends": 4,
   "columns_by": "early",
   "placed_by": "columns",
@@ -657,20 +657,17 @@ exit: 0
   "block_cells": 180,
   "choices_from_log": false,
   "map": [
-    ">>>>>>AAAAAAAAAAAAAAA>>>>>>>>>>>>>>>>>>>>>>>>>>",
-    "......AAAAAAAAAAAAAAA..........................",
-    "......AAAAAAAAAAAAAAA..........................",
-    "......AAAAAAAAAAAAAAA..........................",
-    "......AAAAAAAAAAAAAAA......BBBBBBBBBBBBBBB>>>>>",
-    ">>>>>+AAAAAAAAAAAAAAA>>>>>>BBBBBBBBBBBBBBB.....",
-    ">>>>>+>>>>>>>>>>>>>>>>>>>>>BBBBBBBBBBBBBBB.....",
-    ".....^.....................BBBBBBBBBBBBBBB.....",
-    ".....^.....................BBBBBBBBBBBBBBB.....",
-    ".....^.....................BBBBBBBBBBBBBBBv....",
-    ".....^<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<....",
-    "...............................................",
-    "...............................................",
-    "..............................................."
+    ">>AAAAAAAAAAAAAAA>>>>>>>>>>>>>>>>>>>",
+    "..AAAAAAAAAAAAAAA...................",
+    "..AAAAAAAAAAAAAAA...................",
+    "..AAAAAAAAAAAAAAA...................",
+    "..AAAAAAAAAAAAAAA..BBBBBBBBBBBBBBB>>",
+    ">+AAAAAAAAAAAAAAA>>BBBBBBBBBBBBBBB..",
+    ">+>>>>>>>>>>>>>>>>>BBBBBBBBBBBBBBB..",
+    ".^.................BBBBBBBBBBBBBBB..",
+    ".^.................BBBBBBBBBBBBBBB..",
+    ".^.................BBBBBBBBBBBBBBBv.",
+    ".^<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<."
   ]
 }
 --- stderr

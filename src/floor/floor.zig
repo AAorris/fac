@@ -31,6 +31,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const straighten = @import("straighten.zig");
+const compact = @import("compact.zig");
 
 /// A side of the floor, clockwise from north.
 pub const Side = enum(u2) {
@@ -520,7 +521,11 @@ fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, c
         .crossings = crossings,
     };
     // 6. Straighten: each belt laid again with fewer turns.
-    if (straight) try straighten.straighten(arena, graph, &result, out_inside);
+    if (straight) {
+        try straighten.straighten(arena, graph, &result, out_inside);
+        // 7. Compact: rows and columns only belts cross go.
+        try compact.compact(arena, &result);
+    }
     try setTerminals(arena, graph, &result);
     try measure(arena, &result);
     result.bends = straighten.bends(graph, result, out_inside);
@@ -1184,18 +1189,17 @@ test "a chain lays out west to east with no crossings" {
     try testing.expect(f.nodes[0].x + f.nodes[0].width <= f.nodes[1].x);
     try testing.expectEqualSlices(bool, &.{ false, false, false }, f.loops);
     try testing.expectEqual(@as(u64, 0), try checkFloor(graph, f, .{}));
-    // A border, a channel, a block with its spare cells, a channel, a
-    // block, a channel, a border: 1 + 1 + 5 + 1 + 4 + 1 + 1 cells.
-    try testing.expectEqual(@as(i64, 14), f.width);
     // Laid in columns, every belt steps a row between a block's output and
     // the next block's input (outputs leave on even rows and inputs arrive
-    // on odd); straightened, each runs on one row.
+    // on odd); straightened, each runs on one row. Compacted, a column
+    // each belt only crosses goes: 14 cells wide down to 11.
+    try testing.expectEqual(@as(i64, 11), f.width);
     const map = try draw(arena, f, "AB");
     const expected = [_][]const u8{
-        ">>>AAA>>>BB>>>",
-        "...AAA...BB...",
-        "...AAA........",
-        "...AAA........",
+        ">>AAA>>BB>>",
+        "..AAA..BB..",
+        "..AAA......",
+        "..AAA......",
     };
     try testing.expectEqual(@as(u64, 0), f.bends);
     try testing.expectEqual(expected.len, map.len);
@@ -1313,13 +1317,15 @@ test "property: every floor keeps its belts apart, and counts its crossings (see
                 try testing.expectEqual(one.crossings, try checkFloor(graph, one, options));
                 try testing.expect(f.fitness() <= one.fitness());
                 try testing.expectEqual(@as(u64, @intCast(one.width * one.height)) - one.empty_cells - one.belt_cells, one.blockCells());
-                // Straightening never adds a crossing or a turn.
+                // Straightening never adds a crossing or a turn, and
+                // compacting never grows the floor.
                 const rough = try layColumns(arena, graph, options, loops, column, false);
                 try testing.expectEqual(rough.crossings, try checkFloor(graph, rough, options));
                 try testing.expect(one.crossings <= rough.crossings);
                 try testing.expect(one.bends <= rough.bends);
-                try testing.expectEqual(rough.width, one.width);
-                try testing.expectEqual(rough.height, one.height);
+                try testing.expect(one.width <= rough.width);
+                try testing.expect(one.height <= rough.height);
+                try testing.expect(one.fitness() - one.bends <= rough.fitness() - rough.bends);
             }
         }
         // Forward edges run west to east, column by column.

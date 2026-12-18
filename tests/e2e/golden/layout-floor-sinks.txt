@@ -3,9 +3,9 @@ exit: 0
 --- stdout
 Floor plan: 20 Plastic and 20 Rubber per minute.
 In on the west side, out on the east side (--in and --out to change).
-Takes 48 m west to east by 28 m north to south, on 24 foundations.
+Takes 36 m west to east by 26 m north to south, on 20 foundations.
 Belts: 6, 0 crossings, 0 loops.
-Score: 170 cells, lower is better: 34 of belt, 134 empty, and 2 turns at a cell each. Blocks stand as near the input side as they go.
+Score: 68 cells, lower is better: 15 of belt, 51 empty, and 2 turns at a cell each. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  1 x Refinery at 100%, Rubber: 28 x 12 m, column 1
@@ -25,18 +25,17 @@ Byproducts (--byproduct <item>=<picks> to change):
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.
 
-  ....AAAAAAAAAAAAAA>>>>>>
-  ....AAAAAAAAAAAAAA>>>>>>
-  >>>+AAAAAAAAAAAAAA......
-  ...vAAAAAAAAAAAAAA......
-  ...vAAAAAAAAAAAAAA......
-  ...vAAAAAAAAAAAAAA......
-  ...v....................
-  ...v....................
-  ...vBBBBBBBBBBBBBB>>>>>>
-  ....BBBBBBBBBBBBBB>>>>>>
-  ....BBBBBBBBBBBBBB......
-  ....BBBBBBBBBBBBBB......
-  ....BBBBBBBBBBBBBB......
-  ....BBBBBBBBBBBBBB......
+  ..AAAAAAAAAAAAAA>>
+  ..AAAAAAAAAAAAAA>>
+  >+AAAAAAAAAAAAAA..
+  .vAAAAAAAAAAAAAA..
+  .vAAAAAAAAAAAAAA..
+  .vAAAAAAAAAAAAAA..
+  .v................
+  .vBBBBBBBBBBBBBB>>
+  ..BBBBBBBBBBBBBB>>
+  ..BBBBBBBBBBBBBB..
+  ..BBBBBBBBBBBBBB..
+  ..BBBBBBBBBBBBBB..
+  ..BBBBBBBBBBBBBB..
 --- stderr

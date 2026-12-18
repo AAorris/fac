@@ -1102,8 +1102,14 @@ the old one. A belt alone at its end may move along it: an input anywhere
 down its block's input side, an output anywhere down the output side,
 and the floor's own `inputs` and `outputs` along their side (an output on
 the input side stays). So long belts run on one row, one-cell jogs at
-block ports go, and `crossings` does not grow. The floor's
-size and the blocks do not change.
+block ports go, and `crossings` does not grow.
+
+Compacting: then fac takes out every row and column that holds no block,
+no belt's turn or end, and no belt running along it, one at a time, so
+belts only crossing it get a cell shorter. A line stays when taking it
+out would leave two blocks side by side with no cell between them, and
+the floor keeps at least one cell each way. Blocks keep their order and
+sides; `width`, `height`, `empty_cells` and `belt_cells` shrink.
 
 Packing: `--pack anneal` or `--pack spring` places blocks as chip
 floorplanners do instead (`placed_by`): `anneal` anneals a sequence pair
@@ -1112,7 +1118,7 @@ along belts, spreads them by area, and slides them into gaps. Blocks are
 padded so they cover about `fill_target` percent of the floor
 (`--fill 10..90`; without it, 80 down to 30 are tried and the lowest
 score kept), belts are maze-routed under the same floor rules, and the
-floor is cropped; only the floor kept is straightened. `block_cells` over `width` times `height` is the fill
+floor is cropped; only the floor kept is straightened and compacted. `block_cells` over `width` times `height` is the fill
 reached. When no packed floor routes, `placed_by` is `columns` while
 `pack_asked` keeps the placer asked for, and the text says so.
 `--use <alternate>` makes what that alternate makes with it in this plan

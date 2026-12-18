@@ -36,6 +36,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const floor = @import("floor.zig");
 const straighten = @import("straighten.zig");
+const compact = @import("compact.zig");
 
 const Graph = floor.Graph;
 const Floor = floor.Floor;
@@ -74,6 +75,7 @@ pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Flo
     // lays its own (`straighten.zig`), then turned to face `options.in`.
     const out: Side = @fromBackingInt(@backingInt(Side.west) +% options.in.turnsTo(options.out));
     try straighten.straighten(arena, graph, &laid, out);
+    try compact.compact(arena, &laid);
     try floor.setTerminals(arena, graph, &laid);
     try floor.measure(arena, &laid);
     laid.bends = straighten.bends(graph, laid, out);

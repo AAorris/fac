@@ -3,10 +3,10 @@ exit: 0
 --- stdout
 Floor plan: 5 Reinforced Iron Plate per minute.
 In on the west side, out on the east side (--in and --out to change).
-Takes 106 m west to east by 18 m north to south, on 42 foundations.
+Takes 102 m west to east by 18 m north to south, on 39 foundations.
 Belts: 7, 1 crossing, 0 loops.
-Score: 239 cells, lower is better: 52 of belt, 177 empty, and 10 turns at a cell each. Blocks packed by annealing, as chip floorplanners pack.
-Fill: 51% of the floor is blocks, aiming at 80%.
+Score: 221 cells, lower is better: 50 of belt, 161 empty, and 10 turns at a cell each. Blocks packed by annealing, as chip floorplanners pack.
+Fill: 54% of the floor is blocks, aiming at 80%.
 
 Blocks, from the input side:
   A  2 x Smelter at 100%, Iron Ingot: 14 x 12 m, column 1
@@ -31,13 +31,13 @@ Goes out: 5 Reinforced Iron Plate.
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.
 
-  ...........>>>>>>>>v.........>>>>>>>>v...............
-  ...AAAAAAA.^DDDDDDD>>BBBBBBB.^CCCCCCC>>EEEEEEEEEEE...
-  ...AAAAAAA.^DDDDDDD..BBBBBBB.^CCCCCCC>>EEEEEEEEEEE...
-  ...AAAAAAA>+DDDDDDD..BBBBBBB.^CCCCCCC..EEEEEEEEEEE>>>
-  >>>AAAAAAA..DDDDDDD..BBBBBBBv^CCCCCCC..EEEEEEEEEEE...
-  ...AAAAAAA..DDDDDDD>>>>>>>>>+^CCCCCCC..EEEEEEEEEEE...
-  ...AAAAAAA..DDDDDDD.........>>CCCCCCC..EEEEEEEEEEE...
-  ............DDDDDDD...........CCCCCCC................
-  ............DDDDDDD...........CCCCCCC................
+  ..........>>>>>>>>v.........>>>>>>>>v..............
+  ..AAAAAAA.^DDDDDDD>>BBBBBBB.^CCCCCCC>>EEEEEEEEEEE..
+  ..AAAAAAA.^DDDDDDD..BBBBBBB.^CCCCCCC>>EEEEEEEEEEE..
+  ..AAAAAAA>+DDDDDDD..BBBBBBB.^CCCCCCC..EEEEEEEEEEE>>
+  >>AAAAAAA..DDDDDDD..BBBBBBBv^CCCCCCC..EEEEEEEEEEE..
+  ..AAAAAAA..DDDDDDD>>>>>>>>>+^CCCCCCC..EEEEEEEEEEE..
+  ..AAAAAAA..DDDDDDD.........>>CCCCCCC..EEEEEEEEEEE..
+  ...........DDDDDDD...........CCCCCCC...............
+  ...........DDDDDDD...........CCCCCCC...............
 --- stderr
