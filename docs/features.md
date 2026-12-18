@@ -181,8 +181,11 @@ the floor is not a tree. Rough by design: ports are sides only, one row of
 machines a block, and a cell is a 2 m belt lane. It lays out a plan that
 does not fit your state too, and says so.
 
-Each floor has a score, in cells, lower is better: the cells belts take
-plus the open cells inside its rectangle. fac lays the blocks out two ways,
+Each floor has a score, in cells, lower is better: the cells belts take,
+the open cells inside its rectangle, and a cell for each turn a belt
+makes. Once the blocks stand, fac lays each belt again with as few turns
+as the other belts leave room for, never crossing more belts than it did:
+long belts run on one row, and the one-cell jogs at block ports go. Then rows and columns that only belts cross go. fac lays the blocks out two ways,
 each as near the input side as it goes and each as near what it feeds as it
 goes, and keeps the lower score; the ports stay on the sides you picked.
 
@@ -190,9 +193,9 @@ goes, and keeps the lower score; the ports stay on the sides you picked.
 ```text
 $ fac layout floor computer max
 ...
-Takes 144 m west to east by 44 m north to south, on 108 foundations.
-Belts: 12, 1 crossing, 0 loops.
-Score: 1126 cells, lower is better: 182 of belt and 944 empty. Blocks stand as near what they feed as they go.
+Takes 114 m west to east by 36 m north to south, on 75 foundations.
+Belts: 12, 0 crossings, 0 loops.
+Score: 576 cells, lower is better: 101 of belt, 467 empty, and 8 turns at a cell each. Blocks stand as near the input side as they go.
 ...
 ```
 
@@ -201,8 +204,8 @@ Score: 1126 cells, lower is better: 182 of belt and 944 empty. Blocks stand as n
 $ fac layout floor 'aluminum scrap' 1
 Floor plan: 1 Aluminum Scrap per minute.
 In on the west side, out on the east side (--in and --out to change).
-Takes 94 m west to east by 28 m north to south, on 48 foundations.
-Belts: 7, 2 crossings, 1 loop.
+Takes 72 m west to east by 22 m north to south, on 27 foundations.
+Belts: 7, 1 crossing, 1 loop.
 ...
 Loops back:
   0.333333 m3 of Water from block B to block A
@@ -210,20 +213,17 @@ Loops back:
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.
 
-  ......AAAAAAAAAAAAAAA.....>>>>>>>>>>>>>>>>>v...
-  ......AAAAAAAAAAAAAAA..>>>^................>>>>
-  >v....AAAAAAAAAAAAAAA>v^.......................
-  .>>>>>AAAAAAAAAAAAAAA.v^.......................
-  >>v...AAAAAAAAAAAAAAA>+^...BBBBBBBBBBBBBBB.....
-  ..>>>>AAAAAAAAAAAAAAA.v....BBBBBBBBBBBBBBB.....
-  ....^.................v....BBBBBBBBBBBBBBB>>v..
-  ....^.................>>>>>BBBBBBBBBBBBBBB..>>>
-  >>>v^>>>>>>>>>>>>>>>>>>>v..BBBBBBBBBBBBBBB>>>v.
-  ...>+^..................>>>BBBBBBBBBBBBBBB...v.
-  ....^........................................v.
-  ....^........................................v.
-  ....^v<<<<<<<<<<<<<<<<<<<<v<<<<<<<<<<<<<<<<<<<.
-  ....^<...................^<....................
+  >>AAAAAAAAAAAAAAA>>>>>>>>>>>>>>>>>>>
+  ..AAAAAAAAAAAAAAA...................
+  ..AAAAAAAAAAAAAAA...................
+  ..AAAAAAAAAAAAAAA...................
+  ..AAAAAAAAAAAAAAA..BBBBBBBBBBBBBBB>>
+  >+AAAAAAAAAAAAAAA>>BBBBBBBBBBBBBBB..
+  >+>>>>>>>>>>>>>>>>>BBBBBBBBBBBBBBB..
+  .^.................BBBBBBBBBBBBBBB..
+  .^.................BBBBBBBBBBBBBBB..
+  .^.................BBBBBBBBBBBBBBBv.
+  .^<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<.
 ```
 
 Cases: `layout-floor`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
@@ -304,7 +304,7 @@ map, which sends each item on to the blocks that use it.
 ```text
 $ fac layout floor rip 5 --toward '-40,000 / -140,000'
 Everything comes in on the transport line, to the station = in column 1, which sends each item on.
-  >v.==>v.AAAAAAA>+v.DDDDDDD....CCCCCCC.v..EEEEEEEEEEE>v.
+  >>==>>AAAAAAA>+DDDDDDD..CCCCCCC..EEEEEEEEEEE..
 ```
 
 Play it: `fac layout floor 'heavy modular frame' 1 --toward best` with a
@@ -469,12 +469,12 @@ Play it:
 ```text
 $ fac design rip.design rip 5 --pass 'iron ore' --script s.txt
 new design rip.design: each decision is a line in it
-logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
-logged pass iron ore: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+logged goal rip 5: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
+logged pass iron ore: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > in north
-logged in north: 38 x 110 m, 5 blocks, 8 belts, 1 crossing; fits your state
+logged in north: 30 x 82 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > undo
-undid in north: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+undid in north: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 ```
 
 Then type the lines yourself (`fac design rip.design`, then `help`), or
@@ -494,11 +494,11 @@ origin):
 ```text
 $ fac design rip.design rip 5 --script s.txt
 > turn 90
-logged turn 90: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged turn 90: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn 90
 unchanged: the design already says so
 > turn 45
-logged turn 45: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged turn 45: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 design rip.design: rip 5; place -60,000 / -212,000; turn 45
 ```
  `zig build shots` in `view/` runs `view/scripts/design.txt`.
@@ -513,7 +513,7 @@ its input facing along the line, so `stand` and `turn` are refused until
 <!-- golden: design-toward-script -->
 ```text
 > toward -40,000 / -140,000
-logged toward -40,000 / -140,000: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged toward -40,000 / -140,000: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn 90
 not logged: the transport line stands and turns the box, its ingress at the place and its input along the line; move the place or the line, or 'toward none' to place the box by hand
 ```
@@ -561,7 +561,7 @@ overflow the rest out, or export the item.
 $ fac layout floor 'aluminum scrap' 120 --export water
 Floor plan: 120 Aluminum Scrap per minute.
 ...
-Belts: 7, 1 crossing, 0 loops.
+Belts: 7, 0 crossings, 0 loops.
 ...
 Comes in: 40 Coal, 80 Bauxite, 120 m3 of Water.
 Goes out: 120 Aluminum Scrap, 33.333333 Silica (surplus), 40 m3 of Water (surplus, exported).
@@ -682,26 +682,26 @@ together along their belts, spreads them back out by area, and slides
 them north and west into the gaps. Each pads every block so blocks cover
 about the `--fill` asked, then routes the belts with a maze router that
 keeps every floor rule, and crops the floor. Without `--fill`, it tries
-80% down to 30% and keeps the lowest score, then the fewest crossings.
-When no packed floor routes, blocks stand in columns and the floor says
+80% down to 30% and keeps the lowest score, then the fewest crossings,
+and straightens the belts of the floor it keeps, then takes out rows and columns only belts cross. When no packed floor routes, blocks stand in columns and the floor says
 so.
 
 <!-- golden: layout-floor-pack-anneal -->
 ```text
 $ fac layout floor rip 5 --pack anneal
 ...
-Score: 229 cells, lower is better: 64 of belt and 165 empty. Blocks packed by annealing, as chip floorplanners pack.
-Fill: 51% of the floor is blocks, aiming at 80%.
+Score: 221 cells, lower is better: 50 of belt, 161 empty, and 10 turns at a cell each. Blocks packed by annealing, as chip floorplanners pack.
+Fill: 54% of the floor is blocks, aiming at 80%.
 ...
-  ..........>>>>>>>>>>v........>>>>>>>>>v..............
-  ...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...
-  ...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...
-  ...AAAAAAA^.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE>>>
-  >>>AAAAAAAv.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE...
-  ...AAAAAAAv.DDDDDDD>>>>>>>>>+^CCCCCCCv.EEEEEEEEEEE...
-  ...AAAAAAA>>DDDDDDD.........>>CCCCCCC>>EEEEEEEEEEE...
-  ............DDDDDDD...........CCCCCCC................
-  ............DDDDDDD...........CCCCCCC................
+  ..........>>>>>>>>v.........>>>>>>>>v..............
+  ..AAAAAAA.^DDDDDDD>>BBBBBBB.^CCCCCCC>>EEEEEEEEEEE..
+  ..AAAAAAA.^DDDDDDD..BBBBBBB.^CCCCCCC>>EEEEEEEEEEE..
+  ..AAAAAAA>+DDDDDDD..BBBBBBB.^CCCCCCC..EEEEEEEEEEE>>
+  >>AAAAAAA..DDDDDDD..BBBBBBBv^CCCCCCC..EEEEEEEEEEE..
+  ..AAAAAAA..DDDDDDD>>>>>>>>>+^CCCCCCC..EEEEEEEEEEE..
+  ..AAAAAAA..DDDDDDD.........>>CCCCCCC..EEEEEEEEEEE..
+  ...........DDDDDDD...........CCCCCCC...............
+  ...........DDDDDDD...........CCCCCCC...............
 ```
 
 `--use <alternate recipe>` makes what that alternate makes with it, in
@@ -712,8 +712,8 @@ is logged, and your unlocked alternates (`fac state unlock`) stay as they are.
 ```text
 $ fac layout floor rip 5 --use 'steel screws' --pack anneal
 ...
-Score: 164 cells, lower is better: 55 of belt and 109 empty. Blocks packed by annealing, as chip floorplanners pack.
-Fill: 62% of the floor is blocks, aiming at 80%.
+Score: 158 cells, lower is better: 46 of belt, 106 empty, and 6 turns at a cell each. Blocks packed by annealing, as chip floorplanners pack.
+Fill: 63% of the floor is blocks, aiming at 80%.
 ...
 ```
 

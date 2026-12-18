@@ -19,9 +19,9 @@ exit: 0
   "in": "west",
   "out": "east",
   "cell_m": 2,
-  "width": 47,
-  "height": 14,
-  "foundations": 48,
+  "width": 36,
+  "height": 11,
+  "foundations": 27,
   "blocks": [
     {
       "label": "A",
@@ -38,7 +38,7 @@ exit: 0
       "clock_percent": 66.666667,
       "clock_percent_fraction": "200/3",
       "at": {
-        "x": 6,
+        "x": 2,
         "y": 0,
         "width": 15,
         "height": 6
@@ -105,8 +105,8 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 27,
-          "x_m_fraction": "27",
+          "x_m": 19,
+          "x_m_fraction": "19",
           "y_m": 5,
           "y_m_fraction": "5",
           "yaw_degrees": 270
@@ -128,7 +128,7 @@ exit: 0
       "clock_percent": 33.333333,
       "clock_percent_fraction": "100/3",
       "at": {
-        "x": 27,
+        "x": 19,
         "y": 4,
         "width": 15,
         "height": 6
@@ -195,8 +195,8 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 69,
-          "x_m_fraction": "69",
+          "x_m": 53,
+          "x_m_fraction": "53",
           "y_m": 13,
           "y_m_fraction": "13",
           "yaw_degrees": 270
@@ -215,7 +215,7 @@ exit: 0
       "per_minute_fraction": "40",
       "at": {
         "x": 0,
-        "y": 8
+        "y": 6
       },
       "surplus": false,
       "sink": null,
@@ -234,7 +234,7 @@ exit: 0
       "per_minute_fraction": "80",
       "at": {
         "x": 0,
-        "y": 2
+        "y": 0
       },
       "surplus": false,
       "sink": null,
@@ -253,7 +253,7 @@ exit: 0
       "per_minute_fraction": "80",
       "at": {
         "x": 0,
-        "y": 4
+        "y": 5
       },
       "surplus": false,
       "sink": null,
@@ -273,8 +273,8 @@ exit: 0
       "per_minute": 120,
       "per_minute_fraction": "120",
       "at": {
-        "x": 46,
-        "y": 7
+        "x": 35,
+        "y": 4
       },
       "surplus": false,
       "sink": null,
@@ -292,8 +292,8 @@ exit: 0
       "per_minute": 33.333333,
       "per_minute_fraction": "100/3",
       "at": {
-        "x": 46,
-        "y": 1
+        "x": 35,
+        "y": 0
       },
       "surplus": true,
       "sink": {
@@ -343,20 +343,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 21,
-          "y": 2
+          "x": 17,
+          "y": 5
         },
         {
-          "x": 22,
-          "y": 2
-        },
-        {
-          "x": 22,
-          "y": 7
-        },
-        {
-          "x": 26,
-          "y": 7
+          "x": 18,
+          "y": 5
         }
       ]
     },
@@ -388,20 +380,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 42,
-          "y": 6
+          "x": 34,
+          "y": 4
         },
         {
-          "x": 44,
-          "y": 6
-        },
-        {
-          "x": 44,
-          "y": 7
-        },
-        {
-          "x": 46,
-          "y": 7
+          "x": 35,
+          "y": 4
         }
       ]
     },
@@ -434,35 +418,11 @@ exit: 0
       "path": [
         {
           "x": 0,
-          "y": 8
+          "y": 6
         },
         {
-          "x": 3,
-          "y": 8
-        },
-        {
-          "x": 3,
-          "y": 9
-        },
-        {
-          "x": 5,
-          "y": 9
-        },
-        {
-          "x": 5,
-          "y": 8
-        },
-        {
-          "x": 24,
-          "y": 8
-        },
-        {
-          "x": 24,
-          "y": 9
-        },
-        {
-          "x": 26,
-          "y": 9
+          "x": 18,
+          "y": 6
         }
       ]
     },
@@ -495,19 +455,11 @@ exit: 0
       "path": [
         {
           "x": 0,
-          "y": 2
+          "y": 0
         },
         {
           "x": 1,
-          "y": 2
-        },
-        {
-          "x": 1,
-          "y": 3
-        },
-        {
-          "x": 5,
-          "y": 3
+          "y": 0
         }
       ]
     },
@@ -540,18 +492,10 @@ exit: 0
       "path": [
         {
           "x": 0,
-          "y": 4
-        },
-        {
-          "x": 2,
-          "y": 4
-        },
-        {
-          "x": 2,
           "y": 5
         },
         {
-          "x": 5,
+          "x": 1,
           "y": 5
         }
       ]
@@ -584,36 +528,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 21,
-          "y": 4
-        },
-        {
-          "x": 23,
-          "y": 4
-        },
-        {
-          "x": 23,
-          "y": 1
-        },
-        {
-          "x": 26,
-          "y": 1
-        },
-        {
-          "x": 26,
+          "x": 17,
           "y": 0
         },
         {
-          "x": 43,
+          "x": 35,
           "y": 0
-        },
-        {
-          "x": 43,
-          "y": 1
-        },
-        {
-          "x": 46,
-          "y": 1
         }
       ]
     },
@@ -645,51 +565,19 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 42,
-          "y": 8
+          "x": 34,
+          "y": 9
         },
         {
-          "x": 45,
-          "y": 8
+          "x": 34,
+          "y": 10
         },
         {
-          "x": 45,
-          "y": 12
+          "x": 1,
+          "y": 10
         },
         {
-          "x": 26,
-          "y": 12
-        },
-        {
-          "x": 26,
-          "y": 13
-        },
-        {
-          "x": 25,
-          "y": 13
-        },
-        {
-          "x": 25,
-          "y": 12
-        },
-        {
-          "x": 5,
-          "y": 12
-        },
-        {
-          "x": 5,
-          "y": 13
-        },
-        {
-          "x": 4,
-          "y": 13
-        },
-        {
-          "x": 4,
-          "y": 5
-        },
-        {
-          "x": 5,
+          "x": 1,
           "y": 5
         }
       ]
@@ -756,11 +644,12 @@ exit: 0
       "sink": null
     }
   ],
-  "crossings": 2,
+  "crossings": 1,
   "loops": 1,
-  "fitness": 478,
-  "belt_cells": 149,
-  "empty_cells": 329,
+  "fitness": 220,
+  "belt_cells": 84,
+  "empty_cells": 132,
+  "bends": 4,
   "columns_by": "early",
   "placed_by": "columns",
   "fill_target": null,
@@ -768,20 +657,17 @@ exit: 0
   "block_cells": 180,
   "choices_from_log": false,
   "map": [
-    "......AAAAAAAAAAAAAAA.....>>>>>>>>>>>>>>>>>v...",
-    "......AAAAAAAAAAAAAAA..>>>^................>>>>",
-    ">v....AAAAAAAAAAAAAAA>v^.......................",
-    ".>>>>>AAAAAAAAAAAAAAA.v^.......................",
-    ">>v...AAAAAAAAAAAAAAA>+^...BBBBBBBBBBBBBBB.....",
-    "..>>>>AAAAAAAAAAAAAAA.v....BBBBBBBBBBBBBBB.....",
-    "....^.................v....BBBBBBBBBBBBBBB>>v..",
-    "....^.................>>>>>BBBBBBBBBBBBBBB..>>>",
-    ">>>v^>>>>>>>>>>>>>>>>>>>v..BBBBBBBBBBBBBBB>>>v.",
-    "...>+^..................>>>BBBBBBBBBBBBBBB...v.",
-    "....^........................................v.",
-    "....^........................................v.",
-    "....^v<<<<<<<<<<<<<<<<<<<<v<<<<<<<<<<<<<<<<<<<.",
-    "....^<...................^<...................."
+    ">>AAAAAAAAAAAAAAA>>>>>>>>>>>>>>>>>>>",
+    "..AAAAAAAAAAAAAAA...................",
+    "..AAAAAAAAAAAAAAA...................",
+    "..AAAAAAAAAAAAAAA...................",
+    "..AAAAAAAAAAAAAAA..BBBBBBBBBBBBBBB>>",
+    ">+AAAAAAAAAAAAAAA>>BBBBBBBBBBBBBBB..",
+    ">+>>>>>>>>>>>>>>>>>BBBBBBBBBBBBBBB..",
+    ".^.................BBBBBBBBBBBBBBB..",
+    ".^.................BBBBBBBBBBBBBBB..",
+    ".^.................BBBBBBBBBBBBBBBv.",
+    ".^<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<."
   ]
 }
 --- stderr

@@ -161,6 +161,8 @@ pub const Floor = struct {
     /// Cells belts cover, and cells nothing covers: `floor.Floor`.
     belt_cells: u64,
     empty_cells: u64,
+    /// Turns along belts (`floor.Floor`).
+    bends: u64,
     columns_by: floor.Columns,
     /// How blocks were placed, and the fill the packer aimed at
     /// (`floor.Floor`).
@@ -465,6 +467,7 @@ pub fn layIngress(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Pla
         .loops = loops,
         .belt_cells = laid.belt_cells,
         .empty_cells = laid.empty_cells,
+        .bends = laid.bends,
         .columns_by = laid.columns_by,
         .placed_by = laid.placed_by,
         .fill_target = laid.fill_target,

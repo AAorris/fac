@@ -19,9 +19,9 @@ exit: 0
   "in": "west",
   "out": "east",
   "cell_m": 2,
-  "width": 53,
+  "width": 51,
   "height": 9,
-  "foundations": 42,
+  "foundations": 39,
   "blocks": [
     {
       "label": "A",
@@ -38,7 +38,7 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 3,
+        "x": 2,
         "y": 1,
         "width": 7,
         "height": 6
@@ -77,15 +77,15 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 13,
-          "x_m_fraction": "13",
+          "x_m": 11,
+          "x_m_fraction": "11",
           "y_m": 4.5,
           "y_m_fraction": "9/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 13,
-          "x_m_fraction": "13",
+          "x_m": 11,
+          "x_m_fraction": "11",
           "y_m": 9.5,
           "y_m_fraction": "19/2",
           "yaw_degrees": 270
@@ -107,7 +107,7 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 21,
+        "x": 20,
         "y": 1,
         "width": 7,
         "height": 4
@@ -146,8 +146,8 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 49,
-          "x_m_fraction": "49",
+          "x_m": 47,
+          "x_m_fraction": "47",
           "y_m": 6,
           "y_m_fraction": "6",
           "yaw_degrees": 270
@@ -169,7 +169,7 @@ exit: 0
       "clock_percent": 75,
       "clock_percent_fraction": "75",
       "at": {
-        "x": 30,
+        "x": 29,
         "y": 1,
         "width": 7,
         "height": 8
@@ -208,15 +208,15 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 67,
-          "x_m_fraction": "67",
+          "x_m": 65,
+          "x_m_fraction": "65",
           "y_m": 6,
           "y_m_fraction": "6",
           "yaw_degrees": 270
         },
         {
-          "x_m": 67,
-          "x_m_fraction": "67",
+          "x_m": 65,
+          "x_m_fraction": "65",
           "y_m": 14,
           "y_m_fraction": "14",
           "yaw_degrees": 270
@@ -238,7 +238,7 @@ exit: 0
       "clock_percent": 75,
       "clock_percent_fraction": "75",
       "at": {
-        "x": 12,
+        "x": 11,
         "y": 1,
         "width": 7,
         "height": 8
@@ -277,15 +277,15 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 31,
-          "x_m_fraction": "31",
+          "x_m": 29,
+          "x_m_fraction": "29",
           "y_m": 6,
           "y_m_fraction": "6",
           "yaw_degrees": 270
         },
         {
-          "x_m": 31,
-          "x_m_fraction": "31",
+          "x_m": 29,
+          "x_m_fraction": "29",
           "y_m": 14,
           "y_m_fraction": "14",
           "yaw_degrees": 270
@@ -307,7 +307,7 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 39,
+        "x": 38,
         "y": 1,
         "width": 11,
         "height": 6
@@ -360,8 +360,8 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 90,
-          "x_m_fraction": "90",
+          "x_m": 88,
+          "x_m_fraction": "88",
           "y_m": 6.5,
           "y_m_fraction": "13/2",
           "yaw_degrees": 270
@@ -400,7 +400,7 @@ exit: 0
       "per_minute": 5,
       "per_minute_fraction": "5",
       "at": {
-        "x": 52,
+        "x": 50,
         "y": 3
       },
       "surplus": false,
@@ -441,6 +441,10 @@ exit: 0
       "overflow": false,
       "path": [
         {
+          "x": 9,
+          "y": 3
+        },
+        {
           "x": 10,
           "y": 3
         },
@@ -449,12 +453,16 @@ exit: 0
           "y": 0
         },
         {
-          "x": 20,
+          "x": 18,
           "y": 0
         },
         {
-          "x": 20,
-          "y": 4
+          "x": 18,
+          "y": 1
+        },
+        {
+          "x": 19,
+          "y": 1
         }
       ]
     },
@@ -486,16 +494,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 10,
+          "x": 9,
           "y": 3
         },
         {
           "x": 10,
-          "y": 6
-        },
-        {
-          "x": 11,
-          "y": 6
+          "y": 3
         }
       ]
     },
@@ -527,11 +531,11 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 50,
+          "x": 49,
           "y": 3
         },
         {
-          "x": 52,
+          "x": 50,
           "y": 3
         }
       ]
@@ -564,24 +568,28 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 19,
+          "x": 18,
           "y": 5
         },
         {
-          "x": 29,
+          "x": 28,
           "y": 5
         },
         {
-          "x": 29,
+          "x": 28,
           "y": 0
         },
         {
-          "x": 38,
+          "x": 36,
           "y": 0
         },
         {
-          "x": 38,
-          "y": 4
+          "x": 36,
+          "y": 1
+        },
+        {
+          "x": 37,
+          "y": 1
         }
       ]
     },
@@ -613,15 +621,15 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 28,
-          "y": 3
+          "x": 27,
+          "y": 4
         },
         {
-          "x": 28,
+          "x": 27,
           "y": 6
         },
         {
-          "x": 29,
+          "x": 28,
           "y": 6
         }
       ]
@@ -654,16 +662,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 37,
-          "y": 5
+          "x": 36,
+          "y": 2
         },
         {
           "x": 37,
-          "y": 6
-        },
-        {
-          "x": 38,
-          "y": 6
+          "y": 2
         }
       ]
     },
@@ -699,7 +703,7 @@ exit: 0
           "y": 4
         },
         {
-          "x": 2,
+          "x": 1,
           "y": 4
         }
       ]
@@ -710,9 +714,10 @@ exit: 0
   "byproducts": [],
   "crossings": 1,
   "loops": 0,
-  "fitness": 229,
-  "belt_cells": 64,
-  "empty_cells": 165,
+  "fitness": 221,
+  "belt_cells": 50,
+  "empty_cells": 161,
+  "bends": 10,
   "columns_by": "early",
   "placed_by": "anneal",
   "fill_target": 80,
@@ -720,15 +725,15 @@ exit: 0
   "block_cells": 248,
   "choices_from_log": false,
   "map": [
-    "..........>>>>>>>>>>v........>>>>>>>>>v..............",
-    "...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...",
-    "...AAAAAAA^.DDDDDDD.vBBBBBBB.^CCCCCCC.vEEEEEEEEEEE...",
-    "...AAAAAAA^.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE>>>",
-    ">>>AAAAAAAv.DDDDDDD.vBBBBBBBv^CCCCCCC.vEEEEEEEEEEE...",
-    "...AAAAAAAv.DDDDDDD>>>>>>>>>+^CCCCCCCv.EEEEEEEEEEE...",
-    "...AAAAAAA>>DDDDDDD.........>>CCCCCCC>>EEEEEEEEEEE...",
-    "............DDDDDDD...........CCCCCCC................",
-    "............DDDDDDD...........CCCCCCC................"
+    "..........>>>>>>>>v.........>>>>>>>>v..............",
+    "..AAAAAAA.^DDDDDDD>>BBBBBBB.^CCCCCCC>>EEEEEEEEEEE..",
+    "..AAAAAAA.^DDDDDDD..BBBBBBB.^CCCCCCC>>EEEEEEEEEEE..",
+    "..AAAAAAA>+DDDDDDD..BBBBBBB.^CCCCCCC..EEEEEEEEEEE>>",
+    ">>AAAAAAA..DDDDDDD..BBBBBBBv^CCCCCCC..EEEEEEEEEEE..",
+    "..AAAAAAA..DDDDDDD>>>>>>>>>+^CCCCCCC..EEEEEEEEEEE..",
+    "..AAAAAAA..DDDDDDD.........>>CCCCCCC..EEEEEEEEEEE..",
+    "...........DDDDDDD...........CCCCCCC...............",
+    "...........DDDDDDD...........CCCCCCC..............."
   ]
 }
 --- stderr

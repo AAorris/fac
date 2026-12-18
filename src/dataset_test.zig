@@ -1633,7 +1633,7 @@ test "a session sees the state log and its design file change from outside" {
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "rip.design", .data = try std.mem.concat(a, u8, &.{ before, "pass iron ore\n" }) });
     out.clearRetainingCapacity();
     try s.poll(&out.writer);
-    try testing.expect(std.mem.startsWith(u8, out.written(), "the design file changed: rip 5; pass iron ore; 110 x 36 m"));
+    try testing.expect(std.mem.startsWith(u8, out.written(), "the design file changed: rip 5; pass iron ore; 84 x 30 m"));
     try testing.expectEqual(@as(usize, 1), s.design.passes.len);
 
     // Nothing more changed: nothing more is said.
