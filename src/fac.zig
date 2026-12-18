@@ -47,6 +47,8 @@ test {
     _ = @import("cli/json.zig");
     _ = @import("view/view.zig");
     _ = @import("view/camera.zig");
+    _ = @import("view/chaos.zig");
+    _ = @import("view/draw.zig");
     _ = @import("view/command.zig");
     _ = @import("view/floor_scene.zig");
     _ = @import("view/png.zig");
