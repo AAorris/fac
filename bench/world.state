@@ -1,0 +1,25 @@
+tier 2
+power 60
+belt 2
+radius 150
+power 150
+origin -47,085 / -141,055
+commit Desc_IronPlateReinforced_C 10 Desc_Rotor_C 4; steps Recipe_Rotor_C 1 at 100%, Recipe_IronPlateReinforced_C 2 at 100%, Recipe_IronPlate_C 3 at 100%, Recipe_Screw_C 6 at 275/3%, Recipe_IronRod_C 5 at 100%, Recipe_IngotIron_C 6 at 275/3%; power 127.875; nodes BP_ResourceNode55_1215 BP_ResourceNode453; origin -47,085 / -141,055; toward -52,877 / -201,762
+built Desc_IronPlateReinforced_C 10 Desc_Rotor_C 4; steps Recipe_Rotor_C 1 at 100%, Recipe_IronPlateReinforced_C 2 at 100%, Recipe_IronPlate_C 3 at 100%, Recipe_Screw_C 6 at 275/3%, Recipe_IronRod_C 5 at 100%, Recipe_IngotIron_C 6 at 275/3%; power 127.875; nodes BP_ResourceNode55_1215 BP_ResourceNode453; origin -47,085 / -141,055; toward -52,877 / -201,762
+power 200
+origin -41,845 / -152,412
+commit Desc_Cable_C 30 Desc_Cement_C 30; steps Recipe_Cable_C 1 at 100%, Recipe_Concrete_C 2 at 100%, Recipe_Wire_C 2 at 100%, Recipe_IngotCopper_C 1 at 100%; power 29; nodes BP_ResourceNode_C_UAID_A036BCACDEB0A6A601_2086848673 BP_ResourceNode54_833; origin -41,845 / -152,412; toward -26,898 / -145,469; in west
+built Desc_Cable_C 30 Desc_Cement_C 30; steps Recipe_Cable_C 1 at 100%, Recipe_Concrete_C 2 at 100%, Recipe_Wire_C 2 at 100%, Recipe_IngotCopper_C 1 at 100%; power 29; nodes BP_ResourceNode_C_UAID_A036BCACDEB0A6A601_2086848673 BP_ResourceNode54_833; origin -41,845 / -152,412; toward -26,898 / -145,469; in west
+tier 3
+power 500
+origin -43,382 / -136,820
+commit Desc_SteelPlate_C 30 Desc_SteelPipe_C 30; steps Recipe_SteelBeam_C 2 at 100%, Recipe_SteelPipe_C 2 at 75%, Recipe_IngotSteel_C 4 at 275/3%; power 2239/24; nodes BP_ResourceNode5_381 BP_ResourceNode6_379 BP_ResourceNode7_380 BP_ResourceNode454 BP_ResourceNode123_5084; origin -43,382 / -136,820; toward -107,739 / -130,640
+built Desc_SteelPlate_C 30 Desc_SteelPipe_C 30; steps Recipe_SteelBeam_C 2 at 100%, Recipe_SteelPipe_C 2 at 75%, Recipe_IngotSteel_C 4 at 275/3%; power 2239/24; nodes BP_ResourceNode5_381 BP_ResourceNode6_379 BP_ResourceNode7_380 BP_ResourceNode454 BP_ResourceNode123_5084; origin -43,382 / -136,820; toward -107,739 / -130,640
+tier 5
+belt 3
+pipe 1
+power 900
+tier 6
+origin -21,758 / -145,312
+commit Desc_Computer_C 2.5; steps Recipe_Computer_C 1 at 100%, Recipe_Cable_C 1 at 200/3%, Recipe_CircuitBoard_C 2 at 200/3%, Recipe_CopperSheet_C 2 at 100%, Recipe_Plastic_C 4 at 100%, Recipe_Wire_C 2 at 200/3%, Recipe_IngotCopper_C 2 at 100%; power 301.5; nodes BP_ResourceNode15 BP_ResourceNode16 BP_ResourceNode53_510; origin -21,758 / -145,312; toward -32,600 / -192,538
+built Desc_Computer_C 2.5; steps Recipe_Computer_C 1 at 100%, Recipe_Cable_C 1 at 200/3%, Recipe_CircuitBoard_C 2 at 200/3%, Recipe_CopperSheet_C 2 at 100%, Recipe_Plastic_C 4 at 100%, Recipe_Wire_C 2 at 200/3%, Recipe_IngotCopper_C 2 at 100%; power 301.5; nodes BP_ResourceNode15 BP_ResourceNode16 BP_ResourceNode53_510; origin -21,758 / -145,312; toward -32,600 / -192,538

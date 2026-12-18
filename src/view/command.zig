@@ -101,6 +101,21 @@ pub const Command = union(enum) {
     /// its line become the design's `place` and `toward`.
     pick: u16,
 
+    // The world's planned factories: designs the session holds, each one
+    // committed, saved to a file, or dropped.
+
+    /// Start a planned factory with these goals, as `goal` takes them, at
+    /// the map's origin, and select it.
+    plan: []const []const u8,
+    /// Select a planned factory: the decisions after go to it.
+    select: Select,
+    /// Take the selected planned factory out of the session; a design file
+    /// it was saved to stays.
+    drop,
+    /// Write the selected planned factory's decisions to a design file,
+    /// which keeps them from then on.
+    save_design: []const u8,
+
     // A session's own.
 
     /// Log the design to the state: its place as the origin, then its goals
@@ -127,6 +142,14 @@ pub const Command = union(enum) {
             else => false,
         };
     }
+};
+
+/// Which planned factory to select: by its number from 1, the one after
+/// the selected, or none.
+pub const Select = union(enum) {
+    number: u16,
+    next,
+    none,
 };
 
 /// Where a scout looks.
@@ -275,6 +298,19 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (m == 0 or m > max_radius_m) return error.Invalid;
         return .{ .scout = .{ .around = m } };
     }
+    if (eql(verb, "plan")) {
+        if (rest.len < 2) return error.Invalid;
+        return .{ .plan = rest };
+    }
+    if (eql(verb, "select")) {
+        if (rest.len != 1) return error.Invalid;
+        if (eql(rest[0], "next")) return .{ .select = .next };
+        if (eql(rest[0], "none")) return .{ .select = .none };
+        const n = try uint(rest[0]);
+        if (n == 0 or n > 999) return error.Invalid;
+        return .{ .select = .{ .number = @intCast(n) } };
+    }
+    if (eql(verb, "save") and rest.len == 1) return .{ .save_design = rest[0] };
     if (eql(verb, "pick")) {
         if (rest.len != 1) return error.Invalid;
         const rank = try uint(rest[0]);
@@ -293,6 +329,7 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (eql(verb, "quit")) return .quit;
         if (eql(verb, "undo")) return .undo;
         if (eql(verb, "commit")) return .commit;
+        if (eql(verb, "drop")) return .drop;
         if (eql(verb, "show")) return .show;
         if (eql(verb, "help")) return .help;
     }
@@ -357,6 +394,19 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
             .map, .off => try writer.print("scout {t}", .{area}),
         },
         .pick => |rank| try writer.print("pick {d}", .{rank}),
+        .plan => |words| {
+            try writer.writeAll("plan");
+            try writeWords(writer, words);
+        },
+        .select => |which| switch (which) {
+            .number => |n| try writer.print("select {d}", .{n}),
+            .next, .none => try writer.print("select {t}", .{which}),
+        },
+        .drop => try writer.writeAll("drop"),
+        .save_design => |path| {
+            try writer.writeAll("save ");
+            try word(writer, path);
+        },
         .commit => try writer.writeAll("commit"),
         .show => try writer.writeAll("show"),
         .help => try writer.writeAll("help"),
@@ -467,6 +517,12 @@ test "every command reads back as it writes" {
         "scout map",
         "scout off",
         "pick 3",
+        "plan 'iron ingot' 30",
+        "select 2",
+        "select next",
+        "select none",
+        "drop",
+        "save iron.design",
         "commit",
         "show",
         "help",

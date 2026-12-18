@@ -22,10 +22,11 @@ logged turn 180: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn toward -60,000 / -212,000
 that point is the factory's middle: its input has no way to face it
 > show
-design rip.design: rip 5; place -60,000 / -212,000; turn 180
+planned factory 1 (in rip.design): rip 5; place -60,000 / -212,000; turn 180
 4 decisions in effect, 4 in the file
 floor: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 state: origin none, radius 400 m
+world: no factories yet
 map: 6 nodes in reach within 400 m
 --- stderr
 --- file fac.state

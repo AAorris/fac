@@ -366,6 +366,17 @@ exit: 0
       "example": "fac state log --state example.state --json"
     },
     {
+      "name": "world",
+      "usage": "world",
+      "summary": "Show every factory in your state as fac lays it out: its place, its floor, its transport line, what it makes, and whether it is built or committed",
+      "query": null,
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac world --state example.state --json"
+    },
+    {
       "name": "map",
       "usage": "map",
       "summary": "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands",
@@ -454,6 +465,7 @@ exit: 0
         "state undo",
         "state show",
         "state log",
+        "world",
         "map",
         "design",
         "help",
@@ -560,6 +572,7 @@ exit: 0
         "state undo",
         "state show",
         "state log",
+        "world",
         "map",
         "design"
       ]

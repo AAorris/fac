@@ -226,7 +226,17 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
   .^<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<.
 ```
 
-Cases: `layout-floor`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
+A small factory stands on a platform at least 2 foundations (16 m) a
+side: the floor laid out sits in the middle, and its belts run on out to
+the edges.
+
+<!-- golden: layout-floor-min-platform -->
+```text
+$ fac layout floor 'iron ingot' 30
+Takes 22 m west to east by 16 m north to south, on 6 foundations.
+```
+
+Cases: `layout-floor`, `layout-floor-min-platform`, `layout-floor-json`, `layout-floor-loop`, `layout-floor-sides`, `layout-floor-corner`, `layout-floor-goals`, `layout-floor-state`, `layout-floor-not-found`, `error-layout-floor-no-rate`, `error-layout-floor-bad-side`, `error-layout-floor-twice`, `layout-floor-no-rate-fits`, `error-layout-floor-too-big`, `error-layout-floor-bad-rate`
 
 ## Plan as if you stood elsewhere: --origin
 
@@ -381,6 +391,61 @@ and `scout-picked.png`.
 
 Cases: `scout`, `scout-json`, `scout-near-factory`, `scout-default-radius`, `scout-empty-area`, `scout-events`, `design-scout-script`, `error-scout-max`, `error-scout-events-max`, `error-scout-no-rate`, `error-scout-within-no-near`
 
+
+## The world: fac world
+
+Everything you have built and committed, in one answer: each factory at
+its place, laid out as it was built, with its floor, its transport line,
+and what leaves its output side. A built factory is planned whole, as if
+its own lines were not there yet, under the state as it stood when its
+latest line was logged, so it shows the floor you built, not one planned
+under belts unlocked since.
+
+<!-- golden: world -->
+```text
+$ fac world
+World in fac.state: 2 factories, up to 41.5 MW built of 100 MW.
+```
+
+Play it: build something (`fac state commit rip 5`, `fac state built`),
+commit another at another place, then `fac world`. `--json` gives each
+factory's `floor` as `fac layout floor --json` does, and its `transport`
+as `fac plan --json` does.
+
+Cases: `world`, `world-json`, `world-empty`, `error-world-args`
+
+## The world in a window: fac map
+
+`fac map` is the whole playthrough in one place: every factory in your
+state stands on the map as `fac world` lays it out, built ones solid and
+committed ones outlined, each with its line, and the map redraws when the
+state log changes. Beside them stand planned factories, kept only in the
+session: `plan <item> <rate>` starts one at the map's origin, decisions
+(`place`, `toward`, `pass`, ...) go to the one selected, and `commit`
+logs it to your state, where it joins the world. `select <n>` (or a click
+on its box, Tab for the next, Shift-Tab for none) switches between them, `drop`
+takes one out, and `save <file>` keeps one in a design file that `fac
+design <file>` opens. `fac design <file>` is the same window with that
+file's factory planned and selected.
+
+<!-- golden: map-world -->
+```text
+$ fac map --script w.txt
+> plan 'iron ingot' 30
+> select next
+> commit
+world: 2 factories, 1 built in full, up to 41.50 MW built
+  factory 2, committed: 30 Iron Ingot at -58,996 / -224,575
+```
+
+Play it: with a state that has a factory or two, run `fac map --ui`,
+type `plan rip 5`, click the map to move it, `toward best`, then
+`commit`. `dump` lists the world (`world.factories`) and the planned
+factories not selected (`planned`), with `selected` naming the one that
+is.
+
+Cases: `map-world`
+
 ## The view: the map and a floor in 3D
 
 fac-view is a window on fac: the map's nodes as columns (color by resource,
@@ -499,7 +564,7 @@ logged turn 90: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 unchanged: the design already says so
 > turn 45
 logged turn 45: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
-design rip.design: rip 5; place -60,000 / -212,000; turn 45
+planned factory 1 (in rip.design): rip 5; place -60,000 / -212,000; turn 45
 ```
  `zig build shots` in `view/` runs `view/scripts/design.txt`.
 
@@ -765,7 +830,7 @@ Split floors: 5 Reinforced Iron Plate per minute.
 Decompressing, items out to items in: Screws 4 to 1.
 2 floors: the main floor, and a local floor by each step that uses what one makes.
 Between floors: 45 items a minute; with decompressing steps on the main floor, 90 items a minute.
-Score: 248 cells over every floor; with decompressing steps on the main floor, 248; as one floor, 340.
+Score: 248 cells over every floor; with decompressing steps on the main floor, 278; as one floor, 340.
 Machines: 8; as one floor, 8.
   30 Iron Plate from floor 1 to floor 2
   15 Iron Rod from floor 1 to floor 2

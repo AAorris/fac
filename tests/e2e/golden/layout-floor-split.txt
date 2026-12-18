@@ -5,7 +5,7 @@ Split floors: 5 Reinforced Iron Plate per minute.
 Decompressing, items out to items in: Screws 4 to 1.
 2 floors: the main floor, and a local floor by each step that uses what one makes.
 Between floors: 45 items a minute; with decompressing steps on the main floor, 90 items a minute.
-Score: 248 cells over every floor; with decompressing steps on the main floor, 248; as one floor, 340.
+Score: 248 cells over every floor; with decompressing steps on the main floor, 278; as one floor, 340.
 Machines: 8; as one floor, 8.
   30 Iron Plate from floor 1 to floor 2
   15 Iron Rod from floor 1 to floor 2

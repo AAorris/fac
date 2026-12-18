@@ -1,5 +1,5 @@
 $ fac map
 exit: 0
 --- stdout
-map: 577 nodes and well satellites; origin none, radius 300 m; 'help' lists the commands
+map: 577 nodes and well satellites; origin none, radius 300 m; no factories yet; 'help' lists the commands
 --- stderr

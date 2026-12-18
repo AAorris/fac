@@ -558,6 +558,45 @@ pub const State = struct {
         return seen;
     }
 
+    /// The factories its lines and plans make up: a place and goals, each
+    /// built line and committed plan in the first whose place is the same
+    /// point (or no origin for both) and whose goals are the same items at
+    /// the same rates. Factories at one place stand together, in the order
+    /// the place first appears, built lines before committed plans.
+    pub fn factories(s: State, arena: Allocator) Allocator.Error![]const Factory {
+        var grouped: std.ArrayList(Factory) = .empty;
+        var built: std.ArrayList(std.ArrayList(u32)) = .empty;
+        var committed: std.ArrayList(std.ArrayList(u32)) = .empty;
+        for (0..s.built.len + s.committed.len) |at| {
+            const is_built = at < s.built.len;
+            const line = if (is_built) s.built[at] else s.committed[at - s.built.len].line;
+            const k = for (grouped.items, 0..) |group, k| {
+                if (std.meta.eql(group.origin, line.origin) and line.names(group.goals)) break k;
+            } else new: {
+                try grouped.append(arena, .{ .origin = line.origin, .goals = line.goals, .built = &.{}, .committed = &.{} });
+                try built.append(arena, .empty);
+                try committed.append(arena, .empty);
+                break :new grouped.items.len - 1;
+            };
+            if (is_built) try built.items[k].append(arena, @intCast(at)) else try committed.items[k].append(arena, @intCast(at - s.built.len));
+        }
+        for (grouped.items, built.items, committed.items) |*group, b, c| {
+            group.built = b.items;
+            group.committed = c.items;
+        }
+        var ordered: std.ArrayList(Factory) = .empty;
+        for (grouped.items, 0..) |first, index| {
+            const placed = for (grouped.items[0..index]) |earlier| {
+                if (std.meta.eql(earlier.origin, first.origin)) break true;
+            } else false;
+            if (placed) continue;
+            for (grouped.items[index..]) |group| {
+                if (std.meta.eql(group.origin, first.origin)) try ordered.append(arena, group);
+            }
+        }
+        return ordered.items;
+    }
+
     /// What a committed plan still holds, in MW: its power less what the
     /// lines of its goals built since draw, at least 0.
     pub fn heldPower(s: State, commit: Committed) Rational.Error!Rational {
@@ -622,6 +661,29 @@ pub const State = struct {
 };
 
 /// A committed plan in effect that is not yet built in full.
+/// A factory in the state (`State.factories`).
+pub const Factory = struct {
+    /// Where its lines were planned; null for lines logged with no origin.
+    origin: ?MapPoint,
+    /// Its goals, as its first line names them.
+    goals: []const Goal,
+    /// Its built lines, as indexes into `built`, in log order.
+    built: []const u32,
+    /// Its committed plans, as indexes into `committed`, in log order.
+    committed: []const u32,
+
+    pub fn ref(f: Factory) FactoryRef {
+        return .{ .origin = f.origin, .goals = f.goals };
+    }
+
+    /// Its latest line: a committed plan first, else a built line. Its
+    /// choices are those of the factory.
+    pub fn latest(f: Factory, s: State) Built {
+        if (f.committed.len > 0) return s.committed[f.committed[f.committed.len - 1]].line;
+        return s.built[f.built[f.built.len - 1]];
+    }
+};
+
 pub const Committed = struct {
     /// As logged.
     line: Built,
@@ -677,6 +739,19 @@ pub fn undoTargets(arena: Allocator, events: []const Event) Allocator.Error![]co
 /// The state that `events` leave, in order, after undos. Pure: the same
 /// events give the same state. Lists are allocated with `arena`.
 pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
+    return replayExcept(arena, events, null);
+}
+
+/// A factory: its place and its goals, as its lines name it (`Built.isOf`).
+pub const FactoryRef = struct {
+    origin: ?MapPoint,
+    goals: []const Goal,
+};
+
+/// As `replay`, with the built lines and committed plans of `except`
+/// skipped, as if it stood nowhere: a plan of it then plans all of it, as
+/// it was built, among the others. What it frees stays freed.
+pub fn replayExcept(arena: Allocator, events: []const Event, except: ?FactoryRef) Allocator.Error!State {
     const cancelled = try arena.alloc(bool, events.len);
     @memset(cancelled, false);
     for (try undoTargets(arena, events)) |target| {
@@ -702,10 +777,14 @@ pub fn replay(arena: Allocator, events: []const Event) Allocator.Error!State {
             .claim => |node| try insertSorted(NodeIndex, arena, &claimed, node),
             .unlock => |recipe| try insertSorted(catalog.RecipeIndex, arena, &unlocked, recipe),
             .built => |line| {
+                if (except) |f| if (line.isOf(f.origin, f.goals)) continue;
                 try built.append(arena, line);
                 for (line.nodes) |node| try insertSorted(NodeIndex, arena, &occupied, node);
             },
-            .commit => |line| try commits.append(arena, .{ .line = line, .from = built.items.len }),
+            .commit => |line| {
+                if (except) |f| if (line.isOf(f.origin, f.goals)) continue;
+                try commits.append(arena, .{ .line = line, .from = built.items.len });
+            },
             .free => |given| try freed.append(arena, given),
             .undo => {},
         }
@@ -1146,6 +1225,36 @@ test "a factory is its place and goals: the same goals elsewhere are another fac
     const done = try replay(a, &.{ .{ .commit = at_a }, .{ .commit = at_b }, .{ .built = at_a } });
     try testing.expectEqual(@as(usize, 1), done.committed.len);
     try testing.expect(done.committed[0].line.eql(at_b));
+}
+
+test "factories group lines by place and goals; replaying except one leaves the others as they are" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const there: MapPoint = .{ .x = 0, .y = 0 };
+    const at_a = test_built[7]; // plate 5 at -104,000 / -203,000
+    var at_b = at_a;
+    at_b.origin = there;
+    at_b.nodes = &.{2};
+    const events: []const Event = &.{ .{ .built = at_a }, .{ .commit = at_b }, .{ .built = at_a }, .{ .tier = 3 } };
+    const s = try replay(a, events);
+    const fs = try s.factories(a);
+    try testing.expectEqual(@as(usize, 2), fs.len);
+    try testing.expectEqualSlices(u32, &.{ 0, 1 }, fs[0].built);
+    try testing.expectEqual(@as(usize, 0), fs[0].committed.len);
+    try testing.expectEqualSlices(u32, &.{0}, fs[1].committed);
+    try testing.expect(fs[1].latest(s).eql(at_b));
+    // Without A: B's plan, and none of A's lines or nodes.
+    const without_a = try replayExcept(a, events, fs[0].ref());
+    try testing.expectEqual(@as(usize, 0), without_a.built.len);
+    try testing.expectEqual(@as(usize, 0), without_a.occupied.len);
+    try testing.expectEqual(@as(usize, 1), without_a.committed.len);
+    try testing.expectEqual(@as(?u8, 3), without_a.tier);
+    // Without B: A as it is.
+    const without_b = try replayExcept(a, events, fs[1].ref());
+    try testing.expectEqual(@as(usize, 2), without_b.built.len);
+    try testing.expectEqual(@as(usize, 0), without_b.committed.len);
+    try testing.expect(without_b.eql(try replay(a, &.{ events[0], events[2], events[3] })));
 }
 
 test "a free stays in effect, in log order, until it is undone" {

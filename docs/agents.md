@@ -116,6 +116,7 @@ an item, recipe, or machine.
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
+| `world` | `path, exists, power_mw, built_power_mw, factories: [{number, place, goals, status, built_lines, committed_plans, built_power_mw, nodes, committed_power_mw, committed_nodes, choices, transport, floor}]` |
 
 Numbers:
 
@@ -452,6 +453,33 @@ goals, each in the order first listed in `built`, then in `committed`:
 factory's parts under `At <x> / <y>: <goals> per minute`: its built
 lines' steps `built`, then its committed plans' steps `committed`, or
 `committed, built` once built in full.
+
+### The world: every factory at once
+
+`fac world` lists every factory in the state (the ones `state show`
+groups under `factories`), each laid out as `fac layout floor` lays it
+at its place, in one answer:
+
+```
+$ fac world --json
+```
+
+- `status` is `built` (built in full), `part_built` (some lines built,
+  the rest committed), or `committed` (planned, nothing built yet).
+- A factory is planned as it was built: whole, as if its own lines were
+  not in the log, under the state as it stood when its latest line was
+  logged (its tier, belts, and the power and nodes other factories held
+  then), with that line's choices and `toward`. So `floor` is the floor
+  the player built, even after faster belts are unlocked, and the same
+  as `fac layout floor <goals> --json` gave before it was committed.
+- `floor` is `layout floor`'s JSON and `transport` is `plan`'s, or null
+  for a factory logged with no place (which cannot be laid on the map).
+- `built_power_mw` and `nodes` add up its built lines; `committed_power_mw`
+  and `committed_nodes` are its latest committed plan's, null and empty
+  when none is in effect.
+- `power_mw` is the state's budget and `built_power_mw` the world's
+  built draw. With no factories the text says so and exits 0; with no
+  log `exists` is false.
 
 ### Freed output: one factory feeds the next
 
@@ -1155,7 +1183,9 @@ turns, in the order it flows; `from` and `to` are `{kind: input|block|output,
 index, label}`. `crossings` counts cells where two belts cross; `map` draws
 it all, a string a row: letters are blocks, `> < v ^` belts, `+` a crossing
 or a split, `.` open floor. `foundations` counts 8 m foundations from the
-corner. `fits` is false, with `limits` saying why, when the plan does not
+corner. A floor is at least 2 foundations (16 m, 8 cells) a side: a
+smaller one is grown, what was laid out in the middle (the odd cell east
+or south), its terminals' belts run on to the new edges. `fits` is false, with `limits` saying why, when the plan does not
 fit your state; the floor is laid out anyway, exit 0. With `max` and no
 rate that fits, `no_rate_fits` is true and the floor is the plan at 1 a
 minute. A block past the 52nd is `#` on the map and `#53` and on in
@@ -1193,6 +1223,31 @@ fac map [--state <log>] [--script <file>] [--record <file>] [--json] [--ui]
 fac design <file> [<item> <rate> ...] [--pass <item>] [--export <item>] [--byproduct <item>=<picks>] [--in <side>] [--out <side>] [same flags]
 fac state commit --design <file> [--state <log>] [--json]
 ```
+
+A session shows the world: every factory in the state, as `fac world`
+lays it out, read again whenever the state log changes. Beside it are
+planned factories, each a design; decisions go to the one selected. `fac
+design <file>` opens with that file's factory planned and selected; `plan
+<goals>` starts one kept only in the session, at the map's origin, and
+selects it (a `goal` with none selected does the same). A planned factory
+kept only in the session leaves it when committed (it is in the world
+then), dropped, or when the session ends unless saved to a file.
+
+| Command | Does |
+|---|---|
+| `plan <item> <rate> ...` | Starts a planned factory with these goals, placed at the map's origin, and selects it; goals fac does not lay out start nothing (`not logged: ...`) |
+| `select <n>`, `select next`, `select none` | Selects planned factory n (from 1), the next, or none; the one before stays where it stands. A click on a planned factory's box selects it; Tab is `select next`, Shift-Tab `select none` |
+| `drop` | Takes the selected planned factory out of the session (Delete); a design file it was kept in stays as it is. The numbers after it move down one |
+| `save <file>` | Keeps the selected planned factory in a new design file, its decisions so far written there: later decisions are appended to it, and `fac design <file>` opens it. An existing file is not overwritten (`not saved: ... is there already`) |
+
+With none selected, a map click on a factory of the world answers what it
+is (`factory 2, committed: 30 Iron Ingot at ...`); elsewhere it sets the
+origin, as in `fac map`. `dump` adds `selected` (the number of the planned
+factory `factory` shows, or null), `planned` (the others: `[{number,
+goals, box}]`), and `world` (`{note, factories: [{number, status, goals,
+box}]}`), where a `box` is `{center_m: [x, y], width_m, height_m, degrees,
+line_m, stations}` in meters in the game's frame, or null for a factory
+fac laid no floor out for.
 
 A design file is an event log of decisions, one a line, `#` comments
 kept; replay is pure, and `undo` is an event too, as in the state log.
@@ -1234,8 +1289,8 @@ A session also takes every fac-view command (below) and these:
 |---|---|
 | `origin <x> / <y>` | The origin to save (`fac map`); in a design, a `place` |
 | `radius <m>`, `save` | As in fac-view: `save` logs the origin and radius |
-| `commit` | Logs the design: `fac state origin <place>`, `fac state radius`, then `fac state commit` with its goals and choices; fac logs only what changes |
-| `show` | The design, the floor, the state, the nodes in reach |
+| `commit` | Logs the selected planned factory: `fac state origin <place>`, `fac state radius`, then `fac state commit` with its goals and choices; fac logs only what changes. One kept only in the session then leaves the planned ones: it is in the world |
+| `show` | The selected planned factory, its floor, the others planned, the state, the world's factories, the nodes in reach |
 | `help` | The commands |
 | `quit` | Ends the session |
 
