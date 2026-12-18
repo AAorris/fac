@@ -35,6 +35,7 @@ exit: 0
         "name": "Refinery"
       },
       "machines": 1,
+      "rows": 1,
       "clock_percent": 66.666667,
       "clock_percent_fraction": "200/3",
       "at": {
@@ -125,6 +126,7 @@ exit: 0
         "name": "Refinery"
       },
       "machines": 1,
+      "rows": 1,
       "clock_percent": 33.333333,
       "clock_percent_fraction": "100/3",
       "at": {

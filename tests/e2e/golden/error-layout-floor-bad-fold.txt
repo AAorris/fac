@@ -1,0 +1,6 @@
+$ fac layout floor rip 5 --fold 0
+exit: 2
+--- stdout
+--- stderr
+fac: --fold '0' is not auto or the most machines a row, a whole number from 1
+Run 'fac help' for usage.

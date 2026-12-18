@@ -37,6 +37,7 @@ exit: 0
         "name": "Smelter"
       },
       "machines": 5,
+      "rows": 1,
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
@@ -127,6 +128,7 @@ exit: 0
         "name": "Constructor"
       },
       "machines": 2,
+      "rows": 1,
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
@@ -196,6 +198,7 @@ exit: 0
         "name": "Constructor"
       },
       "machines": 6,
+      "rows": 1,
       "clock_percent": 91.666667,
       "clock_percent_fraction": "275/3",
       "at": {
@@ -293,6 +296,7 @@ exit: 0
         "name": "Constructor"
       },
       "machines": 6,
+      "rows": 1,
       "clock_percent": 87.5,
       "clock_percent_fraction": "175/2",
       "at": {
@@ -390,6 +394,7 @@ exit: 0
         "name": "Constructor"
       },
       "machines": 3,
+      "rows": 1,
       "clock_percent": 75,
       "clock_percent_fraction": "75",
       "at": {
@@ -466,6 +471,7 @@ exit: 0
         "name": "Assembler"
       },
       "machines": 2,
+      "rows": 1,
       "clock_percent": 75,
       "clock_percent_fraction": "75",
       "at": {
@@ -549,6 +555,7 @@ exit: 0
         "name": "Foundry"
       },
       "machines": 2,
+      "rows": 1,
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
@@ -632,6 +639,7 @@ exit: 0
         "name": "Constructor"
       },
       "machines": 1,
+      "rows": 1,
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
@@ -694,6 +702,7 @@ exit: 0
         "name": "Constructor"
       },
       "machines": 1,
+      "rows": 1,
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
@@ -756,6 +765,7 @@ exit: 0
         "name": "Assembler"
       },
       "machines": 3,
+      "rows": 1,
       "clock_percent": 83.333333,
       "clock_percent_fraction": "250/3",
       "at": {
@@ -846,6 +856,7 @@ exit: 0
         "name": "Assembler"
       },
       "machines": 1,
+      "rows": 1,
       "clock_percent": 83.333333,
       "clock_percent_fraction": "250/3",
       "at": {
@@ -922,6 +933,7 @@ exit: 0
         "name": "Manufacturer"
       },
       "machines": 1,
+      "rows": 1,
       "clock_percent": 50,
       "clock_percent_fraction": "50",
       "at": {
