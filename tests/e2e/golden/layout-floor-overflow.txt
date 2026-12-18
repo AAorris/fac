@@ -3,9 +3,9 @@ exit: 0
 --- stdout
 Floor plan: 120 Aluminum Scrap per minute.
 In on the west side, out on the east side (--in and --out to change).
-Takes 96 m west to east by 28 m north to south, on 48 foundations.
-Belts: 8, 2 crossings, 1 loop.
-Score: 492 cells, lower is better: 154 of belt and 338 empty. Blocks stand as near the input side as they go.
+Takes 72 m west to east by 22 m north to south, on 27 foundations.
+Belts: 8, 1 crossing, 1 loop.
+Score: 220 cells, lower is better: 86 of belt, 130 empty, and 4 turns at a cell each. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  1 x Refinery at 66.666667%, Alumina Solution: 30 x 12 m, column 1
@@ -36,18 +36,15 @@ recycled belt priority and pick where the rest overflows, such as
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.
 
-  ......AAAAAAAAAAAAAAA.....>>>>>>>>>>>>>>>>>v....
-  ......AAAAAAAAAAAAAAA..>>>^................>>>>>
-  >v....AAAAAAAAAAAAAAA>v^........................
-  .>>>>>AAAAAAAAAAAAAAA.v^........................
-  >>v...AAAAAAAAAAAAAAA>+^...BBBBBBBBBBBBBBB......
-  ..>>>>AAAAAAAAAAAAAAA.v....BBBBBBBBBBBBBBB......
-  ....^.................v....BBBBBBBBBBBBBBB>>v...
-  ....^.................>>>>>BBBBBBBBBBBBBBB..>>>>
-  >>>v^>>>>>>>>>>>>>>>>>>>v..BBBBBBBBBBBBBBB>>>+v.
-  ...>+^..................>>>BBBBBBBBBBBBBBB...v>>
-  ....^........................................v..
-  ....^........................................v..
-  ....^v<<<<<<<<<<<<<<<<<<<<v<<<<<<<<<<<<<<<<<<<..
-  ....^<...................^<.....................
+  >>AAAAAAAAAAAAAAA>>>>>>>>>>>>>>>>>>>
+  ..AAAAAAAAAAAAAAA...................
+  ..AAAAAAAAAAAAAAA...................
+  ..AAAAAAAAAAAAAAA...................
+  ..AAAAAAAAAAAAAAA..BBBBBBBBBBBBBBB>>
+  >+AAAAAAAAAAAAAAA>>BBBBBBBBBBBBBBB..
+  >+>>>>>>>>>>>>>>>>>BBBBBBBBBBBBBBB..
+  .^.................BBBBBBBBBBBBBBB..
+  .^.................BBBBBBBBBBBBBBB+>
+  .^.................BBBBBBBBBBBBBBBv.
+  .^<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<.
 --- stderr

@@ -19,9 +19,9 @@ exit: 0
   "in": "west",
   "out": "east",
   "cell_m": 2,
-  "width": 37,
+  "width": 34,
   "height": 10,
-  "foundations": 30,
+  "foundations": 27,
   "blocks": [
     {
       "label": "A",
@@ -39,7 +39,7 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 3,
+        "x": 2,
         "y": 2,
         "width": 14,
         "height": 6
@@ -78,22 +78,22 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 13,
-          "x_m_fraction": "13",
+          "x_m": 11,
+          "x_m_fraction": "11",
           "y_m": 8.5,
           "y_m_fraction": "17/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 13,
-          "x_m_fraction": "13",
+          "x_m": 11,
+          "x_m_fraction": "11",
           "y_m": 13.5,
           "y_m_fraction": "27/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 27,
-          "x_m_fraction": "27",
+          "x_m": 25,
+          "x_m_fraction": "25",
           "y_m": 8.5,
           "y_m_fraction": "17/2",
           "yaw_degrees": 270
@@ -116,7 +116,7 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 20,
+        "x": 18,
         "y": 0,
         "width": 14,
         "height": 10
@@ -155,22 +155,22 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 47,
-          "x_m_fraction": "47",
+          "x_m": 43,
+          "x_m_fraction": "43",
           "y_m": 6,
           "y_m_fraction": "6",
           "yaw_degrees": 270
         },
         {
-          "x_m": 47,
-          "x_m_fraction": "47",
+          "x_m": 43,
+          "x_m_fraction": "43",
           "y_m": 14,
           "y_m_fraction": "14",
           "yaw_degrees": 270
         },
         {
-          "x_m": 61,
-          "x_m_fraction": "61",
+          "x_m": 57,
+          "x_m_fraction": "57",
           "y_m": 6,
           "y_m_fraction": "6",
           "yaw_degrees": 270
@@ -189,7 +189,7 @@ exit: 0
       "per_minute_fraction": "90",
       "at": {
         "x": 0,
-        "y": 4
+        "y": 2
       },
       "surplus": false,
       "sink": null,
@@ -209,8 +209,8 @@ exit: 0
       "per_minute": 60,
       "per_minute_fraction": "60",
       "at": {
-        "x": 36,
-        "y": 5
+        "x": 33,
+        "y": 0
       },
       "surplus": false,
       "sink": null,
@@ -250,20 +250,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
+          "x": 16,
+          "y": 2
+        },
+        {
           "x": 17,
-          "y": 4
-        },
-        {
-          "x": 18,
-          "y": 4
-        },
-        {
-          "x": 18,
-          "y": 5
-        },
-        {
-          "x": 19,
-          "y": 5
+          "y": 2
         }
       ]
     },
@@ -295,20 +287,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 34,
-          "y": 4
+          "x": 32,
+          "y": 0
         },
         {
-          "x": 35,
-          "y": 4
-        },
-        {
-          "x": 35,
-          "y": 5
-        },
-        {
-          "x": 36,
-          "y": 5
+          "x": 33,
+          "y": 0
         }
       ]
     },
@@ -341,19 +325,11 @@ exit: 0
       "path": [
         {
           "x": 0,
-          "y": 4
+          "y": 2
         },
         {
           "x": 1,
-          "y": 4
-        },
-        {
-          "x": 1,
-          "y": 5
-        },
-        {
-          "x": 2,
-          "y": 5
+          "y": 2
         }
       ]
     }
@@ -363,9 +339,10 @@ exit: 0
   "byproducts": [],
   "crossings": 0,
   "loops": 0,
-  "fitness": 146,
-  "belt_cells": 12,
-  "empty_cells": 134,
+  "fitness": 116,
+  "belt_cells": 6,
+  "empty_cells": 110,
+  "bends": 0,
   "columns_by": "early",
   "placed_by": "columns",
   "fill_target": null,
@@ -373,16 +350,16 @@ exit: 0
   "block_cells": 224,
   "choices_from_log": false,
   "map": [
-    "....................BBBBBBBBBBBBBB...",
-    "....................BBBBBBBBBBBBBB...",
-    "...AAAAAAAAAAAAAA...BBBBBBBBBBBBBB...",
-    "...AAAAAAAAAAAAAA...BBBBBBBBBBBBBB...",
-    ">v.AAAAAAAAAAAAAA>v.BBBBBBBBBBBBBB>v.",
-    ".>>AAAAAAAAAAAAAA.>>BBBBBBBBBBBBBB.>>",
-    "...AAAAAAAAAAAAAA...BBBBBBBBBBBBBB...",
-    "...AAAAAAAAAAAAAA...BBBBBBBBBBBBBB...",
-    "....................BBBBBBBBBBBBBB...",
-    "....................BBBBBBBBBBBBBB..."
+    "..................BBBBBBBBBBBBBB>>",
+    "..................BBBBBBBBBBBBBB..",
+    ">>AAAAAAAAAAAAAA>>BBBBBBBBBBBBBB..",
+    "..AAAAAAAAAAAAAA..BBBBBBBBBBBBBB..",
+    "..AAAAAAAAAAAAAA..BBBBBBBBBBBBBB..",
+    "..AAAAAAAAAAAAAA..BBBBBBBBBBBBBB..",
+    "..AAAAAAAAAAAAAA..BBBBBBBBBBBBBB..",
+    "..AAAAAAAAAAAAAA..BBBBBBBBBBBBBB..",
+    "..................BBBBBBBBBBBBBB..",
+    "..................BBBBBBBBBBBBBB.."
   ]
 }
 --- stderr

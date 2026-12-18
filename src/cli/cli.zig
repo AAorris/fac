@@ -3859,13 +3859,16 @@ const FloorSnapshot = struct {
     /// Belts that run back against the flow.
     loops: u64,
     /// What the floor is scored by, fewer the better: `belt_cells` plus
-    /// `empty_cells`. fac tries each way of putting blocks in columns and
-    /// keeps the lowest, then the fewest crossings.
+    /// `empty_cells` plus `bends`. fac tries each way of putting blocks in
+    /// columns and keeps the lowest, then the fewest crossings.
     fitness: u64 = 0,
     /// Cells belts cover, each once.
     belt_cells: u64 = 0,
     /// Cells inside the floor that nothing covers.
     empty_cells: u64 = 0,
+    /// Turns along belts, a belt's start or end counted when it leaves or
+    /// meets its side other than straight.
+    bends: u64 = 0,
     /// `early`: blocks as near the input side as they go; `late`: as near
     /// what they feed.
     columns_by: floor.Columns = .early,
@@ -4016,14 +4019,14 @@ const FloorSnapshot = struct {
         try w.print("Belts: {d}, {f}, {f}.\n", .{ s.belts.len, count(s.crossings, "crossing"), count(s.loops, "loop") });
         switch (s.placed_by) {
             .columns => {
-                try w.print("Score: {d} cells, lower is better: {d} of belt and {d} empty. Blocks stand {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, switch (s.columns_by) {
+                try w.print("Score: {d} cells, lower is better: {d} of belt, {d} empty, and {f} at a cell each. Blocks stand {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, count(s.bends, "turn"), switch (s.columns_by) {
                     .early => "as near the input side as they go",
                     .late => "as near what they feed as they go",
                 } });
                 if (s.pack_asked != .columns) try w.writeAll("Packing found no floor whose belts all route, so blocks stand in columns; try a lower --fill.\n");
             },
             .anneal, .spring => {
-                try w.print("Score: {d} cells, lower is better: {d} of belt and {d} empty. Blocks packed {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, switch (s.placed_by) {
+                try w.print("Score: {d} cells, lower is better: {d} of belt, {d} empty, and {f} at a cell each. Blocks packed {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, count(s.bends, "turn"), switch (s.placed_by) {
                     .anneal => "by annealing, as chip floorplanners pack",
                     else => "by springs along belts, then spread",
                 } });
@@ -6287,9 +6290,10 @@ const Session = struct {
             .byproducts = snapshot.byproducts,
             .crossings = laid.crossings,
             .loops = laid.loops,
-            .fitness = laid.belt_cells + laid.empty_cells,
+            .fitness = laid.belt_cells + laid.empty_cells + laid.bends,
             .belt_cells = laid.belt_cells,
             .empty_cells = laid.empty_cells,
+            .bends = laid.bends,
             .columns_by = laid.columns_by,
             .placed_by = laid.placed_by,
             .fill_target = laid.fill_target,

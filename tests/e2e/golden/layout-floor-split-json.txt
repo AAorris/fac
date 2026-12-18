@@ -51,18 +51,18 @@ exit: 0
   "items_per_minute_fraction": "16",
   "fluid_per_minute": 0,
   "fluid_per_minute_fraction": "0",
-  "score": 1482,
+  "score": 574,
   "machines": 8,
   "kept": {
     "items_per_minute": 24,
     "items_per_minute_fraction": "24",
     "fluid_per_minute": 0,
     "fluid_per_minute_fraction": "0",
-    "score": 1442,
+    "score": 688,
     "machines": 8
   },
   "one_floor": {
-    "score": 1126,
+    "score": 568,
     "machines": 8
   },
   "floors": [
@@ -88,9 +88,9 @@ exit: 0
         "in": "west",
         "out": "east",
         "cell_m": 2,
-        "width": 77,
-        "height": 24,
-        "foundations": 120,
+        "width": 56,
+        "height": 17,
+        "foundations": 70,
         "blocks": [
           {
             "label": "A",
@@ -108,8 +108,8 @@ exit: 0
             "clock_percent": 80,
             "clock_percent_fraction": "80",
             "at": {
-              "x": 5,
-              "y": 6,
+              "x": 2,
+              "y": 0,
               "width": 7,
               "height": 4
             },
@@ -147,17 +147,17 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 17,
-                "x_m_fraction": "17",
-                "y_m": 14.5,
-                "y_m_fraction": "29/2",
+                "x_m": 11,
+                "x_m_fraction": "11",
+                "y_m": 2.5,
+                "y_m_fraction": "5/2",
                 "yaw_degrees": 270
               }
             ]
           },
           {
             "label": "B",
-            "column": 1,
+            "column": 0,
             "recipe": {
               "key": "Recipe_Plastic_C",
               "name": "Plastic"
@@ -171,8 +171,8 @@ exit: 0
             "clock_percent": 80,
             "clock_percent_fraction": "80",
             "at": {
-              "x": 18,
-              "y": 14,
+              "x": 2,
+              "y": 6,
               "width": 14,
               "height": 10
             },
@@ -224,17 +224,17 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 49,
-                "x_m_fraction": "49",
-                "y_m": 33,
-                "y_m_fraction": "33",
+                "x_m": 17,
+                "x_m_fraction": "17",
+                "y_m": 17,
+                "y_m_fraction": "17",
                 "yaw_degrees": 270
               },
               {
-                "x_m": 49,
-                "x_m_fraction": "49",
-                "y_m": 43,
-                "y_m_fraction": "43",
+                "x_m": 17,
+                "x_m_fraction": "17",
+                "y_m": 27,
+                "y_m_fraction": "27",
                 "yaw_degrees": 270
               }
             ]
@@ -256,7 +256,7 @@ exit: 0
             "clock_percent_fraction": "80",
             "at": {
               "x": 18,
-              "y": 4,
+              "y": 2,
               "width": 7,
               "height": 4
             },
@@ -296,8 +296,8 @@ exit: 0
               {
                 "x_m": 43,
                 "x_m_fraction": "43",
-                "y_m": 12,
-                "y_m_fraction": "12",
+                "y_m": 8,
+                "y_m_fraction": "8",
                 "yaw_degrees": 270
               }
             ]
@@ -318,8 +318,8 @@ exit: 0
             "clock_percent": 53.333333,
             "clock_percent_fraction": "160/3",
             "at": {
-              "x": 40,
-              "y": 4,
+              "x": 27,
+              "y": 2,
               "width": 11,
               "height": 6
             },
@@ -371,10 +371,10 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 92,
-                "x_m_fraction": "92",
-                "y_m": 12.5,
-                "y_m_fraction": "25/2",
+                "x_m": 66,
+                "x_m_fraction": "66",
+                "y_m": 8.5,
+                "y_m_fraction": "17/2",
                 "yaw_degrees": 270
               }
             ]
@@ -395,8 +395,8 @@ exit: 0
             "clock_percent": 40,
             "clock_percent_fraction": "40",
             "at": {
-              "x": 58,
-              "y": 6,
+              "x": 40,
+              "y": 4,
               "width": 14,
               "height": 10
             },
@@ -462,10 +462,10 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 132,
-                "x_m_fraction": "132",
-                "y_m": 21,
-                "y_m_fraction": "21",
+                "x_m": 96,
+                "x_m_fraction": "96",
+                "y_m": 17,
+                "y_m_fraction": "17",
                 "yaw_degrees": 270
               }
             ]
@@ -482,7 +482,7 @@ exit: 0
             "per_minute_fraction": "8",
             "at": {
               "x": 0,
-              "y": 12
+              "y": 16
             },
             "surplus": false,
             "sink": null,
@@ -501,7 +501,7 @@ exit: 0
             "per_minute_fraction": "48",
             "at": {
               "x": 0,
-              "y": 16
+              "y": 6
             },
             "surplus": false,
             "sink": null,
@@ -520,7 +520,7 @@ exit: 0
             "per_minute_fraction": "24",
             "at": {
               "x": 0,
-              "y": 8
+              "y": 0
             },
             "surplus": false,
             "sink": null,
@@ -540,8 +540,8 @@ exit: 0
             "per_minute": 1,
             "per_minute_fraction": "1",
             "at": {
-              "x": 76,
-              "y": 11
+              "x": 55,
+              "y": 4
             },
             "surplus": false,
             "sink": null,
@@ -559,8 +559,8 @@ exit: 0
             "per_minute": 8,
             "per_minute_fraction": "8",
             "at": {
-              "x": 76,
-              "y": 3
+              "x": 55,
+              "y": 1
             },
             "surplus": false,
             "sink": null,
@@ -578,8 +578,8 @@ exit: 0
             "per_minute": 16,
             "per_minute_fraction": "16",
             "at": {
-              "x": 76,
-              "y": 19
+              "x": 55,
+              "y": 14
             },
             "surplus": true,
             "sink": {
@@ -641,67 +641,19 @@ exit: 0
             "path": [
               {
                 "x": 0,
-                "y": 12
+                "y": 16
               },
               {
-                "x": 2,
-                "y": 12
+                "x": 18,
+                "y": 16
               },
               {
-                "x": 2,
-                "y": 13
-              },
-              {
-                "x": 4,
-                "y": 13
-              },
-              {
-                "x": 4,
-                "y": 12
-              },
-              {
-                "x": 15,
-                "y": 12
-              },
-              {
-                "x": 15,
-                "y": 11
-              },
-              {
-                "x": 17,
-                "y": 11
-              },
-              {
-                "x": 17,
-                "y": 10
-              },
-              {
-                "x": 35,
-                "y": 10
-              },
-              {
-                "x": 35,
+                "x": 18,
                 "y": 13
               },
               {
                 "x": 39,
                 "y": 13
-              },
-              {
-                "x": 39,
-                "y": 12
-              },
-              {
-                "x": 54,
-                "y": 12
-              },
-              {
-                "x": 54,
-                "y": 11
-              },
-              {
-                "x": 57,
-                "y": 11
               }
             ]
           },
@@ -733,20 +685,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 51,
-                "y": 6
+                "x": 38,
+                "y": 4
               },
               {
-                "x": 53,
-                "y": 6
-              },
-              {
-                "x": 53,
-                "y": 9
-              },
-              {
-                "x": 57,
-                "y": 9
+                "x": 39,
+                "y": 4
               }
             ]
           },
@@ -778,20 +722,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 72,
-                "y": 10
+                "x": 54,
+                "y": 4
               },
               {
-                "x": 74,
-                "y": 10
-              },
-              {
-                "x": 74,
-                "y": 11
-              },
-              {
-                "x": 76,
-                "y": 11
+                "x": 55,
+                "y": 4
               }
             ]
           },
@@ -823,20 +759,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 12,
-                "y": 8
-              },
-              {
-                "x": 14,
-                "y": 8
-              },
-              {
-                "x": 14,
-                "y": 7
+                "x": 9,
+                "y": 2
               },
               {
                 "x": 17,
-                "y": 7
+                "y": 2
               }
             ]
           },
@@ -868,68 +796,20 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 12,
-                "y": 8
+                "x": 9,
+                "y": 2
               },
               {
-                "x": 13,
-                "y": 8
-              },
-              {
-                "x": 13,
-                "y": 1
+                "x": 17,
+                "y": 2
               },
               {
                 "x": 17,
                 "y": 1
               },
               {
-                "x": 17,
-                "y": 0
-              },
-              {
-                "x": 33,
-                "y": 0
-              },
-              {
-                "x": 33,
+                "x": 55,
                 "y": 1
-              },
-              {
-                "x": 39,
-                "y": 1
-              },
-              {
-                "x": 39,
-                "y": 0
-              },
-              {
-                "x": 52,
-                "y": 0
-              },
-              {
-                "x": 52,
-                "y": 3
-              },
-              {
-                "x": 57,
-                "y": 3
-              },
-              {
-                "x": 57,
-                "y": 2
-              },
-              {
-                "x": 73,
-                "y": 2
-              },
-              {
-                "x": 73,
-                "y": 3
-              },
-              {
-                "x": 76,
-                "y": 3
               }
             ]
           },
@@ -962,19 +842,11 @@ exit: 0
             "path": [
               {
                 "x": 25,
-                "y": 6
+                "y": 2
               },
               {
-                "x": 34,
-                "y": 6
-              },
-              {
-                "x": 34,
-                "y": 7
-              },
-              {
-                "x": 39,
-                "y": 7
+                "x": 26,
+                "y": 2
               }
             ]
           },
@@ -1007,35 +879,11 @@ exit: 0
             "path": [
               {
                 "x": 0,
-                "y": 16
+                "y": 6
               },
               {
-                "x": 3,
-                "y": 16
-              },
-              {
-                "x": 3,
-                "y": 17
-              },
-              {
-                "x": 4,
-                "y": 17
-              },
-              {
-                "x": 4,
-                "y": 16
-              },
-              {
-                "x": 16,
-                "y": 16
-              },
-              {
-                "x": 16,
-                "y": 19
-              },
-              {
-                "x": 17,
-                "y": 19
+                "x": 1,
+                "y": 6
               }
             ]
           },
@@ -1068,19 +916,11 @@ exit: 0
             "path": [
               {
                 "x": 0,
-                "y": 8
+                "y": 0
               },
               {
                 "x": 1,
-                "y": 8
-              },
-              {
-                "x": 1,
-                "y": 9
-              },
-              {
-                "x": 4,
-                "y": 9
+                "y": 0
               }
             ]
           },
@@ -1112,20 +952,16 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 32,
-                "y": 16
+                "x": 16,
+                "y": 8
               },
               {
-                "x": 36,
-                "y": 16
+                "x": 26,
+                "y": 8
               },
               {
-                "x": 36,
-                "y": 9
-              },
-              {
-                "x": 39,
-                "y": 9
+                "x": 26,
+                "y": 7
               }
             ]
           },
@@ -1157,36 +993,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 32,
-                "y": 16
-              },
-              {
-                "x": 37,
-                "y": 16
-              },
-              {
-                "x": 37,
-                "y": 17
+                "x": 16,
+                "y": 8
               },
               {
                 "x": 39,
-                "y": 17
-              },
-              {
-                "x": 39,
-                "y": 16
-              },
-              {
-                "x": 55,
-                "y": 16
-              },
-              {
-                "x": 55,
-                "y": 13
-              },
-              {
-                "x": 57,
-                "y": 13
+                "y": 8
               }
             ]
           },
@@ -1218,52 +1030,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 32,
-                "y": 20
+                "x": 16,
+                "y": 14
               },
               {
-                "x": 38,
-                "y": 20
-              },
-              {
-                "x": 38,
-                "y": 21
-              },
-              {
-                "x": 39,
-                "y": 21
-              },
-              {
-                "x": 39,
-                "y": 20
-              },
-              {
-                "x": 56,
-                "y": 20
-              },
-              {
-                "x": 56,
-                "y": 19
-              },
-              {
-                "x": 57,
-                "y": 19
-              },
-              {
-                "x": 57,
-                "y": 18
-              },
-              {
-                "x": 75,
-                "y": 18
-              },
-              {
-                "x": 75,
-                "y": 19
-              },
-              {
-                "x": 76,
-                "y": 19
+                "x": 55,
+                "y": 14
               }
             ]
           }
@@ -1293,40 +1065,34 @@ exit: 0
         ],
         "crossings": 1,
         "loops": 0,
-        "fitness": 1446,
-        "belt_cells": 303,
-        "empty_cells": 1143,
-        "columns_by": "late",
+        "fitness": 556,
+        "belt_cells": 165,
+        "empty_cells": 385,
+        "bends": 6,
+        "columns_by": "early",
         "placed_by": "columns",
         "fill_target": null,
         "pack_asked": "columns",
         "block_cells": 402,
         "choices_from_log": false,
         "map": [
-          ".................>>>>>>>>>>>>>>>>v.....>>>>>>>>>>>>>v........................",
-          ".............>>>>^...............>>>>>>^............v........................",
-          ".............^......................................v....>>>>>>>>>>>>>>>>v...",
-          ".............^......................................>>>>>^...............>>>>",
-          ".............^....CCCCCCC...............DDDDDDDDDDD..........................",
-          ".............^....CCCCCCC...............DDDDDDDDDDD..........................",
-          ".....AAAAAAA.^....CCCCCCC>>>>>>>>>v.....DDDDDDDDDDD>>v....EEEEEEEEEEEEEE.....",
-          ".....AAAAAAA.^>>>>CCCCCCC.........>>>>>>DDDDDDDDDDD..v....EEEEEEEEEEEEEE.....",
-          ">v...AAAAAAA>+^.........................DDDDDDDDDDD..v....EEEEEEEEEEEEEE.....",
-          ".>>>>AAAAAAA........................>>>>DDDDDDDDDDD..>>>>>EEEEEEEEEEEEEE.....",
-          ".................>>>>>>>>>>>>>>>>>>v^.....................EEEEEEEEEEEEEE>>v..",
-          "...............>>^.................v^.................>>>>EEEEEEEEEEEEEE..>>>",
-          ">>v.>>>>>>>>>>>^...................v^..>>>>>>>>>>>>>>>^...EEEEEEEEEEEEEE.....",
-          "..>>^..............................>+>>^...............>>>EEEEEEEEEEEEEE.....",
-          "..................BBBBBBBBBBBBBB....^..................^..EEEEEEEEEEEEEE.....",
-          "..................BBBBBBBBBBBBBB....^..................^..EEEEEEEEEEEEEE.....",
-          ">>>v>>>>>>>>>>>>v.BBBBBBBBBBBBBB>>>>+v.>>>>>>>>>>>>>>>>^.....................",
-          "...>^...........v.BBBBBBBBBBBBBB.....>>^.....................................",
-          "................v.BBBBBBBBBBBBBB.........................>>>>>>>>>>>>>>>>>>v.",
-          "................>>BBBBBBBBBBBBBB........................>^.................>>",
-          "..................BBBBBBBBBBBBBB>>>>>>v>>>>>>>>>>>>>>>>>^....................",
-          "..................BBBBBBBBBBBBBB......>^.....................................",
-          "..................BBBBBBBBBBBBBB.............................................",
-          "..................BBBBBBBBBBBBBB............................................."
+          ">>AAAAAAA...............................................",
+          "..AAAAAAA........>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>",
+          "..AAAAAAA>>>>>>>>+CCCCCCC>>DDDDDDDDDDD..................",
+          "..AAAAAAA.........CCCCCCC..DDDDDDDDDDD..................",
+          "..................CCCCCCC..DDDDDDDDDDD>>EEEEEEEEEEEEEE>>",
+          "..................CCCCCCC..DDDDDDDDDDD..EEEEEEEEEEEEEE..",
+          ">>BBBBBBBBBBBBBB...........DDDDDDDDDDD..EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB..........^DDDDDDDDDDD..EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB>>>>>>>>>>+>>>>>>>>>>>>>EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB........................EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB........................EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB........................EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB........................EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB..>>>>>>>>>>>>>>>>>>>>>>EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB>>+>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>",
+          "..BBBBBBBBBBBBBB..^.....................................",
+          ">>>>>>>>>>>>>>>>>>^....................................."
         ]
       }
     },
@@ -1355,9 +1121,9 @@ exit: 0
         "in": "west",
         "out": "east",
         "cell_m": 2,
-        "width": 23,
+        "width": 20,
         "height": 4,
-        "foundations": 6,
+        "foundations": 5,
         "blocks": [
           {
             "label": "A",
@@ -1375,7 +1141,7 @@ exit: 0
             "clock_percent": 53.333333,
             "clock_percent_fraction": "160/3",
             "at": {
-              "x": 3,
+              "x": 2,
               "y": 0,
               "width": 7,
               "height": 4
@@ -1414,8 +1180,8 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 13,
-                "x_m_fraction": "13",
+                "x_m": 11,
+                "x_m_fraction": "11",
                 "y_m": 4,
                 "y_m_fraction": "4",
                 "yaw_degrees": 270
@@ -1438,7 +1204,7 @@ exit: 0
             "clock_percent": 26.666667,
             "clock_percent_fraction": "80/3",
             "at": {
-              "x": 13,
+              "x": 11,
               "y": 0,
               "width": 7,
               "height": 4
@@ -1477,8 +1243,8 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 33,
-                "x_m_fraction": "33",
+                "x_m": 29,
+                "x_m_fraction": "29",
                 "y_m": 4,
                 "y_m_fraction": "4",
                 "yaw_degrees": 270
@@ -1497,7 +1263,7 @@ exit: 0
             "per_minute_fraction": "8",
             "at": {
               "x": 0,
-              "y": 2
+              "y": 0
             },
             "surplus": false,
             "sink": null,
@@ -1517,8 +1283,8 @@ exit: 0
             "per_minute": 8,
             "per_minute_fraction": "8",
             "at": {
-              "x": 22,
-              "y": 3
+              "x": 19,
+              "y": 0
             },
             "surplus": false,
             "sink": null,
@@ -1558,20 +1324,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 20,
-                "y": 2
+                "x": 18,
+                "y": 0
               },
               {
-                "x": 21,
-                "y": 2
-              },
-              {
-                "x": 21,
-                "y": 3
-              },
-              {
-                "x": 22,
-                "y": 3
+                "x": 19,
+                "y": 0
               }
             ]
           },
@@ -1604,19 +1362,11 @@ exit: 0
             "path": [
               {
                 "x": 0,
-                "y": 2
+                "y": 0
               },
               {
                 "x": 1,
-                "y": 2
-              },
-              {
-                "x": 1,
-                "y": 3
-              },
-              {
-                "x": 2,
-                "y": 3
+                "y": 0
               }
             ]
           },
@@ -1648,20 +1398,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
+                "x": 9,
+                "y": 0
+              },
+              {
                 "x": 10,
-                "y": 2
-              },
-              {
-                "x": 11,
-                "y": 2
-              },
-              {
-                "x": 11,
-                "y": 3
-              },
-              {
-                "x": 12,
-                "y": 3
+                "y": 0
               }
             ]
           }
@@ -1691,9 +1433,10 @@ exit: 0
         ],
         "crossings": 0,
         "loops": 0,
-        "fitness": 36,
-        "belt_cells": 12,
-        "empty_cells": 24,
+        "fitness": 24,
+        "belt_cells": 6,
+        "empty_cells": 18,
+        "bends": 0,
         "columns_by": "early",
         "placed_by": "columns",
         "fill_target": null,
@@ -1701,10 +1444,10 @@ exit: 0
         "block_cells": 56,
         "choices_from_log": false,
         "map": [
-          "...AAAAAAA...BBBBBBB...",
-          "...AAAAAAA...BBBBBBB...",
-          ">v.AAAAAAA>v.BBBBBBB>v.",
-          ".>>AAAAAAA.>>BBBBBBB.>>"
+          ">>AAAAAAA>>BBBBBBB>>",
+          "..AAAAAAA..BBBBBBB..",
+          "..AAAAAAA..BBBBBBB..",
+          "..AAAAAAA..BBBBBBB.."
         ]
       }
     }
