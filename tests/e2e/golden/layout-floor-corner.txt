@@ -5,7 +5,7 @@ Floor plan: 4 Rotor per minute.
 In on the south side, out on the east side (--in and --out to change).
 Takes 30 m west to east by 82 m north to south, on 44 foundations.
 Belts: 6, 0 crossings, 0 loops.
-Score: 344 cells, lower is better: 30 of belt, 309 empty, and 5 turns at a cell each. Blocks stand as near the input side as they go.
+Score: 342 cells, lower is better: 21 of belt, 318 empty, and 3 turns at a cell each. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  2 x Smelter at 75%, Iron Ingot: 12 x 14 m, column 1
@@ -27,20 +27,20 @@ Goes out: 4 Rotor.
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.
 
-  .........>>>>>>
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....DDDDDD.....
-  ....^....^.....
-  ....^....^<<<..
+  ..............>
+  .........DDDDDD
+  .........DDDDDD
+  .........DDDDDD
+  .........DDDDDD
+  .........DDDDDD
+  .........DDDDDD
+  .........DDDDDD
+  .........DDDDDD
+  .........DDDDDD
+  .........DDDDDD
+  .........DDDDDD
+  .........^..^..
+  .........^..^..
   CCCCCCCCCCCC^..
   CCCCCCCCCCCC^..
   CCCCCCCCCCCC^..
@@ -48,15 +48,15 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
   CCCCCCCCCCCC^..
   CCCCCCCCCCCC^..
   CCCCCCCCCCCC^..
-  ........+>>>^..
-  ........^......
-  ..BBBBBBBBBBBB.
-  ..BBBBBBBBBBBB.
-  ..BBBBBBBBBBBB.
-  ..BBBBBBBBBBBB.
-  ..BBBBBBBBBBBB.
-  ..BBBBBBBBBBBB.
-  ..BBBBBBBBBBBB.
+  .........+>>^..
+  .........^.....
+  ...BBBBBBBBBBBB
+  ...BBBBBBBBBBBB
+  ...BBBBBBBBBBBB
+  ...BBBBBBBBBBBB
+  ...BBBBBBBBBBBB
+  ...BBBBBBBBBBBB
+  ...BBBBBBBBBBBB
   ....^..........
   ....^..........
   ....AAAAAA.....

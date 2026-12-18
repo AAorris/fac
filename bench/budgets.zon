@@ -53,6 +53,9 @@
 // the packers straighten only the fill they keep and stay where they were.
 // The floor on a line went from 0.29 to 4.7 ms in process on that Linux
 // machine for the same reason, so its budget is now 6.
+// 2026-12-18 (spike): nudging blocks so belts run level lays belts again
+// for each move tried, about 3 times the straightened floor's time here,
+// so `layout_floor_line_hmf_ms` is 24.
 //
 // `line_best_hmf_ms` and `layout_floor_line_hmf_ms` were added 2026-12-14
 // for the transport line, on the stakeholder's Windows 11 machine: one HMF
@@ -81,6 +84,6 @@
     .floor_hmf_anneal_cold_ms = 165,
     .floor_hmf_spring_cold_ms = 66,
     .line_best_hmf_ms = 19,
-    .layout_floor_line_hmf_ms = 6,
+    .layout_floor_line_hmf_ms = 24,
     .scout_hmf_ms = 150,
 }

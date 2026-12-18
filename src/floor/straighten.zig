@@ -23,6 +23,11 @@
 //! whole side), so that changes nothing a player builds but the belt. An
 //! end other belts share (a split or a merge) stays where it is.
 //!
+//! Blocks may move too (`nudge`): a block shifted a few rows across the
+//! flow can put a belt level with the port it feeds, so its belts are laid
+//! again with the block moved, and the move stays when the floor turns and
+//! crosses no more and is better on one count.
+//!
 //! Every floor rule holds (`floor.checkFloor`): belts stay inside the floor
 //! and outside blocks, cross only where both run straight, and share cells
 //! only with belts from the same port or to the same port. The floor faces
@@ -459,81 +464,263 @@ fn search(arena: Allocator, grid: Grid, s: *Search, edge: u32, start: Span, fini
 /// `f.inputs` and `f.outputs` are set from the belts after.
 pub fn straighten(arena: Allocator, graph: Graph, f: *Floor, out: Side) Allocator.Error!void {
     if (graph.edges.len == 0) return;
-    const cells: usize = @intCast(f.width * f.height);
-    const blocked = try arena.alloc(bool, cells);
-    @memset(blocked, false);
-    for (f.nodes) |r| {
-        var y = r.y;
-        while (y < r.y + r.height) : (y += 1) @memset(blocked[@intCast(y * f.width + r.x)..][0..@intCast(r.width)], true);
-    }
-    const occupants = try arena.alloc(std.ArrayList(Occupant), cells);
-    for (occupants) |*o| o.* = .empty;
-    const grid: Grid = .{ .graph = graph, .width = f.width, .height = f.height, .out = out, .blocked = blocked, .occupants = occupants, .near = try arena.alloc(bool, graph.edges.len) };
+    var st = try State.init(arena, graph, f.*, out);
+    try st.loadAll();
+    try st.improve(null);
+    f.belts = st.belts;
+    f.crossings = st.score().crossings;
+}
 
-    const belts = try arena.dupe([]const Point, f.belts);
-    const laid = try arena.alloc([]Point, belts.len);
-    for (belts, laid, 0..) |belt, *c, edge| {
-        c.* = try cellsOf(arena, belt);
-        try grid.add(arena, @intCast(edge), c.*);
-    }
-    var s: Search = .{
-        .dist = try arena.alloc(u64, cells * 4),
-        .prev = try arena.alloc(u32, cells * 4),
-        .seen = try arena.alloc(u32, cells * 4),
-    };
-    @memset(s.seen, 0);
-    const temp: Floor = blk: {
-        var t = f.*;
-        t.belts = belts;
-        break :blk t;
-    };
+/// Most rows a block moves in one try.
+const max_nudge = 6;
 
-    // A belt is laid again in a round only when it has a turn or a
-    // crossing, and, after the first round, when a belt that moved since it
-    // was last laid ran near it, before or after: within the box round its
-    // cells, two cells more all round.
-    const boxes = try arena.alloc(Rect, laid.len);
-    const stale = try arena.alloc(bool, laid.len);
-    @memset(stale, true);
+/// Moves blocks up or down their column where that lines their belts up:
+/// for each block, each shift that would put one of its belts' ends level
+/// with the other end, the block moves, its belts are laid again on the
+/// floor the others leave, every belt near them is straightened again, and
+/// the move stays when the floor then has no more crossings and no more
+/// turns, and fewer of one of those or fewer cells of belt. The floor's
+/// size does not change. `f` faces west and is straightened already.
+pub fn nudge(arena: Allocator, graph: Graph, f: *Floor, out: Side) Allocator.Error!void {
+    if (graph.edges.len == 0) return;
+    var cur = try State.init(arena, graph, f.*, out);
+    try cur.loadAll();
+    var cur_score = cur.score();
+    var shifts: std.ArrayList(i64) = .empty;
     for (0..max_rounds) |_| {
         var moved = false;
-        for (laid, 0..) |*c, index| {
-            const edge: u32 = @intCast(index);
-            if (!stale[index]) continue;
-            stale[index] = false;
-            const last = finalWay(graph, edge, out);
-            grid.remove(edge, c.*);
-            if (bendsOf(c.*, east, last) == 0 and grid.costOf(edge, c.*) < cost_cross) {
-                try grid.add(arena, edge, c.*);
-                continue;
+        for (0..graph.nodes.len) |node_index| {
+            const node: u32 = @intCast(node_index);
+            shifts.clearRetainingCapacity();
+            for (graph.edges, cur.belts) |e, belt| {
+                const a = belt[0];
+                const z = belt[belt.len - 1];
+                const from_here = e.from == .port and e.from.port.node == node;
+                const to_here = e.to == .port and e.to.port.node == node;
+                if (from_here == to_here) continue;
+                const d = if (from_here) z.y - a.y else a.y - z.y;
+                if (d == 0 or @abs(d) > max_nudge) continue;
+                if (std.mem.indexOfScalar(i64, shifts.items, d) == null) try shifts.append(arena, d);
             }
-            grid.relate(edge);
-            const old = grid.costOf(edge, c.*);
-            const span = ends(graph, temp, edge, out);
-            if (try search(arena, grid, &s, edge, span[0], span[1], regionOf(c.*, span), limitOf(old))) |found| {
-                if (grid.costOf(edge, found) < old and bendsOf(found, east, last) <= bendsOf(c.*, east, last)) {
-                    // Every belt near either way goes stale.
-                    for (laid, boxes, stale) |other, *box, *st| {
-                        box.* = boxOf(other, 2);
-                        st.* = st.* or touches(box.*, c.*) or touches(box.*, found);
-                    }
-                    stale[index] = false;
-                    c.* = found;
-                    belts[index] = try floor.simplify(arena, found);
+            for (shifts.items) |d| {
+                const tried = (try tryMove(arena, graph, cur.temp, cur.belts, out, node, d)) orelse continue;
+                const sc = tried.score();
+                if (sc.better(cur_score) and sc.crossings <= cur_score.crossings and sc.bends <= cur_score.bends) {
+                    cur = tried;
+                    cur_score = sc;
                     moved = true;
+                    break;
                 }
             }
-            try grid.add(arena, edge, c.*);
         }
         if (!moved) break;
     }
+    f.nodes = cur.temp.nodes;
+    f.belts = cur.belts;
+    f.crossings = cur_score.crossings;
+}
 
-    var crossings: u64 = 0;
-    for (occupants) |list| {
-        for (list.items, 0..) |a, i| for (list.items[i + 1 ..]) |b| {
-            if ((a.use == .across and b.use == .along) or (a.use == .along and b.use == .across)) crossings += 1;
+/// `f` with block `node` moved `d` rows and its belts laid again, or null
+/// when the block would leave the floor, come within a cell of another
+/// block, or sit on another belt, or a belt of its finds no way.
+fn tryMove(arena: Allocator, graph: Graph, f: Floor, belts: []const []const Point, out: Side, node: u32, d: i64) Allocator.Error!?State {
+    const old = f.nodes[node];
+    const rect: Rect = .{ .x = old.x, .y = old.y + d, .width = old.width, .height = old.height };
+    if (rect.y < 0 or rect.y + rect.height > f.height) return null;
+    for (f.nodes, 0..) |r, i| {
+        if (i == node) continue;
+        if (r.x < rect.x + rect.width + 1 and rect.x < r.x + r.width + 1 and r.y < rect.y + rect.height + 1 and rect.y < r.y + r.height + 1) return null;
+    }
+    const incident = try arena.alloc(bool, graph.edges.len);
+    const moved_belts = try arena.dupe([]const Point, belts);
+    var order: std.ArrayList(u32) = .empty;
+    for (graph.edges, incident, moved_belts, 0..) |e, *inc, *belt, edge| {
+        const from_here = e.from == .port and e.from.port.node == node;
+        const to_here = e.to == .port and e.to.port.node == node;
+        inc.* = from_here or to_here;
+        if (!inc.*) {
+            // Another belt on the block's new cells keeps it where it is.
+            for (belt.*[0..belt.len -| 1], belt.*[@min(1, belt.len)..]) |a, b| {
+                const lo: Point = .{ .x = @min(a.x, b.x), .y = @min(a.y, b.y) };
+                const hi: Point = .{ .x = @max(a.x, b.x), .y = @max(a.y, b.y) };
+                if (lo.x < rect.x + rect.width and rect.x <= hi.x and lo.y < rect.y + rect.height and rect.y <= hi.y) return null;
+            }
+            continue;
+        }
+        // Only its ends count until it is laid again; an end at the block
+        // moves with it.
+        const copy = try arena.dupe(Point, belt.*);
+        if (from_here) copy[0].y += d;
+        if (to_here) copy[copy.len - 1].y += d;
+        belt.* = copy;
+        try order.append(arena, @intCast(edge));
+    }
+    const nodes = try arena.dupe(Rect, f.nodes);
+    nodes[node] = rect;
+    var moved = f;
+    moved.nodes = nodes;
+    moved.belts = moved_belts;
+    var st = try State.init(arena, graph, moved, out);
+    for (st.belts, st.laid, incident, 0..) |belt, *c, inc, edge| {
+        if (inc) continue;
+        c.* = try cellsOf(arena, belt);
+        try st.grid.add(arena, @intCast(edge), c.*);
+    }
+    if (!try st.routeAll(order.items)) return null;
+    // Straighten again what lies near the new belts.
+    const stale = try arena.alloc(bool, graph.edges.len);
+    for (stale, st.laid) |*flag, other| {
+        const box = boxOf(other, 2);
+        flag.* = false;
+        for (order.items) |edge| flag.* = flag.* or touches(box, st.laid[edge]);
+    }
+    try st.improve(stale);
+    return st;
+}
+
+/// A floor's belts by what straightening weighs: crossings, then turns,
+/// then cells.
+const Score = struct {
+    crossings: u64,
+    bends: u64,
+    cells: u64,
+
+    fn better(a: Score, b: Score) bool {
+        if (a.crossings != b.crossings) return a.crossings < b.crossings;
+        if (a.bends != b.bends) return a.bends < b.bends;
+        return a.cells < b.cells;
+    }
+};
+
+/// Belts on a floor being straightened, with the grid they stand on.
+const State = struct {
+    arena: Allocator,
+    graph: Graph,
+    out: Side,
+    grid: Grid,
+    /// By edge: the cells it takes, start to end; empty until laid.
+    laid: [][]Point,
+    /// By edge: the cells it turns in, as `Floor.belts`.
+    belts: [][]const Point,
+    search: Search,
+    /// The floor as laid, for where each belt may start and end.
+    temp: Floor,
+
+    fn init(arena: Allocator, graph: Graph, f: Floor, out: Side) Allocator.Error!State {
+        const cells: usize = @intCast(f.width * f.height);
+        const blocked = try arena.alloc(bool, cells);
+        @memset(blocked, false);
+        for (f.nodes) |r| {
+            var y = r.y;
+            while (y < r.y + r.height) : (y += 1) @memset(blocked[@intCast(y * f.width + r.x)..][0..@intCast(r.width)], true);
+        }
+        const occupants = try arena.alloc(std.ArrayList(Occupant), cells);
+        for (occupants) |*o| o.* = .empty;
+        const s: Search = .{
+            .dist = try arena.alloc(u64, cells * 4),
+            .prev = try arena.alloc(u32, cells * 4),
+            .seen = try arena.alloc(u32, cells * 4),
+        };
+        @memset(s.seen, 0);
+        const laid = try arena.alloc([]Point, f.belts.len);
+        for (laid) |*c| c.* = &.{};
+        return .{
+            .arena = arena,
+            .graph = graph,
+            .out = out,
+            .grid = .{ .graph = graph, .width = f.width, .height = f.height, .out = out, .blocked = blocked, .occupants = occupants, .near = try arena.alloc(bool, graph.edges.len) },
+            .laid = laid,
+            .belts = try arena.dupe([]const Point, f.belts),
+            .search = s,
+            .temp = f,
         };
     }
-    f.belts = belts;
-    f.crossings = crossings;
-}
+
+    /// Puts every belt down where the floor has it.
+    fn loadAll(st: *State) Allocator.Error!void {
+        for (st.belts, st.laid, 0..) |belt, *c, edge| {
+            c.* = try cellsOf(st.arena, belt);
+            try st.grid.add(st.arena, @intCast(edge), c.*);
+        }
+    }
+
+    /// Lays every belt in `order` by the cheapest way left on the whole
+    /// floor; false when one finds no way.
+    fn routeAll(st: *State, order: []const u32) Allocator.Error!bool {
+        const whole: Rect = .{ .x = 0, .y = 0, .width = st.grid.width, .height = st.grid.height };
+        for (order) |edge| {
+            st.grid.relate(edge);
+            const span = ends(st.graph, st.temp, edge, st.out);
+            const found = (try search(st.arena, st.grid, &st.search, edge, span[0], span[1], whole, std.math.maxInt(u64))) orelse return false;
+            st.laid[edge] = found;
+            st.belts[edge] = try floor.simplify(st.arena, found);
+            try st.grid.add(st.arena, edge, found);
+        }
+        return true;
+    }
+
+    fn score(st: State) Score {
+        var crossings: u64 = 0;
+        for (st.grid.occupants) |list| {
+            for (list.items, 0..) |a, i| for (list.items[i + 1 ..]) |b| {
+                if ((a.use == .across and b.use == .along) or (a.use == .along and b.use == .across)) crossings += 1;
+            };
+        }
+        var turns: u64 = 0;
+        var cells: u64 = 0;
+        for (st.laid, 0..) |c, edge| {
+            turns += bendsOf(c, east, finalWay(st.graph, @intCast(edge), st.out));
+            cells += c.len;
+        }
+        return .{ .crossings = crossings, .bends = turns, .cells = cells };
+    }
+
+    /// Lays each belt again where that costs less, round after round.
+    /// A belt is laid again in a round only when it has a turn or a
+    /// crossing, and, after the first round, when a belt that moved since
+    /// it was last laid ran near it, before or after: within the box round
+    /// its cells, two cells more all round.
+    fn improve(st: *State, first: ?[]bool) Allocator.Error!void {
+        const arena = st.arena;
+        const grid = st.grid;
+        const graph = st.graph;
+        const out = st.out;
+        const laid = st.laid;
+        const belts = st.belts;
+        const boxes = try arena.alloc(Rect, laid.len);
+        const stale = first orelse try arena.alloc(bool, laid.len);
+        if (first == null) @memset(stale, true);
+        for (0..max_rounds) |_| {
+            var moved = false;
+            for (laid, 0..) |*c, index| {
+                const edge: u32 = @intCast(index);
+                if (!stale[index]) continue;
+                stale[index] = false;
+                const last = finalWay(graph, edge, out);
+                grid.remove(edge, c.*);
+                if (bendsOf(c.*, east, last) == 0 and grid.costOf(edge, c.*) < cost_cross) {
+                    try grid.add(arena, edge, c.*);
+                    continue;
+                }
+                grid.relate(edge);
+                const old = grid.costOf(edge, c.*);
+                const span = ends(graph, st.temp, edge, out);
+                if (try search(arena, grid, &st.search, edge, span[0], span[1], regionOf(c.*, span), limitOf(old))) |found| {
+                    if (grid.costOf(edge, found) < old and bendsOf(found, east, last) <= bendsOf(c.*, east, last)) {
+                        // Every belt near either way goes stale.
+                        for (laid, boxes, stale) |other, *box, *flag| {
+                            box.* = boxOf(other, 2);
+                            flag.* = flag.* or touches(box.*, c.*) or touches(box.*, found);
+                        }
+                        stale[index] = false;
+                        c.* = found;
+                        belts[index] = try floor.simplify(arena, found);
+                        moved = true;
+                    }
+                }
+                try grid.add(arena, edge, c.*);
+            }
+            if (!moved) break;
+        }
+    }
+};
