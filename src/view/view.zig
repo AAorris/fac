@@ -1036,7 +1036,21 @@ pub const View = struct {
     }
 
     /// A label to draw at a point in the drawing frame.
-    pub const Label = struct { at: Vec3, text: []const u8 };
+    /// A label: `text` beside `at`, with `lead` before it in the accent (a
+    /// block's letter), `heading` a dimmer line above it and `detail` one
+    /// below. `anchor` says which end of the text sits at `at`.
+    pub const Label = struct {
+        at: Vec3,
+        text: []const u8,
+        lead: []const u8 = "",
+        heading: []const u8 = "",
+        detail: []const u8 = "",
+        anchor: Anchor = .start,
+        /// The item a port carries, by key, for its swatch.
+        item: []const u8 = "",
+
+        pub const Anchor = enum { start, center, end };
+    };
 
     /// What to write beside things in the scene.
     pub fn labels(v: *View, arena: Allocator) ![]const Label {
@@ -1068,17 +1082,54 @@ pub const View = struct {
             },
             .floor => if (v.laidFloor()) |f| {
                 const cell: f64 = @floatFromInt(f.cell_m);
-                for (f.blocks) |b| {
-                    const x = (@as(f64, @floatFromInt(b.at.x)) + @as(f64, @floatFromInt(b.at.width)) / 2) * cell;
-                    const y = (@as(f64, @floatFromInt(b.at.y)) + @as(f64, @floatFromInt(b.at.height)) / 2) * cell;
-                    try out.append(arena, .{ .at = .{ x, -y, 12 }, .text = try arena.print("{s} {d} x {s} {s}%", .{ b.label, b.machines, b.machine.name, exact(arena, b.clock_percent_fraction) }) });
+                // On top of a block, at the middle of its machines: what it
+                // makes after its letter, and what makes it below.
+                const machines = try v.machineBoxes(arena);
+                for (f.blocks, 0..) |b, index| {
+                    var x = (@as(f64, @floatFromInt(b.at.x)) + @as(f64, @floatFromInt(b.at.width)) / 2) * cell;
+                    var y = (@as(f64, @floatFromInt(b.at.y)) + @as(f64, @floatFromInt(b.at.height)) / 2) * cell;
+                    var top: f64 = 0;
+                    var lo: [2]f64 = .{ std.math.inf(f64), std.math.inf(f64) };
+                    var hi: [2]f64 = .{ -std.math.inf(f64), -std.math.inf(f64) };
+                    for (machines) |m| {
+                        if (m.block != index) continue;
+                        const min = cmToMeters3(m.box.min);
+                        const max = cmToMeters3(m.box.max);
+                        lo = .{ @min(lo[0], min[0]), @min(lo[1], min[1]) };
+                        hi = .{ @max(hi[0], max[0]), @max(hi[1], max[1]) };
+                        top = @max(top, max[2]);
+                    }
+                    if (top > 0) {
+                        x = (lo[0] + hi[0]) / 2;
+                        y = (lo[1] + hi[1]) / 2;
+                    }
+                    try out.append(arena, .{
+                        .at = .{ x, -y, if (top > 0) top else 12 },
+                        .lead = b.label,
+                        .text = if (b.outputs.len > 0) b.outputs[0].item.name else b.recipe.name,
+                        // The clock to a tenth, as a label has room for; the HUD
+                        // gives it exactly when the block is picked.
+                        .detail = try arena.print("{s} \u{d7}{d} \u{b7} {d}%", .{ b.machine.name, b.machines, @round(b.clock_percent * 10) / 10 }),
+                        .anchor = .center,
+                    });
                 }
-                for ([_][]const floor_scene.Terminal{ f.inputs, f.outputs }, 0..) |list, side| {
+                // Beside each port, away from the floor: which way it goes,
+                // then what crosses it.
+                for ([_][]const floor_scene.Terminal{ f.inputs, f.outputs }, [_][]const u8{ f.in, f.out }, 0..) |list, side_name, side| {
+                    const side_of = command.parseSide(side_name);
+                    const anchor: Label.Anchor = if (side_of) |s| switch (s) {
+                        .west => .end,
+                        .east => .start,
+                        .north, .south => .center,
+                    } else .start;
                     for (list) |t| {
                         const at = t.at orelse continue;
                         try out.append(arena, .{
-                            .at = .{ (@as(f64, @floatFromInt(at.x)) + 0.5) * cell, -(@as(f64, @floatFromInt(at.y)) + 0.5) * cell, 2 },
-                            .text = try arena.print("{s} {s} {s}{s}", .{ if (side == 0) "in" else "out", exact(arena, t.per_minute_fraction), t.item.name, if (t.passed_per_minute > 0) " (pass)" else if (t.surplus) " (surplus)" else "" }),
+                            .at = .{ (@as(f64, @floatFromInt(at.x)) + 0.5) * cell, -(@as(f64, @floatFromInt(at.y)) + 0.5) * cell, 0 },
+                            .heading = try arena.print("{s} \u{b7} {c}", .{ if (side == 0) "in" else "out", if (side_name.len > 0) std.ascii.toUpper(side_name[0]) else '?' }),
+                            .text = try arena.print("{s} {s}{s}", .{ exact(arena, t.per_minute_fraction), t.item.name, if (t.passed_per_minute > 0) " \u{b7} pass" else if (t.surplus) " \u{b7} surplus" else "" }),
+                            .anchor = anchor,
+                            .item = t.item.key,
                         });
                     }
                 }
@@ -1145,23 +1196,30 @@ pub fn messageOf(arena: Allocator, json: []const u8) []const u8 {
 
 /// A steady color for a key, such as an item's: the same every run.
 pub fn colorOf(key: []const u8) [3]f32 {
-    const named = [_]struct { []const u8, [3]f32 }{
-        .{ "Desc_OreIron_C", .{ 0.80, 0.42, 0.32 } },
-        .{ "Desc_OreCopper_C", .{ 0.95, 0.55, 0.20 } },
-        .{ "Desc_Stone_C", .{ 0.78, 0.74, 0.62 } },
-        .{ "Desc_Coal_C", .{ 0.35, 0.35, 0.38 } },
-        .{ "Desc_OreGold_C", .{ 0.95, 0.82, 0.25 } },
-        .{ "Desc_RawQuartz_C", .{ 0.90, 0.55, 0.85 } },
-        .{ "Desc_Sulfur_C", .{ 0.90, 0.92, 0.30 } },
-        .{ "Desc_OreBauxite_C", .{ 0.70, 0.30, 0.20 } },
-        .{ "Desc_OreUranium_C", .{ 0.40, 0.95, 0.35 } },
-        .{ "Desc_SAM_C", .{ 0.60, 0.30, 0.95 } },
-        .{ "Desc_LiquidOil_C", .{ 0.25, 0.20, 0.30 } },
-        .{ "Desc_Water_C", .{ 0.30, 0.60, 0.95 } },
-        .{ "Desc_NitrogenGas_C", .{ 0.70, 0.85, 0.95 } },
+    // Muted, so a belt reads against the dark floor without shouting, and
+    // the iron line keeps the colors fac-view's mockup gives it.
+    const named = [_]struct { []const u8, u24 }{
+        .{ "Desc_OreIron_C", 0xD58F6E },
+        .{ "Desc_IronIngot_C", 0xAEB7C4 },
+        .{ "Desc_IronRod_C", 0xCDB57C },
+        .{ "Desc_IronPlate_C", 0x7FA9DE },
+        .{ "Desc_IronScrew_C", 0xA79BDB },
+        .{ "Desc_IronPlateReinforced_C", 0x5FC8B0 },
+        .{ "Desc_OreCopper_C", 0xE0A15A },
+        .{ "Desc_Stone_C", 0xC4BBA2 },
+        .{ "Desc_Coal_C", 0x6E727A },
+        .{ "Desc_OreGold_C", 0xE3C45C },
+        .{ "Desc_RawQuartz_C", 0xD99BCB },
+        .{ "Desc_Sulfur_C", 0xD8D66A },
+        .{ "Desc_OreBauxite_C", 0xB8705A },
+        .{ "Desc_OreUranium_C", 0x8CD67A },
+        .{ "Desc_SAM_C", 0xB58AE0 },
+        .{ "Desc_LiquidOil_C", 0xA79BDB },
+        .{ "Desc_Water_C", 0x6FA6E0 },
+        .{ "Desc_NitrogenGas_C", 0xA9C8DA },
     };
     for (named) |entry| {
-        if (std.mem.eql(u8, entry[0], key)) return entry[1];
+        if (std.mem.eql(u8, entry[0], key)) return rgbOf(entry[1]);
     }
     const h = std.hash.Fnv1a_32.hash(key);
     const hue: f32 = @as(f32, @floatFromInt(h % 360)) / 60;
@@ -1174,7 +1232,21 @@ pub fn colorOf(key: []const u8) [3]f32 {
         4 => .{ x, 0, 1 },
         else => .{ 1, 0, x },
     };
-    return .{ 0.35 + rgb[0] * 0.55, 0.35 + rgb[1] * 0.55, 0.35 + rgb[2] * 0.55 };
+    return .{ 0.45 + rgb[0] * 0.4, 0.45 + rgb[1] * 0.4, 0.45 + rgb[2] * 0.4 };
+}
+
+/// A color written as hex, 0xRRGGBB, as three channels from 0 to 1.
+pub fn rgbOf(hex: u24) [3]f32 {
+    return .{
+        @as(f32, @floatFromInt(hex >> 16 & 0xff)) / 255,
+        @as(f32, @floatFromInt(hex >> 8 & 0xff)) / 255,
+        @as(f32, @floatFromInt(hex & 0xff)) / 255,
+    };
+}
+
+test rgbOf {
+    try std.testing.expectEqual([3]f32{ 1, 0, 0 }, rgbOf(0xff0000));
+    try std.testing.expectEqual([3]f32{ 0, 0, 1 }, rgbOf(0x0000ff));
 }
 
 /// Runs a script's lines, a few at a time, frame by frame: each `tick`
