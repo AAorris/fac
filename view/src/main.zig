@@ -414,6 +414,9 @@ const palette = struct {
     const map_major = rgb(0x2A2F36);
     const map_minor = rgb(0x1E232A);
     const dimmed = rgb(0x353B44);
+    /// A belt's running surface, and a lift's top edge.
+    const belt_top = rgb(0x6E7580);
+    const belt_edge = rgb(0xB4BAC3);
 
     fn rgb(hex: u24) [3]f32 {
         return view.rgbOf(hex);
@@ -470,6 +473,38 @@ fn box(lo: view.Vec3, hi: view.Vec3, rgb: [3]f32) void {
         .east = scaled(rgb, 0.58),
         .west = scaled(rgb, 0.66),
     });
+}
+
+/// A belt's slab: 1.2 m wide in a 2 m cell, 0.4 m deep, its underside
+/// a little off the floor.
+const belt_half = 0.6;
+const belt_depth = 0.4;
+const belt_base = 0.1;
+/// How far up a lifted run rides: clear of a belt and a person under it.
+const lift_m = 4.0;
+
+/// A run of belt from `lo` to `hi`: the top grey, as a belt's surface
+/// reads in the game, and the sides the item's color, lit as a box is.
+fn beltSlab(lo: view.Vec3, hi: view.Vec3, side: [3]f32) void {
+    prism(lo, hi, .{
+        .top = palette.belt_top,
+        .south = scaled(side, 0.85),
+        .north = scaled(side, 0.95),
+        .east = scaled(side, 0.7),
+        .west = scaled(side, 0.78),
+    });
+    // The item's color along the top's edges too, so a belt seen from
+    // above still says what it carries.
+    edges(lo, hi, side, scaled(side, 0.85));
+}
+
+/// A lift at `at`: a post from the floor belt's level up to the lifted
+/// run's, a little wider than the belt, grey on top and the item's color
+/// down its sides.
+fn liftPost(at: [2]f64, z0: f64, z1: f64, side: [3]f32) void {
+    const r = belt_half + 0.2;
+    beltSlab(.{ at[0] - r, at[1] - r, z0 }, .{ at[0] + r, at[1] + r, z1 + 0.05 }, scaled(side, 0.8));
+    edges(.{ at[0] - r, at[1] - r, z0 }, .{ at[0] + r, at[1] + r, z1 + 0.05 }, palette.belt_edge, scaled(side, 0.6));
 }
 
 fn scaled(rgb: [3]f32, k: f32) [3]f32 {
@@ -835,27 +870,33 @@ fn drawFloor(v: *view.View, arena: std.mem.Allocator) void {
     rect(0, -fh, fw, 0, 0.02);
     c.sgl_end();
 
-    // Belts first, flat on the floor and under the blocks: a ribbon 0.8 m
-    // wide through the cells where each turns, colored by item; loops and
-    // byproducts ride a little higher so they read apart.
-    for (laid.belts) |belt| {
-        const rgb = view.colorOf(belt.item.key);
-        const z: f64 = if (belt.loop) 1.2 else if (belt.byproduct) 0.8 else 0.2;
+    // Belts as solids, the way they stand in the game: a slab across the
+    // cells where each turns, its top grey and its sides the item's color.
+    // Loops and byproducts ride a little higher so they read apart. A run
+    // lifted over what it crosses (`--pack spine`) rides a level up, over
+    // a lift at each end.
+    for (laid.belts, 0..) |belt, index| {
         const shade: f32 = if (belt.overflow) 0.55 else 1;
-        c.sgl_begin_quads();
-        color(rgb, shade);
-        if (belt.path.len >= 2) for (belt.path[0 .. belt.path.len - 1], belt.path[1..]) |a, b| {
+        const side = scaled(view.colorOf(belt.item.key), shade);
+        const base: f64 = if (belt.loop) belt_base + 0.2 else if (belt.byproduct) belt_base + 0.1 else belt_base;
+        if (belt.path.len == 1) {
+            const p = cellMiddle(belt.path[0], cell);
+            beltSlab(.{ p[0] - belt_half, p[1] - belt_half, base }, .{ p[0] + belt_half, p[1] + belt_half, base + belt_depth }, side);
+        }
+        if (belt.path.len >= 2) for (belt.path[0 .. belt.path.len - 1], belt.path[1..], 0..) |a, b, run| {
+            const up = laid.isLifted(index, run);
+            const z: f64 = base + (if (up) @as(f64, lift_m) else 0);
             const pa = cellMiddle(a, cell);
             const pb = cellMiddle(b, cell);
-            const lx = @min(pa[0], pb[0]) - 0.4;
-            const hx = @max(pa[0], pb[0]) + 0.4;
-            const ly = @min(pa[1], pb[1]) - 0.4;
-            const hy = @max(pa[1], pb[1]) + 0.4;
-            quad(.{ f(lx), f(ly), f(z) }, .{ f(hx), f(ly), f(z) }, .{ f(hx), f(hy), f(z) }, .{ f(lx), f(hy), f(z) });
+            beltSlab(
+                .{ @min(pa[0], pb[0]) - belt_half, @min(pa[1], pb[1]) - belt_half, z },
+                .{ @max(pa[0], pb[0]) + belt_half, @max(pa[1], pb[1]) + belt_half, z + belt_depth },
+                side,
+            );
+            if (up) for ([_][2]f64{ pa, pb }) |p| liftPost(p, base, z + belt_depth, side);
         };
-        c.sgl_end();
     }
-    for (crossings(arena, laid.belts) catch &.{}) |at| ring(cellMiddle(at, cell), 2.4, 0.3, 1.5, palette.accent);
+    for (crossings(arena, laid) catch &.{}) |at| ring(cellMiddle(at, cell), 2.4, 0.3, 1.5, palette.accent);
 
     // Each block: its footprint, a dark plate with a lit edge, then its
     // machines as one prism inset on it, the top lit and the south and
@@ -1071,14 +1112,18 @@ fn segment(a: [2]f64, b: [2]f64, half: f64, z: f64, rgb: [3]f32) void {
 
 /// Where two belts cross at right angles, away from either one's ends:
 /// the cells the floor's crossings are in, to mark.
-fn crossings(arena: std.mem.Allocator, belts: []const view.floor_scene.Belt) ![]const view.floor_scene.Cell {
+/// Where belts cross on one level: a run lifted over another is no
+/// crossing.
+fn crossings(arena: std.mem.Allocator, laid: view.floor_scene.Floor) ![]const view.floor_scene.Cell {
+    const belts = laid.belts;
     var out: std.ArrayList(view.floor_scene.Cell) = .empty;
     for (belts, 0..) |a, i| {
-        for (belts[i + 1 ..]) |b| {
+        for (belts[i + 1 ..], i + 1..) |b, j| {
             if (a.path.len < 2 or b.path.len < 2) continue;
-            for (a.path[0 .. a.path.len - 1], a.path[1..]) |a0, a1| {
-                for (b.path[0 .. b.path.len - 1], b.path[1..]) |b0, b1| {
+            for (a.path[0 .. a.path.len - 1], a.path[1..], 0..) |a0, a1, ka| {
+                for (b.path[0 .. b.path.len - 1], b.path[1..], 0..) |b0, b1, kb| {
                     const at = (crossing(a0, a1, b0, b1) orelse crossing(b0, b1, a0, a1)) orelse continue;
+                    if (laid.isLifted(i, ka) != laid.isLifted(j, kb)) continue;
                     for (out.items) |seen| {
                         if (seen.x == at.x and seen.y == at.y) break;
                     } else try out.append(arena, at);
@@ -1301,6 +1346,7 @@ fn drawChips(v: *view.View, arena: std.mem.Allocator, laid: view.floor_scene.Flo
     _ = w;
     var byproducts: usize = 0;
     for (laid.belts) |belt| byproducts += @intFromBool(belt.byproduct);
+    const left: u64 = if (crossings(arena, laid)) |list| list.len else |_| 0;
     const Chip = struct { text: []const u8, rgb: [3]f32, edge: [3]f32 };
     const plural = struct {
         fn s(n: anytype) []const u8 {
@@ -1310,7 +1356,12 @@ fn drawChips(v: *view.View, arena: std.mem.Allocator, laid: view.floor_scene.Flo
     const chips = [_]Chip{
         .{ .text = std.fmt.allocPrint(arena, "{d} block{s}", .{ laid.blocks.len, plural(laid.blocks.len) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
         .{ .text = std.fmt.allocPrint(arena, "{d} belt{s}", .{ laid.belts.len, plural(laid.belts.len) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
-        .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s}", .{ laid.crossings, plural(laid.crossings) }) catch "", .rgb = if (laid.crossings > 0) palette.accent else palette.body, .edge = if (laid.crossings > 0) palette.accent_edge else palette.chip_edge },
+        // A crossing lifted a level is no crossing on the floor: the chip
+        // marks only those left, and counts the lifts.
+        if (laid.lifts > 0)
+            .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s} lifted, {d} lifts", .{ laid.crossings - @min(laid.crossings, left), plural(laid.crossings - @min(laid.crossings, left)), laid.lifts }) catch "", .rgb = if (left > 0) palette.accent else palette.body, .edge = if (left > 0) palette.accent_edge else palette.chip_edge }
+        else
+            .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s}", .{ laid.crossings, plural(laid.crossings) }) catch "", .rgb = if (laid.crossings > 0) palette.accent else palette.body, .edge = if (laid.crossings > 0) palette.accent_edge else palette.chip_edge },
         .{ .text = std.fmt.allocPrint(arena, "{d} foundation{s}", .{ laid.foundations, plural(laid.foundations) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
         .{ .text = if (byproducts == 0) "byproducts: none" else std.fmt.allocPrint(arena, "byproducts: {d} belt{s}", .{ byproducts, plural(byproducts) }) catch "", .rgb = palette.muted, .edge = palette.chip_edge },
         .{ .text = if (laid.fits) "fits" else "does not fit", .rgb = if (laid.fits) palette.muted else palette.accent, .edge = if (laid.fits) palette.chip_edge else palette.accent_edge },

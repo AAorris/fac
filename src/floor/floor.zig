@@ -96,6 +96,9 @@ pub const Placer = enum {
     /// Pulled together by springs along belts, then spread out and set
     /// down without overlaps, as analytic chip placers do (`pack.zig`).
     spring,
+    /// On one grid either side of a bus spine, belts crossing on a second
+    /// level over lifts (`spine.zig`).
+    spine,
 };
 
 /// The packer's choices (`pack.zig`).
@@ -141,6 +144,12 @@ pub const Floor = struct {
     placed_by: Placer = .columns,
     /// The fill the packer aimed at, in percent; null for `columns`.
     fill_target: ?u8 = null,
+    /// By edge, by run of its belt (between two of its turns): the level
+    /// it runs on, 0 on the floor and 1 lifted over what it crosses.
+    /// Empty when nothing was lifted (`lift`).
+    levels: []const []const u8 = &.{},
+    /// Lifts: one at each end of a lifted run.
+    lifts: u64 = 0,
 
     /// Cells blocks cover.
     pub fn blockCells(f: Floor) u64 {
@@ -1139,7 +1148,79 @@ pub fn turnClockwise(arena: Allocator, f: Floor) Allocator.Error!Floor {
         .columns_by = f.columns_by,
         .placed_by = f.placed_by,
         .fill_target = f.fill_target,
+        .levels = f.levels,
+        .lifts = f.lifts,
     };
+}
+
+/// Where a run across the flow, `across`, crosses a run along it, `along`:
+/// inside both, at neither's end, as `checkFloor` counts a crossing. Runs
+/// are two points of a belt; `along_x` says the flow runs along x.
+fn runsCross(across: [2]Point, along: [2]Point, along_x: bool) bool {
+    const v = if (along_x) across else along;
+    const h = if (along_x) along else across;
+    if (v[0].x != v[1].x or v[0].y == v[1].y) return false;
+    if (h[0].y != h[1].y or h[0].x == h[1].x) return false;
+    const x = v[0].x;
+    const y = h[0].y;
+    return x > @min(h[0].x, h[1].x) and x < @max(h[0].x, h[1].x) and
+        y > @min(v[0].y, v[1].y) and y < @max(v[0].y, v[1].y);
+}
+
+/// The places where one belt crosses another, run by run: the count
+/// `checkFloor` finds, for a floor whose belts meet only at crossings,
+/// splits, and merges.
+pub fn crossingsOf(belts: []const []const Point) u64 {
+    var count: u64 = 0;
+    for (belts, 0..) |a, i| for (belts, 0..) |b, j| {
+        if (i == j or a.len < 2 or b.len < 2) continue;
+        for (a[0 .. a.len - 1], a[1..]) |a0, a1| for (b[0 .. b.len - 1], b[1..]) |b0, b1| {
+            // Each crossing once: `a`'s run along y, `b`'s along x.
+            count += @intFromBool(runsCross(.{ a0, a1 }, .{ b0, b1 }, true));
+        };
+    };
+    return count;
+}
+
+/// Lifts belts over one another: every run across the flow that crosses
+/// another belt goes up a level, over a lift at each end, so no two belts
+/// cross on one level. Two runs across the flow never cross each other,
+/// and a belt's runs alternate, so one level is enough. `along_x` says
+/// the flow runs along x (the input side west or east). Sets `levels` and
+/// `lifts`.
+pub fn lift(arena: Allocator, f: *Floor, along_x: bool) Allocator.Error!void {
+    const levels = try arena.alloc([]u8, f.belts.len);
+    for (levels, f.belts) |*l, belt| {
+        l.* = try arena.alloc(u8, belt.len -| 1);
+        @memset(l.*, 0);
+    }
+    for (f.belts, levels, 0..) |a, l, i| for (f.belts, 0..) |b, j| {
+        if (i == j or a.len < 2 or b.len < 2) continue;
+        for (a[0 .. a.len - 1], a[1..], l) |a0, a1, *level| for (b[0 .. b.len - 1], b[1..]) |b0, b1| {
+            if (runsCross(.{ a0, a1 }, .{ b0, b1 }, along_x)) level.* = 1;
+        };
+    };
+    var lifts: u64 = 0;
+    for (levels) |l| for (l) |level| {
+        lifts += 2 * @as(u64, level);
+    };
+    f.levels = levels;
+    f.lifts = lifts;
+}
+
+/// Crossings left on one level once `lift` has run: none, by its rule.
+pub fn crossingsLeft(f: Floor) u64 {
+    var count: u64 = 0;
+    for (f.belts, 0..) |a, i| for (f.belts, 0..) |b, j| {
+        if (i == j or a.len < 2 or b.len < 2) continue;
+        for (a[0 .. a.len - 1], a[1..], 0..) |a0, a1, k| for (b[0 .. b.len - 1], b[1..], 0..) |b0, b1, m| {
+            if (!runsCross(.{ a0, a1 }, .{ b0, b1 }, true)) continue;
+            const la = if (i < f.levels.len) f.levels[i][k] else 0;
+            const lb = if (j < f.levels.len) f.levels[j][m] else 0;
+            count += @intFromBool(la == lb);
+        };
+    };
+    return count;
 }
 
 /// The floor as text, one line a row of cells: each block filled with its

@@ -59,6 +59,10 @@ pub const Belt = struct {
 /// (`layout floor --toward`).
 pub const Ingress = struct { at: ?Cell, station: Rect };
 
+/// A run of a belt lifted a level: from its `path`'s cell `run` to cell
+/// `run + 1`.
+pub const Lifted = struct { belt: u32, run: u32 };
+
 pub const Floor = struct {
     goals: []const Port,
     fits: bool,
@@ -73,8 +77,18 @@ pub const Floor = struct {
     outputs: []const Terminal,
     belts: []const Belt,
     crossings: u64,
+    lifts: u64 = 0,
+    lifted: []const Lifted = &.{},
     loops: u64,
     ingress: ?Ingress = null,
+
+    /// Whether `belt`'s run from cell `run` to the next is lifted.
+    pub fn isLifted(f: Floor, belt: usize, run: usize) bool {
+        for (f.lifted) |l| {
+            if (l.belt == belt and l.run == run) return true;
+        }
+        return false;
+    }
 };
 
 /// A failure fac gave in place of a floor.
@@ -121,6 +135,9 @@ pub fn decode(arena: std.mem.Allocator, code: u8, stdout: []const u8, stderr: []
 pub fn check(f: Floor) error{Malformed}!void {
     if (f.cell_m <= 0 or f.cell_m > max_cell_m) return error.Malformed;
     if (f.width < 0 or f.height < 0 or f.width > max_cells or f.height > max_cells) return error.Malformed;
+    for (f.lifted) |l| {
+        if (l.belt >= f.belts.len or l.run + 1 >= f.belts[l.belt].path.len) return error.Malformed;
+    }
     for (f.blocks) |block| {
         for (block.placements) |p| {
             if (!(@abs(p.x_m) <= max_meters) or !(@abs(p.y_m) <= max_meters)) return error.Malformed;

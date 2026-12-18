@@ -718,6 +718,8 @@ exit: 0
   "exported": [],
   "byproducts": [],
   "crossings": 1,
+  "lifts": 0,
+  "lifted": [],
   "loops": 0,
   "fitness": 221,
   "belt_cells": 50,

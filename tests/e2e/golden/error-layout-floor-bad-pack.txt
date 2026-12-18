@@ -2,5 +2,5 @@ $ fac layout floor rip 5 --pack tight
 exit: 2
 --- stdout
 --- stderr
-fac: --pack 'tight' is not a placer: columns, anneal, or spring
+fac: --pack 'tight' is not a placer: columns, anneal, spring, or spine
 Run 'fac help' for usage.
