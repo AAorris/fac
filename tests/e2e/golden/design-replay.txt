@@ -9,11 +9,11 @@ show
 $ fac design rip.design --script s.txt
 exit: 0
 --- stdout
-design rip.design: rip 5; pass iron ore; 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+design rip.design: rip 5; pass iron ore; 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > show
 planned factory 1 (in rip.design): rip 5; pass iron ore
 2 decisions in effect, 4 in the file
-floor: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+floor: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 state: origin none, radius 300 m
 world: no factories yet
 --- stderr

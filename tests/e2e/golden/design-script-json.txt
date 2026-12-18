@@ -8,12 +8,12 @@ $ fac design rip.design rip 5 --script s.txt --json
 exit: 0
 --- stdout
 {"event":"opened","message":"new design rip.design: each decision is a line in it"}
-{"command":"goal rip 5","ok":true,"message":"logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state"}
-{"command":"export water","ok":true,"message":"logged export water: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state"}
-{"command":"byproduct water=recycle+sink","ok":true,"message":"logged byproduct water=recycle+sink: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state"}
-{"command":"out south","ok":true,"message":"logged out south: 100 x 30 m, 5 blocks, 7 belts, 1 crossing; fits your state"}
-{"command":"undo","ok":true,"message":"undid out south: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state"}
-{"command":"undo","ok":true,"message":"undid byproduct water=recycle+sink: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state"}
+{"command":"goal rip 5","ok":true,"message":"logged goal rip 5: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state"}
+{"command":"export water","ok":true,"message":"logged export water: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state"}
+{"command":"byproduct water=recycle+sink","ok":true,"message":"logged byproduct water=recycle+sink: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state"}
+{"command":"out south","ok":true,"message":"logged out south: 82 x 30 m, 5 blocks, 7 belts, 0 crossings; fits your state"}
+{"command":"undo","ok":true,"message":"undid out south: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state"}
+{"command":"undo","ok":true,"message":"undid byproduct water=recycle+sink: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state"}
 --- stderr
 --- file rip.design
 # fac design: a decision a line, in order; 'fac design <file>' replays it

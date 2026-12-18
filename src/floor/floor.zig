@@ -30,6 +30,8 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const straighten = @import("straighten.zig");
+const compact = @import("compact.zig");
 
 /// A side of the floor, clockwise from north.
 pub const Side = enum(u2) {
@@ -129,6 +131,10 @@ pub const Floor = struct {
     belt_cells: u64 = 0,
     /// Cells neither a block nor a belt covers.
     empty_cells: u64 = 0,
+    /// Turns along belts, counting a belt that leaves its start or meets
+    /// its end other than straight out of or into its side
+    /// (`straighten.bends`).
+    bends: u64 = 0,
     /// Which column rule laid it out (`Columns`).
     columns_by: Columns = .early,
     /// How its blocks were placed; `columns_by` counts only for `columns`.
@@ -143,10 +149,10 @@ pub const Floor = struct {
         return cells;
     }
 
-    /// What `lay` keeps the least of: fewer belts and less empty floor.
-    /// Ties go to fewer crossings.
+    /// What `lay` keeps the least of: fewer belts, less empty floor, and
+    /// fewer turns, a turn counted as a cell. Ties go to fewer crossings.
     pub fn fitness(f: Floor) u64 {
-        return f.belt_cells + f.empty_cells;
+        return f.belt_cells + f.empty_cells + f.bends;
     }
 };
 
@@ -194,7 +200,7 @@ pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Flo
     var best: ?Floor = null;
     for (std.enums.values(Columns)) |rule| {
         const column = try columnsBy(arena, graph, loops, topo, rule);
-        var laid = try layColumns(arena, graph, options, loops, column);
+        var laid = try layColumns(arena, graph, options, loops, column, true);
         laid.columns_by = rule;
         if (best) |b| {
             const better = laid.fitness() < b.fitness() or (laid.fitness() == b.fitness() and laid.crossings < b.crossings);
@@ -246,8 +252,9 @@ pub fn columnsBy(arena: Allocator, graph: Graph, loops: []const bool, topo: []co
     return column;
 }
 
-/// Steps 3 on of `lay`, with each node's column given.
-fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, column: []const u32) Allocator.Error!Floor {
+/// Steps 3 on of `lay`, with each node's column given; step 6 only when
+/// `straight`.
+fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, column: []const u32, straight: bool) Allocator.Error!Floor {
     const n = graph.nodes.len;
     const edges = graph.edges;
     var columns: u32 = 0;
@@ -498,33 +505,48 @@ fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, c
         belt.* = try simplify(arena, path.items);
     }
 
-    // Blocks and terminals.
+    // Blocks.
     const rects = try arena.alloc(Rect, n);
     for (rects, all[0..n]) |*rect, item| rect.* = .{ .x = column_x[item.column] + 1, .y = item.y + shift, .width = item.width, .height = item.height };
-    const inputs = try arena.alloc(?Point, graph.inputs);
-    const outputs = try arena.alloc(?Point, graph.outputs);
-    @memset(inputs, null);
-    @memset(outputs, null);
-    for (edges, belts) |e, belt| {
-        if (e.from == .terminal and inputs[e.from.terminal] == null) inputs[e.from.terminal] = belt[0];
-        if (e.to == .terminal and outputs[e.to.terminal] == null) outputs[e.to.terminal] = belt[belt.len - 1];
-    }
 
     var result: Floor = .{
         .width = width,
         .height = height,
         .nodes = rects,
         .columns = column,
-        .inputs = inputs,
-        .outputs = outputs,
+        .inputs = &.{},
+        .outputs = &.{},
         .belts = belts,
         .loops = loops,
         .crossings = crossings,
     };
+    // 6. Straighten: each belt laid again with fewer turns.
+    if (straight) {
+        try straighten.straighten(arena, graph, &result, out_inside);
+        // 7. Compact: rows and columns only belts cross go.
+        try compact.compact(arena, &result);
+    }
+    try setTerminals(arena, graph, &result);
     try measure(arena, &result);
+    result.bends = straighten.bends(graph, result, out_inside);
     var turned: u2 = 0;
     while (turned != turns) : (turned +%= 1) result = try turnClockwise(arena, result);
     return result;
+}
+
+/// Sets `inputs` and `outputs`: where each terminal's first belt starts
+/// or ends.
+pub fn setTerminals(arena: Allocator, graph: Graph, f: *Floor) Allocator.Error!void {
+    const inputs = try arena.alloc(?Point, graph.inputs);
+    const outputs = try arena.alloc(?Point, graph.outputs);
+    @memset(inputs, null);
+    @memset(outputs, null);
+    for (graph.edges, f.belts) |e, belt| {
+        if (e.from == .terminal and inputs[e.from.terminal] == null) inputs[e.from.terminal] = belt[0];
+        if (e.to == .terminal and outputs[e.to.terminal] == null) outputs[e.to.terminal] = belt[belt.len - 1];
+    }
+    f.inputs = inputs;
+    f.outputs = outputs;
 }
 
 /// Sets `belt_cells` and `empty_cells`.
@@ -970,54 +992,109 @@ pub fn simplify(arena: Allocator, path: []const Point) Allocator.Error![]const P
 
 /// The floor grown to at least `min_width` by `min_height` cells, as a
 /// platform has a least size: what was laid sits in the middle, the extra
-/// split to either side (the odd cell east or south), and each belt from
-/// or to a terminal runs on out to the new edge of its side. Nothing else
-/// moves, so the floor keeps its crossings; `measure` counts it again.
+/// split to either side (the odd cell east or south). A belt to or from a
+/// terminal keeps the cells it has on that terminal's edge there, on the
+/// new edge, so it still runs to the terminal, even where it runs along
+/// the edge; a belt end at a block steps in from the edge with the block.
+/// Nothing else moves apart, so the floor keeps its crossings; `measure`
+/// counts it again.
 pub fn grow(arena: Allocator, graph: Graph, f: Floor, options: Options, min_width: i64, min_height: i64) Allocator.Error!Floor {
     if (f.width >= min_width and f.height >= min_height) return f;
     const width = @max(f.width, min_width);
     const height = @max(f.height, min_height);
     const dx = @divFloor(width - f.width, 2);
     const dy = @divFloor(height - f.height, 2);
-    const moved = struct {
-        fn point(p: Point, x: i64, y: i64) Point {
-            return .{ .x = p.x + x, .y = p.y + y };
+    const grown = struct {
+        f: Floor,
+        width: i64,
+        height: i64,
+        dx: i64,
+        dy: i64,
+
+        /// `p`, moved with the blocks.
+        fn shifted(g: @This(), p: Point) Point {
+            return .{ .x = p.x + g.dx, .y = p.y + g.dy };
         }
-        /// `p`, a cell on `side`'s edge of the old floor, carried out to
-        /// that edge of the new one.
-        fn out(p: Point, side: Side, w: i64, h: i64) Point {
+
+        fn onEdge(g: @This(), p: Point, side: Side) bool {
             return switch (side) {
-                .west => .{ .x = 0, .y = p.y },
-                .east => .{ .x = w - 1, .y = p.y },
-                .north => .{ .x = p.x, .y = 0 },
-                .south => .{ .x = p.x, .y = h - 1 },
+                .west => p.x == 0,
+                .east => p.x == g.f.width - 1,
+                .north => p.y == 0,
+                .south => p.y == g.f.height - 1,
             };
         }
-    };
+
+        /// `q`, a cell moved with the blocks, put on `side`'s edge of the
+        /// new floor.
+        fn pinned(g: @This(), q: Point, side: Side) Point {
+            return switch (side) {
+                .west => .{ .x = 0, .y = q.y },
+                .east => .{ .x = g.width - 1, .y = q.y },
+                .north => .{ .x = q.x, .y = 0 },
+                .south => .{ .x = q.x, .y = g.height - 1 },
+            };
+        }
+
+        /// How many of `belt`'s cells from its start (or from its end, when
+        /// `from_end`) lie on `side`'s edge.
+        fn run(g: @This(), belt: []const Point, side: Side, from_end: bool) usize {
+            var n: usize = 0;
+            while (n < belt.len) : (n += 1) {
+                const p = if (from_end) belt[belt.len - 1 - n] else belt[n];
+                if (!g.onEdge(p, side)) break;
+            }
+            return n;
+        }
+    }{ .f = f, .width = width, .height = height, .dx = dx, .dy = dy };
     const rects = try arena.alloc(Rect, f.nodes.len);
     for (rects, f.nodes) |*r, old| r.* = .{ .x = old.x + dx, .y = old.y + dy, .width = old.width, .height = old.height };
-    // A belt from a terminal starts on its edge; one to a terminal ends there.
     const belts = try arena.alloc([]const Point, f.belts.len);
     for (belts, f.belts, graph.edges) |*belt, old, e| {
+        const head = if (e.from == .terminal) grown.run(old, options.in, false) else 0;
+        const tail = if (e.to == .terminal) grown.run(old, options.out, true) else 0;
         var path: std.ArrayList(Point) = .empty;
-        const first = moved.point(old[0], dx, dy);
-        const last = moved.point(old[old.len - 1], dx, dy);
-        if (e.from == .terminal) try path.append(arena, moved.out(first, options.in, width, height));
-        for (old) |p| try path.append(arena, moved.point(p, dx, dy));
-        if (e.to == .terminal) try path.append(arena, moved.out(last, options.out, width, height));
-        belt.* = try simplify(arena, path.items);
+        // A belt wholly on the edge but for a block it meets there steps in
+        // with the block: its cell at the block is moved, and a bend leads
+        // to it.
+        const all_pinned = head >= old.len or tail >= old.len;
+        for (old, 0..) |p, i| {
+            var q = grown.shifted(p);
+            if (i < head) q = grown.pinned(q, options.in);
+            if (i >= old.len - tail) q = grown.pinned(q, options.out);
+            try path.append(arena, q);
+        }
+        if (all_pinned) {
+            if (e.to == .port) {
+                const last = path.items[path.items.len - 1];
+                const into = grown.shifted(old[old.len - 1]);
+                if (last.x != into.x and last.y != into.y) try path.append(arena, .{ .x = into.x, .y = last.y });
+                try path.append(arena, into);
+            }
+            if (e.from == .port) {
+                const first = path.items[0];
+                const into = grown.shifted(old[0]);
+                var lead: std.ArrayList(Point) = .empty;
+                try lead.append(arena, into);
+                if (first.x != into.x and first.y != into.y) try lead.append(arena, .{ .x = into.x, .y = first.y });
+                try lead.appendSlice(arena, path.items);
+                path = lead;
+            }
+        }
+        // Drop a repeated point; `simplify` drops the straight ones.
+        var kept: std.ArrayList(Point) = .empty;
+        for (path.items) |p| {
+            if (kept.items.len > 0 and std.meta.eql(kept.items[kept.items.len - 1], p)) continue;
+            try kept.append(arena, p);
+        }
+        belt.* = try simplify(arena, kept.items);
     }
-    const inputs = try arena.alloc(?Point, f.inputs.len);
-    for (inputs, f.inputs) |*p, q| p.* = if (q) |v| moved.out(moved.point(v, dx, dy), options.in, width, height) else null;
-    const outputs = try arena.alloc(?Point, f.outputs.len);
-    for (outputs, f.outputs) |*p, q| p.* = if (q) |v| moved.out(moved.point(v, dx, dy), options.out, width, height) else null;
     var result = f;
     result.width = width;
     result.height = height;
     result.nodes = rects;
     result.belts = belts;
-    result.inputs = inputs;
-    result.outputs = outputs;
+    try setTerminals(arena, graph, &result);
     try measure(arena, &result);
     return result;
 }
@@ -1058,6 +1135,7 @@ pub fn turnClockwise(arena: Allocator, f: Floor) Allocator.Error!Floor {
         .crossings = f.crossings,
         .belt_cells = f.belt_cells,
         .empty_cells = f.empty_cells,
+        .bends = f.bends,
         .columns_by = f.columns_by,
         .placed_by = f.placed_by,
         .fill_target = f.fill_target,
@@ -1220,18 +1298,19 @@ test "a chain lays out west to east with no crossings" {
     try testing.expect(f.nodes[0].x + f.nodes[0].width <= f.nodes[1].x);
     try testing.expectEqualSlices(bool, &.{ false, false, false }, f.loops);
     try testing.expectEqual(@as(u64, 0), try checkFloor(graph, f, .{}));
-    // A border, a channel, a block with its spare cells, a channel, a
-    // block, a channel, a border: 1 + 1 + 5 + 1 + 4 + 1 + 1 cells.
-    try testing.expectEqual(@as(i64, 14), f.width);
-    // Every belt steps one row between a block's output and the next
-    // block's input: outputs leave on even rows and inputs arrive on odd.
+    // Laid in columns, every belt steps a row between a block's output and
+    // the next block's input (outputs leave on even rows and inputs arrive
+    // on odd); straightened, each runs on one row. Compacted, a column
+    // each belt only crosses goes: 14 cells wide down to 11.
+    try testing.expectEqual(@as(i64, 11), f.width);
     const map = try draw(arena, f, "AB");
     const expected = [_][]const u8{
-        "...AAA...BB>v.",
-        "...AAA.>>BB.>>",
-        ">v.AAA>^......",
-        ".>>AAA........",
+        ">>AAA>>BB>>",
+        "..AAA..BB..",
+        "..AAA......",
+        "..AAA......",
     };
+    try testing.expectEqual(@as(u64, 0), f.bends);
     try testing.expectEqual(expected.len, map.len);
     for (expected, map) |want, got| try testing.expectEqualStrings(want, got);
 }
@@ -1342,10 +1421,20 @@ test "property: every floor keeps its belts apart, and counts its crossings (see
             @memset(loops, false);
             const topo = try flowOrder(arena, graph, loops);
             for (std.enums.values(Columns)) |rule| {
-                const one = try layColumns(arena, graph, options, loops, try columnsBy(arena, graph, loops, topo, rule));
+                const column = try columnsBy(arena, graph, loops, topo, rule);
+                const one = try layColumns(arena, graph, options, loops, column, true);
                 try testing.expectEqual(one.crossings, try checkFloor(graph, one, options));
                 try testing.expect(f.fitness() <= one.fitness());
                 try testing.expectEqual(@as(u64, @intCast(one.width * one.height)) - one.empty_cells - one.belt_cells, one.blockCells());
+                // Straightening never adds a crossing or a turn, and
+                // compacting never grows the floor.
+                const rough = try layColumns(arena, graph, options, loops, column, false);
+                try testing.expectEqual(rough.crossings, try checkFloor(graph, rough, options));
+                try testing.expect(one.crossings <= rough.crossings);
+                try testing.expect(one.bends <= rough.bends);
+                try testing.expect(one.width <= rough.width);
+                try testing.expect(one.height <= rough.height);
+                try testing.expect(one.fitness() - one.bends <= rough.fitness() - rough.bends);
             }
         }
         // Forward edges run west to east, column by column.
@@ -1363,7 +1452,8 @@ test "property: every floor keeps its belts apart, and counts its crossings (see
             const big = try grow(arena, graph, f, options, min_w, min_h);
             try testing.expectEqual(@max(f.width, min_w), big.width);
             try testing.expectEqual(@max(f.height, min_h), big.height);
-            try testing.expectEqual(f.crossings, try checkFloor(graph, big, options));
+            const got = try checkFloor(graph, big, options);
+            try testing.expectEqual(f.crossings, got);
             try testing.expectEqual(f.blockCells(), big.blockCells());
             for (f.nodes, big.nodes) |a, b| try testing.expectEqual(a.x + @divFloor(big.width - f.width, 2), b.x);
         }

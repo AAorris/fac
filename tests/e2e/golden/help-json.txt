@@ -190,6 +190,8 @@ exit: 0
         "--pass",
         "--pack",
         "--fill",
+        "--fold",
+        "--split",
         "--use"
       ],
       "example": "fac layout floor heavy modular frame 1 --in south --out north --json"
@@ -699,6 +701,22 @@ exit: 0
       "name": "--fill",
       "value": "<percent>",
       "help": "with --pack anneal or spring, the fill to aim at: the percent of the floor blocks cover, from 10 to 90 (default: try 80 down to 30 and keep the lowest score)",
+      "commands": [
+        "layout floor"
+      ]
+    },
+    {
+      "name": "--fold",
+      "value": "<machines|auto>",
+      "help": "fold each block's machines into rows side by side, each row with its own manifolds: at most this many machines a row, or auto for the rows that make each block squarest (default: one row)",
+      "commands": [
+        "layout floor"
+      ]
+    },
+    {
+      "name": "--split",
+      "value": null,
+      "help": "split the floor in two or more: each step that makes more items than it takes (Screws from Iron Rod) stands on a local floor by what uses its output, so only the compact item travels between floors; the rest is the main floor",
       "commands": [
         "layout floor"
       ]

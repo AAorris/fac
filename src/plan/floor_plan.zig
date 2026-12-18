@@ -72,7 +72,42 @@ pub const Block = struct {
     at: floor.Rect,
     /// Counted from the input side.
     column: u32,
+    /// Rows the machines stand in, side by side west to east, each with
+    /// its own manifolds (`Fold`); the last row may be shorter. 1 unless
+    /// the floor was folded.
+    rows: u32 = 1,
+    /// Cells across one row's input manifolds and its output manifolds:
+    /// one a belt or pipe, at the row's share of the rate.
+    row_in_lanes: i64 = 0,
+    row_out_lanes: i64 = 0,
+
+    /// Machines in each row but maybe the last.
+    pub fn perRow(block: Block) u64 {
+        return (block.machines + block.rows - 1) / block.rows;
+    }
+
+    /// One row's reach west to east: its manifolds and a machine.
+    pub fn rowWidthCm(block: Block) i64 {
+        return (block.row_in_lanes + cells(block.depth_cm) + block.row_out_lanes) * cell_cm;
+    }
 };
+
+/// How a block's machines stand: one row (`none`), or folded into rows
+/// side by side, so a long thin block turns squarer and each row's
+/// manifolds carry its share of the rate. A folded block's rows each get
+/// their own manifolds, fed from its input side and collected to its
+/// output side along a lane across its north end.
+pub const Fold = union(enum) {
+    none,
+    /// At most this many machines a row.
+    rows_of: u32,
+    /// For each block, the rows that make it squarest: the fewest rows
+    /// whose longer side is the shortest, up to `max_rows`.
+    auto,
+};
+
+/// The most rows `Fold.auto` folds a block into.
+pub const max_rows = 8;
 
 /// Where a belt starts or ends: a terminal on the input or output side,
 /// or a block, by index.
@@ -167,6 +202,8 @@ pub const Floor = struct {
     /// Cells belts cover, and cells nothing covers: `floor.Floor`.
     belt_cells: u64,
     empty_cells: u64,
+    /// Turns along belts (`floor.Floor`).
+    bends: u64,
     columns_by: floor.Columns,
     /// How blocks were placed, and the fill the packer aimed at
     /// (`floor.Floor`).
@@ -205,6 +242,11 @@ pub fn lay(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, opti
 /// fed. The station is a node like a block, so the floor routes its belts
 /// and counts their crossings as any other.
 pub fn layIngress(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, options: floor.Options, station: bool) Error!Floor {
+    return layFolded(arena, c, d, p, options, station, .none);
+}
+
+/// As `layIngress`, each block's machines folded into rows by `fold`.
+pub fn layFolded(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan, options: floor.Options, station: bool, fold: Fold) Error!Floor {
     // Blocks, raw side first: the steps run in resolution order, users
     // before what feeds them.
     var blocks: std.ArrayList(Block) = .empty;
@@ -220,7 +262,7 @@ pub fn layIngress(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Pla
         const depth = footprint.extent(yaw).x;
         const inputs = try ports(arena, c, p, try plan.flows(arena, c, s, .inputs));
         const outputs = try ports(arena, c, p, try plan.flows(arena, c, s, .outputs));
-        try blocks.append(arena, .{
+        var block: Block = .{
             .step = @intCast(step),
             .machine = recipe.machine,
             .machines = s.whole.count,
@@ -231,10 +273,15 @@ pub fn layIngress(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Pla
             .outputs = outputs,
             .at = undefined,
             .column = undefined,
-        });
+            .row_in_lanes = lanes(inputs),
+            .row_out_lanes = lanes(outputs),
+        };
+        try foldBlock(c, p, &block, fold);
+        try blocks.append(arena, block);
+        const size = blockCells(block);
         try nodes.append(arena, .{
-            .width = @intCast(lanes(inputs) + cells(depth) + lanes(outputs)),
-            .height = @intCast(cells(@as(i64, @intCast(s.whole.count)) * pitch)),
+            .width = @intCast(size.width),
+            .height = @intCast(size.height),
             .inputs = @intCast(inputs.len),
             .outputs = @intCast(outputs.len),
         });
@@ -471,6 +518,7 @@ pub fn layIngress(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Pla
         .loops = loops,
         .belt_cells = laid.belt_cells,
         .empty_cells = laid.empty_cells,
+        .bends = laid.bends,
         .columns_by = laid.columns_by,
         .placed_by = laid.placed_by,
         .fill_target = laid.fill_target,
@@ -493,10 +541,15 @@ pub fn placements(arena: Allocator, f: Floor, block: Block) Allocator.Error![]co
     var height = block.at.height * cell_cm;
     if (turns % 2 == 1) std.mem.swap(i64, &width, &height);
     const result = try arena.alloc(space.Placement, block.machines);
+    const per_row = block.perRow();
+    // A folded block's lane across its north end comes first.
+    const top: i64 = if (block.rows > 1) cell_cm else 0;
     for (result, 0..) |*p, k| {
+        const row: i64 = @intCast(k / per_row);
+        const in_row: i64 = @intCast(k % per_row);
         var at: space.Vec3 = .{
-            .x = lanes(block.inputs) * cell_cm + @divExact(block.depth_cm, 2),
-            .y = @as(i64, @intCast(k)) * block.pitch_cm + @divExact(block.pitch_cm, 2),
+            .x = row * block.rowWidthCm() + block.row_in_lanes * cell_cm + @divExact(block.depth_cm, 2),
+            .y = top + in_row * block.pitch_cm + @divExact(block.pitch_cm, 2),
             .z = 0,
         };
         // A quarter turn clockwise, as `floor` turns the whole floor: the
@@ -517,6 +570,66 @@ pub fn placements(arena: Allocator, f: Floor, block: Block) Allocator.Error![]co
         };
     }
     return result;
+}
+
+/// A block's cells, west to east and north to south: its rows side by
+/// side, as long as its longest row, and a lane across its north end when
+/// it has more than one row.
+pub fn blockCells(block: Block) struct { width: i64, height: i64 } {
+    const rows: i64 = block.rows;
+    const long: i64 = @intCast(block.perRow());
+    return .{
+        .width = rows * @divExact(block.rowWidthCm(), cell_cm),
+        .height = cells(long * block.pitch_cm) + @intFromBool(block.rows > 1),
+    };
+}
+
+/// Sets `block.rows` and its rows' lanes as `fold` asks.
+fn foldBlock(c: Catalog, p: plan.Plan, block: *Block, fold: Fold) Error!void {
+    const most: u64 = switch (fold) {
+        .none => return,
+        .rows_of => |n| (block.machines + n - 1) / n,
+        .auto => @min(block.machines, max_rows),
+    };
+    if (most <= 1) return;
+    var best = block.*;
+    var best_long: i64 = std.math.maxInt(i64);
+    var rows: u32 = 1;
+    while (rows <= most) : (rows += 1) {
+        var trial = block.*;
+        try setRows(c, p, &trial, rows);
+        // Rows of this length need fewer rows: skip an empty last row.
+        if ((rows - 1) * trial.perRow() >= block.machines) continue;
+        const size = blockCells(trial);
+        const long = @max(size.width, size.height);
+        // `rows_of` takes the rows it needs; `auto` the squarest.
+        if (fold == .rows_of) {
+            best = trial;
+            continue;
+        }
+        if (long < best_long) {
+            best = trial;
+            best_long = long;
+        }
+    }
+    block.* = best;
+}
+
+fn setRows(c: Catalog, p: plan.Plan, block: *Block, rows: u32) Error!void {
+    block.rows = rows;
+    block.row_in_lanes = try rowLanes(c, p, block.inputs, rows);
+    block.row_out_lanes = try rowLanes(c, p, block.outputs, rows);
+}
+
+/// Cells across one row's manifolds, each at its share of the row's rate.
+fn rowLanes(c: Catalog, p: plan.Plan, list: []const Port, rows: u32) Error!i64 {
+    var total: i64 = 0;
+    for (list) |port| {
+        const share = try port.per_minute.div(.int(rows));
+        const line = try plan.Line.of(c.items[port.item].form, share, cap(c, p, port.item));
+        total += @intCast(line.count);
+    }
+    return total;
 }
 
 /// Where a flow to `consumer` ends: its block, or, for a goal, the output

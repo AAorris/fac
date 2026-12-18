@@ -14,13 +14,13 @@ $ fac design rip.design rip 5 --script s.txt
 exit: 0
 --- stdout
 new design rip.design: each decision is a line in it
-logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged goal rip 5: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > pick 1
 nothing to pick from: 'scout' first
 > scout 1000
 scouted 127 places on the whole map (no place yet to look around): 1 candidate no other beats; 1: place -263,873 / -30,848, toward -260,110 / -27,674, 0.00 m of line and spurs, 1 station, longest spur 0.00 m. 'pick <n>' takes one
 > place -104,000 / -203,000
-logged place -104,000 / -203,000: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged place -104,000 / -203,000: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > radius 100
 radius 100 m: 0 nodes in reach within 100 m
 > save
@@ -30,13 +30,13 @@ scouted 3 places within 600 m of -104,000 / -203,000: 1 candidate no other beats
 > pick 9
 the scout has 1 candidate: pick 1 to 1
 > place -58,996 / -224,575
-logged place -58,996 / -224,575: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged place -58,996 / -224,575: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > toward -52,877 / -201,762
-logged toward -52,877 / -201,762: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged toward -52,877 / -201,762: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > show
 planned factory 1 (in rip.design): rip 5; place -58,996 / -224,575; toward -52,877 / -201,762
 4 decisions in effect, 4 in the file
-floor: 110 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+floor: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 state: origin -104,000 / -203,000, radius 100 m
 world: no factories yet
 map: 1 node in reach within 100 m

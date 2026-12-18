@@ -12,12 +12,12 @@ exit: 0
 World in fac.state: 2 factories, up to 41.5 MW built of 100 MW.
 
 1. 5 Reinforced Iron Plate per minute at -104,000 / -203,000: built.
-   Floor 110 x 28 m on 56 foundations, in west, out east; out: 5 Reinforced Iron Plate.
+   Floor 92 x 28 m on 48 foundations, in west, out east; out: 5 Reinforced Iron Plate.
    Line toward -40,000 / -140,000: 898.05 m of line and 32.79 m of spurs, 2 stations.
    Built: 1 line, up to 41.5 MW, 1 node.
 
 2. 30 Iron Ingot per minute at -58,996 / -224,575: committed.
-   Floor 26 x 16 m on 8 foundations, in west, out east; out: 30 Iron Ingot.
+   Floor 22 x 16 m on 6 foundations, in west, out east; out: 30 Iron Ingot.
    Committed: up to 6.5 MW, 1 node.
 --- stderr
 --- file fac.state

@@ -148,9 +148,9 @@ exit: 0
         "in": "west",
         "out": "east",
         "cell_m": 2,
-        "width": 55,
+        "width": 46,
         "height": 14,
-        "foundations": 56,
+        "foundations": 48,
         "blocks": [
           {
             "label": "A",
@@ -164,10 +164,11 @@ exit: 0
               "name": "Smelter"
             },
             "machines": 2,
+            "rows": 1,
             "clock_percent": 100,
             "clock_percent_fraction": "100",
             "at": {
-              "x": 8,
+              "x": 6,
               "y": 4,
               "width": 7,
               "height": 6
@@ -206,15 +207,15 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 23,
-                "x_m_fraction": "23",
+                "x_m": 19,
+                "x_m_fraction": "19",
                 "y_m": 10.5,
                 "y_m_fraction": "21/2",
                 "yaw_degrees": 270
               },
               {
-                "x_m": 23,
-                "x_m_fraction": "23",
+                "x_m": 19,
+                "x_m_fraction": "19",
                 "y_m": 15.5,
                 "y_m_fraction": "31/2",
                 "yaw_degrees": 270
@@ -233,10 +234,11 @@ exit: 0
               "name": "Constructor"
             },
             "machines": 1,
+            "rows": 1,
             "clock_percent": 100,
             "clock_percent_fraction": "100",
             "at": {
-              "x": 19,
+              "x": 15,
               "y": 0,
               "width": 7,
               "height": 4
@@ -275,8 +277,8 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 45,
-                "x_m_fraction": "45",
+                "x_m": 37,
+                "x_m_fraction": "37",
                 "y_m": 4,
                 "y_m_fraction": "4",
                 "yaw_degrees": 270
@@ -295,10 +297,11 @@ exit: 0
               "name": "Constructor"
             },
             "machines": 2,
+            "rows": 1,
             "clock_percent": 75,
             "clock_percent_fraction": "75",
             "at": {
-              "x": 30,
+              "x": 24,
               "y": 0,
               "width": 7,
               "height": 8
@@ -337,15 +340,15 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 67,
-                "x_m_fraction": "67",
+                "x_m": 55,
+                "x_m_fraction": "55",
                 "y_m": 4,
                 "y_m_fraction": "4",
                 "yaw_degrees": 270
               },
               {
-                "x_m": 67,
-                "x_m_fraction": "67",
+                "x_m": 55,
+                "x_m_fraction": "55",
                 "y_m": 12,
                 "y_m_fraction": "12",
                 "yaw_degrees": 270
@@ -364,10 +367,11 @@ exit: 0
               "name": "Constructor"
             },
             "machines": 2,
+            "rows": 1,
             "clock_percent": 75,
             "clock_percent_fraction": "75",
             "at": {
-              "x": 19,
+              "x": 15,
               "y": 6,
               "width": 7,
               "height": 8
@@ -406,15 +410,15 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 45,
-                "x_m_fraction": "45",
+                "x_m": 37,
+                "x_m_fraction": "37",
                 "y_m": 16,
                 "y_m_fraction": "16",
                 "yaw_degrees": 270
               },
               {
-                "x_m": 45,
-                "x_m_fraction": "45",
+                "x_m": 37,
+                "x_m_fraction": "37",
                 "y_m": 24,
                 "y_m_fraction": "24",
                 "yaw_degrees": 270
@@ -433,10 +437,11 @@ exit: 0
               "name": "Assembler"
             },
             "machines": 1,
+            "rows": 1,
             "clock_percent": 100,
             "clock_percent_fraction": "100",
             "at": {
-              "x": 41,
+              "x": 33,
               "y": 4,
               "width": 11,
               "height": 6
@@ -489,8 +494,8 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 94,
-                "x_m_fraction": "94",
+                "x_m": 78,
+                "x_m_fraction": "78",
                 "y_m": 12.5,
                 "y_m_fraction": "25/2",
                 "yaw_degrees": 270
@@ -529,8 +534,8 @@ exit: 0
             "per_minute": 5,
             "per_minute_fraction": "5",
             "at": {
-              "x": 54,
-              "y": 7
+              "x": 45,
+              "y": 4
             },
             "surplus": false,
             "sink": null,
@@ -546,7 +551,7 @@ exit: 0
             "y": 6
           },
           "station": {
-            "x": 3,
+            "x": 2,
             "y": 6,
             "width": 2,
             "height": 2
@@ -560,14 +565,6 @@ exit: 0
             {
               "x": 1,
               "y": 6
-            },
-            {
-              "x": 1,
-              "y": 7
-            },
-            {
-              "x": 2,
-              "y": 7
             }
           ],
           "items": [
@@ -611,19 +608,15 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 15,
+                "x": 13,
                 "y": 6
               },
               {
-                "x": 16,
+                "x": 14,
                 "y": 6
               },
               {
-                "x": 16,
-                "y": 3
-              },
-              {
-                "x": 18,
+                "x": 14,
                 "y": 3
               }
             ]
@@ -656,20 +649,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 15,
+                "x": 13,
                 "y": 6
               },
               {
-                "x": 17,
+                "x": 14,
                 "y": 6
-              },
-              {
-                "x": 17,
-                "y": 11
-              },
-              {
-                "x": 18,
-                "y": 11
               }
             ]
           },
@@ -701,20 +686,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 52,
-                "y": 6
+                "x": 44,
+                "y": 4
               },
               {
-                "x": 53,
-                "y": 6
-              },
-              {
-                "x": 53,
-                "y": 7
-              },
-              {
-                "x": 54,
-                "y": 7
+                "x": 45,
+                "y": 4
               }
             ]
           },
@@ -746,36 +723,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 26,
-                "y": 10
+                "x": 22,
+                "y": 8
               },
               {
-                "x": 28,
-                "y": 10
-              },
-              {
-                "x": 28,
-                "y": 11
-              },
-              {
-                "x": 29,
-                "y": 11
-              },
-              {
-                "x": 29,
-                "y": 10
-              },
-              {
-                "x": 39,
-                "y": 10
-              },
-              {
-                "x": 39,
-                "y": 7
-              },
-              {
-                "x": 40,
-                "y": 7
+                "x": 32,
+                "y": 8
               }
             ]
           },
@@ -807,20 +760,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 26,
-                "y": 2
+                "x": 22,
+                "y": 0
               },
               {
-                "x": 27,
-                "y": 2
-              },
-              {
-                "x": 27,
-                "y": 5
-              },
-              {
-                "x": 29,
-                "y": 5
+                "x": 23,
+                "y": 0
               }
             ]
           },
@@ -852,20 +797,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
-                "x": 37,
+                "x": 31,
                 "y": 4
               },
               {
-                "x": 38,
+                "x": 32,
                 "y": 4
-              },
-              {
-                "x": 38,
-                "y": 9
-              },
-              {
-                "x": 40,
-                "y": 9
               }
             ]
           },
@@ -897,20 +834,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
+                "x": 4,
+                "y": 6
+              },
+              {
                 "x": 5,
                 "y": 6
-              },
-              {
-                "x": 6,
-                "y": 6
-              },
-              {
-                "x": 6,
-                "y": 7
-              },
-              {
-                "x": 7,
-                "y": 7
               }
             ]
           }
@@ -918,11 +847,12 @@ exit: 0
         "risks": [],
         "exported": [],
         "byproducts": [],
-        "crossings": 1,
+        "crossings": 0,
         "loops": 0,
-        "fitness": 518,
-        "belt_cells": 61,
-        "empty_cells": 457,
+        "fitness": 394,
+        "belt_cells": 26,
+        "empty_cells": 366,
+        "bends": 2,
         "columns_by": "early",
         "placed_by": "columns",
         "fill_target": null,
@@ -930,20 +860,20 @@ exit: 0
         "block_cells": 252,
         "choices_from_log": true,
         "map": [
-          "...................BBBBBBB....CCCCCCC..................",
-          "...................BBBBBBB....CCCCCCC..................",
-          "...................BBBBBBB>v..CCCCCCC..................",
-          "................>>>BBBBBBB.v..CCCCCCC..................",
-          "........AAAAAAA.^..........v..CCCCCCC>v..EEEEEEEEEEE...",
-          "........AAAAAAA.^..........>>>CCCCCCC.v..EEEEEEEEEEE...",
-          ">v.==>v.AAAAAAA>+v.DDDDDDD....CCCCCCC.v..EEEEEEEEEEE>v.",
-          ".>>==.>>AAAAAAA..v.DDDDDDD....CCCCCCC.v>>EEEEEEEEEEE.>>",
-          "........AAAAAAA..v.DDDDDDD............v^.EEEEEEEEEEE...",
-          "........AAAAAAA..v.DDDDDDD............>+>EEEEEEEEEEE...",
-          ".................v.DDDDDDD>>v>>>>>>>>>>^...............",
-          ".................>>DDDDDDD..>^.........................",
-          "...................DDDDDDD.............................",
-          "...................DDDDDDD............................."
+          "...............BBBBBBB>>CCCCCCC...............",
+          "...............BBBBBBB..CCCCCCC...............",
+          "...............BBBBBBB..CCCCCCC...............",
+          "..............^BBBBBBB..CCCCCCC...............",
+          "......AAAAAAA.^.........CCCCCCC>>EEEEEEEEEEE>>",
+          "......AAAAAAA.^.........CCCCCCC..EEEEEEEEEEE..",
+          ">>==>>AAAAAAA>+DDDDDDD..CCCCCCC..EEEEEEEEEEE..",
+          "..==..AAAAAAA..DDDDDDD..CCCCCCC..EEEEEEEEEEE..",
+          "......AAAAAAA..DDDDDDD>>>>>>>>>>>EEEEEEEEEEE..",
+          "......AAAAAAA..DDDDDDD...........EEEEEEEEEEE..",
+          "...............DDDDDDD........................",
+          "...............DDDDDDD........................",
+          "...............DDDDDDD........................",
+          "...............DDDDDDD........................"
         ]
       }
     },
@@ -1001,9 +931,9 @@ exit: 0
         "in": "west",
         "out": "east",
         "cell_m": 2,
-        "width": 13,
+        "width": 11,
         "height": 8,
-        "foundations": 8,
+        "foundations": 6,
         "blocks": [
           {
             "label": "A",
@@ -1017,10 +947,11 @@ exit: 0
               "name": "Smelter"
             },
             "machines": 1,
+            "rows": 1,
             "clock_percent": 100,
             "clock_percent_fraction": "100",
             "at": {
-              "x": 3,
+              "x": 2,
               "y": 2,
               "width": 7,
               "height": 4
@@ -1059,8 +990,8 @@ exit: 0
             ],
             "placements": [
               {
-                "x_m": 13,
-                "x_m_fraction": "13",
+                "x_m": 11,
+                "x_m_fraction": "11",
                 "y_m": 6.5,
                 "y_m_fraction": "13/2",
                 "yaw_degrees": 270
@@ -1079,7 +1010,7 @@ exit: 0
             "per_minute_fraction": "30",
             "at": {
               "x": 0,
-              "y": 4
+              "y": 2
             },
             "surplus": false,
             "sink": null,
@@ -1099,8 +1030,8 @@ exit: 0
             "per_minute": 30,
             "per_minute_fraction": "30",
             "at": {
-              "x": 12,
-              "y": 5
+              "x": 10,
+              "y": 2
             },
             "surplus": false,
             "sink": null,
@@ -1140,20 +1071,12 @@ exit: 0
             "overflow": false,
             "path": [
               {
+                "x": 9,
+                "y": 2
+              },
+              {
                 "x": 10,
-                "y": 4
-              },
-              {
-                "x": 11,
-                "y": 4
-              },
-              {
-                "x": 11,
-                "y": 5
-              },
-              {
-                "x": 12,
-                "y": 5
+                "y": 2
               }
             ]
           },
@@ -1186,19 +1109,11 @@ exit: 0
             "path": [
               {
                 "x": 0,
-                "y": 4
+                "y": 2
               },
               {
                 "x": 1,
-                "y": 4
-              },
-              {
-                "x": 1,
-                "y": 5
-              },
-              {
-                "x": 2,
-                "y": 5
+                "y": 2
               }
             ]
           }
@@ -1208,9 +1123,10 @@ exit: 0
         "byproducts": [],
         "crossings": 0,
         "loops": 0,
-        "fitness": 76,
-        "belt_cells": 8,
-        "empty_cells": 68,
+        "fitness": 60,
+        "belt_cells": 4,
+        "empty_cells": 56,
+        "bends": 0,
         "columns_by": "early",
         "placed_by": "columns",
         "fill_target": null,
@@ -1218,14 +1134,14 @@ exit: 0
         "block_cells": 28,
         "choices_from_log": false,
         "map": [
-          ".............",
-          ".............",
-          "...AAAAAAA...",
-          "...AAAAAAA...",
-          ">v.AAAAAAA>v.",
-          ".>>AAAAAAA.>>",
-          ".............",
-          "............."
+          "...........",
+          "...........",
+          ">>AAAAAAA>>",
+          "..AAAAAAA..",
+          "..AAAAAAA..",
+          "..AAAAAAA..",
+          "...........",
+          "..........."
         ]
       }
     }

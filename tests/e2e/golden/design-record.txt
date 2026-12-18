@@ -13,11 +13,11 @@ $ fac design rip.design rip 5 --script s.txt --record r.txt
 exit: 0
 --- stdout
 new design rip.design: each decision is a line in it
-logged goal rip 5: 100 x 28 m, 5 blocks, 7 belts, 1 crossing; fits your state
+logged goal rip 5: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > click 640 360
 block C: 2 x Constructor at 75%
 > pass iron ore
-logged pass iron ore: 110 x 36 m, 5 blocks, 8 belts, 1 crossing; fits your state
+logged pass iron ore: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > scene map
 map: 577 nodes and well satellites; click to set the origin
 > place 62,958 / -5,012
@@ -32,7 +32,7 @@ map: 4 nodes in reach within 300 m
 --- stderr
 --- file r.txt
 # recorded from: fac design rip.design rip 5 --script s.txt --record r.txt
-camera look 50 / 14
+camera look 42 / 14
 camera orbit 30 40
 camera dist 120
 settle
