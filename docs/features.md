@@ -61,7 +61,19 @@ Form: solid   Unit: items   Sink points: 6
 By default: made by Iron Plate, in a Constructor.
 ```
 
-Cases: `items`, `item-iron-plate`, `item-water`, `item-no-sink-points`, `item-json`, `item-default-byproduct`, `item-default-unmade`
+A recipe MAM research unlocks counts as standard, since it needs no hard
+drive, though the game marks it alternate: Compacted Coal is made on
+purpose only by such a recipe, and fac picks it by default.
+
+<!-- golden: item-default-mam-research -->
+```text
+$ fac item compacted coal
+Compacted Coal (Desc_CompactedCoal_C)
+...
+By default: made by Alternate: Compacted Coal, in a Assembler.
+```
+
+Cases: `items`, `item-iron-plate`, `item-water`, `item-no-sink-points`, `item-json`, `item-default-byproduct`, `item-default-unmade`, `item-default-mam-research`
 
 ## Recipes
 
@@ -841,6 +853,64 @@ and `--fill 60`; try `--pack spring`; then a few `--use` alternates from
 `fac recipes --produces screws --alternate` and watch the score.
 
 Cases: `layout-floor-pack-anneal`, `layout-floor-pack-spring`, `layout-floor-pack-json`, `layout-floor-pack-fill`, `layout-floor-pack-too-full`, `layout-floor-use`, `layout-floor-use-pack`, `layout-floor-toward-pack`, `error-layout-floor-bad-pack`, `error-layout-floor-bad-fill`, `error-layout-floor-fill-needs-pack`, `error-layout-floor-use-not-alternate`
+
+## A bus spine in 3D
+
+`--pack spine` lays the floor along a bus spine, like a train line
+through a yard: lanes down the middle, blocks either side tapping off it.
+Blocks stand on one grid, each column as wide as its own widest block
+and each slot as tall as the tallest block in it, so they line up both
+ways: a column's blocks share their west side, a slot's their top. A belt
+to the next column crosses straight over; the rest drop to the spine, run
+along a lane, and rise to what they feed. Where two belts cross, the one
+across the flow ramps a level up over the other and back down: 4 m up
+over 10 m, about 22 degrees, well inside the game's 35, every ramp
+straight and every turn level, since a belt in the game cannot climb and
+turn at once. Where a ramp has no room, the floor gets rows or columns
+added beside the crossing. `fac-view` draws belts as solids with grey
+tops and the item's color down their sides, the ramps as slopes and the
+raised runs on poles.
+
+<!-- golden: layout-floor-pack-spine -->
+```text
+$ fac layout floor rip 5 --pack spine
+...
+Takes 120 m west to east by 48 m north to south, on 90 foundations.
+Belts: 7, 2 crossings, 0 loops.
+Every crossing goes a level up over the other belt: 4 ramps, each 4 m up over 10 m.
+Score: 1208 cells, lower is better: 99 of belt, 1093 empty, and 16 turns at a cell each. Blocks stand on one grid either side of a bus spine, each as near the input side as it goes.
+...
+  ............................................................
+  ....AAAAAAA........BBBBBBB....CCCCCCC........EEEEEEEEEEE....
+  ....AAAAAAA........BBBBBBB....CCCCCCC........EEEEEEEEEEE....
+  ....AAAAAAA>+>>>>v.BBBBBBB>v..CCCCCCC........EEEEEEEEEEE>v..
+  ..>>AAAAAAA.>>>>>+>BBBBBBB.v..CCCCCCC..>>>>>>EEEEEEEEEEE.v..
+  ..^.AAAAAAA......v.........v..CCCCCCC>v^.....EEEEEEEEEEE.v..
+  ..^.AAAAAAA......v.........>>>CCCCCCC.>+>>>>>EEEEEEEEEEE.v..
+  ..^..............v............CCCCCCC..^.................v..
+  ..^..............v............CCCCCCC..^.................v..
+  ..^..............v.....................^.................v..
+  ..^..............v.....................^.................v..
+  >>^..............v.....................^.................>>>
+  .................v..........>>>>>>>>>>>^....................
+  .................v.DDDDDDD..^...............................
+  .................v.DDDDDDD..^...............................
+  .................v.DDDDDDD..^...............................
+  .................v.DDDDDDD..^...............................
+  .................v.DDDDDDD>>^...............................
+  .................>>DDDDDDD..................................
+  ...................DDDDDDD..................................
+  ...................DDDDDDD..................................
+  ............................................................
+  ............................................................
+  ............................................................
+```
+
+Play it: `fac layout floor hmf 1 --pack spine` beside `fac layout floor
+hmf 1`; then `cd view && zig build run -- map` and `scene floor hmf 1
+--pack spine`, `camera iso`.
+
+Cases: `layout-floor-pack-spine`, `layout-floor-pack-spine-json`, `layout-floor-pack-spine-sides`, `error-layout-floor-spine-fill`
 
 ## Folded rows and split floors
 

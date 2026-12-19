@@ -60,6 +60,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "map", .args = &.{"map"} },
         .{ .name = "floor", .args = &.{"map"} },
         .{ .name = "iso", .args = &.{"map"} },
+        .{ .name = "spine", .args = &.{"map"} },
         .{ .name = "design", .args = &.{ "design", "shots/rip.design", "rip", "5", "--new-design" } },
         .{ .name = "scout", .args = &.{ "design", "shots/hmf.design", "heavy modular frame", "1", "--new-design" } },
         .{ .name = "world", .args = &.{"map"} },

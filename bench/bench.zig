@@ -145,6 +145,13 @@ fn catalogOnce(gpa: std.mem.Allocator) !void {
     std.mem.doNotOptimizeAway(catalog.producers.len);
 }
 
+/// The IR's catalog, with the purchases the default recipe rule reads.
+fn catalogOf(a: std.mem.Allocator) !fac.catalog.Catalog {
+    var c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    c.schematics = dataset.schematics;
+    return c;
+}
+
 /// Plans every item in the game at 1 a minute on the whole map, from the IR
 /// up: the catalog, the default recipe rule, then one plan and its flow tree
 /// per item.
@@ -152,7 +159,7 @@ fn planEveryItem(gpa: std.mem.Allocator) !void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const a = arena.allocator();
-    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    const c = try catalogOf(a);
     var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
     const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
     for (0..c.items.len) |index| {
@@ -169,7 +176,7 @@ fn suggestEveryItem(gpa: std.mem.Allocator) !void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const a = arena.allocator();
-    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    const c = try catalogOf(a);
     var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
     const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
     const s: fac.state.State = .{ .power = .int(300), .origin = .{ .x = -104_000, .y = -203_000 }, .radius = 80_000 };
@@ -194,7 +201,7 @@ fn lineBestHmf(gpa: std.mem.Allocator) !void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const a = arena.allocator();
-    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    const c = try catalogOf(a);
     var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
     const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
     const goals = hmfOne(c);
@@ -207,7 +214,7 @@ fn scoutHmf(gpa: std.mem.Allocator) !void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const a = arena.allocator();
-    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    const c = try catalogOf(a);
     var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
     const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
     const goals = hmfOne(c);
@@ -221,7 +228,7 @@ fn layoutFloorLineHmf(gpa: std.mem.Allocator) !void {
     var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
     const a = arena.allocator();
-    const c = try fac.catalog.Catalog.init(a, dataset.items, dataset.recipes, dataset.machines);
+    const c = try catalogOf(a);
     var diagnostic: fac.resolve.Defaults.Diagnostic = .{};
     const d = try fac.resolve.Defaults.init(a, c, &diagnostic);
     var s = line_state;

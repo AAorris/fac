@@ -18,6 +18,9 @@
 //!       byproduct sources);
 //!    c. alternates whose first output is the item;
 //!    d. alternates that make the item as a later output.
+//!    A recipe is standard when the data does not mark it alternate, or
+//!    when MAM research unlocks it: research needs no hard drive, so the
+//!    player can have it as surely as a milestone's recipes (`standard`).
 //!    Two or more candidates in that tier, with no preference, is an error:
 //!    a game update that adds a choice fails a test instead of being decided
 //!    silently.
@@ -128,15 +131,25 @@ pub const preferred = [_]Preference{
     .{ .item = "Desc_CartridgeChaos_C", .recipe = "Recipe_CartridgeChaos_C" },
     // A byproduct of Plastic and of Rubber; Rubber leaves twice as much.
     .{ .item = "Desc_HeavyOilResidue_C", .recipe = "Recipe_Rubber_C" },
-    // Only recipes the data marks alternate make it. Turbofuel (Fuel and
-    // Compacted Coal in a Refinery) is the one MAM research unlocks, with no
-    // hard drive; Turbo Heavy Fuel and Turbo Blend Fuel take hard drives.
-    .{ .item = "Desc_LiquidTurboFuel_C", .recipe = "Recipe_Alternate_Turbofuel_C" },
-    // A byproduct of Rocket Fuel and Ionized Fuel, which need Turbofuel,
-    // which needs it: making it on purpose takes the Compacted Coal
-    // recipe, which MAM research unlocks, with no hard drive.
-    .{ .item = "Desc_CompactedCoal_C", .recipe = "Recipe_Alternate_EnrichedCoal_C" },
+    // Both come from Mycelia research. Fabric takes Mycelia and Biomass in
+    // an Assembler, no fluid; Polyester Fabric takes Polymer Resin, from
+    // oil, and Water in a Refinery.
+    .{ .item = "Desc_Fabric_C", .recipe = "Recipe_Fabric_C" },
 };
+
+/// Whether the default rule counts `recipe` as standard: the data does not
+/// mark it alternate, or MAM research unlocks it, itself or through the
+/// purchase that grants it, which needs no hard drive (Turbofuel and
+/// Compacted Coal, say, which only such recipes make).
+pub fn standard(c: Catalog, recipe: catalog.Recipe) bool {
+    if (!recipe.alternate) return true;
+    for (recipe.unlocked_by) |index| {
+        const schematic = c.schematics[index];
+        if (schematic.kind == .mam) return true;
+        for (schematic.granted_by) |by| if (c.schematics[by].kind == .mam) return true;
+    }
+    return false;
+}
 
 pub const Preference = struct { item: []const u8, recipe: []const u8 };
 
@@ -256,7 +269,7 @@ pub const Defaults = struct {
             var found: ?RecipeIndex = null;
             for (c.producers[item]) |recipe_index| {
                 const recipe = c.recipes[recipe_index];
-                if (recipe.alternate != tier.alternate) continue;
+                if (standard(c, recipe) == tier.alternate) continue;
                 if ((recipe.outputs[0].item == item) != tier.first_output) continue;
                 switch (recipe_roles[recipe_index]) {
                     .unpackaging, .byproduct_recovery => continue,

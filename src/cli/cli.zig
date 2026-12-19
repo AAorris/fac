@@ -21,6 +21,7 @@ const plan = @import("../plan/plan.zig");
 const balance = @import("../plan/balance.zig");
 const space = @import("../space/space.zig");
 const floor = @import("../floor/floor.zig");
+const ramp = @import("../floor/ramp.zig");
 const floor_plan = plan.floor_plan;
 const floor_split = plan.floor_split;
 const json_out = @import("json.zig");
@@ -139,7 +140,9 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
 /// Runs a command other than help and version. Failures that know their
 /// shape go to `given` when it is set, and to `ctx.stderr` as text when not.
 fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
-    const data = try Catalog.init(ctx.arena, ctx.data.items, ctx.data.recipes, ctx.data.machines);
+    var data = try Catalog.init(ctx.arena, ctx.data.items, ctx.data.recipes, ctx.data.machines);
+    // The default recipe rule reads which purchases unlock a recipe.
+    data.schematics = ctx.data.schematics;
     const session: Session = .{ .ctx = ctx, .data = data, .map = ctx.data.map, .json = parsed.json, .given = given };
     return switch (parsed.command) {
         .help, .version => unreachable, // answered above
@@ -483,7 +486,7 @@ const Flag = enum {
             .byproduct => "<item>=<recycle|export|store|sink, joined by +>",
             .pass => "<raw item>",
             .import => "<item>",
-            .pack => "<columns|anneal|spring>",
+            .pack => "<columns|anneal|spring|spine>",
             .fill => "<percent>",
             .fold => "<machines|auto>",
             .use => "<alternate recipe>",
@@ -518,7 +521,7 @@ const Flag = enum {
             .byproduct => "where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more",
             .pass => "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
             .import => "take this item in, made elsewhere, rather than make it here: what the plan uses of it comes in on the input side, and 'fac world' shows it short until another factory makes it; repeat for more",
-            .pack => "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, or pulled together by springs along belts and spread out",
+            .pack => "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another",
             .fill => "with --pack anneal or spring, the fill to aim at: the percent of the floor blocks cover, from 10 to 90 (default: try 80 down to 30 and keep the lowest score)",
             .fold => "fold each block's machines into rows side by side, each row with its own manifolds: at most this many machines a row, or auto for the rows that make each block squarest (default: one row)",
             .split => "split the floor in two or more: each step that makes more items than it takes (Screws from Iron Rod) stands on a local floor by what uses its output, so only the compact item travels between floors; the rest is the main floor",
@@ -1216,7 +1219,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     if (spec.command == .layout_floor) {
         if (parsed.pack) |text| {
             parsed.sides.pack.placer = std.meta.stringToEnum(floor.Placer, text) orelse {
-                usage_error.* = .{ .invalid_value = .{ .flag = "--pack", .value = text, .expected = "a placer: columns, anneal, or spring" } };
+                usage_error.* = .{ .invalid_value = .{ .flag = "--pack", .value = text, .expected = "a placer: columns, anneal, spring, or spine" } };
                 return error.Usage;
             };
         }
@@ -1226,7 +1229,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
                 usage_error.* = .{ .invalid_value = .{ .flag = "--fill", .value = text, .expected = "a whole percent from 10 to 90" } };
                 return error.Usage;
             }
-            if (parsed.sides.pack.placer == .columns) {
+            if (parsed.sides.pack.placer == .columns or parsed.sides.pack.placer == .spine) {
                 usage_error.* = .{ .needs_flag = .{ .flag = "--fill", .needs = "--pack anneal or --pack spring" } };
                 return error.Usage;
             }
@@ -4076,6 +4079,21 @@ const FloorSnapshot = struct {
     byproducts: []const ByproductRow = &.{},
     /// Cells where two belts cross.
     crossings: u64,
+    /// With `--pack spine`, where belts cross, the one across the flow
+    /// goes a level up over the other: ramps up and down, each a straight
+    /// run of `ramp_run_m` climbing `ramp_rise_m`, and lifts where no
+    /// ramp found room.
+    ramps: u64 = 0,
+    lifts: u64 = 0,
+    /// Crossings still on one level, where both belts share their cells
+    /// with others (a split or a merge) and neither can leave the floor.
+    level_crossings: u64 = 0,
+    ramp_rise_m: u32 = ramp.level_cm / map_point.cm_per_meter,
+    ramp_run_m: u32 = ramp.ramp_cells * ramp.cell_cm / map_point.cm_per_meter,
+    /// The belts that leave the floor: by belt, into `belts`, its cells
+    /// in order, each turn and each ramp's foot and top, at its level (0
+    /// on the floor, 1 a level up).
+    routes: []const RouteRow = &.{},
     /// Belts that run back against the flow.
     loops: u64,
     /// What the floor is scored by, fewer the better: `belt_cells` plus
@@ -4092,8 +4110,8 @@ const FloorSnapshot = struct {
     /// `early`: blocks as near the input side as they go; `late`: as near
     /// what they feed.
     columns_by: floor.Columns = .early,
-    /// How blocks were placed (`--pack`): `columns`, `anneal`, or
-    /// `spring`; with `columns`, `columns_by` says which rule.
+    /// How blocks were placed (`--pack`): `columns`, `anneal`, `spring`,
+    /// or `spine`; with `columns`, `columns_by` says which rule.
     placed_by: floor.Placer = .columns,
     /// The fill the packer aimed at, in percent; null for `columns`.
     fill_target: ?u8 = null,
@@ -4185,6 +4203,8 @@ const FloorSnapshot = struct {
     /// less than comes, the byproduct backs up and its maker stops; fresh
     /// input of the same item can fill the belt first, and a loop waits
     /// on itself.
+    const RouteRow = struct { belt: u32, points: []const floor.Point3 };
+
     const RiskRow = struct {
         block: EndRow,
         item: Ref,
@@ -4237,6 +4257,16 @@ const FloorSnapshot = struct {
         if (s.ingress) |in| try w.print("Everything comes in on the transport line, to the station = in column {d}, which sends each item on.\n", .{in.column + 1});
         try w.print("Takes {d} m west to east by {d} m north to south, on {f}.\n", .{ s.width * s.cell_m, s.height * s.cell_m, count(s.foundations, "foundation") });
         try w.print("Belts: {d}, {f}, {f}.\n", .{ s.belts.len, count(s.crossings, "crossing"), count(s.loops, "loop") });
+        if (s.ramps + s.lifts > 0) {
+            if (s.level_crossings == 0) {
+                try w.writeAll("Every crossing goes a level up over the other belt");
+            } else {
+                try w.print("Crossings go a level up over the other belt, but for {d} where both share a split or a merge", .{s.level_crossings});
+            }
+            try w.print(": {f}, each {d} m up over {d} m", .{ count(s.ramps, "ramp"), s.ramp_rise_m, s.ramp_run_m });
+            if (s.lifts > 0) try w.print(", and {f} where a ramp found no room", .{count(s.lifts, "lift")});
+            try w.writeAll(".\n");
+        }
         switch (s.placed_by) {
             .columns => {
                 try w.print("Score: {d} cells, lower is better: {d} of belt, {d} empty, and {f} at a cell each. Blocks stand {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, count(s.bends, "turn"), switch (s.columns_by) {
@@ -4244,6 +4274,12 @@ const FloorSnapshot = struct {
                     .late => "as near what they feed as they go",
                 } });
                 if (s.pack_asked != .columns) try w.writeAll("Packing found no floor whose belts all route, so blocks stand in columns; try a lower --fill.\n");
+            },
+            .spine => {
+                try w.print("Score: {d} cells, lower is better: {d} of belt, {d} empty, and {f} at a cell each. Blocks stand on one grid either side of a bus spine, {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, count(s.bends, "turn"), switch (s.columns_by) {
+                    .early => "each as near the input side as it goes",
+                    .late => "each as near what it feeds as it goes",
+                } });
             },
             .anneal, .spring => {
                 try w.print("Score: {d} cells, lower is better: {d} of belt, {d} empty, and {f} at a cell each. Blocks packed {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, count(s.bends, "turn"), switch (s.placed_by) {
@@ -6704,6 +6740,10 @@ const Session = struct {
                 .path = belt.path,
             };
         }
+        var routes: std.ArrayList(FloorSnapshot.RouteRow) = .empty;
+        for (laid.belts, 0..) |belt, b| {
+            if (belt.route.len > 0) try routes.append(arena, .{ .belt = @intCast(b), .points = belt.route });
+        }
         const foundation_cells = 8 * map_point.cm_per_meter / floor_plan.cell_cm;
         return .{ .snapshot = FloorSnapshot{
             .goals = snapshot.goals,
@@ -6744,6 +6784,10 @@ const Session = struct {
             .exported = snapshot.exported,
             .byproducts = snapshot.byproducts,
             .crossings = laid.crossings,
+            .ramps = laid.ramps,
+            .lifts = laid.lifts,
+            .level_crossings = laid.level_crossings,
+            .routes = routes.items,
             .loops = laid.loops,
             .fitness = laid.belt_cells + laid.empty_cells + laid.bends,
             .belt_cells = laid.belt_cells,

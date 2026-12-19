@@ -1,0 +1,23 @@
+$ fac item compacted coal
+exit: 0
+--- stdout
+Compacted Coal (Desc_CompactedCoal_C)
+Form: solid   Unit: items   Sink points: 28
+
+A much more efficient alternative to Coal. Used as fuel for vehicles and Coal-Powered Generators.
+
+By default: made by Alternate: Compacted Coal, in a Assembler.
+
+Made by 5 recipes (items per minute per machine):
+  Alternate: Compacted Coal     Assembler  25
+  Alternate: Dark-Ion Fuel      Converter  40
+  Alternate: Nitro Rocket Fuel  Blender    25
+  Ionized Fuel                  Refinery   5
+  Rocket Fuel                   Blender    10
+
+Used by 4 recipes (items per minute per machine):
+  Alternate: Compacted Steel Ingot  Foundry    2.5
+  Alternate: Fine Black Powder      Assembler  15
+  Alternate: Turbo Heavy Fuel       Refinery   30
+  Turbofuel                         Refinery   15
+--- stderr
