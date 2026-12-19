@@ -16,6 +16,7 @@ pub const floor_pack = @import("floor/pack.zig");
 pub const plan = @import("plan/plan.zig");
 pub const floor_plan = @import("plan/floor_plan.zig");
 pub const floor_split = @import("plan/floor_split.zig");
+pub const balance = @import("plan/balance.zig");
 pub const cli = @import("cli/cli.zig");
 pub const view = @import("view/view.zig");
 pub const session = @import("session/session.zig");
@@ -43,6 +44,7 @@ test {
     _ = @import("plan/scout.zig");
     _ = @import("plan/floor_plan.zig");
     _ = @import("plan/floor_split.zig");
+    _ = @import("plan/balance.zig");
     _ = @import("cli/cli.zig");
     _ = @import("cli/json.zig");
     _ = @import("view/view.zig");

@@ -1,0 +1,31 @@
+# Check 7: the world's balance on the map. A plate factory passes its
+# extra iron ore through; a Reinforced Iron Plate factory imports its
+# plates and screws. The HUD shows the power, Screws short, and Iron Ore
+# over; each factory's label says what it is short of or what nothing
+# takes. A screw factory at a third place then balances the screws.
+size 1280 720
+scene map
+origin -104,000 / -203,000
+radius 1500
+save
+plan 'iron plate' 60
+pass iron ore
+commit
+origin -58,996 / -224,575
+plan rip 10
+import iron plate
+import screws
+commit
+camera top
+camera look -80,500 / -226,800
+camera dist 1000
+settle
+shot shots/balance.png
+dump
+origin -80,000 / -210,000
+plan screws 120
+commit
+settle
+shot shots/balance-made.png
+show
+quit

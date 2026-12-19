@@ -18,6 +18,8 @@ pub const Design = struct {
     /// The goals' words, as `fac plan` takes them: `rip 5 rotor 4`.
     goal: []const []const u8 = &.{},
     passes: []const []const u8 = &.{},
+    /// Items taken in, made elsewhere (`--import`), as typed.
+    imports: []const []const u8 = &.{},
     picks: []const Pick = &.{},
     in: ?command.Side = null,
     out: ?command.Side = null,
@@ -33,7 +35,7 @@ pub const Design = struct {
     toward: ?command.Toward = null,
 
     pub fn eql(a: Design, b: Design) bool {
-        if (!eqlWords(a.goal, b.goal) or !eqlWords(a.passes, b.passes)) return false;
+        if (!eqlWords(a.goal, b.goal) or !eqlWords(a.passes, b.passes) or !eqlWords(a.imports, b.imports)) return false;
         if (a.picks.len != b.picks.len) return false;
         for (a.picks, b.picks) |x, y| {
             if (!std.ascii.eqlIgnoreCase(x.item, y.item) or !std.mem.eql(u8, x.handling, y.handling)) return false;
@@ -56,6 +58,7 @@ pub const Design = struct {
         var words: std.ArrayList([]const u8) = .empty;
         try words.appendSlice(arena, d.goal);
         for (d.passes) |item| try words.appendSlice(arena, &.{ "--pass", item });
+        for (d.imports) |item| try words.appendSlice(arena, &.{ "--import", item });
         for (d.picks) |pick| try words.appendSlice(arena, &.{ "--byproduct", try arena.print("{s}={s}", .{ pick.item, pick.handling }) });
         if (d.toward) |t| try words.appendSlice(arena, &.{ "--toward", try arena.print("{f}", .{t}) });
         return words.items;
@@ -67,6 +70,7 @@ pub const Design = struct {
         var parts: std.ArrayList([]const u8) = .empty;
         try parts.append(arena, if (d.goal.len > 0) try std.mem.join(arena, " ", d.goal) else "no goal yet");
         for (d.passes) |item| try parts.append(arena, try arena.print("pass {s}", .{item}));
+        for (d.imports) |item| try parts.append(arena, try arena.print("import {s}", .{item}));
         for (d.picks) |pick| try parts.append(arena, try arena.print("{s} {s}", .{ pick.item, pick.handling }));
         if (d.in) |side| try parts.append(arena, try arena.print("in {t}", .{side}));
         if (d.out) |side| try parts.append(arena, try arena.print("out {t}", .{side}));
@@ -106,10 +110,12 @@ pub fn effective(arena: Allocator, log: []const Command) ReplayError![]const Com
 pub fn replay(arena: Allocator, log: []const Command) ReplayError!Design {
     var d: Design = .{};
     var passes: std.ArrayList([]const u8) = .empty;
+    var imports: std.ArrayList([]const u8) = .empty;
     var picks: std.ArrayList(Pick) = .empty;
     for (try effective(arena, log)) |c| switch (c) {
         .goal => |words| d.goal = words,
         .pass => |item| if (!contains(passes.items, item)) try passes.append(arena, item),
+        .import => |item| if (!contains(imports.items, item)) try imports.append(arena, item),
         .@"export" => |item| try addPick(arena, &picks, .{ .item = item, .handling = "export" }),
         .byproduct => |text| {
             const at = std.mem.findScalar(u8, text, '=').?; // the parser checked
@@ -124,6 +130,7 @@ pub fn replay(arena: Allocator, log: []const Command) ReplayError!Design {
         else => unreachable, // `effective` keeps decisions only
     };
     d.passes = passes.items;
+    d.imports = imports.items;
     d.picks = picks.items;
     return d;
 }
@@ -221,6 +228,8 @@ test "replay folds decisions; a later pick or side replaces the earlier" {
         "goal rip 5",
         "pass iron ore",
         "pass Iron Ore",
+        "import screws",
+        "import Screws",
         "export water",
         "byproduct water=recycle+sink",
         "in north",
@@ -228,9 +237,9 @@ test "replay folds decisions; a later pick or side replaces the earlier" {
         "place 1,000 / 2,000",
         "goal rip 10",
     }));
-    try testing.expectEqualStrings("rip 10; pass iron ore; water recycle+sink; in west; place 1,000 / 2,000", try d.summary(a));
+    try testing.expectEqualStrings("rip 10; pass iron ore; import screws; water recycle+sink; in west; place 1,000 / 2,000", try d.summary(a));
     const words = try d.args(a);
-    try testing.expectEqualStrings("rip 10 --pass iron ore --byproduct water=recycle+sink --in west", try std.mem.join(a, " ", words));
+    try testing.expectEqualStrings("rip 10 --pass iron ore --import screws --byproduct water=recycle+sink --in west", try std.mem.join(a, " ", words));
 }
 
 test "a turn is a decision: the last stands, a quarter turn is not a flag of the floor, and undo takes it back" {

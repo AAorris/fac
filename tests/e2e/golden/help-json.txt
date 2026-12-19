@@ -18,7 +18,8 @@ exit: 0
         "--toward",
         "--export",
         "--byproduct",
-        "--pass"
+        "--pass",
+        "--import"
       ],
       "example": "fac plan heavy modular frame 1 --state example.state --json"
     },
@@ -188,6 +189,7 @@ exit: 0
         "--export",
         "--byproduct",
         "--pass",
+        "--import",
         "--pack",
         "--fill",
         "--fold",
@@ -296,6 +298,7 @@ exit: 0
         "--export",
         "--byproduct",
         "--pass",
+        "--import",
         "--in",
         "--out",
         "--design"
@@ -315,6 +318,7 @@ exit: 0
         "--export",
         "--byproduct",
         "--pass",
+        "--import",
         "--in",
         "--out"
       ],
@@ -404,6 +408,7 @@ exit: 0
         "--export",
         "--byproduct",
         "--pass",
+        "--import",
         "--in",
         "--out"
       ],
@@ -681,6 +686,18 @@ exit: 0
       "name": "--pass",
       "value": "<raw item>",
       "help": "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
+      "commands": [
+        "plan",
+        "layout floor",
+        "state commit",
+        "state built",
+        "design"
+      ]
+    },
+    {
+      "name": "--import",
+      "value": "<item>",
+      "help": "take this item in, made elsewhere, rather than make it here: what the plan uses of it comes in on the input side, and 'fac world' shows it short until another factory makes it; repeat for more",
       "commands": [
         "plan",
         "layout floor",

@@ -64,6 +64,8 @@ pub const Command = union(enum) {
     goal: []const []const u8,
     /// Pass this raw item through, as `--pass`.
     pass: []const u8,
+    /// Take this item in, made elsewhere, as `--import`.
+    import: []const u8,
     /// Let this item's byproducts leave, as `--export`.
     @"export": []const u8,
     /// Where a byproduct goes, as `--byproduct`: `water=recycle+sink`.
@@ -129,7 +131,7 @@ pub const Command = union(enum) {
     /// Whether the line belongs in a design file.
     pub fn isDecision(command: Command) bool {
         return switch (command) {
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => true,
+            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => true,
             else => false,
         };
     }
@@ -280,10 +282,11 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (rest.len < 2) return error.Invalid;
         return .{ .goal = rest };
     }
-    if (eql(verb, "pass") or eql(verb, "export") or eql(verb, "byproduct")) {
+    if (eql(verb, "pass") or eql(verb, "import") or eql(verb, "export") or eql(verb, "byproduct")) {
         if (rest.len == 0) return error.Invalid;
         const item = try std.mem.join(arena, " ", rest);
         if (eql(verb, "pass")) return .{ .pass = item };
+        if (eql(verb, "import")) return .{ .import = item };
         if (eql(verb, "export")) return .{ .@"export" = item };
         const equals = std.mem.findScalar(u8, item, '=') orelse return error.Invalid;
         if (equals == 0 or equals == item.len - 1) return error.Invalid;
@@ -379,6 +382,7 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
             try writeWords(writer, words);
         },
         .pass => |item| try writer.print("pass {s}", .{item}),
+        .import => |item| try writer.print("import {s}", .{item}),
         .@"export" => |item| try writer.print("export {s}", .{item}),
         .byproduct => |pick| try writer.print("byproduct {s}", .{pick}),
         .in => |side| try writer.print("in {t}", .{side}),
@@ -497,6 +501,7 @@ test "every command reads back as it writes" {
         "goal rip 5 rotor 4",
         "goal 'iron plate' 30",
         "pass iron ore",
+        "import iron plate",
         "export water",
         "byproduct water=recycle+sink",
         "in north",
