@@ -1605,6 +1605,65 @@ test "save appends the origin and radius through fac state, once" {
     try testing.expectEqual(@as(u32, 51225), again.radius_cm);
 }
 
+/// A runner that looks at the view each time fac runs, as a window drawing
+/// on another thread would (`session.Background`).
+const Watch = struct {
+    in: *const fac.cli.InProcess,
+    v: ?*View = null,
+    /// Per run: the floor's block count, or null with none drawn; and
+    /// whether a factory stood on the map.
+    floors: [8]?usize = undefined,
+    factories: [8]bool = undefined,
+    runs: usize = 0,
+
+    fn runner(w: *Watch) fac.view.Fac {
+        return .{ .context = w, .runFn = run };
+    }
+
+    fn run(context: *const anyopaque, arena: std.mem.Allocator, args: []const [:0]const u8, stdout: *std.Io.Writer, stderr: *std.Io.Writer) fac.view.Fac.Error!u8 {
+        const w: *Watch = @ptrCast(@alignCast(@constCast(context)));
+        if (w.v) |v| {
+            // Read all of it, as drawing does: a block's label and machine.
+            const floor = v.laidFloor();
+            if (floor) |f| for (f.blocks) |b| std.debug.assert(b.label.len > 0 and b.machine.name.len > 0);
+            w.floors[w.runs] = if (floor) |f| f.blocks.len else null;
+            w.factories[w.runs] = v.factory != null;
+            w.runs += 1;
+        }
+        return w.in.fac().run(arena, args, stdout, stderr);
+    }
+};
+
+test "while fac lays a floor or a factory out again, the view still holds the last one whole" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in_v: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var watch: Watch = .{ .in = &in_v };
+    var v = try View.init(testing.allocator, &dataset, watch.runner(), null);
+    defer v.deinit();
+    v.width = 1280;
+    v.height = 720;
+    try v.setScene(.floor, &.{ "rip", "5" });
+    const rip = v.laidFloor().?.blocks.len;
+    v.setOrigin(.{ .x = -249899, .y = -190381 });
+    try v.layFactory(&.{ "rip", "5" }, &.{ "rip", "5" }, null, 0);
+    try testing.expect(v.factory != null);
+
+    watch.v = &v;
+    try v.setScene(.floor, &.{ "computer", "1" });
+    try v.layFactory(&.{ "computer", "1" }, &.{ "computer", "1" }, null, 0);
+    // The floor run saw rip 5's floor; the factory's two runs (its floor,
+    // then its plan) saw computer 1's floor and the factory as it stood.
+    try testing.expectEqual(@as(usize, 3), watch.runs);
+    try testing.expectEqual(@as(?usize, rip), watch.floors[0]);
+    const computer = v.laidFloor().?.blocks.len;
+    try testing.expect(computer != rip);
+    try testing.expectEqual(@as(?usize, computer), watch.floors[1]);
+    try testing.expectEqual(@as(?usize, computer), watch.floors[2]);
+    try testing.expect(watch.factories[0] and watch.factories[1] and watch.factories[2]);
+    try testing.expect(v.factory != null);
+}
+
 test "a floor scene draws what fac layout floor answers, machines inside their blocks" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

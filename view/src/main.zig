@@ -12,6 +12,12 @@
 //! as a transcript. A script runs a command a frame; one that ends in
 //! `quit` closes the window, so a machine with no screen can run it under
 //! a virtual display.
+//!
+//! A person's lines and input run on a worker thread (`fac.session.
+//! Background`), one at a time, so the window keeps drawing and its camera
+//! keeps moving while fac lays a floor out: it draws the last answer until
+//! the new one is in. A script runs on the window's thread, a line a frame,
+//! so its frames are the same every run.
 
 const std = @import("std");
 const fac = @import("fac");
@@ -19,6 +25,7 @@ const dataset = @import("dataset").dataset;
 const c = @import("c");
 const view = fac.view;
 const Session = fac.session.Session;
+const Background = fac.session.Background;
 
 const usage =
     \\usage: fac-view map [--state <path>] [--script <file>] [--record <file>] [--json]
@@ -34,6 +41,8 @@ const App = struct {
     gpa: std.mem.Allocator,
     io: std.Io,
     in: fac.cli.InProcess,
+    /// Runs the session's work on its own thread; its lock guards `s`.
+    bg: Background,
     s: Session,
     runner: ?view.Runner = null,
     record: ?std.Io.File = null,
@@ -68,6 +77,12 @@ const App = struct {
     typed_settle: u32 = 0,
     /// Set when the window closed: the reader thread keeps no more lines.
     closed: bool = false,
+    /// Input that is not the camera's, as lines, waiting for the worker:
+    /// it runs before typed lines.
+    input: std.ArrayList([]u8) = .empty,
+    /// Whether the worker's job is a typed line, so its effect paces the
+    /// typed lines after it.
+    bg_typed: bool = false,
 };
 
 /// How often a session looks at the state log and design file.
@@ -150,6 +165,7 @@ pub fn main(init: std.process.Init) !u8 {
         .gpa = init.gpa,
         .io = init.io,
         .in = .{ .data = &dataset, .io = init.io, .dir = cwd },
+        .bg = undefined,
         .s = undefined,
         .runner = if (options.script_path != null) .{ .lines = lines } else null,
         .stdout = std.Io.File.stdout().writerStreaming(init.io, &stdout_buffer),
@@ -157,8 +173,10 @@ pub fn main(init: std.process.Init) !u8 {
         .frame_arena = .init(init.gpa),
     };
     defer app.frame_arena.deinit();
+    app.bg = .init(init.gpa, init.io, app.in.fac());
+    defer app.bg.arena.deinit();
     var why: []const u8 = "";
-    app.s = Session.init(init.gpa, init.io, cwd, &dataset, app.in.fac(), options, &app.stdout.interface, arena, &why) catch |err| {
+    app.s = Session.init(init.gpa, init.io, cwd, &dataset, app.bg.fac(), options, &app.stdout.interface, arena, &why) catch |err| {
         try app.stderr.interface.print("fac-view: {s}\n", .{if (err == error.Refused) why else @errorName(err)});
         try app.stderr.interface.flush();
         return 1;
@@ -188,6 +206,12 @@ pub fn main(init: std.process.Init) !u8 {
     if (std.Thread.spawn(.{}, readStdin, .{})) |thread| thread.detach() else |err| {
         try app.stderr.interface.print("fac-view: no typed commands this run: {t}\n", .{err});
     }
+    // Stopped before the session goes; a job it runs ends first.
+    app.bg.start(&app.s, &app.stdout.interface) catch |err| {
+        try app.stderr.interface.print("fac-view: {t}\n", .{err});
+        return 1;
+    };
+    defer app.bg.stop();
 
     c.sapp_run(&.{
         .init_cb = onInit,
@@ -206,6 +230,8 @@ pub fn main(init: std.process.Init) !u8 {
     for (app.typed.items) |typed| app.gpa.free(typed);
     app.typed.deinit(app.gpa);
     app.typed_mutex.unlock(init.io);
+    for (app.input.items) |text| app.gpa.free(text);
+    app.input.deinit(app.gpa);
     app.stdout.interface.flush() catch {}; // stdout closed: the answers had nowhere to go
     app.stderr.interface.flush() catch {}; // the last resort
     return app.exit_code;
@@ -231,41 +257,86 @@ fn readStdin() void {
 /// `shot` is taken once the frame it asks for draws, before the lines after
 /// it run; `wait` and `settle` hold the lines after them.
 fn runTyped(arena: std.mem.Allocator) !void {
+    while (typedReady()) {
+        const text = nextTyped() orelse return;
+        defer app.gpa.free(text);
+        if (!try typedEffect(try app.s.applyTyped(arena, text, &app.stdout.interface))) return;
+    }
+}
+
+/// Whether a typed line may run this frame: a `wait` or `settle` before
+/// it is over, and a shot asked for is taken (it is taken after this frame
+/// draws, so the lines after it run on the next).
+fn typedReady() bool {
     const cam = &app.s.view.camera;
     if (app.typed_wait > 0) {
         app.typed_wait -= 1;
-        return;
+        return false;
     }
     if (app.typed_settle > 0) {
         app.typed_settle -= 1;
-        if (!cam.settled() and app.typed_settle > 0) return;
+        if (!cam.settled() and app.typed_settle > 0) return false;
         cam.snap();
         app.typed_settle = 0;
     }
-    // A shot asked for is taken after this frame draws: the lines after it
-    // run on the next.
-    if (app.pending_shot != null) return;
-    while (true) {
-        app.typed_mutex.lockUncancelable(app.io);
-        const typed = if (app.typed.items.len > 0) app.typed.orderedRemove(0) else null;
-        app.typed_mutex.unlock(app.io);
-        const text = typed orelse return;
-        defer app.gpa.free(text);
-        const e = try app.s.applyTyped(arena, text, &app.stdout.interface);
-        try effect(e);
-        switch (e) {
-            .none => {},
-            .shot, .quit => return,
-            .wait => |n| if (n > 0) {
-                app.typed_wait = n - 1;
-                return;
-            },
-            .settle => if (!cam.settled()) {
-                app.typed_settle = typed_settle_frames;
-                return;
-            } else cam.snap(),
-        }
+    return app.pending_shot == null;
+}
+
+/// The next line typed on stdin, owned, or null.
+fn nextTyped() ?[]u8 {
+    app.typed_mutex.lockUncancelable(app.io);
+    defer app.typed_mutex.unlock(app.io);
+    return if (app.typed.items.len > 0) app.typed.orderedRemove(0) else null;
+}
+
+/// Does what a typed line's effect asks; false when the lines after it
+/// wait for a later frame.
+fn typedEffect(e: view.View.Effect) !bool {
+    const cam = &app.s.view.camera;
+    try effect(e);
+    switch (e) {
+        .none => return true,
+        .shot, .quit => return false,
+        .wait => |n| if (n > 0) {
+            app.typed_wait = n - 1;
+            return false;
+        } else return true,
+        .settle => if (!cam.settled()) {
+            app.typed_settle = typed_settle_frames;
+            return false;
+        } else {
+            cam.snap();
+            return true;
+        },
     }
+}
+
+/// What the worker last finished taken, then its next job handed over
+/// when it is free: a look at the files when due, else input, else a
+/// typed line when the pacing lets one run. One job a frame at most, so
+/// lines keep their order and pacing.
+fn runWork() !void {
+    if (app.bg.take()) |done| {
+        const e = try done;
+        if (app.bg_typed) _ = try typedEffect(e) else try effect(e);
+    }
+    if (!app.bg.idle()) return;
+    if (app.since_poll >= poll_seconds) {
+        app.since_poll = 0;
+        app.bg_typed = false;
+        return app.bg.post(.poll);
+    }
+    if (app.input.items.len > 0) {
+        const queued = app.input.orderedRemove(0);
+        defer app.gpa.free(queued);
+        app.bg_typed = false;
+        return app.bg.post(.{ .line = queued });
+    }
+    if (!typedReady()) return;
+    const text = nextTyped() orelse return;
+    defer app.gpa.free(text);
+    app.bg_typed = true;
+    try app.bg.post(.{ .line = text });
 }
 
 /// The most frames a typed `settle` holds the lines after it.
@@ -315,6 +386,10 @@ fn onFrame() callconv(.c) void {
 }
 
 fn frame() !void {
+    // The worker lets the session go while fac runs: the frame takes it
+    // then, and draws what the session holds.
+    app.bg.lock.lockUncancelable(app.io);
+    defer app.bg.lock.unlock(app.io);
     _ = app.frame_arena.reset(.retain_capacity);
     const arena = app.frame_arena.allocator();
     const v = &app.s.view;
@@ -326,11 +401,13 @@ fn frame() !void {
     const dt = if (scripted) view.frame_dt else std.math.clamp(c.sapp_frame_duration(), 0, 0.1);
     v.stepFrame(dt);
     app.since_poll += dt;
-    if (app.since_poll >= poll_seconds) {
-        app.since_poll = 0;
-        try app.s.poll(&app.stdout.interface);
-    }
-    try runTyped(arena);
+    if (scripted) {
+        if (app.since_poll >= poll_seconds) {
+            app.since_poll = 0;
+            try app.s.poll(&app.stdout.interface);
+        }
+        try runTyped(arena);
+    } else try runWork();
 
     var step: view.Runner.Step = .draw;
     if (app.runner) |*runner| {
@@ -664,6 +741,8 @@ fn onEvent(event: [*c]const c.sapp_event) callconv(.c) void {
 }
 
 fn handle(e: c.sapp_event) !void {
+    app.bg.lock.lockUncancelable(app.io);
+    defer app.bg.lock.unlock(app.io);
     const arena = app.frame_arena.allocator();
     const v = &app.s.view;
     // A person's input stops a script that is still running.
@@ -729,7 +808,15 @@ fn handle(e: c.sapp_event) !void {
         else => null,
     };
     const cmd = command orelse return;
-    try effect(try app.s.apply(arena, cmd, &app.stdout.interface));
+    // The camera moves at once, and a script's input runs as it did; the
+    // rest waits for the worker, in order.
+    if (app.runner != null or cmd.movesCamera()) return effect(try app.s.apply(arena, cmd, &app.stdout.interface));
+    var text: std.Io.Writer.Allocating = .init(app.gpa);
+    errdefer text.deinit();
+    try view.command.format(cmd, &text.writer);
+    const owned = try text.toOwnedSlice();
+    errdefer app.gpa.free(owned);
+    try app.input.append(app.gpa, owned);
 }
 
 /// `turn toward` the map point under the mouse, on the map.

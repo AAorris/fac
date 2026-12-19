@@ -1218,6 +1218,12 @@ session notices on its own is `{"event","message"}`: `opened` first, then
 changes outside it (it checks each time it reads a line, and every half
 second in the window).
 
+In fac-view's window, a person's lines and clicks run one at a time on a
+thread of their own, so the window keeps drawing, and its camera keeps
+moving, while fac lays a floor out or reads the world: it shows the last
+answer until the new one is in. Answers keep the order of the lines. A
+script runs on the window's own thread, a line a frame, as before.
+
 ```
 fac map [--state <log>] [--script <file>] [--record <file>] [--json] [--ui]
 fac design <file> [<item> <rate> ...] [--pass <item>] [--export <item>] [--byproduct <item>=<picks>] [--in <side>] [--out <side>] [same flags]
