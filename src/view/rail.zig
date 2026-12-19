@@ -250,14 +250,17 @@ pub fn blockGround(terrain: anytype, at: Cell, dir: Dir, turn: Dir) Ground {
     return g;
 }
 
-/// What a turn costs beyond its length, in meters: a few foundations, so a
-/// leg takes a turn only to save more than that.
-const turn_cost = 24;
+/// What a turn costs beyond its length, in meters: eight foundations, so a
+/// leg takes a turn only to save more than that, and never stairsteps.
+const turn_cost = 64;
 /// What a meter of climb between foundations costs, so a leg goes round a
 /// hill it can.
 const climb_cost = 3;
 /// Foundations around the two ends a leg may wander into.
 const margin = 30;
+/// The most states a leg's search looks at before it gives up: far more
+/// than a way across the map takes, so only a leg with no way stops here.
+const max_expansions = 400_000;
 
 const Search = struct {
     lo: Cell,
@@ -302,40 +305,80 @@ pub fn route(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []cons
         .w = @intCast(@abs(from.at.x - to.at.x) + 2 * margin + 1),
         .h = @intCast(@abs(from.at.y - to.at.y) + 2 * margin + 1),
     };
-    const n: usize = @as(usize, @intCast(s.w)) * @as(usize, @intCast(s.h)) * 12;
-    const cost = try gpa.alloc(u32, n);
-    defer gpa.free(cost);
-    @memset(cost, std.math.maxInt(u32));
-    const parent = try gpa.alloc(u32, n);
-    defer gpa.free(parent);
-    const how = try gpa.alloc(u8, n);
-    defer gpa.free(how);
+    // The states reached, by index: a leg across the map reaches few of
+    // the window's millions.
+    const Reached = struct { cost: u32, parent: u32, how: u8 };
+    var seen: std.AutoHashMapUnmanaged(u32, Reached) = .empty;
+    defer seen.deinit(gpa);
 
-    const Item = struct { f: u32, i: u32 };
+    // Which foundations of the window are taken, looked up once: a leg
+    // across the map asks millions of times.
+    const taken = try gpa.alloc(bool, @as(usize, @intCast(s.w)) * @as(usize, @intCast(s.h)));
+    defer gpa.free(taken);
+    @memset(taken, false);
+    for (blocked) |r| {
+        const x0 = @max(r.min.x, s.lo.x) - s.lo.x;
+        const y0 = @max(r.min.y, s.lo.y) - s.lo.y;
+        const x1 = @min(r.max.x, s.lo.x + s.w) - s.lo.x;
+        const y1 = @min(r.max.y, s.lo.y + s.h) - s.lo.y;
+        var y = y0;
+        while (y < y1) : (y += 1) {
+            var x = x0;
+            while (x < x1) : (x += 1) taken[@as(usize, @intCast(y * s.w + x))] = true;
+        }
+    }
+    const open = struct {
+        fn at(win: Search, t: []const bool, c: Cell) bool {
+            const x = c.x - win.lo.x;
+            const y = c.y - win.lo.y;
+            if (x < 0 or y < 0 or x >= win.w or y >= win.h) return false;
+            return !t[@as(usize, @intCast(y * win.w + x))];
+        }
+
+        fn block(win: Search, t: []const bool, at_: Cell, dir: Dir, turn: Dir) bool {
+            for (0..corner_cells) |a| for (0..corner_cells) |b| {
+                if (!at(win, t, at_.add(dir, @intCast(a)).add(turn, @intCast(b)))) return false;
+            };
+            return true;
+        }
+    };
+
+    // Among states as good, the one farthest along first: on open ground
+    // every staircase of straights costs the same, and this follows one of
+    // them rather than all.
+    const Item = struct { f: u32, g: u32, i: u32 };
     const Q = std.PriorityQueue(Item, void, struct {
         fn order(_: void, a: Item, b: Item) std.math.Order {
-            return std.math.order(a.f, b.f);
+            return switch (std.math.order(a.f, b.f)) {
+                .eq => std.math.order(b.g, a.g),
+                else => |o| o,
+            };
         }
     }.order);
     var q: Q = .empty;
     defer q.deinit(gpa);
 
+    // The foundations still to go, weighted a quarter again: a way at most
+    // a quarter again as long as the shortest, found without searching
+    // every one as good, which across the map are millions.
     const guess = struct {
         fn of(a: Cell, b: Cell) u32 {
-            return @intCast((@abs(a.x - b.x) + @abs(a.y - b.y)) * cell_m);
+            return @intCast((@abs(a.x - b.x) + @abs(a.y - b.y)) * cell_m * 5 / 4);
         }
     }.of;
     const start = s.index(from.at, from.dir, 2) orelse return null;
-    cost[start] = 0;
-    parent[start] = @intCast(start);
-    try q.push(gpa, .{ .f = guess(from.at, to.at), .i = @intCast(start) });
+    try seen.put(gpa, @intCast(start), .{ .cost = 0, .parent = @intCast(start), .how = 0 });
+    try q.push(gpa, .{ .f = guess(from.at, to.at), .g = 0, .i = @intCast(start) });
 
+    var budget: usize = max_expansions;
     const goal: ?usize = while (q.pop()) |item| {
+        budget -= 1;
+        if (budget == 0) break null;
         const st = s.state(item.i);
-        const g = cost[item.i];
-        if (item.f > g + guess(st.at, to.at)) continue; // a stale entry
+        const g = seen.get(item.i).?.cost;
+        if (item.g > g) continue; // a stale entry
         if (st.at.eql(to.at) and st.dir == to.dir) break item.i;
-        if (!free(blocked, st.at)) continue;
+        if (!open.at(s, taken, st.at)) continue;
         const here = top(terrain.ground(st.at));
         // Straight on.
         {
@@ -343,36 +386,36 @@ pub fn route(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []cons
             const climb: u32 = @abs(top(terrain.ground(next)) - here);
             if (s.index(next, st.dir, @min(st.run + 1, 2))) |j| {
                 const c = g + cell_m + climb_cost * climb;
-                if (c < cost[j]) {
-                    cost[j] = c;
-                    parent[j] = item.i;
-                    how[j] = 0;
-                    try q.push(gpa, .{ .f = c + guess(next, to.at), .i = @intCast(j) });
+                const r = try seen.getOrPut(gpa, @intCast(j));
+                if (!r.found_existing or c < r.value_ptr.cost) {
+                    r.value_ptr.* = .{ .cost = c, .parent = item.i, .how = 0 };
+                    try q.push(gpa, .{ .f = c + guess(next, to.at), .g = c, .i = @intCast(j) });
                 }
             }
         }
         // A turn, after enough straight.
         if (st.run >= min_segment) for ([_]Dir{ st.dir.left(), st.dir.right() }, 1..) |turn, kind| {
             const block: Step = .{ .corner = .{ .at = st.at, .dir = st.dir, .turn = turn, .height = 0 } };
-            if (!blockFree(blocked, st.at, st.dir, turn)) continue;
+            if (!open.block(s, taken, st.at, st.dir, turn)) continue;
             const after = block.next();
             const climb: u32 = @abs(top(terrain.ground(after.at)) - here);
             const j = s.index(after.at, after.dir, 0) orelse continue;
             const c = g + 44 + turn_cost + climb_cost * climb;
-            if (c < cost[j]) {
-                cost[j] = c;
-                parent[j] = item.i;
-                how[j] = @intCast(kind);
-                try q.push(gpa, .{ .f = c + guess(after.at, to.at), .i = @intCast(j) });
+            const r = try seen.getOrPut(gpa, @intCast(j));
+            if (!r.found_existing or c < r.value_ptr.cost) {
+                r.value_ptr.* = .{ .cost = c, .parent = item.i, .how = @intCast(kind) };
+                try q.push(gpa, .{ .f = c + guess(after.at, to.at), .g = c, .i = @intCast(j) });
             }
         };
     } else null;
     var i = goal orelse return null;
 
     var steps: std.ArrayList(Step) = .empty;
-    while (i != start) : (i = parent[i]) {
-        const p = s.state(parent[i]);
-        try steps.append(arena, switch (how[i]) {
+    while (i != start) {
+        const at = seen.get(@intCast(i)).?;
+        const p = s.state(at.parent);
+        i = at.parent;
+        try steps.append(arena, switch (at.how) {
             0 => .{ .straight = .{ .at = p.at, .dir = p.dir, .from = 0, .to = 0 } },
             1 => .{ .corner = .{ .at = p.at, .dir = p.dir, .turn = p.dir.left(), .height = 0 } },
             else => .{ .corner = .{ .at = p.at, .dir = p.dir, .turn = p.dir.right(), .height = 0 } },
