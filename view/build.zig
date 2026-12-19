@@ -42,6 +42,18 @@ pub fn build(b: *std.Build) void {
         else => {},
     }
 
+    // The terrain lines up with the map: no window, no sokol.
+    const terrain_tests = b.createModule(.{
+        .root_source_file = b.path("src/terrain_test.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    terrain_tests.addImport("fac", fac_dep.module("fac"));
+    terrain_tests.addImport("dataset", fac_dep.module("dataset"));
+    terrain_tests.addAnonymousImport("terrain_heights", .{ .root_source_file = b.path("terrain/ground.u8") });
+    const run_tests = b.addRunArtifact(b.addTest(.{ .root_module = terrain_tests }));
+    b.step("test", "Check the terrain lines up with the map's nodes").dependOn(&run_tests.step);
+
     const exe = b.addExecutable(.{ .name = "fac-view", .root_module = module });
     b.installArtifact(exe);
 
@@ -68,6 +80,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "scout", .args = &.{ "design", "shots/hmf.design", "heavy modular frame", "1", "--new-design" } },
         .{ .name = "world", .args = &.{"map"} },
         .{ .name = "scene", .args = &.{"map"} },
+        .{ .name = "terrain", .args = &.{"map"} },
     }) |script| {
         const shot = b.addRunArtifact(exe);
         shot.setCwd(.{ .relative = .{ .base = .install_prefix } });

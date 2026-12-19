@@ -466,7 +466,10 @@ Backspace, or the Back button) returns to the map, framed on it.
 the Floors button switches between spine and columns. In the window the
 map stands on the ground: a terrain cut from a heightmap of the whole map
 into flat plates (`src/view/ground.zig`, `view/terrain/`), each factory on
-the highest ground under its box; `terrain off` (G) shows the flat map.
+the highest ground under its box; `terrain off` (G) shows the flat map. The
+terrain lines up with the map when bauxite stands high and a uranium node
+stands on the highest ground; `cd view && zig build test` checks that, and
+that the nodes on land stand near the ground's height there.
 
 <!-- golden: map-enter -->
 ```text
