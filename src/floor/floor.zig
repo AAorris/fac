@@ -96,8 +96,8 @@ pub const Placer = enum {
     /// Pulled together by springs along belts, then spread out and set
     /// down without overlaps, as analytic chip placers do (`pack.zig`).
     spring,
-    /// On one grid either side of a bus spine, belts crossing on a second
-    /// level over lifts (`spine.zig`).
+    /// On one grid either side of a bus spine, belts that cross going over
+    /// one another on ramps (`spine.zig`, `ramp.zig`).
     spine,
 };
 
@@ -110,6 +110,9 @@ pub const Pack = struct {
 };
 
 pub const Point = struct { x: i64, y: i64 };
+/// A cell, and the level a belt runs at there: 0 on the floor, 1 over
+/// what it crosses.
+pub const Point3 = struct { x: i64, y: i64, level: u8 };
 pub const Rect = struct { x: i64, y: i64, width: i64, height: i64 };
 
 pub const Floor = struct {
@@ -144,12 +147,17 @@ pub const Floor = struct {
     placed_by: Placer = .columns,
     /// The fill the packer aimed at, in percent; null for `columns`.
     fill_target: ?u8 = null,
-    /// By edge, by run of its belt (between two of its turns): the level
-    /// it runs on, 0 on the floor and 1 lifted over what it crosses.
-    /// Empty when nothing was lifted (`lift`).
-    levels: []const []const u8 = &.{},
-    /// Lifts: one at each end of a lifted run.
+    /// By edge: its belt as it climbs, every turn and every ramp's foot
+    /// and top at its level, the level changing only along a ramp (or at
+    /// a lift, two points on one cell); empty for a belt that stays on
+    /// the floor, or when nothing was raised (`ramp.raise`).
+    routes: []const []const Point3 = &.{},
+    /// Ramps, up or down, and lifts left where no ramp found room.
+    ramps: u64 = 0,
     lifts: u64 = 0,
+    /// Crossings left on one level, where neither belt could leave the
+    /// floor (both share their cells with others there).
+    level_crossings: u64 = 0,
 
     /// Cells blocks cover.
     pub fn blockCells(f: Floor) u64 {
@@ -1152,8 +1160,10 @@ pub fn turnClockwise(arena: Allocator, f: Floor) Allocator.Error!Floor {
         .columns_by = f.columns_by,
         .placed_by = f.placed_by,
         .fill_target = f.fill_target,
-        .levels = f.levels,
+        .routes = f.routes,
+        .ramps = f.ramps,
         .lifts = f.lifts,
+        .level_crossings = f.level_crossings,
     };
 }
 
@@ -1181,47 +1191,6 @@ pub fn crossingsOf(belts: []const []const Point) u64 {
         for (a[0 .. a.len - 1], a[1..]) |a0, a1| for (b[0 .. b.len - 1], b[1..]) |b0, b1| {
             // Each crossing once: `a`'s run along y, `b`'s along x.
             count += @intFromBool(runsCross(.{ a0, a1 }, .{ b0, b1 }, true));
-        };
-    };
-    return count;
-}
-
-/// Lifts belts over one another: every run across the flow that crosses
-/// another belt goes up a level, over a lift at each end, so no two belts
-/// cross on one level. Two runs across the flow never cross each other,
-/// and a belt's runs alternate, so one level is enough. `along_x` says
-/// the flow runs along x (the input side west or east). Sets `levels` and
-/// `lifts`.
-pub fn lift(arena: Allocator, f: *Floor, along_x: bool) Allocator.Error!void {
-    const levels = try arena.alloc([]u8, f.belts.len);
-    for (levels, f.belts) |*l, belt| {
-        l.* = try arena.alloc(u8, belt.len -| 1);
-        @memset(l.*, 0);
-    }
-    for (f.belts, levels, 0..) |a, l, i| for (f.belts, 0..) |b, j| {
-        if (i == j or a.len < 2 or b.len < 2) continue;
-        for (a[0 .. a.len - 1], a[1..], l) |a0, a1, *level| for (b[0 .. b.len - 1], b[1..]) |b0, b1| {
-            if (runsCross(.{ a0, a1 }, .{ b0, b1 }, along_x)) level.* = 1;
-        };
-    };
-    var lifts: u64 = 0;
-    for (levels) |l| for (l) |level| {
-        lifts += 2 * @as(u64, level);
-    };
-    f.levels = levels;
-    f.lifts = lifts;
-}
-
-/// Crossings left on one level once `lift` has run: none, by its rule.
-pub fn crossingsLeft(f: Floor) u64 {
-    var count: u64 = 0;
-    for (f.belts, 0..) |a, i| for (f.belts, 0..) |b, j| {
-        if (i == j or a.len < 2 or b.len < 2) continue;
-        for (a[0 .. a.len - 1], a[1..], 0..) |a0, a1, k| for (b[0 .. b.len - 1], b[1..], 0..) |b0, b1, m| {
-            if (!runsCross(.{ a0, a1 }, .{ b0, b1 }, true)) continue;
-            const la = if (i < f.levels.len) f.levels[i][k] else 0;
-            const lb = if (j < f.levels.len) f.levels[j][m] else 0;
-            count += @intFromBool(la == lb);
         };
     };
     return count;

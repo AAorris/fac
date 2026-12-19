@@ -776,8 +776,8 @@ fn drawChips(v: *view.View, arena: std.mem.Allocator, laid: view.floor_scene.Flo
         .{ .text = std.fmt.allocPrint(arena, "{d} belt{s}", .{ laid.belts.len, plural(laid.belts.len) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
         // A crossing lifted a level is no crossing on the floor: the chip
         // marks only those left, and counts the lifts.
-        if (laid.lifts > 0)
-            .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s} lifted, {d} lifts", .{ laid.crossings - @min(laid.crossings, left), plural(laid.crossings - @min(laid.crossings, left)), laid.lifts }) catch "", .rgb = if (left > 0) palette.accent else palette.body, .edge = if (left > 0) palette.accent_edge else palette.chip_edge }
+        if (laid.ramps + laid.lifts > 0)
+            .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s} over, {d} ramps{s}", .{ laid.crossings - @min(laid.crossings, left), plural(laid.crossings - @min(laid.crossings, left)), laid.ramps, if (laid.lifts > 0) std.fmt.allocPrint(arena, ", {d} lifts", .{laid.lifts}) catch "" else "" }) catch "", .rgb = if (left > 0) palette.accent else palette.body, .edge = if (left > 0) palette.accent_edge else palette.chip_edge }
         else
             .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s}", .{ laid.crossings, plural(laid.crossings) }) catch "", .rgb = if (laid.crossings > 0) palette.accent else palette.body, .edge = if (laid.crossings > 0) palette.accent_edge else palette.chip_edge },
         .{ .text = std.fmt.allocPrint(arena, "{d} foundation{s}", .{ laid.foundations, plural(laid.foundations) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },

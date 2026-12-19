@@ -11,7 +11,9 @@ const Rational = fac.Rational;
 const testing = std.testing;
 
 fn decodeDataset(arena: std.mem.Allocator) !fac.catalog.Catalog {
-    return fac.catalog.Catalog.init(arena, dataset.items, dataset.recipes, dataset.machines);
+    var c = try fac.catalog.Catalog.init(arena, dataset.items, dataset.recipes, dataset.machines);
+    c.schematics = dataset.schematics;
+    return c;
 }
 
 fn decodeMap(_: std.mem.Allocator, _: fac.catalog.Catalog) !fac.catalog.Map {
@@ -574,14 +576,45 @@ test "the preference table's reasons hold in the game data" {
     try testing.expect(amountIn(rubber.outputs, residue).eql(try amountIn(plastic.outputs, residue).mul(.int(2))));
     try testing.expectEqualSlices(fac.catalog.SchematicIndex, plastic.unlocked_by, rubber.unlocked_by);
 
-    // Turbofuel and Compacted Coal: the picks come from MAM research; the
-    // other Turbofuel recipes take hard drives.
-    try testing.expect(unlockedBy(c.recipes[try recipeIndex(c, "Recipe_Alternate_Turbofuel_C")], .mam));
-    try testing.expect(unlockedBy(c.recipes[try recipeIndex(c, "Recipe_Alternate_EnrichedCoal_C")], .mam));
+    // Fabric: both recipes come from Mycelia research; the pick takes no
+    // fluid, and Polyester Fabric takes Water and Polymer Resin, from oil.
+    const fabric = c.recipes[try recipeIndex(c, "Recipe_Fabric_C")];
+    const polyester = c.recipes[try recipeIndex(c, "Recipe_Alternate_PolyesterFabric_C")];
+    try testing.expect(unlockedBy(fabric, .mam) and unlockedBy(polyester, .mam));
+    for (fabric.inputs) |amount| try testing.expect(!c.items[amount.item].form.isFluid());
+    try testing.expect(polyester.inputs.len > 0);
+    var polyester_fluid = false;
+    for (polyester.inputs) |amount| polyester_fluid = polyester_fluid or c.items[amount.item].form.isFluid();
+    try testing.expect(polyester_fluid);
+}
+
+test "recipes MAM research unlocks count as standard" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    // Turbofuel and Compacted Coal: only recipes the data marks alternate
+    // make them on purpose, and the rule picks the ones research unlocks,
+    // with no hand-picked row; the other Turbofuel recipes take hard drives.
+    const Expected = struct { []const u8, []const u8 };
+    for ([_]Expected{
+        .{ "Desc_LiquidTurboFuel_C", "Recipe_Alternate_Turbofuel_C" },
+        .{ "Desc_CompactedCoal_C", "Recipe_Alternate_EnrichedCoal_C" },
+    }) |entry| {
+        for (resolve.preferred) |preference| try testing.expect(!std.mem.eql(u8, preference.item, entry[0]));
+        const recipe = try recipeIndex(c, entry[1]);
+        try testing.expect(c.recipes[recipe].alternate and resolve.standard(c, c.recipes[recipe]));
+        try testing.expectEqual(recipe, d.sources[try itemIndex(c, entry[0])].recipe);
+    }
     for ([_][]const u8{ "Recipe_Alternate_TurboHeavyFuel_C", "Recipe_Alternate_TurboBlendFuel_C" }) |key| {
         const recipe = c.recipes[try recipeIndex(c, key)];
-        try testing.expect(!unlockedBy(recipe, .mam));
-        try testing.expect(unlockedBy(recipe, .alternate));
+        try testing.expect(!unlockedBy(recipe, .mam) and unlockedBy(recipe, .alternate));
+        try testing.expect(!resolve.standard(c, recipe));
+    }
+    // Every alternate counted standard is one research unlocks.
+    for (c.recipes) |recipe| {
+        if (recipe.alternate and resolve.standard(c, recipe)) try testing.expect(unlockedBy(recipe, .mam));
     }
 }
 

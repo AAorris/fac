@@ -21,10 +21,12 @@
 //!   overlap along them (the left-edge channel router).
 //!
 //! What comes in enters the spine on the input side; what leaves goes out
-//! along it. Every crossing is then a track across a lane or a port's
-//! stub: one runs along the flow and one across it, so lifting the one
-//! across onto a second level clears them all (`floor.lift`). Nothing
-//! here straightens or compacts, which would undo the grid.
+//! along it. Tracks in a channel are ordered so stubs cross none of them,
+//! and lanes are grouped by the side their belts' ends stand on, so a
+//! track crosses few lanes. Every crossing left is a track across a lane:
+//! one runs along the flow and one across it, so ramping the one across
+//! up a level over the other clears them all (`ramp.raise`). Nothing here
+//! straightens or compacts, which would undo the grid.
 //!
 //! Deterministic: every order breaks ties by index.
 
@@ -32,6 +34,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const floor = @import("floor.zig");
 const straighten = @import("straighten.zig");
+const ramp = @import("ramp.zig");
 
 const Graph = floor.Graph;
 const Floor = floor.Floor;
@@ -149,9 +152,31 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
 
     // Tracks: a channel west of each column and one east of the last, by
     // index 0 to `columns`. Each use of a channel takes a track of its own.
-    const ChannelUse = struct { edge: u32, use: Use };
+    const ChannelUse = struct {
+        edge: u32,
+        use: Use,
+        /// How far from the spine the port it serves stands, in rows:
+        /// nearer is smaller.
+        key: i64,
+
+        fn less(_: void, x: @This(), y: @This()) bool {
+            const rx = x.use == .rise;
+            const ry = y.use == .rise;
+            if (rx != ry) return ry;
+            if (x.key != y.key) return if (rx) x.key > y.key else x.key < y.key;
+            return x.edge < y.edge;
+        }
+    };
     const uses = try arena.alloc(std.ArrayList(ChannelUse), columns + 1);
     for (uses) |*list| list.* = .empty;
+    // How far a block's port stands from the spine, in rows, counting
+    // slots first: the row's offset from the block's top, `row`.
+    const far = struct {
+        fn of(is_north: bool, slot_index: i64, rows_north: i64, height: i64, row: i64) i64 {
+            const big: i64 = 1 << 20;
+            return if (is_north) (rows_north - 1 - slot_index) * big + (height - 1 - row) else slot_index * big + row;
+        }
+    }.of;
     // By edge: its track in the channel it leaves by, and in the one it
     // arrives by, as indices into that channel's uses; and whether it runs
     // along the spine.
@@ -160,32 +185,34 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
     const on_spine = try arena.alloc(bool, edges.len);
     @memset(leave_track, null);
     @memset(arrive_track, null);
-    // Sources' tracks first, west in each channel, then rises, east, so a
-    // block's stub crosses as few tracks as the order leaves it.
-    for (0..2) |pass| {
-        for (edges, loops, 0..) |e, back, index_usize| {
-            const index: u32 = @intCast(index_usize);
-            const to_next = !back and e.from == .port and e.to == .port and column[e.to.port.node] == column[e.from.port.node] + 1;
-            const exits = e.to == .terminal and (out == .north or out == .south);
-            if (pass == 0) {
-                on_spine[index] = !to_next and !(exits and e.from == .port);
-                switch (e.from) {
-                    .port => |p| {
-                        const ch = column[p.node] + 1;
-                        const use: Use = if (to_next) .across else if (exits) .exit else .drop;
-                        leave_track[index] = @as(u32, @intCast(uses[ch].items.len));
-                        try uses[ch].append(arena, .{ .edge = index, .use = use });
-                    },
-                    .terminal => if (exits) {
-                        leave_track[index] = @as(u32, @intCast(uses[columns].items.len));
-                        try uses[columns].append(arena, .{ .edge = index, .use = .exit });
-                    },
-                }
-            } else if (!to_next and e.to == .port) {
-                const ch = column[e.to.port.node];
-                arrive_track[index] = @as(u32, @intCast(uses[ch].items.len));
-                try uses[ch].append(arena, .{ .edge = index, .use = .rise });
-            }
+    for (edges, loops, 0..) |e, back, index_usize| {
+        const index: u32 = @intCast(index_usize);
+        const to_next = !back and e.from == .port and e.to == .port and column[e.to.port.node] == column[e.from.port.node] + 1;
+        const exits = e.to == .terminal and (out == .north or out == .south);
+        on_spine[index] = !to_next and !(exits and e.from == .port);
+        switch (e.from) {
+            .port => |p| {
+                const use: Use = if (to_next) .across else if (exits) .exit else .drop;
+                const row = 2 * floor.spread(heights[p.node], graph.nodes[p.node].outputs, p.port);
+                try uses[column[p.node] + 1].append(arena, .{ .edge = index, .use = use, .key = far(north[p.node], slot[p.node], north_rows, heights[p.node], row) });
+            },
+            .terminal => if (exits) try uses[columns].append(arena, .{ .edge = index, .use = .exit, .key = std.math.maxInt(i32) }),
+        }
+        if (!to_next and e.to == .port) {
+            const p = e.to.port;
+            const row = 2 * floor.spread(heights[p.node], graph.nodes[p.node].inputs, p.port) + 1;
+            try uses[column[p.node]].append(arena, .{ .edge = index, .use = .rise, .key = far(north[p.node], slot[p.node], north_rows, heights[p.node], row) });
+        }
+    }
+    // In each channel, the tracks of belts leaving blocks west, those
+    // nearest the spine furthest west, so a block's stub stops short of
+    // every track that drops past it; then rises east, those nearest the
+    // spine furthest east, so a stub into a block starts past every track
+    // that rises beyond it. Stubs then cross no track in their channel.
+    for (uses) |list| {
+        std.mem.sort(ChannelUse, list.items, {}, ChannelUse.less);
+        for (list.items, 0..) |u, track| {
+            if (u.use == .rise) arrive_track[u.edge] = @intCast(track) else leave_track[u.edge] = @intCast(track);
         }
     }
 
@@ -254,19 +281,36 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
     };
     const span: Span = .{ .joins = joins, .leaves = leaves };
     std.mem.sort(u32, by_span[0..spined], span, Span.less);
+    // Lanes by which side a belt's ends stand: belts between blocks north
+    // of the spine on its north lanes, between blocks south of it on its
+    // south lanes, the rest between, so a track crosses few lanes on its
+    // way to its own. Each side's lanes are packed apart, west first.
+    const side_of = struct {
+        fn of(end: floor.End, is_north: []const bool) u32 {
+            return switch (end) {
+                .port => |p| if (is_north[p.node]) 0 else 2,
+                .terminal => 1,
+            };
+        }
+    }.of;
     const lane_of = try arena.alloc(i64, edges.len);
-    var lane_end: std.ArrayList(i64) = .empty;
-    for (by_span[0..spined]) |e| {
-        const lane = for (lane_end.items, 0..) |end, k| {
-            if (end < span.lo(e)) break k;
-        } else blk: {
-            try lane_end.append(arena, 0);
-            break :blk lane_end.items.len - 1;
-        };
-        lane_end.items[lane] = span.hi(e);
-        lane_of[e] = @intCast(lane);
+    var lanes_so_far: i64 = 0;
+    for (0..5) |class| {
+        var lane_end: std.ArrayList(i64) = .empty;
+        for (by_span[0..spined]) |e| {
+            if (side_of(edges[e].from, north) + side_of(edges[e].to, north) != class) continue;
+            const lane = for (lane_end.items, 0..) |end, k| {
+                if (end < span.lo(e)) break k;
+            } else blk: {
+                try lane_end.append(arena, 0);
+                break :blk lane_end.items.len - 1;
+            };
+            lane_end.items[lane] = span.hi(e);
+            lane_of[e] = lanes_so_far + @as(i64, @intCast(lane));
+        }
+        lanes_so_far += @intCast(lane_end.items.len);
     }
-    const lanes: i64 = @intCast(lane_end.items.len);
+    const lanes = lanes_so_far;
     const north_y = try arena.alloc(i64, north_h.len);
     var y_at: i64 = 1;
     for (north_y, north_h) |*y, h| {
@@ -403,7 +447,7 @@ fn reorder(arena: Allocator, graph: Graph, loops: []const bool, column: []const 
 
 const testing = std.testing;
 
-test "a spine floor keeps every floor rule, any sides, and lifts clear every crossing" {
+test "a spine floor keeps every floor rule, any sides, and ramps clear every crossing" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -416,8 +460,9 @@ test "a spine floor keeps every floor rule, any sides, and lifts clear every cro
             const options: Options = .{ .in = in, .out = out, .pack = .{ .placer = .spine } };
             var f = try lay(arena, graph, options);
             try testing.expectEqual(f.crossings, try floor.checkFloor(graph, f, options));
-            try floor.lift(arena, &f, in == .west or in == .east);
-            try testing.expectEqual(@as(u64, 0), floor.crossingsLeft(f));
+            try ramp.raise(arena, graph, &f, in == .west or in == .east);
+            try testing.expectEqual(f.crossings, try floor.checkFloor(graph, f, options));
+            try testing.expectEqual(f.level_crossings, try ramp.checkRaised(arena, f));
         };
     }
 }
