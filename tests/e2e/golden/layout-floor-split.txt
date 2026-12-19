@@ -51,7 +51,7 @@ Floor 2, local, by Reinforced Iron Plate:
 In on the west side, out on the east side (--in and --out to change).
 Takes 48 m west to east by 18 m north to south, on 18 foundations.
 Belts: 4, 0 crossings, 0 loops.
-Score: 96 cells, lower is better: 18 of belt, 76 empty, and 2 turns at a cell each. Blocks stand as near the input side as they go.
+Score: 94 cells, lower is better: 17 of belt, 77 empty, and 0 turns at a cell each. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  2 x Constructor at 75%, Screws: 14 x 16 m, column 1
@@ -69,11 +69,11 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 
   >>AAAAAAA...............
   ..AAAAAAA...............
+  ..AAAAAAA...............
   ..AAAAAAA>>BBBBBBBBBBB>>
   ..AAAAAAA..BBBBBBBBBBB..
   ..AAAAAAA..BBBBBBBBBBB..
   ..AAAAAAA..BBBBBBBBBBB..
   ..AAAAAAA..BBBBBBBBBBB..
-  ..AAAAAAA>>BBBBBBBBBBB..
-  >>>>>>>>>^..............
+  >>>>>>>>>>>BBBBBBBBBBB..
 --- stderr

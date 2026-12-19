@@ -5,7 +5,7 @@ Floor plan: 20 Reinforced Iron Plate per minute.
 In on the west side, out on the east side (--in and --out to change).
 Takes 190 m west to east by 44 m north to south, on 144 foundations.
 Belts: 7, 0 crossings, 0 loops.
-Score: 1144 cells, lower is better: 32 of belt, 1110 empty, and 2 turns at a cell each. Blocks stand as near what they feed as they go.
+Score: 1144 cells, lower is better: 29 of belt, 1113 empty, and 2 turns at a cell each. Blocks stand as near what they feed as they go.
 
 Blocks, from the input side:
   A  8 x Smelter at 100%, Iron Ingot: 56 x 12 m, column 1, in 4 rows
@@ -38,16 +38,16 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
   ................................BBBBBBBBBBBBBB..CCCCCCCCCCCCCCCCCCCCC..........................
   ................................BBBBBBBBBBBBBB..CCCCCCCCCCCCCCCCCCCCC>>EEEEEEEEEEEEEEEEEEEEEE>>
   ................................BBBBBBBBBBBBBB..CCCCCCCCCCCCCCCCCCCCC..EEEEEEEEEEEEEEEEEEEEEE..
-  >>AAAAAAAAAAAAAAAAAAAAAAAAAAAA..BBBBBBBBBBBBBB..CCCCCCCCCCCCCCCCCCCCC..EEEEEEEEEEEEEEEEEEEEEE..
-  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA..BBBBBBBBBBBBBB..CCCCCCCCCCCCCCCCCCCCC..EEEEEEEEEEEEEEEEEEEEEE..
-  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA>+BBBBBBBBBBBBBB.........................EEEEEEEEEEEEEEEEEEEEEE..
-  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA.vBBBBBBBBBBBBBB.........................EEEEEEEEEEEEEEEEEEEEEE..
-  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA.vBBBBBBBBBBBBBB..DDDDDDDDDDDDDDDDDDDDD..EEEEEEEEEEEEEEEEEEEEEE..
-  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA.vBBBBBBBBBBBBBB..DDDDDDDDDDDDDDDDDDDDD..EEEEEEEEEEEEEEEEEEEEEE..
-  ...............................>>>>>>>>>>>>>>>>>DDDDDDDDDDDDDDDDDDDDD>>EEEEEEEEEEEEEEEEEEEEEE..
-  ................................................DDDDDDDDDDDDDDDDDDDDD..EEEEEEEEEEEEEEEEEEEEEE..
-  ................................................DDDDDDDDDDDDDDDDDDDDD..........................
-  ................................................DDDDDDDDDDDDDDDDDDDDD..........................
+  ................................BBBBBBBBBBBBBB..CCCCCCCCCCCCCCCCCCCCC..EEEEEEEEEEEEEEEEEEEEEE..
+  ................................BBBBBBBBBBBBBB..CCCCCCCCCCCCCCCCCCCCC..EEEEEEEEEEEEEEEEEEEEEE..
+  ................................BBBBBBBBBBBBBB.........................EEEEEEEEEEEEEEEEEEEEEE..
+  ................................BBBBBBBBBBBBBB.........................EEEEEEEEEEEEEEEEEEEEEE..
+  >>AAAAAAAAAAAAAAAAAAAAAAAAAAAA..BBBBBBBBBBBBBB..DDDDDDDDDDDDDDDDDDDDD..EEEEEEEEEEEEEEEEEEEEEE..
+  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA.^BBBBBBBBBBBBBB..DDDDDDDDDDDDDDDDDDDDD..EEEEEEEEEEEEEEEEEEEEEE..
+  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA>+>>>>>>>>>>>>>>>>DDDDDDDDDDDDDDDDDDDDD>>EEEEEEEEEEEEEEEEEEEEEE..
+  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA..................DDDDDDDDDDDDDDDDDDDDD..EEEEEEEEEEEEEEEEEEEEEE..
+  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA..................DDDDDDDDDDDDDDDDDDDDD..........................
+  ..AAAAAAAAAAAAAAAAAAAAAAAAAAAA..................DDDDDDDDDDDDDDDDDDDDD..........................
   ................................................DDDDDDDDDDDDDDDDDDDDD..........................
   ................................................DDDDDDDDDDDDDDDDDDDDD..........................
   ................................................DDDDDDDDDDDDDDDDDDDDD..........................
