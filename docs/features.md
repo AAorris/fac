@@ -419,7 +419,10 @@ Cases: `world`, `world-json`, `world-empty`, `error-world-args`
 `fac map` is the whole playthrough in one place: every factory in your
 state stands on the map as `fac world` lays it out, built ones solid and
 committed ones outlined, each with its line, and the map redraws when the
-state log changes. Beside them stand planned factories, kept only in the
+state log changes. Zoom in and each factory's box shows its floor as fac
+laid it out, its machines, blocks and belts, turned as it stands; from
+afar, once a box is under about 96 pixels across, it is a slab again
+(`src/view/draw.zig`, `detailed`). Beside them stand planned factories, kept only in the
 session: `plan <item> <rate>` starts one at the map's origin, decisions
 (`place`, `toward`, `pass`, ...) go to the one selected, and `commit`
 logs it to your state, where it joins the world. `select <n>` (or a click
