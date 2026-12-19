@@ -26,6 +26,8 @@ const command = view_mod.command;
 const Command = command.Command;
 const camera = view_mod.camera;
 pub const design = @import("design.zig");
+/// A session's work on a thread of its own, for a window (`background.zig`).
+pub const Background = @import("background.zig").Background(Session);
 const Design = design.Design;
 
 pub const Kind = enum { map, design };
@@ -629,13 +631,24 @@ pub const Session = struct {
 
     /// Lays a planned factory not selected out on the map, at its place
     /// or the state's origin.
+    /// The view draws the box laid out last until fac answers: it goes
+    /// into new memory, and the view is told before the old is freed
+    /// (`View.swap`).
     fn layParked(s: *Session, slot: *Slot) !void {
-        _ = slot.arena.reset(.retain_capacity);
-        slot.ghost = null;
-        if (slot.design.goal.len == 0) return;
-        const origin = slot.design.place orelse s.view.state_origin orelse return;
-        const a = slot.arena.allocator();
-        slot.ghost = (try s.view.layGhost(a, origin, try slot.design.args(a), try slot.design.planArgs(a), slot.design.stand, slot.design.turn)).ghost;
+        const origin = if (slot.design.goal.len == 0) null else slot.design.place orelse s.view.state_origin;
+        var next: std.heap.ArenaAllocator = .init(s.gpa);
+        const ghost = laid: {
+            errdefer next.deinit();
+            const a = next.allocator();
+            const o = origin orelse break :laid null;
+            break :laid (try s.view.layGhost(a, o, try slot.design.args(a), try slot.design.planArgs(a), slot.design.stand, slot.design.turn)).ghost;
+        };
+        var old = slot.arena.*;
+        defer old.deinit();
+        slot.arena.* = next;
+        slot.ghost = ghost;
+        // The view's list points into the old memory until it is made again.
+        try s.syncPlanned();
     }
 
     /// Tells the view which planned factories to draw, and which is

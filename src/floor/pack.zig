@@ -37,6 +37,7 @@ const Allocator = std.mem.Allocator;
 const floor = @import("floor.zig");
 const straighten = @import("straighten.zig");
 const compact = @import("compact.zig");
+const spine = @import("spine.zig");
 
 const Graph = floor.Graph;
 const Floor = floor.Floor;
@@ -60,6 +61,7 @@ const seed = 0xF100_0FAC;
 pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Floor {
     const placer = options.pack.placer;
     if (placer == .columns or graph.nodes.len == 0) return floor.lay(arena, graph, options);
+    if (placer == .spine) return spine.lay(arena, graph, options);
     var best: ?Floor = null;
     const list: []const u8 = if (options.pack.fill) |fill| &.{fill} else &targets;
     for (list) |target| {
@@ -75,6 +77,8 @@ pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Flo
     // lays its own (`straighten.zig`), then turned to face `options.in`.
     const out: Side = @fromBackingInt(@backingInt(Side.west) +% options.in.turnsTo(options.out));
     try straighten.straighten(arena, graph, &laid, out);
+    try compact.compact(arena, &laid);
+    try straighten.nudge(arena, graph, &laid, out);
     try compact.compact(arena, &laid);
     try floor.setTerminals(arena, graph, &laid);
     try floor.measure(arena, &laid);
@@ -140,7 +144,7 @@ fn packAt(arena: Allocator, graph: Graph, options: Options, placer: floor.Placer
         .out = @fromBackingInt(@backingInt(Side.west) +% options.in.turnsTo(options.out)),
     };
     const at = switch (placer) {
-        .columns => unreachable,
+        .columns, .spine => unreachable,
         .anneal => try anneal(arena, setup),
         .spring => try spring(arena, setup),
     };

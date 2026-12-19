@@ -1,29 +1,30 @@
 // Budgets for `zig build chaos`, in milliseconds: fac-view's frame with no
 // window (`bench/chaos.zig`, `src/view/chaos.zig`), a ReleaseSafe build, at
 // the default sizes (0 to 100 factories committed). A frame has 16.7 ms at
-// 60 frames a second, and these count only its CPU side: fac's work, the
-// camera, the drawing calls, and the HUD's lines and labels. sokol_gl's
-// upload, the GPU, the text, and the swap come on top, so the drawing
-// budgets keep well under it. Tighten freely; loosen only with the
-// measurement that justifies it (ROADMAP.md Q3.2).
+// 60 frames a second, and these count only its CPU side: the wait for the
+// session's lock, the camera, the drawing calls, and the HUD's lines and
+// labels. sokol_gl's upload, the GPU, the text, and the swap come on top,
+// so the drawing budgets keep well under it. Tighten freely; loosen only
+// with the measurement that justifies it (ROADMAP.md Q3.2).
 //
-// Set 2026-12-18 on a cloud Linux machine (x86_64, ReleaseSafe), not the
-// stakeholder's Windows one; there `zig build bench` reads 1.2 to 1.6 times
-// its budgets for in-process cases. Four runs, flying over the world of 90
-// factories (10 of 100 commits refused: nodes in reach ran out): p99 0.49
-// to 0.80 ms, the slowest frame 0.51 to 1.45. Orbiting the worst floor:
-// p99 0.07 to 0.08 ms, where a timer blip is a large share, so its budget
-// has more room than 30%.
+// Set 2026-12-19 on a cloud Linux machine (x86_64, ReleaseSafe), not the
+// stakeholder's Windows one, with fac's work on the session's worker
+// thread (PR 16). Four runs. Flying over the world of 90 factories (10 of
+// 100 commits refused: nodes in reach ran out): p99 0.47 to 0.57 ms, the
+// slowest frame 0.70 to 2.74 (a single frame, so noisier). Orbiting the
+// worst floor: p99 0.08 to 0.13 ms, where a timer blip is a large share,
+// so its budget has more room than 30%.
 //
-// Committing: when the state log changes, the session reads the state and
-// the whole world again on the frame (`fac world` lays every factory out),
-// about 2 ms a factory at 90: the slowest frame 189 to 203 ms, 85 of 3000
-// frames over 16.7 ms. The budget is the frame; it is reported, not
-// enforced, until that work leaves the frame. Then set `enforce_commit`.
+// Committing: the worker reads the whole world again (`fac world`, 250 to
+// 340 ms at 90 factories) off the frame, and a commit shows on screen
+// about 300 ms after it. A frame still waits while the worker holds the
+// session to take fac's answer in, about 0.1 ms a factory: the slowest
+// commit frame 9.9 to 15.9 ms at 90. The budget is the frame, enforced: a
+// larger world, or a slower take-in, fails it.
 .{
     .fly_p99_ms = 1.1,
-    .fly_max_ms = 3,
+    .fly_max_ms = 4,
     .floor_p99_ms = 0.5,
     .commit_max_ms = 16.7,
-    .enforce_commit = false,
+    .enforce_commit = true,
 }

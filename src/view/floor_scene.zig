@@ -59,6 +59,13 @@ pub const Belt = struct {
 /// (`layout floor --toward`).
 pub const Ingress = struct { at: ?Cell, station: Rect };
 
+/// A cell, and a belt's level there: 0 on the floor, 1 a level up.
+pub const Cell3 = struct { x: i64, y: i64, level: u8 };
+
+/// A belt that leaves the floor to cross another: its cells in order,
+/// each turn and each ramp's foot and top at its level.
+pub const Route = struct { belt: u32, points: []const Cell3 };
+
 pub const Floor = struct {
     goals: []const Port,
     fits: bool,
@@ -73,8 +80,37 @@ pub const Floor = struct {
     outputs: []const Terminal,
     belts: []const Belt,
     crossings: u64,
+    ramps: u64 = 0,
+    lifts: u64 = 0,
+    level_crossings: u64 = 0,
+    ramp_rise_m: f64 = 4,
+    routes: []const Route = &.{},
     loops: u64,
     ingress: ?Ingress = null,
+
+    /// `belt`'s route, or null when it stays on the floor.
+    pub fn routeOf(f: Floor, belt: usize) ?[]const Cell3 {
+        for (f.routes) |r| {
+            if (r.belt == belt) return r.points;
+        }
+        return null;
+    }
+
+    /// `belt`'s level at `at`, one of its cells: along a ramp, between.
+    pub fn levelAt(f: Floor, belt: usize, at: Cell) f64 {
+        const route = f.routeOf(belt) orelse return 0;
+        if (route.len < 2) return 0;
+        for (route[0 .. route.len - 1], route[1..]) |a, b| {
+            const on_x = a.y == b.y and at.y == a.y and at.x >= @min(a.x, b.x) and at.x <= @max(a.x, b.x);
+            const on_y = a.x == b.x and at.x == a.x and at.y >= @min(a.y, b.y) and at.y <= @max(a.y, b.y);
+            if (!on_x and !on_y) continue;
+            const span: f64 = @floatFromInt(@max(@abs(b.x - a.x), @abs(b.y - a.y)));
+            if (span == 0) return @floatFromInt(@max(a.level, b.level));
+            const t = @as(f64, @floatFromInt(@max(@abs(at.x - a.x), @abs(at.y - a.y)))) / span;
+            return @as(f64, @floatFromInt(a.level)) * (1 - t) + @as(f64, @floatFromInt(b.level)) * t;
+        }
+        return 0;
+    }
 };
 
 /// A failure fac gave in place of a floor.
@@ -121,6 +157,13 @@ pub fn decode(arena: std.mem.Allocator, code: u8, stdout: []const u8, stderr: []
 pub fn check(f: Floor) error{Malformed}!void {
     if (f.cell_m <= 0 or f.cell_m > max_cell_m) return error.Malformed;
     if (f.width < 0 or f.height < 0 or f.width > max_cells or f.height > max_cells) return error.Malformed;
+    if (!(f.ramp_rise_m >= 0 and f.ramp_rise_m <= 100)) return error.Malformed;
+    for (f.routes) |r| {
+        if (r.belt >= f.belts.len) return error.Malformed;
+        for (r.points) |p| {
+            if (p.x < 0 or p.y < 0 or p.x > f.width or p.y > f.height or p.level > 1) return error.Malformed;
+        }
+    }
     for (f.blocks) |block| {
         for (block.placements) |p| {
             if (!(@abs(p.x_m) <= max_meters) or !(@abs(p.y_m) <= max_meters)) return error.Malformed;
