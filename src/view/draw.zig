@@ -77,12 +77,19 @@ pub fn Pen(comptime Gl: type) type {
         /// Draws what follows `z` meters up, until `drop`, where the gl
         /// can (sokol_gl's matrix stack); a recorder draws it flat.
         fn lift(pen: Self, z: f64) void {
-            if (@hasDecl(Gl, "pushZ")) pen.gl.pushZ(f(z));
+            if (@hasDecl(GlType, "pushZ")) pen.gl.pushZ(f(z));
         }
 
         fn drop(pen: Self) void {
-            if (@hasDecl(Gl, "popZ")) pen.gl.popZ();
+            if (@hasDecl(GlType, "popZ")) pen.gl.popZ();
         }
+
+        /// The gl's own type, through a pointer to it (a recorder is passed
+        /// by pointer).
+        const GlType = switch (@typeInfo(Gl)) {
+            .pointer => |p| p.child,
+            else => Gl,
+        };
 
         /// Lifts a factory onto the terrain: its floor on the highest
         /// ground under its box.
