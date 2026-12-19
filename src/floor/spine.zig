@@ -7,11 +7,14 @@
 //! - Order: barycentre sweeps reorder each column, as `floor.lay` does,
 //!   then the first half of a column stands north of the spine and the
 //!   rest south, nearest the spine first.
-//! - Rhythm: every column is as wide as the widest block and every slot as
-//!   tall as the tallest, so blocks stand on one grid, aligned both ways,
-//!   whatever their size: a column is a column all the way down.
+//! - Rhythm: each column is as wide as its own widest block, and each
+//!   slot as tall as the tallest block in it across every column, so
+//!   blocks stand on one grid, aligned both ways: a column's blocks share
+//!   their west side all the way down, and a slot's share their top all
+//!   the way across. Only the grid's lines are uneven, never a block off
+//!   them.
 //! - Channels: between two columns runs a channel of vertical tracks, as
-//!   wide everywhere as the busiest one needs, a port column either side.
+//!   wide as its own belts need, a port column either side.
 //!   A belt to the next column runs straight across its channel; any
 //!   other drops from its block's output to the spine, runs along a lane,
 //!   and rises to the block it feeds. Lanes are shared where belts do not
@@ -92,19 +95,14 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
     var columns: u32 = 0;
     for (column) |c| columns = @max(columns, c + 1);
 
-    // Sizes, and the grid's pitch: the widest block and the tallest.
+    // Sizes: a block grows to two rows a port, as in `floor.lay`.
     const widths = try arena.alloc(i64, n);
     const heights = try arena.alloc(i64, n);
-    var cell_w: i64 = 1;
-    var cell_h: i64 = 2;
     for (graph.nodes, widths, heights) |node, *w, *h| {
         const ports = @max(node.inputs, node.outputs, 1);
         w.* = @max(@as(i64, node.width), 1);
         h.* = floor.roundUpEven(@max(@as(i64, node.height), 2 * @as(i64, ports)));
-        cell_w = @max(cell_w, w.*);
-        cell_h = @max(cell_h, h.*);
     }
-    const pitch_h = cell_h + slot_gap;
 
     // Order within columns, then slots: north of the spine counted from
     // the north edge, south of it from the spine.
@@ -131,6 +129,22 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
             north[v] = i < half;
             slot[v] = if (i < half) north_rows - half + i else i - half;
         }
+    }
+
+    // Each column as wide as its widest block, each slot as tall as the
+    // tallest block in it across every column: blocks in a column share
+    // their west side, and blocks in a slot their top.
+    const column_w = try arena.alloc(i64, columns);
+    @memset(column_w, 1);
+    const north_h = try arena.alloc(i64, @intCast(north_rows));
+    const south_h = try arena.alloc(i64, @intCast(south_rows));
+    @memset(north_h, 0);
+    @memset(south_h, 0);
+    for (0..n) |v| {
+        column_w[column[v]] = @max(column_w[column[v]], widths[v]);
+        const list = if (north[v]) north_h else south_h;
+        const k: usize = @intCast(slot[v]);
+        list[k] = @max(list[k], heights[v] + slot_gap);
     }
 
     // Tracks: a channel west of each column and one east of the last, by
@@ -174,23 +188,26 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
             }
         }
     }
-    var tracks: i64 = 1;
-    for (uses) |list| tracks = @max(tracks, @as(i64, @intCast(list.items.len)));
 
     // Across: an edge column on each side of the floor; each channel a
-    // port column, its tracks, and a port column; each column of blocks
-    // `cell_w` wide. Down: an edge row on each side; north slots, the
-    // spine's lanes, south slots.
-    const pitch_w = tracks + 2 + cell_w;
-    const width = 1 + @as(i64, columns + 1) * pitch_w - cell_w + 1;
-    const block_x = struct {
-        fn of(c: u32, t: i64, pw: i64) i64 {
-            return 1 + @as(i64, c) * pw + t + 2;
+    // port column, as many tracks as it uses (one at least), and a port
+    // column; each column of blocks as wide as `column_w` says. Down: an
+    // edge row on each side; north slots, the spine's lanes, south slots.
+    const channel_x = try arena.alloc(i64, columns + 1);
+    const block_x = try arena.alloc(i64, columns);
+    var x_at: i64 = 1;
+    for (channel_x, uses, 0..) |*cx, list, ch| {
+        cx.* = x_at;
+        x_at += @max(@as(i64, @intCast(list.items.len)), 1) + 2;
+        if (ch < columns) {
+            block_x[ch] = x_at;
+            x_at += column_w[ch];
         }
-    }.of;
+    }
+    const width = x_at + 1;
     const track_x = struct {
-        fn of(ch: u32, track: u32, pw: i64) i64 {
-            return 1 + @as(i64, ch) * pw + 1 + @as(i64, track);
+        fn of(cxs: []const i64, ch: u32, track: u32) i64 {
+            return cxs[ch] + 1 + @as(i64, track);
         }
     }.of;
 
@@ -202,15 +219,15 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
     for (edges, 0..) |e, index| {
         if (!on_spine[index]) continue;
         joins[index] = switch (e.from) {
-            .port => |p| track_x(column[p.node] + 1, leave_track[index].?, pitch_w),
+            .port => |p| track_x(channel_x, column[p.node] + 1, leave_track[index].?),
             .terminal => 0,
         };
         leaves[index] = switch (e.to) {
-            .port => |p| track_x(column[p.node], arrive_track[index].?, pitch_w),
+            .port => |p| track_x(channel_x, column[p.node], arrive_track[index].?),
             .terminal => switch (out) {
                 .east => width - 1,
                 .west => 0,
-                .north, .south => track_x(columns, leave_track[index].?, pitch_w),
+                .north, .south => track_x(channel_x, columns, leave_track[index].?),
             },
         };
     }
@@ -250,14 +267,26 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
         lane_of[e] = @intCast(lane);
     }
     const lanes: i64 = @intCast(lane_end.items.len);
-    const spine_y = 1 + north_rows * pitch_h;
-    const height = 1 + (north_rows + south_rows) * pitch_h + lanes + 1;
+    const north_y = try arena.alloc(i64, north_h.len);
+    var y_at: i64 = 1;
+    for (north_y, north_h) |*y, h| {
+        y.* = y_at;
+        y_at += h;
+    }
+    const spine_y = y_at;
+    y_at += lanes;
+    const south_y = try arena.alloc(i64, south_h.len);
+    for (south_y, south_h) |*y, h| {
+        y.* = y_at;
+        y_at += h;
+    }
+    const height = y_at + 1;
 
     // Blocks.
     const rects = try arena.alloc(Rect, n);
     for (rects, 0..) |*rect, v| {
-        const y = if (north[v]) 1 + slot[v] * pitch_h else spine_y + lanes + slot[v] * pitch_h;
-        rect.* = .{ .x = block_x(column[v], tracks, pitch_w), .y = y, .width = widths[v], .height = heights[v] };
+        const k: usize = @intCast(slot[v]);
+        rect.* = .{ .x = block_x[column[v]], .y = if (north[v]) north_y[k] else south_y[k], .width = widths[v], .height = heights[v] };
     }
 
     // Belts.
@@ -269,7 +298,7 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
             .port => |p| {
                 const r = rects[p.node];
                 const row = r.y + 2 * floor.spread(r.height, graph.nodes[p.node].outputs, p.port);
-                const x = track_x(column[p.node] + 1, leave_track[index].?, pitch_w);
+                const x = track_x(channel_x, column[p.node] + 1, leave_track[index].?);
                 try path.append(arena, .{ .x = r.x + r.width, .y = row });
                 try path.append(arena, .{ .x = x, .y = row });
                 if (lane_y) |y| try path.append(arena, .{ .x = x, .y = y });
@@ -280,7 +309,7 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
             .port => |p| {
                 const r = rects[p.node];
                 const row = r.y + 2 * floor.spread(r.height, graph.nodes[p.node].inputs, p.port) + 1;
-                const x = if (arrive_track[index]) |t| track_x(column[p.node], t, pitch_w) else path.getLast().x;
+                const x = if (arrive_track[index]) |t| track_x(channel_x, column[p.node], t) else path.getLast().x;
                 try path.append(arena, .{ .x = x, .y = path.getLast().y });
                 try path.append(arena, .{ .x = x, .y = row });
                 try path.append(arena, .{ .x = r.x - 1, .y = row });
@@ -290,7 +319,7 @@ fn layWest(arena: Allocator, graph: Graph, loops: []const bool, topo: []const u3
                 .west => try path.append(arena, .{ .x = 0, .y = path.getLast().y }),
                 .north, .south => {
                     const x = if (lane_y != null)
-                        track_x(columns, leave_track[index].?, pitch_w)
+                        track_x(channel_x, columns, leave_track[index].?)
                     else
                         path.getLast().x;
                     try path.append(arena, .{ .x = x, .y = path.getLast().y });
@@ -423,15 +452,26 @@ test "blocks stand on one grid: a column's blocks share an x, a slot's a y" {
     const f = try lay(arena, graph, options);
     _ = try floor.checkFloor(graph, f, options);
     try testing.expectEqual(floor.Placer.spine, f.placed_by);
-    // Same column, same x; the grid's pitch apart from column to column.
-    const pitch = f.nodes[1].x - f.nodes[0].x;
-    for (f.nodes, f.columns) |r, c| try testing.expectEqual(f.nodes[0].x + @as(i64, c) * pitch, r.x);
-    // Every block's top on the slot grid, one pitch (the tallest block
-    // and its gap, 6 + 2) apart: north of the spine one rhythm, south of
-    // it another.
-    var residues: [8]bool = @splat(false);
-    for (f.nodes) |r| residues[@intCast(@mod(r.y, 8))] = true;
-    var distinct: u32 = 0;
-    for (residues) |seen| distinct += @intFromBool(seen);
-    try testing.expect(distinct <= 2);
+    // Same column, same west side; columns west to east in order.
+    for (f.nodes, f.columns) |r, c| for (f.nodes, f.columns) |s, d| {
+        if (c == d) try testing.expectEqual(r.x, s.x);
+        if (c < d) try testing.expect(r.x + r.width < s.x);
+    };
+    // Every top on a slot line: no column holds more than three blocks,
+    // so there are at most three slots, and every other block shares a
+    // top with one.
+    var tops: [5]i64 = undefined;
+    var distinct: usize = 0;
+    for (f.nodes) |r| {
+        for (tops[0..distinct]) |t| {
+            if (t == r.y) break;
+        } else {
+            tops[distinct] = r.y;
+            distinct += 1;
+        }
+    }
+    try testing.expect(distinct <= 3);
+    // Columns as wide as their own blocks: the narrow first column's
+    // blocks stand nearer the input side than the widest block would set.
+    try testing.expect(f.nodes[1].x - f.nodes[0].x < 5 + f.nodes[0].x);
 }

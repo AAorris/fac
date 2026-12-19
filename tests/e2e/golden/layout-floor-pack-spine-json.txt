@@ -19,7 +19,7 @@ exit: 0
   "in": "west",
   "out": "east",
   "cell_m": 2,
-  "width": 47,
+  "width": 46,
   "height": 13,
   "foundations": 48,
   "blocks": [
@@ -275,7 +275,7 @@ exit: 0
       "per_minute": 120,
       "per_minute_fraction": "120",
       "at": {
-        "x": 46,
+        "x": 45,
         "y": 9
       },
       "surplus": false,
@@ -294,7 +294,7 @@ exit: 0
       "per_minute": 33.333333,
       "per_minute_fraction": "100/3",
       "at": {
-        "x": 46,
+        "x": 45,
         "y": 11
       },
       "surplus": true,
@@ -402,7 +402,7 @@ exit: 0
           "y": 9
         },
         {
-          "x": 46,
+          "x": 45,
           "y": 9
         }
       ]
@@ -582,7 +582,7 @@ exit: 0
           "y": 11
         },
         {
-          "x": 46,
+          "x": 45,
           "y": 11
         }
       ]
@@ -731,9 +731,9 @@ exit: 0
     }
   ],
   "loops": 1,
-  "fitness": 447,
-  "belt_cells": 145,
-  "empty_cells": 286,
+  "fitness": 434,
+  "belt_cells": 143,
+  "empty_cells": 275,
   "bends": 16,
   "columns_by": "early",
   "placed_by": "spine",
@@ -742,19 +742,19 @@ exit: 0
   "block_cells": 180,
   "choices_from_log": false,
   "map": [
-    "...............................................",
-    "......AAAAAAAAAAAAAAA.....BBBBBBBBBBBBBBB......",
-    "......AAAAAAAAAAAAAAA.....BBBBBBBBBBBBBBB......",
-    "......AAAAAAAAAAAAAAA>v...BBBBBBBBBBBBBBB>v....",
-    "..>>>>AAAAAAAAAAAAAAA.>>>>BBBBBBBBBBBBBBB.v....",
-    "..^...AAAAAAAAAAAAAAA>>v..BBBBBBBBBBBBBBB>+v...",
-    "..^>>>AAAAAAAAAAAAAAA..v>>BBBBBBBBBBBBBBB.vv...",
-    "..^^^..................v^.................vv...",
-    "..^^^..................v^.................vv...",
-    ">>+++>>>>>>>>>>>>>>>>>>+^.................>+>>>",
-    ">>^^^<<<<<<<<<<<<<<<<<<+<<<<<<<<<<<<<<<<<<<<...",
-    ">>>^...................>>>>>>>>>>>>>>>>>>>>>>>>",
-    "..............................................."
+    "..............................................",
+    "......AAAAAAAAAAAAAAA.....BBBBBBBBBBBBBBB.....",
+    "......AAAAAAAAAAAAAAA.....BBBBBBBBBBBBBBB.....",
+    "......AAAAAAAAAAAAAAA>v...BBBBBBBBBBBBBBB>v...",
+    "..>>>>AAAAAAAAAAAAAAA.>>>>BBBBBBBBBBBBBBB.v...",
+    "..^...AAAAAAAAAAAAAAA>>v..BBBBBBBBBBBBBBB>+v..",
+    "..^>>>AAAAAAAAAAAAAAA..v>>BBBBBBBBBBBBBBB.vv..",
+    "..^^^..................v^.................vv..",
+    "..^^^..................v^.................vv..",
+    ">>+++>>>>>>>>>>>>>>>>>>+^.................>+>>",
+    ">>^^^<<<<<<<<<<<<<<<<<<+<<<<<<<<<<<<<<<<<<<<..",
+    ">>>^...................>>>>>>>>>>>>>>>>>>>>>>>",
+    ".............................................."
   ]
 }
 --- stderr

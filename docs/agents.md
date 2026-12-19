@@ -1152,9 +1152,11 @@ reached. When no packed floor routes, `placed_by` is `columns` while
 `pack_asked` keeps the placer asked for, and the text says so.
 
 Spine: `--pack spine` (`placed_by: "spine"`) stands blocks on one grid
-either side of a bus spine: columns by depth as without `--pack`, every
-column as wide as the widest block and every slot as tall as the
-tallest, so blocks align both ways. A belt to the next column crosses
+either side of a bus spine: columns by depth as without `--pack`, each
+column as wide as its widest block and each slot as tall as the tallest
+block in it across every column, so blocks align both ways (a column's
+share their west side, a slot's their top); each channel is as wide as
+its own tracks. A belt to the next column crosses
 its channel on a track of its own; any other drops to the spine, runs
 along a lane (lanes shared where spans do not overlap), and rises to the
 block it feeds. What comes in enters the spine's lanes on the input side.
