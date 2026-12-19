@@ -3,7 +3,8 @@
 //! standing on a grid to either side of it, tapping off it.
 //!
 //! - Columns, as `floor.lay` puts blocks in them: each by depth from the
-//!   input side, loops found the same way (Sugiyama, Tagawa, and Toda).
+//!   input side, as near what feeds it as it goes, loops found the same
+//!   way (Sugiyama, Tagawa, and Toda).
 //! - Order: barycentre sweeps reorder each column, as `floor.lay` does,
 //!   then the first half of a column stands north of the spine and the
 //!   rest south, nearest the spine first.
@@ -50,26 +51,20 @@ const slot_gap = 2;
 const sweeps = 4;
 
 /// Lays `graph` along a spine, turned so its input side faces
-/// `options.in`. Tries each `floor.Columns` rule and keeps the fittest.
+/// `options.in`. Blocks stand by the `early` rule, each as near what feeds
+/// it as it goes, so a chain stays together where it starts (Steel Pipe
+/// beside its Steel Ingot), even when the `late` rule would score lower.
 pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Floor {
     const out: Side = @fromBackingInt(@backingInt(Side.west) +% options.in.turnsTo(options.out));
     const loops = try arena.alloc(bool, graph.edges.len);
     @memset(loops, false);
     const topo = try floor.flowOrder(arena, graph, loops);
-    var best: ?Floor = null;
-    for (std.enums.values(floor.Columns)) |rule| {
-        const column = try floor.columnsBy(arena, graph, loops, topo, rule);
-        var laid = try layWest(arena, graph, loops, topo, column, out);
-        laid.columns_by = rule;
-        try floor.setTerminals(arena, graph, &laid);
-        try floor.measure(arena, &laid);
-        laid.bends = straighten.bends(graph, laid, out);
-        if (best) |b| {
-            const better = laid.fitness() < b.fitness() or (laid.fitness() == b.fitness() and laid.crossings < b.crossings);
-            if (!better) continue;
-        }
-        best = laid;
-    }
+    const column = try floor.columnsBy(arena, graph, loops, topo, .early);
+    var best: ?Floor = try layWest(arena, graph, loops, topo, column, out);
+    best.?.columns_by = .early;
+    try floor.setTerminals(arena, graph, &best.?);
+    try floor.measure(arena, &best.?);
+    best.?.bends = straighten.bends(graph, best.?, out);
     var laid = best.?;
     const turns = Side.west.turnsTo(options.in);
     var turned: u2 = 0;

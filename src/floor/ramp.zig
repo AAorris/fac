@@ -6,9 +6,13 @@
 //! and comes down on another, each `ramp_cells` long and straight: the
 //! game lets a belt climb at up to 35 degrees but not climb and turn at
 //! once (satisfactory.wiki.gg, Conveyor Belts), so every turn is level
-//! and every ramp a straight run. A level is `level_cm` up, clear of a
-//! 1 m belt under it with room to walk; over `ramp_cells` of 2 m that is
-//! 4 m up over 10 m, about 22 degrees, well inside the game's limit.
+//! and every ramp a straight run. A level is `level_cm` up: a belt is 1 m
+//! tall, so that just clears the belt under it, with no more climb than
+//! that. Over `ramp_cells` of 2 m it is 2 m up over 10 m, about 11
+//! degrees, a third of the game's limit. A
+//! ramp also keeps `corner_cells` of level belt from any turn, so no belt
+//! climbs straight out of a corner; where a crossing leaves no room but at
+//! a corner, the belt rises there on a lift that turns with it.
 //!
 //! A belt stays on the floor at its ends, where another belt shares its
 //! cell (a split or a merge), and where it goes under; it is up where it
@@ -33,8 +37,11 @@ const Point3 = floor.Point3;
 
 /// Cells a ramp runs to climb one level.
 pub const ramp_cells = 5;
+/// Cells a belt runs level after a turn before a ramp, and after a ramp
+/// before a turn: 4 m, so no belt climbs straight out of a corner.
+pub const corner_cells = 2;
 /// How high a level is.
-pub const level_cm = 400;
+pub const level_cm = 200;
 /// A cell, as `floor_plan.cell_cm` sets it.
 pub const cell_cm = 200;
 
@@ -217,7 +224,7 @@ fn plan(arena: Allocator, f: Floor, along_x: bool, turned: []const Point) Alloca
                 ramps += 1;
             } else {
                 try wants.append(arena, .{ .belt = @intCast(b), .from = zero_before, .to = i, .up = i });
-                const at = @max(zero_before, i - 1);
+                const at = cornerIn(t, zero_before, i, i) orelse @max(zero_before, i - 1);
                 try marks.append(arena, .{ .index = at, .level = 0 });
                 try marks.append(arena, .{ .index = at, .level = 1 });
                 lifts += 1;
@@ -228,7 +235,7 @@ fn plan(arena: Allocator, f: Floor, along_x: bool, turned: []const Point) Alloca
                 ramps += 1;
             } else {
                 try wants.append(arena, .{ .belt = @intCast(b), .from = last_up, .to = zero_after, .up = last_up });
-                const at = @min(zero_after, last_up + 1);
+                const at = cornerIn(t, last_up, zero_after, last_up) orelse @min(zero_after, last_up + 1);
                 try marks.append(arena, .{ .index = at, .level = 1 });
                 try marks.append(arena, .{ .index = at, .level = 0 });
                 lifts += 1;
@@ -269,12 +276,32 @@ fn rampIn(turns: []const bool, from: usize, to: usize, which: enum { latest, ear
     var k: usize = 0;
     while (k <= last - from) : (k += 1) {
         const foot = if (which == .latest) last - k else from + k;
-        const straight = for (turns[foot + 1 .. foot + ramp_cells]) |turn| {
-            if (turn) break false;
-        } else true;
-        if (straight) return foot;
+        if (clearOfCorners(turns, foot)) return foot;
     }
     return null;
+}
+
+/// Whether a ramp with its foot at `foot` runs straight and stays
+/// `corner_cells` clear of every turn, so no belt climbs out of a corner.
+fn clearOfCorners(turns: []const bool, foot: usize) bool {
+    const lo = foot -| (corner_cells - 1);
+    const hi = @min(turns.len, foot + ramp_cells + corner_cells);
+    for (turns[lo..hi]) |turn| {
+        if (turn) return false;
+    }
+    return true;
+}
+
+/// The turn between cells `from` and `to` nearest `near`, where a belt
+/// can rise on a lift that turns with it; null when there is none.
+fn cornerIn(turns: []const bool, from: usize, to: usize, near: usize) ?usize {
+    var best: ?usize = null;
+    for (from..to + 1) |k| {
+        if (!turns[k]) continue;
+        const d = if (k > near) k - near else near - k;
+        if (best == null or d < (if (best.? > near) best.? - near else near - best.?)) best = k;
+    }
+    return best;
 }
 
 /// Puts rows or columns into `f` so `want` holds a straight run of
@@ -300,8 +327,12 @@ fn makeRoom(arena: Allocator, f: *Floor, want: Want) Allocator.Error!bool {
     for (pieces.items) |piece| {
         const a = of.cells[piece[0]];
         const b = of.cells[piece[1]];
-        if (piece[1] - piece[0] >= ramp_cells) continue;
-        const add: i64 = @intCast(ramp_cells - (piece[1] - piece[0]));
+        // A ramp in this piece stays clear of turns at or near its ends.
+        const before = nearTurn(of.turns, piece[0], .back);
+        const after = nearTurn(of.turns, piece[1], .on);
+        const need = ramp_cells + before + after;
+        if (piece[1] - piece[0] >= need) continue;
+        const add: i64 = @intCast(need - (piece[1] - piece[0]));
         const rows = a.x == b.x;
         const lo = if (rows) @min(a.y, b.y) else @min(a.x, b.x);
         const hi = if (rows) @max(a.y, b.y) else @max(a.x, b.x);
@@ -318,6 +349,17 @@ fn makeRoom(arena: Allocator, f: *Floor, want: Want) Allocator.Error!bool {
         }
     }
     return false;
+}
+
+/// How many cells short of `corner_cells` the nearest turn at or beyond
+/// cell `at` (going `way`) stands.
+fn nearTurn(turns: []const bool, at: usize, way: enum { back, on }) usize {
+    for (0..corner_cells) |d| {
+        const k = if (way == .back) (if (at >= d) at - d else return 0) else at + d;
+        if (k >= turns.len) return 0;
+        if (turns[k]) return corner_cells - d;
+    }
+    return 0;
 }
 
 /// Puts `count` rows (or columns) in at `at`: everything at or past it
@@ -351,7 +393,8 @@ fn insert(arena: Allocator, f: *Floor, rows: bool, at: i64, count: i64) Allocato
 const testing = std.testing;
 
 /// Checks a raised floor: belts that cross stand a level apart there,
-/// every ramp is straight and `ramp_cells` long, every turn is level, and
+/// every ramp is straight and `ramp_cells` long and `corner_cells` clear
+/// of any turn, every turn is level, and
 /// a route runs through its belt's cells. Returns the crossings left on
 /// one level.
 pub fn checkRaised(arena: Allocator, f: Floor) !u64 {
@@ -374,7 +417,7 @@ pub fn checkRaised(arena: Allocator, f: Floor) !u64 {
             const steps: i64 = @intCast(to - from);
             if (p.level != q.level) {
                 try testing.expectEqual(@as(i64, ramp_cells), steps);
-                for (of.turns[from + 1 .. to]) |turn| try testing.expect(!turn);
+                try testing.expect(clearOfCorners(of.turns, from));
             }
             for (from..to + 1) |c| {
                 const s: i64 = @intCast(c - from);
