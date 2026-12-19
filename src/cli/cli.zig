@@ -139,7 +139,9 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
 /// Runs a command other than help and version. Failures that know their
 /// shape go to `given` when it is set, and to `ctx.stderr` as text when not.
 fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
-    const data = try Catalog.init(ctx.arena, ctx.data.items, ctx.data.recipes, ctx.data.machines);
+    var data = try Catalog.init(ctx.arena, ctx.data.items, ctx.data.recipes, ctx.data.machines);
+    // The default recipe rule reads which purchases unlock a recipe.
+    data.schematics = ctx.data.schematics;
     const session: Session = .{ .ctx = ctx, .data = data, .map = ctx.data.map, .json = parsed.json, .given = given };
     return switch (parsed.command) {
         .help, .version => unreachable, // answered above
