@@ -23,6 +23,14 @@ pub const max_commands = 1 << 14;
 /// darker), color kept for belts and resources, and one accent.
 pub const palette = struct {
     pub const background = rgb(0x121519);
+    /// Foundations under floors, stations, and lines, and their tops.
+    pub const foundation = rgb(0x8a8c88);
+    pub const foundation_top = rgb(0xa9aba6);
+    /// A line's track: level, on a ramp, and on a leg whose heights the
+    /// ground left no way to keep.
+    pub const rail = rgb(0xece9dc);
+    pub const ramp = rgb(0xf2c14e);
+    pub const rail_broken = rgb(0xe0533d);
     pub const slab = rgb(0x15191E);
     pub const slab_edge = rgb(0x2A2F36);
     pub const grid = rgb(0x1F242B);
@@ -94,8 +102,152 @@ pub fn Pen(comptime Gl: type) type {
         /// Lifts a factory onto the terrain: its floor on the highest
         /// ground under its box.
         fn liftOver(pen: Self, v: *view.View, g: view.ghost.Ghost) void {
-            const ground = v.onGround() orelse return pen.lift(0);
-            pen.lift(ground.highest(g.corners()));
+            pen.lift(floorHeight(v, g));
+        }
+
+        /// A factory's floor projected onto the ground: a block of
+        /// foundations from the lowest ground under its box up to its top.
+        fn foundation(pen: Self, v: *view.View, g: view.ghost.Ghost) void {
+            const plates = v.onGround() orelse return;
+            const t = view.network.floorTop(.{ .plates = plates }, g.corners());
+            const cs = g.corners();
+            const z0: f64 = @floatFromInt(t.low);
+            const z1: f64 = @floatFromInt(t.top);
+            pen.gl.beginQuads();
+            for (0..4) |k| {
+                const a = cs[k];
+                const b = cs[(k + 1) % 4];
+                pen.color(palette.foundation, sideShade(.{ b[1] - a[1], a[0] - b[0] }));
+                pen.quad(flat3(a, z0), flat3(b, z0), flat3(b, z1), flat3(a, z1));
+            }
+            pen.gl.end();
+            // A line each 4 m up its sides, as foundations stack.
+            pen.gl.beginLines();
+            pen.color(palette.foundation, 0.6);
+            var z = z1;
+            while (z > z0) : (z -= 4) for (0..4) |k| pen.line(flat(cs[k], z), flat(cs[(k + 1) % 4], z));
+            pen.gl.end();
+        }
+
+        /// The world's lines over the ground: each station's platform and
+        /// bypass, and each leg's foundations, ramps, and turns.
+        fn drawRails(pen: Self, v: *view.View) void {
+            const n = v.rails() orelse return;
+            const terrain: view.network.Terrain = .{ .plates = v.onGround() };
+            const unit = @max(1, v.camera.now.distance / 600);
+            for (n.stations) |s| pen.drawStation(terrain, s, unit);
+            for (n.legs) |leg| {
+                if (!leg.routed) continue;
+                const rgb = if (leg.level) palette.rail else palette.rail_broken;
+                for (leg.steps) |step| switch (step) {
+                    .straight => |t| {
+                        const lo = cellLo(t.at);
+                        const hi = cellHi(t.at);
+                        const under = terrain.ground(t.at);
+                        const z_lo: f64 = @floatFromInt(@min(t.from, t.to));
+                        pen.box(.{ lo[0], -hi[1], @floatFromInt(under.lo) }, .{ hi[0], -lo[1], z_lo }, palette.foundation);
+                        const mid = t.at.middle();
+                        const d = t.dir.step();
+                        const back: [2]f64 = .{ mid[0] - 4 * @as(f64, @floatFromInt(d.x)), mid[1] - 4 * @as(f64, @floatFromInt(d.y)) };
+                        const front: [2]f64 = .{ mid[0] + 4 * @as(f64, @floatFromInt(d.x)), mid[1] + 4 * @as(f64, @floatFromInt(d.y)) };
+                        // The foundation's top, flat or a ramp, and the
+                        // track down its middle.
+                        pen.slope(back, @floatFromInt(t.from), front, @floatFromInt(t.to), 4, palette.foundation_top);
+                        pen.slope(back, @as(f64, @floatFromInt(t.from)) + 0.1, front, @as(f64, @floatFromInt(t.to)) + 0.1, @max(1.6, unit * 1.6), if (t.from == t.to) rgb else palette.ramp);
+                    },
+                    .corner => |c| {
+                        var lo = cellLo(c.at);
+                        var hi = cellHi(c.at);
+                        var g = terrain.ground(c.at);
+                        for (0..rail.corner_cells) |a| for (0..rail.corner_cells) |b| {
+                            const cell = c.at.add(c.dir, @intCast(a)).add(c.turn, @intCast(b));
+                            g = g.merge(terrain.ground(cell));
+                            const l = cellLo(cell);
+                            const h = cellHi(cell);
+                            lo = .{ @min(lo[0], l[0]), @min(lo[1], l[1]) };
+                            hi = .{ @max(hi[0], h[0]), @max(hi[1], h[1]) };
+                        };
+                        const z: f64 = @floatFromInt(c.height);
+                        pen.box(.{ lo[0], -hi[1], @floatFromInt(g.lo) }, .{ hi[0], -lo[1], z }, palette.foundation);
+                        // The 28 m curve, from the back of the block's first
+                        // foundation round to the far edge of its last.
+                        const d = c.dir.step();
+                        const t = c.turn.step();
+                        const mid = c.at.middle();
+                        const p0: [2]f64 = .{ mid[0] - 4 * @as(f64, @floatFromInt(d.x)), mid[1] - 4 * @as(f64, @floatFromInt(d.y)) };
+                        const r: f64 = rail.curve_m;
+                        const center: [2]f64 = .{ p0[0] + r * @as(f64, @floatFromInt(t.x)), p0[1] + r * @as(f64, @floatFromInt(t.y)) };
+                        var prev = p0;
+                        for (1..9) |k| {
+                            const th = @as(f64, @floatFromInt(k)) / 8 * std.math.pi / 2;
+                            const p: [2]f64 = .{
+                                center[0] + r * (-@as(f64, @floatFromInt(t.x)) * @cos(th) + @as(f64, @floatFromInt(d.x)) * @sin(th)),
+                                center[1] + r * (-@as(f64, @floatFromInt(t.y)) * @cos(th) + @as(f64, @floatFromInt(d.y)) * @sin(th)),
+                            };
+                            pen.ribbon(prev, p, @max(1.6, unit * 1.6), z + 0.1, rgb);
+                            prev = p;
+                        }
+                    },
+                };
+                // A post where one segment meets the next.
+                for (leg.segments) |seg| {
+                    const step = leg.steps[seg.first].straight;
+                    const mid = step.at.middle();
+                    const d = step.dir.step();
+                    const p: [2]f64 = .{ mid[0] - 4 * @as(f64, @floatFromInt(d.x)), mid[1] - 4 * @as(f64, @floatFromInt(d.y)) };
+                    const z: f64 = @floatFromInt(step.from);
+                    pen.box(.{ p[0] - unit, -p[1] - unit, z }, .{ p[0] + unit, -p[1] + unit, z + 3 * unit }, palette.rail);
+                }
+            }
+        }
+
+        /// A station: foundations under both its rows, its platform as the
+        /// station and its two freight platforms (in, then out), the bypass
+        /// track beside it, and the switches at its ends.
+        fn drawStation(pen: Self, terrain: view.network.Terrain, s: rail.Station, unit: f64) void {
+            const r = s.rect();
+            var g = terrain.ground(r.min);
+            var y = r.min.y;
+            while (y < r.max.y) : (y += 1) {
+                var x = r.min.x;
+                while (x < r.max.x) : (x += 1) g = g.merge(terrain.ground(.{ .x = x, .y = y }));
+            }
+            const z: f64 = @floatFromInt(s.height);
+            const lo = cellLo(r.min);
+            const hi = cellHi(.{ .x = r.max.x - 1, .y = r.max.y - 1 });
+            pen.box(.{ lo[0], -hi[1], @floatFromInt(g.lo) }, .{ hi[0], -lo[1], z }, palette.foundation);
+            // In at the end the line comes in, out at the other.
+            const parts = [_][3]f32{ palette.accent, palette.accent, .{ 0.35, 0.95, 0.45 }, .{ 0.35, 0.95, 0.45 }, .{ 1, 0.6, 0.2 }, .{ 1, 0.6, 0.2 } };
+            for (0..rail.platform_cells) |k| {
+                const at: i32 = if (s.in_at_start) @intCast(k) else @intCast(rail.platform_cells - 1 - k);
+                const cell = s.platform(at);
+                const l = cellLo(cell);
+                const h = cellHi(cell);
+                pen.box(.{ l[0] + 0.5, -h[1] + 0.5, z }, .{ h[0] - 0.5, -l[1] - 0.5, z + 4 }, parts[k]);
+            }
+            const a = s.bypass(0).middle();
+            const b = s.bypass(rail.station_cells - 1).middle();
+            const half = @max(1.6, unit * 1.6);
+            pen.ribbon(a, b, half, z + 0.1, palette.rail);
+            const p0 = s.platform(0).middle();
+            const p1 = s.platform(rail.platform_cells - 1).middle();
+            pen.ribbon(a, p0, half, z + 0.12, palette.rail);
+            pen.ribbon(p1, b, half, z + 0.12, palette.rail);
+        }
+
+        /// A flat or sloped strip from `a` at `za` to `b` at `zb`, `half`
+        /// meters to each side (map meters, y south).
+        fn slope(pen: Self, a: [2]f64, za: f64, b: [2]f64, zb: f64, half: f64, rgb: [3]f32) void {
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const len = @sqrt(dx * dx + dy * dy);
+            if (len < 1e-6) return;
+            const nx = -dy / len * half;
+            const ny = dx / len * half;
+            pen.gl.beginQuads();
+            pen.color(rgb, 1);
+            pen.quad(flat3(.{ a[0] + nx, a[1] + ny }, za), flat3(.{ b[0] + nx, b[1] + ny }, zb), flat3(.{ b[0] - nx, b[1] - ny }, zb), flat3(.{ a[0] - nx, a[1] - ny }, za));
+            pen.gl.end();
         }
 
         fn color(pen: Self, rgb: [3]f32, scale: f32) void {
@@ -386,6 +538,7 @@ pub fn Pen(comptime Gl: type) type {
         pub fn drawWorld(pen: Self, v: *view.View, arena: std.mem.Allocator) void {
             if (v.world) |w| for (w.factories) |wf| {
                 const g = wf.ghost orelse continue;
+                pen.foundation(v, g);
                 pen.liftOver(v, g);
                 defer pen.drop();
                 pen.drawFactory(v, g, arena, switch (wf.status) {
@@ -395,6 +548,7 @@ pub fn Pen(comptime Gl: type) type {
                 });
                 if (v.picked == wf.number) pen.pickedRing(v, g);
             };
+            pen.drawRails(v);
             for (v.planned) |p| if (p.ghost) |g| {
                 pen.liftOver(v, g);
                 defer pen.drop();
@@ -492,7 +646,7 @@ pub fn Pen(comptime Gl: type) type {
                 pen.gl.end();
                 for (bus.spurs) |spur| pen.box(.{ spur.node[0] - half * 0.45, -spur.node[1] - half * 0.45, 0 }, .{ spur.node[0] + half * 0.45, -spur.node[1] + half * 0.45, tall }, .{ 1, 1, 0.7 });
             }
-            if (g.line) |l| pen.drawLine(g, l, unit, half, tall);
+            if (g.line) |l| pen.drawLine(v, g, l, unit, half, tall);
             for (g.floor.outputs) |t| {
                 const edge = g.port(out_side, t) orelse continue;
                 pen.box(.{ edge.at[0] - unit * 1.5, -edge.at[1] - unit * 1.5, 0 }, .{ edge.at[0] + unit * 1.5, -edge.at[1] + unit * 1.5, unit * 10 }, .{ 1, 0.6, 0.2 });
@@ -578,26 +732,49 @@ pub fn Pen(comptime Gl: type) type {
         /// fac's transport line: the line from the place to its farthest station,
         /// a post at each station, and each node's spur to the station it joins,
         /// in its resource's color.
-        fn drawLine(pen: Self, g: view.ghost.Ghost, l: view.ghost.Line, unit: f64, half: f64, tall: f64) void {
+        fn drawLine(pen: Self, v: *view.View, g: view.ghost.Ghost, l: view.ghost.Line, unit: f64, half: f64, tall: f64) void {
             const white = [3]f32{ 0.92, 0.92, 0.85 };
-            pen.ribbon(l.from, l.end(), 1.6 * unit, 1.8, white);
+            // Drawn lifted with the factory's floor: so each height is the
+            // ground's, less the floor's.
+            const base = floorHeight(v, g);
+            const ground = v.onGround();
+            const at = struct {
+                fn z(gr: ?view.ground.Ground, p: [2]f64, b: f64) f64 {
+                    return if (gr) |x| x.at(p[0], p[1]) - b else 0;
+                }
+            }.z;
+            pen.draped(ground, l.from, l.end(), base, 1.8, 1.6 * unit, white, 1);
             // Where it would run on, past the last station, dim.
-            pen.gl.beginLines();
-            pen.color(white, 0.35);
-            pen.line(flat(l.end(), 1.8), flat(l.toward, 1.8));
-            pen.gl.end();
+            pen.draped(ground, l.end(), l.toward, base, 1.8, 0.4 * unit, white, 0.35);
             for (l.stations) |station| {
-                pen.box(.{ station.at[0] - unit * 2.5, -station.at[1] - unit * 2.5, 0 }, .{ station.at[0] + unit * 2.5, -station.at[1] + unit * 2.5, unit * 12 }, white);
+                const z0 = at(ground, station.at, base);
+                pen.box(.{ station.at[0] - unit * 2.5, -station.at[1] - unit * 2.5, z0 }, .{ station.at[0] + unit * 2.5, -station.at[1] + unit * 2.5, z0 + unit * 12 }, white);
                 for (station.joins) |join| {
                     const node = g.siteOf(join.id) orelse continue;
-                    const base = view.colorOf(join.resource.key);
-                    const rgb = [3]f32{ 0.45 + base[0] * 0.55, 0.45 + base[1] * 0.55, 0.45 + base[2] * 0.55 };
-                    pen.gl.beginLines();
-                    pen.color(rgb, 1);
-                    pen.line(flat(node, 2), flat(station.at, 2));
-                    pen.gl.end();
-                    pen.box(.{ node[0] - half * 0.45, -node[1] - half * 0.45, 0 }, .{ node[0] + half * 0.45, -node[1] + half * 0.45, tall }, .{ 1, 1, 0.7 });
+                    const color_ = view.colorOf(join.resource.key);
+                    const rgb = [3]f32{ 0.45 + color_[0] * 0.55, 0.45 + color_[1] * 0.55, 0.45 + color_[2] * 0.55 };
+                    pen.draped(ground, node, station.at, base, 2, 0.4 * unit, rgb, 1);
+                    const zn = at(ground, node, base);
+                    pen.box(.{ node[0] - half * 0.45, -node[1] - half * 0.45, zn }, .{ node[0] + half * 0.45, -node[1] + half * 0.45, zn + tall }, .{ 1, 1, 0.7 });
                 }
+            }
+        }
+
+        /// A ribbon from `a` to `b` laid over the ground, `z` up from it, in
+        /// pieces about a foundation long, each height less `base`.
+        fn draped(pen: Self, ground: ?view.ground.Ground, a: [2]f64, b: [2]f64, base: f64, z: f64, half: f64, rgb: [3]f32, scale: f32) void {
+            const len = @sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]));
+            const pieces: usize = @intFromFloat(@min(400, @max(1, @ceil(len / 8))));
+            const tint = scaled(rgb, scale);
+            var prev = a;
+            var prev_z = if (ground) |gr| gr.at(a[0], a[1]) - base else 0;
+            for (1..pieces + 1) |k| {
+                const t = @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(pieces));
+                const p: [2]f64 = .{ a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t };
+                const pz = if (ground) |gr| gr.at(p[0], p[1]) - base else 0;
+                pen.slope(prev, prev_z + z, p, pz + z, half, tint);
+                prev = p;
+                prev_z = pz;
             }
         }
 
@@ -860,6 +1037,25 @@ fn sideShade(out: [2]f64) f32 {
 /// south: the floor's own frame.
 fn cellCenter(at: view.floor_scene.Cell, cell: f64) [2]f64 {
     return .{ (@as(f64, @floatFromInt(at.x)) + 0.5) * cell, (@as(f64, @floatFromInt(at.y)) + 0.5) * cell };
+}
+
+/// The height a factory's floor stands at on the map: projected onto the
+/// ground as a block of foundations (`network.floorTop`), or 0 with none.
+fn floorHeight(v: *view.View, g: view.ghost.Ghost) f64 {
+    const plates = v.onGround() orelse return 0;
+    return @floatFromInt(view.network.floorTop(.{ .plates = plates }, g.corners()).top);
+}
+
+const rail = view.rail;
+
+/// A foundation's corners in map meters (y south): its north-west one,
+/// and its south-east one.
+fn cellLo(c: rail.Cell) [2]f64 {
+    return .{ @as(f64, @floatFromInt(c.x)) * rail.cell_m, @as(f64, @floatFromInt(c.y)) * rail.cell_m };
+}
+
+fn cellHi(c: rail.Cell) [2]f64 {
+    return .{ @as(f64, @floatFromInt(c.x + 1)) * rail.cell_m, @as(f64, @floatFromInt(c.y + 1)) * rail.cell_m };
 }
 
 pub fn f(x: f64) f32 {

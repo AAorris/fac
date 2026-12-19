@@ -523,8 +523,9 @@ Backspace, or the Back button) returns to the map, framed on it.
 `floors <placer>` lays the world's floors out with `fac world --pack`;
 the Floors button switches between spine and columns. In the window the
 map stands on the ground: a terrain cut from a heightmap of the whole map
-into flat plates (`src/view/ground.zig`, `view/terrain/`), each factory on
-the highest ground under its box; `terrain off` (G) shows the flat map. The
+into flat plates (`src/view/ground.zig`, `view/terrain/`), each factory's
+floor on a block of foundations 1 m over the lowest ground under its box
+(see Train-ready lines); `terrain off` (G) shows the flat map. The
 terrain lines up with the map when bauxite stands high and a uranium node
 stands on the highest ground; `cd view && zig build test` checks that, and
 that the nodes on land stand near the ground's height there.
@@ -543,6 +544,28 @@ Play it: with a state that has a factory or two, `cd view && zig build run
 comes back. `zig build shots` takes `scripts/scene.txt`'s pictures.
 
 Cases: `map-enter`
+
+## Train-ready lines between factories
+
+On the map, fac-view lays the world's lines over the ground so they can
+become rails without moving (`src/view/rail.zig`, `src/view/network.zig`).
+Each factory's floor stands on a block of foundations 1 m over the lowest
+ground under it. Beside its input side stands a station: a platform row of
+6 foundations (the station, a freight platform in, one out) and, one row
+out, a bypass track 10 foundations long. A line runs from each factory's
+station to the next by number, past the stations between on their bypass.
+It keeps to the 8 m foundation grid: 90 degree turns only, each a 28 m
+curve on a block of 4 x 4 foundations; straights cut into segments of 16 m
+to 96 m; climbs on 1 m ramps (12.5%, yellow) and 2 m ones (25%) only where
+the ground leaves no room; turns and stations level; never cutting the
+ground. `dump` lists each leg (`world.lines`: length, turns, segments,
+ramps, and any rule it breaks) and each floor's `floor_top_m`.
+
+Play it: with a state of two or three factories, `cd view && zig build run
+-- map`; `zig build shots` takes `scripts/rails.txt`'s pictures.
+
+No golden case: `zig build test` holds every leg it lays to these rules
+(`rail.check`), on flat ground, plates, and random stations.
 
 ## The view: the map and a floor in 3D
 
