@@ -214,7 +214,13 @@ pub const Session = struct {
             .select => |which| try s.select(arena, c, which, out),
             .drop => try s.drop(arena, c, out),
             .save_design => |path| try s.saveDesign(arena, c, path, out),
-            .click => |p| switch (s.view.scene) {
+            // A click on one of the window's buttons runs its command,
+            // which the recording keeps.
+            .click => |p| if (try s.view.buttonAt(arena, p.x, p.y)) |b| {
+                const effect = try s.applyNow(arena, b.command, out);
+                try s.recordLine(b.command);
+                return effect;
+            } else switch (s.view.scene) {
                 .map => {
                     const point = s.view.pickMap(p.x, p.y) orelse {
                         try s.say(out, c, false, s.view.message);
@@ -233,10 +239,14 @@ pub const Session = struct {
                         try s.recordLine(meant);
                         return .none;
                     }
-                    // With none selected, a factory of the world says what
-                    // it is.
+                    // With none selected, a factory of the world is picked:
+                    // it says what it is, and Enter goes inside.
                     if (s.selected == null) if (s.view.world) |w| if (w.at(meters)) |k| {
-                        try s.say(out, c, true, try s.factoryText(arena, w.factories[k]));
+                        const meant: Command = .{ .factory = w.factories[k].number };
+                        try s.recordCamera();
+                        _ = try s.view.apply(meant, out);
+                        try s.say(out, c, true, s.view.message);
+                        try s.recordLine(meant);
                         return .none;
                     };
                     // What a click means, as a line: the recording keeps it. In
@@ -290,6 +300,22 @@ pub const Session = struct {
                 try s.say(out, c, s.view.scene == .map or s.view.laidFloor() != null, try s.sceneText(arena));
             },
             .commit => try s.commit(arena, c, out),
+            .factory => |n| {
+                _ = try s.view.apply(c, out);
+                try s.say(out, c, s.view.picked == n, s.view.message);
+            },
+            .enter => {
+                _ = try s.view.apply(c, out);
+                try s.say(out, c, s.view.inside != null, s.view.message);
+            },
+            .leave => {
+                _ = try s.view.apply(c, out);
+                try s.say(out, c, s.view.scene == .map, s.view.message);
+            },
+            .floors => {
+                _ = try s.view.apply(c, out);
+                try s.say(out, c, s.view.world_note.len == 0, s.view.message);
+            },
             .scout => |area| try s.scout(arena, c, area, out),
             .pick => |rank| try s.pick(arena, c, rank, out),
             .show => try s.say(out, c, true, try s.showText(arena)),
@@ -1093,6 +1119,10 @@ const no_window = "no window here, so no shot: open the session with --ui to wri
 pub const help_text =
     \\A session takes one command a line; the window's mouse and keys send the same.
     \\The world: every factory in your state, built (solid) or committed (outlined), as 'fac world' lays it out.
+    \\  factory <n>               pick factory n and fly to it; a click on its box or its chip along the bottom
+    \\  enter [<n>]               go inside the picked factory, or n: its floor; Enter, a double-click, or the Enter button
+    \\  leave                     back to the map from inside a factory; Esc, Backspace, or the Back button
+    \\  floors columns|spine|anneal|spring   how the world's floors are laid out ('fac world --pack'); the Floors button
     \\Planned factories, each a design; decisions go to the selected one:
     \\  plan <item> <rate> ...    start one at the map's origin, and select it; 'goal' with none selected does too
     \\  select <n> | next | none  pick one, by its number; a click on its box; Tab next, Shift-Tab none

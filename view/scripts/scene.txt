@@ -1,0 +1,48 @@
+# The assembled scene: the world's factories on the map, each one's floor
+# up close, picked by its chip or a click and gone into with the Enter
+# button, and back out to the map. The floors are laid on a bus spine
+# (`floors spine`), crossing belts lifted a level.
+size 1280 720
+scene map
+origin -90,458 / -152,279
+radius 150
+save
+plan concrete 15
+commit
+origin -58,996 / -224,575
+plan rip 5
+toward best
+commit
+origin -64,963 / -201,169
+plan 'iron plate' 30
+commit
+select none
+floors spine
+camera top
+camera look -72,000 / -190,000
+camera dist 1800
+settle
+shot shots/scene-map.png
+# The chip picks factory 2 and flies to it: its floor shows, ringed.
+factory 2
+settle
+shot shots/scene-picked.png
+# The Enter button, bottom left, goes inside.
+click 60 660
+settle
+shot shots/scene-inside.png
+camera iso
+settle
+shot shots/scene-inside-iso.png
+dump
+# Back out to the map, framed on the factory.
+leave
+settle
+shot shots/scene-left.png
+# The same factory's floor in columns, to set beside the spine.
+floors columns
+enter 2
+camera iso
+settle
+shot shots/scene-inside-columns.png
+quit

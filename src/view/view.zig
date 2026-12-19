@@ -117,6 +117,14 @@ pub const View = struct {
     /// The number of the planned factory `factory` shows, when a session
     /// has one selected.
     selected_planned: ?usize = null,
+    /// The number of the world's factory picked on the map, by a click on
+    /// its box, its chip, or `factory <n>`: `enter` goes into it.
+    picked: ?u32 = null,
+    /// The number of the world's factory whose floor the floor scene
+    /// shows, after `enter`; null for a floor laid out by `scene floor`.
+    inside: ?u32 = null,
+    /// How fac lays the world's floors out (`fac world --pack`).
+    floors: command.Placer = .columns,
 
     /// A planned factory not selected, as the map shows it.
     pub const Planned = struct {
@@ -229,7 +237,7 @@ pub const View = struct {
         var next: std.heap.ArenaAllocator = .init(v.gpa);
         errdefer next.deinit();
         const a = next.allocator();
-        const result = try v.runFac(a, &.{"world"});
+        const result = if (v.floors == .columns) try v.runFac(a, &.{"world"}) else try v.runFac(a, &.{ "world", "--pack", @tagName(v.floors) });
         var world: ?world_scene.World = null;
         var note: []const u8 = "";
         if (world_scene.decode(a, v.data, result.code, result.stdout, result.stderr)) |answer| switch (answer) {
@@ -242,6 +250,212 @@ pub const View = struct {
         swap(&v.world_arena, next);
         v.world = world;
         v.world_note = note;
+        // The floor of a factory gone into lived in the world just read
+        // anew: it points at the new one's, or, with the factory gone,
+        // the map comes back.
+        if (v.inside) |n| {
+            if (v.worldFloor(n)) |laid| {
+                if (v.floor) |*f| f.answer = .{ .floor = laid };
+            } else {
+                v.inside = null;
+                v.floor = null;
+                v.selected = null;
+                v.scene = .map;
+                v.message = "the factory gone into is no longer in the world: back on the map";
+            }
+        }
+        if (v.picked) |n| if (v.worldFactory(n) == null) {
+            v.picked = null;
+        };
+    }
+
+    /// `factory`, `enter`, `leave` and `floors`: the world's factories,
+    /// picked, gone into, left, and how fac lays their floors out.
+    pub fn worldCommand(v: *View, c: Command) anyerror!void {
+        switch (c) {
+            .factory => |n| try v.pickFactory(n),
+            .enter => |n| try v.enter(n),
+            .leave => try v.leave(),
+            .floors => |placer| {
+                v.floors = placer;
+                try v.loadWorld();
+                v.message = if (v.world_note.len > 0) v.world_note else try v.keep(try std.fmt.allocPrint(v.scene_arena.allocator(), "the world's floors laid out {s}", .{switch (placer) {
+                    .columns => "in columns",
+                    .spine => "on a bus spine, crossing belts lifted",
+                    .anneal => "packed by annealing",
+                    .spring => "pulled together by springs",
+                }}));
+            },
+            else => unreachable,
+        }
+    }
+
+    /// The number of the world's factory whose box holds a map point.
+    pub fn factoryAt(v: View, point: map_point.MapPoint) ?u32 {
+        const w = v.world orelse return null;
+        const k = w.at(.{ @as(f64, @floatFromInt(point.x)) / 100, @as(f64, @floatFromInt(point.y)) / 100 }) orelse return null;
+        return w.factories[k].number;
+    }
+
+    /// The world's factory numbered `n`, when the world has one.
+    pub fn worldFactory(v: View, n: u32) ?world_scene.Factory {
+        const w = v.world orelse return null;
+        for (w.factories) |wf| if (wf.number == n) return wf;
+        return null;
+    }
+
+    /// The floor fac laid out for the world's factory `n`, when it has one.
+    pub fn worldFloor(v: View, n: u32) ?floor_scene.Floor {
+        const wf = v.worldFactory(n) orelse return null;
+        const g = wf.ghost orelse return null;
+        return g.floor;
+    }
+
+    /// A factory of the world in words, as a click on it says.
+    pub fn factoryText(arena: Allocator, f: world_scene.Factory) Allocator.Error![]const u8 {
+        return arena.print("factory {d}, {s}: {s}{s}", .{
+            f.number,
+            statusWord(f.status),
+            f.goals,
+            if (f.place) |p| try arena.print(" at {f}", .{map_point.MapPoint{ .x = @intFromFloat(@round(p[0] * 100)), .y = @intFromFloat(@round(p[1] * 100)) }}) else " (no place)",
+        });
+    }
+
+    /// Picks the world's factory `n` and flies to it, close enough that the
+    /// map draws its floor. Says what it is, and how to go in.
+    pub fn pickFactory(v: *View, n: u32) !void {
+        const wf = v.worldFactory(n) orelse {
+            v.message = try v.keep(try std.fmt.allocPrint(v.scene_arena.allocator(), "no factory {d} in the world", .{n}));
+            return;
+        };
+        if (v.scene == .floor) try v.layOut(.map, &.{});
+        v.picked = n;
+        if (wf.ghost) |g| {
+            const half = @max(g.widthM(), g.heightM()) * 0.9;
+            v.frameArea(.{ .x = @intFromFloat(@round(g.center[0] * 100)), .y = @intFromFloat(@round(g.center[1] * 100)) }, @max(half, 40));
+            v.camera.goal.pitch = 55;
+            v.camera.goal.yaw = 20;
+        }
+        const a = v.scene_arena.allocator();
+        v.message = try v.keep(try std.fmt.allocPrint(a, "{s}; Enter (or double-click it) goes inside", .{try factoryText(a, wf)}));
+    }
+
+    /// Goes into the world's factory `number`, or the one picked: the
+    /// floor scene shows the floor fac laid out for it, framed.
+    pub fn enter(v: *View, number: ?u32) !void {
+        const n = number orelse v.picked orelse {
+            v.message = "no factory picked: click one on the map or its chip, or type 'enter <number>'";
+            return;
+        };
+        const wf = v.worldFactory(n) orelse {
+            v.message = try v.keep(try std.fmt.allocPrint(v.scene_arena.allocator(), "no factory {d} in the world", .{n}));
+            return;
+        };
+        const laid = v.worldFloor(n) orelse {
+            v.message = try v.keep(try std.fmt.allocPrint(v.scene_arena.allocator(), "factory {d} has no floor to go into: it has no place, or fac laid none out", .{n}));
+            return;
+        };
+        try v.layOut(.floor, &.{});
+        const a = v.scene_arena.allocator();
+        v.floor = .{ .args = try a.dupe([]const u8, &.{ "world", try std.fmt.allocPrint(a, "{d}", .{n}) }), .answer = .{ .floor = laid } };
+        v.inside = n;
+        v.picked = n;
+        v.fit();
+        v.message = try v.keep(try std.fmt.allocPrint(a, "inside {s}; Back (or Esc) leaves for the map", .{try factoryText(a, wf)}));
+    }
+
+    /// Leaves a factory's floor for the map, framed on the factory, which
+    /// stays picked.
+    pub fn leave(v: *View) !void {
+        if (v.scene == .map) {
+            v.message = "already on the map";
+            return;
+        }
+        const was = v.inside;
+        try v.layOut(.map, &.{});
+        if (was) |n| {
+            try v.pickFactory(n);
+        } else v.fit();
+    }
+
+    /// A button the window draws, in pixels from the top left: a click in
+    /// it runs `command`, as typing it would.
+    pub const Button = struct {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        label: []const u8,
+        command: Command,
+        /// The one to press: drawn in the accent.
+        primary: bool = false,
+    };
+
+    pub const button_h = 24;
+    const button_pad = 10;
+    const button_gap = 8;
+    /// Factory chips the map lists at most; the rest are a click away.
+    const max_chips = 8;
+
+    /// The buttons the window shows now. On the map: a chip for each
+    /// factory of the world along the bottom, which picks it, and with one
+    /// picked, a button to go inside. On a factory's floor: back to the map.
+    pub fn buttons(v: *View, arena: Allocator) Allocator.Error![]const Button {
+        var out: std.ArrayList(Button) = .empty;
+        const w: f64 = @floatFromInt(v.width);
+        const h: f64 = @floatFromInt(v.height);
+        switch (v.scene) {
+            .floor => if (v.inside) |n| {
+                const label = try std.fmt.allocPrint(arena, "< Back to the map (factory {d})", .{n});
+                const bw = textW(label) + button_pad * 2;
+                try out.append(arena, .{ .x = w - bw - 12, .y = 12, .w = bw, .h = button_h, .label = label, .command = .leave, .primary = true });
+            },
+            .map => {
+                const world = v.world orelse return out.items;
+                var right = w - 12;
+                if (world.factories.len > 0) {
+                    const next: command.Placer = if (v.floors == .spine) .columns else .spine;
+                    const label = try std.fmt.allocPrint(arena, "Floors: {t} (switch to {t})", .{ v.floors, next });
+                    const bw = textW(label) + button_pad * 2;
+                    try out.append(arena, .{ .x = w - bw - 12, .y = h - button_h - 12, .w = bw, .h = button_h, .label = label, .command = .{ .floors = next } });
+                    right = w - bw - 24;
+                }
+                var x: f64 = 12;
+                const y = h - button_h - 12;
+                var shown: usize = 0;
+                for (world.factories) |wf| {
+                    if (wf.ghost == null) continue;
+                    if (shown == max_chips) break;
+                    shown += 1;
+                    const goals = if (wf.goals.len > 26) try std.fmt.allocPrint(arena, "{s}...", .{wf.goals[0..24]}) else wf.goals;
+                    const label = try std.fmt.allocPrint(arena, "{d} {s}", .{ wf.number, goals });
+                    const bw = textW(label) + button_pad * 2;
+                    if (x + bw > right) break;
+                    try out.append(arena, .{ .x = x, .y = y, .w = bw, .h = button_h, .label = label, .command = .{ .factory = wf.number }, .primary = v.picked == wf.number });
+                    x += bw + button_gap;
+                }
+                if (v.picked) |n| if (v.worldFactory(n)) |wf| if (wf.ghost != null) {
+                    const label = try std.fmt.allocPrint(arena, "Enter factory {d} >", .{n});
+                    const bw = textW(label) + button_pad * 2;
+                    try out.append(arena, .{ .x = 12, .y = y - button_h - button_gap, .w = bw, .h = button_h, .label = label, .command = .{ .enter = n }, .primary = true });
+                };
+            },
+        }
+        return out.items;
+    }
+
+    /// The button under a pixel, when one is there.
+    pub fn buttonAt(v: *View, arena: Allocator, px: f64, py: f64) Allocator.Error!?Button {
+        for (try v.buttons(arena)) |b| {
+            if (px >= b.x and py >= b.y and px < b.x + b.w and py < b.y + b.h) return b;
+        }
+        return null;
+    }
+
+    /// How wide a button's label draws: the font is 8 pixels a sign.
+    fn textW(text: []const u8) f64 {
+        const n = std.unicode.utf8CountCodepoints(text) catch text.len;
+        return @as(f64, @floatFromInt(n)) * 8;
     }
 
     /// Puts `next` in `arena`'s place and frees what `arena` held. What the
@@ -362,6 +576,7 @@ pub const View = struct {
                 try out.flush();
             },
             .quit => return .quit,
+            .factory, .enter, .leave, .floors => try v.worldCommand(c),
             .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
@@ -406,6 +621,7 @@ pub const View = struct {
         v.message = message;
         v.floor = floor;
         v.selected = null;
+        v.inside = null;
         v.scene = kind;
     }
 
@@ -571,9 +787,17 @@ pub const View = struct {
     /// the ground at the camera's height; on a floor, it selects what is
     /// there.
     fn click(v: *View, px: f64, py: f64) !void {
+        var scratch: std.heap.ArenaAllocator = .init(v.gpa);
+        defer scratch.deinit();
+        if (try v.buttonAt(scratch.allocator(), px, py)) |b| switch (b.command) {
+            .factory, .enter, .leave, .floors => return v.worldCommand(b.command),
+            else => {},
+        };
         switch (v.scene) {
             .map => {
                 const point = v.pickMap(px, py) orelse return;
+                // A factory of the world under the click is picked.
+                if (v.factoryAt(point)) |n| return v.pickFactory(n);
                 v.setOrigin(point);
                 v.message = "";
             },
@@ -757,6 +981,8 @@ pub const View = struct {
             .radius_m = @as(f64, @floatFromInt(v.radius_cm)) / 100,
             .in_reach = reach.items,
             .floor = floor_dump,
+            .picked = v.picked,
+            .inside = v.inside,
             .factory = try v.factoryDump(a),
             .selected = v.selected_planned,
             .planned = try v.plannedDump(a),

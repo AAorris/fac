@@ -62,6 +62,10 @@ const App = struct {
     moved: bool = false,
     /// Where the mouse last was, in pixels: R faces the factory at it.
     mouse: [2]f32 = .{ 0, 0 },
+    /// The last left click, and the frame it came in: a second one soon
+    /// after and near it is a double-click.
+    last_click: [2]f32 = .{ 0, 0 },
+    last_click_frame: u64 = 0,
     /// A shot asked for by key or stdin, taken after the next frame draws.
     pending_shot: ?[]const u8 = null,
     pending_shot_buffer: [256]u8 = undefined,
@@ -84,6 +88,10 @@ const App = struct {
     /// typed lines after it.
     bg_typed: bool = false,
 };
+
+/// A second click this many frames after the first, or sooner, is a
+/// double-click.
+const double_click_frames = 24;
 
 /// How often a session looks at the state log and design file.
 const poll_seconds = 0.5;
@@ -650,9 +658,23 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
         drawLabel(arena, v.scene, label, p, w);
     }
 
+    drawButtons(v, arena);
+
     c.sgl_draw();
     c.sdtx_context_draw(c.sdtx_default_context());
     c.sdtx_context_draw(app.big_text);
+}
+
+/// The view's buttons: a dark plate, an edge in the accent for the one to
+/// press, lighter under the mouse, and the label inside.
+fn drawButtons(v: *view.View, arena: std.mem.Allocator) void {
+    const list = v.buttons(arena) catch return;
+    for (list) |b| {
+        const hover = app.mouse[0] >= b.x and app.mouse[1] >= b.y and app.mouse[0] < b.x + b.w and app.mouse[1] < b.y + b.h;
+        pixelRect(b.x, b.y, b.w, b.h, if (b.primary) palette.accent_fill else palette.background, if (hover) 1 else 0.88, true);
+        pixelRect(b.x, b.y, b.w, b.h, if (b.primary) palette.accent else if (hover) palette.body else palette.chip_edge, 1, false);
+        textAt(arena, b.label, b.x + 10, b.y + (b.h - 8) / 2, 1, if (b.primary) palette.accent else if (hover) palette.text else palette.body);
+    }
 }
 
 /// One label at pixel `p`: on the floor a block's letter in the accent and
@@ -776,7 +798,21 @@ fn handle(e: c.sapp_event) !void {
         c.SAPP_EVENTTYPE_MOUSE_UP => blk: {
             const was = app.button;
             app.button = null;
-            if (was == c.SAPP_MOUSEBUTTON_LEFT and !app.moved) break :blk .{ .click = .{ .x = e.mouse_x, .y = e.mouse_y, .place = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0 } };
+            if (was == c.SAPP_MOUSEBUTTON_LEFT and !app.moved) {
+                // A second click on the map, soon and near the first, on
+                // the factory the first picked, goes inside it.
+                const again = v.frames -| app.last_click_frame <= double_click_frames and
+                    @abs(e.mouse_x - app.last_click[0]) + @abs(e.mouse_y - app.last_click[1]) < 8;
+                app.last_click_frame = v.frames;
+                app.last_click = .{ e.mouse_x, e.mouse_y };
+                if (again and v.scene == .map and v.picked != null and (try v.buttonAt(arena, e.mouse_x, e.mouse_y)) == null) {
+                    if (v.pickMap(e.mouse_x, e.mouse_y)) |point| if (v.factoryAt(point) == v.picked) {
+                        app.last_click_frame = 0;
+                        break :blk .{ .enter = v.picked };
+                    };
+                }
+                break :blk .{ .click = .{ .x = e.mouse_x, .y = e.mouse_y, .place = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0 } };
+            }
             break :blk null;
         },
         c.SAPP_EVENTTYPE_MOUSE_SCROLL => .{ .scroll = e.scroll_y },
@@ -791,7 +827,12 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_T => .camera_top,
             c.SAPP_KEYCODE_V => if (v.camera.goal.ortho) .camera_persp else .camera_iso,
             c.SAPP_KEYCODE_F12 => .{ .shot = try arena.print("fac-view-{d}.png", .{v.frames}) },
-            c.SAPP_KEYCODE_ESCAPE => .quit,
+            // Inside a factory, Esc and Backspace go back to the map;
+            // on the map Esc closes the window.
+            c.SAPP_KEYCODE_ESCAPE => if (v.inside != null) .leave else .quit,
+            c.SAPP_KEYCODE_BACKSPACE => if (v.inside != null) .leave else null,
+            // Enter goes inside the picked factory.
+            c.SAPP_KEYCODE_ENTER, c.SAPP_KEYCODE_KP_ENTER => if (v.scene == .map and v.picked != null) .{ .enter = null } else null,
             // The planned factories: Tab selects the next, Shift-Tab none,
             // Delete drops the selected one.
             c.SAPP_KEYCODE_TAB => .{ .select = if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .none else .next },

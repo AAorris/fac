@@ -36,6 +36,8 @@ pub const palette = struct {
     pub const top_edge = rgb(0x5A636F);
     pub const side_edge = rgb(0x4A525E);
     pub const accent = rgb(0xE5B567);
+    /// Behind a button to press: the accent, dark.
+    pub const accent_fill = rgb(0x2B2416);
     pub const text = rgb(0xE5E8EC);
     pub const body = rgb(0xC9CED6);
     pub const detail = rgb(0x9AA1AB);
@@ -307,8 +309,31 @@ pub fn Pen(comptime Gl: type) type {
                     .part_built => .part_built,
                     .committed => .committed,
                 });
+                if (v.picked == wf.number) pen.pickedRing(v, g);
             };
             for (v.planned) |p| if (p.ghost) |g| pen.drawFactory(v, g, arena, .planned);
+        }
+
+        /// The picked factory: a band in the accent around its box, a little
+        /// out from it, and corner posts, so it reads from near or far.
+        fn pickedRing(pen: Self, v: *view.View, g: view.ghost.Ghost) void {
+            const unit = @max(1, v.camera.now.distance / 600);
+            const out = 3 * unit;
+            const cs = g.corners();
+            var mid: [2]f64 = .{ 0, 0 };
+            for (cs) |p| {
+                mid[0] += p[0] / 4;
+                mid[1] += p[1] / 4;
+            }
+            var grown: [4][2]f64 = undefined;
+            for (cs, 0..) |p, k| {
+                const dx = p[0] - mid[0];
+                const dy = p[1] - mid[1];
+                const len = @max(@sqrt(dx * dx + dy * dy), 1e-6);
+                grown[k] = .{ p[0] + dx / len * out, p[1] + dy / len * out };
+            }
+            for (0..4) |k| pen.ribbon(grown[k], grown[(k + 1) % 4], 1.4 * unit, 1.0, palette.accent);
+            for (grown) |p| pen.box(.{ p[0] - unit * 1.5, -p[1] - unit * 1.5, 0 }, .{ p[0] + unit * 1.5, -p[1] + unit * 1.5, unit * 12 }, palette.accent);
         }
 
         /// A slab over a turned box: its top at `height`, and its four sides.
