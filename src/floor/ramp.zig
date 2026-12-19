@@ -6,9 +6,10 @@
 //! and comes down on another, each `ramp_cells` long and straight: the
 //! game lets a belt climb at up to 35 degrees but not climb and turn at
 //! once (satisfactory.wiki.gg, Conveyor Belts), so every turn is level
-//! and every ramp a straight run. A level is `level_cm` up, clear of a
-//! 1 m belt under it with room to walk; over `ramp_cells` of 2 m that is
-//! 4 m up over 10 m, about 22 degrees, well inside the game's limit. A
+//! and every ramp a straight run. A level is `level_cm` up: a belt is 1 m
+//! tall, so that just clears the belt under it, with no more climb than
+//! that. Over `ramp_cells` of 2 m it is 2 m up over 10 m, about 11
+//! degrees, a third of the game's limit. A
 //! ramp also keeps `corner_cells` of level belt from any turn, so no belt
 //! climbs straight out of a corner; where a crossing leaves no room but at
 //! a corner, the belt rises there on a lift that turns with it.
@@ -40,7 +41,7 @@ pub const ramp_cells = 5;
 /// before a turn: 4 m, so no belt climbs straight out of a corner.
 pub const corner_cells = 2;
 /// How high a level is.
-pub const level_cm = 400;
+pub const level_cm = 200;
 /// A cell, as `floor_plan.cell_cm` sets it.
 pub const cell_cm = 200;
 

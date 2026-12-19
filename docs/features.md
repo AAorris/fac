@@ -798,8 +798,9 @@ and each slot as tall as the tallest block in it, so they line up both
 ways: a column's blocks share their west side, a slot's their top. A belt
 to the next column crosses straight over; the rest drop to the spine, run
 along a lane, and rise to what they feed. Where two belts cross, the one
-across the flow ramps a level up over the other and back down: 4 m up
-over 10 m, about 22 degrees, well inside the game's 35, every ramp
+across the flow ramps a level up over the other and back down: 2 m up,
+just clear of the 1 m belt under it, over 10 m, about 11 degrees, a third
+of the game's 35, every ramp
 straight and every turn level, since a belt in the game cannot climb and
 turn at once, and every ramp 4 m clear of a corner. Blocks stand as near
 what feeds them as they go, so a chain stays together: Steel Pipe beside
@@ -814,7 +815,7 @@ $ fac layout floor rip 5 --pack spine
 ...
 Takes 128 m west to east by 48 m north to south, on 96 foundations.
 Belts: 7, 2 crossings, 0 loops.
-Every crossing goes a level up over the other belt: 4 ramps, each 4 m up over 10 m.
+Every crossing goes a level up over the other belt: 4 ramps, each 2 m up over 10 m.
 Score: 1304 cells, lower is better: 107 of belt, 1181 empty, and 16 turns at a cell each. Blocks stand on one grid either side of a bus spine, each as near the input side as it goes.
 ...
   ................................................................
