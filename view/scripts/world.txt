@@ -1,0 +1,33 @@
+# Check 6: the world in one window. Two factories committed from the
+# session stand in the world (outlined: committed, not built); two more
+# stay planned, the one not selected a violet outline, the selected one
+# the dark tile.
+size 1280 720
+scene map
+origin -90,458 / -152,279
+radius 150
+save
+plan concrete 15
+commit
+origin -58,996 / -224,575
+plan rip 5
+toward best
+commit
+origin -64,963 / -201,169
+plan 'iron ingot' 15
+select none
+origin -52,877 / -201,762
+plan 'iron plate' 10
+camera top
+camera look -72,000 / -190,000
+camera dist 1500
+settle
+shot shots/world.png
+dump
+camera look -60,000 / -210,000
+camera dist 450
+camera orbit 20 50
+settle
+shot shots/world-near.png
+show
+quit

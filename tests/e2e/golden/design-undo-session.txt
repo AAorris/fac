@@ -26,10 +26,11 @@ undid in north: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 > undo
 nothing of this session's to undo: an earlier decision comes out of rip.design when you remove its line
 > show
-design rip.design: rip 5; pass iron ore
+planned factory 1 (in rip.design): rip 5; pass iron ore
 2 decisions in effect, 4 in the file
 floor: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 state: origin none, radius 300 m
+world: no factories yet
 --- stderr
 --- file rip.design
 goal rip 5

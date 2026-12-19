@@ -87,6 +87,7 @@
     .{ .name = "error-layout-bad-floors", .args = .{ "layout", "row", "constructor", "2", "--floors", "two" } },
     .{ .name = "error-layout-aisle-on-row", .args = .{ "layout", "row", "constructor", "2", "--aisle", "4" } },
     .{ .name = "layout-floor", .args = .{ "layout", "floor", "reinforced iron plate", "5" } },
+    .{ .name = "layout-floor-min-platform", .args = .{ "layout", "floor", "iron ingot", "30" } },
     .{ .name = "layout-floor-json", .args = .{ "layout", "floor", "iron plate", "30", "--json" } },
     .{ .name = "layout-floor-loop", .args = .{ "layout", "floor", "aluminum scrap", "1" } },
     .{ .name = "layout-floor-sides", .args = .{ "layout", "floor", "plastic", "20", "--in", "north", "--out", "north" } },
@@ -121,6 +122,10 @@
     .{ .name = "state-commit-toward", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" } },
     .{ .name = "state-built-toward", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" } }, .args = .{ "state", "built", "rip", "5", "--toward", "best" } },
     .{ .name = "state-built-toward-none", .setup = .{.{ "state", "power", "60" }}, .args = .{ "state", "built", "rip", "5", "--toward", "best" } },
+    .{ .name = "world", .setup = .{ .{ "state", "power", "100" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" }, .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" }, .{ "state", "built" }, .{ "state", "belt", "3" }, .{ "state", "origin", "-58,996 / -224,575" }, .{ "state", "commit", "iron ingot", "30" } }, .args = .{"world"} },
+    .{ .name = "world-json", .setup = .{ .{ "state", "power", "100" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" }, .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" }, .{ "state", "built" }, .{ "state", "belt", "3" }, .{ "state", "origin", "-58,996 / -224,575" }, .{ "state", "commit", "iron ingot", "30" } }, .args = .{ "world", "--json" } },
+    .{ .name = "world-empty", .args = .{"world"} },
+    .{ .name = "error-world-args", .args = .{ "world", "rip" } },
     .{ .name = "state-places-toward", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" }, .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" } }, .args = .{ "plan", "rip", "5" } },
     .{ .name = "state-places-toward-show-json", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" }, .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" }, .{ "state", "built" } }, .args = .{ "state", "show", "--json" } },
     .{ .name = "error-plan-toward-bad", .args = .{ "plan", "rip", "1", "--toward", "up here" } },
@@ -441,6 +446,7 @@
 
     // Sessions: fac map and fac design take one command a line, from a
     // script here (a person types them, and fac-view's window sends them).
+    .{ .name = "map-world", .setup = .{ .{ "state", "power", "100" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" }, .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" }, .{ "state", "built" } }, .files = .{.{ .name = "w.txt", .data = "show\nplan rotor 4\nselect none\norigin -58,996 / -224,575\nplan 'iron ingot' 30\nselect 1\nselect next\nselect 3\nsave ingot.design\nselect none\ncommit\nselect 1\ndrop\nshow\nselect 1\ncommit\nshow\n" }}, .args = .{ "map", "--script", "w.txt" } },
     .{ .name = "map-script", .files = .{.{ .name = "m.txt", .data = "origin -60,000 / -212,000\nradius 400\nsave\nshow\ngoal rip 5\n" }}, .args = .{ "map", "--script", "m.txt" } },
     .{ .name = "map-script-json", .files = .{.{ .name = "m.txt", .data = "origin -60,000 / -212,000\nsave\n" }}, .args = .{ "map", "--script", "m.txt", "--json" } },
     .{ .name = "map-script-bad-line", .files = .{.{ .name = "m.txt", .data = "radius 400\nfly away\nsave\n" }}, .args = .{ "map", "--script", "m.txt" } },

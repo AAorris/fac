@@ -25,10 +25,11 @@ logged turn 180: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > turn 45
 logged turn 45: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > show
-design rip.design: rip 5; place -60,000 / -212,000; turn 45
+planned factory 1 (in rip.design): rip 5; place -60,000 / -212,000; turn 45
 5 decisions in effect, 5 in the file
 floor: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 state: origin none, radius 300 m
+world: no factories yet
 map: 5 nodes in reach within 300 m
 --- stderr
 s.txt line 8: that does not read: 'turn 360'

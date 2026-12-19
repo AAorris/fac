@@ -51,14 +51,14 @@ exit: 0
   "items_per_minute_fraction": "16",
   "fluid_per_minute": 0,
   "fluid_per_minute_fraction": "0",
-  "score": 518,
+  "score": 598,
   "machines": 8,
   "kept": {
     "items_per_minute": 24,
     "items_per_minute_fraction": "24",
     "fluid_per_minute": 0,
     "fluid_per_minute_fraction": "0",
-    "score": 612,
+    "score": 656,
     "machines": 8
   },
   "one_floor": {
@@ -1121,8 +1121,8 @@ exit: 0
         "out": "east",
         "cell_m": 2,
         "width": 20,
-        "height": 4,
-        "foundations": 5,
+        "height": 8,
+        "foundations": 10,
         "blocks": [
           {
             "label": "A",
@@ -1141,7 +1141,7 @@ exit: 0
             "clock_percent_fraction": "160/3",
             "at": {
               "x": 2,
-              "y": 0,
+              "y": 2,
               "width": 7,
               "height": 4
             },
@@ -1181,8 +1181,8 @@ exit: 0
               {
                 "x_m": 11,
                 "x_m_fraction": "11",
-                "y_m": 4,
-                "y_m_fraction": "4",
+                "y_m": 8,
+                "y_m_fraction": "8",
                 "yaw_degrees": 270
               }
             ]
@@ -1204,7 +1204,7 @@ exit: 0
             "clock_percent_fraction": "80/3",
             "at": {
               "x": 11,
-              "y": 0,
+              "y": 2,
               "width": 7,
               "height": 4
             },
@@ -1244,8 +1244,8 @@ exit: 0
               {
                 "x_m": 29,
                 "x_m_fraction": "29",
-                "y_m": 4,
-                "y_m_fraction": "4",
+                "y_m": 8,
+                "y_m_fraction": "8",
                 "yaw_degrees": 270
               }
             ]
@@ -1262,7 +1262,7 @@ exit: 0
             "per_minute_fraction": "8",
             "at": {
               "x": 0,
-              "y": 0
+              "y": 2
             },
             "surplus": false,
             "sink": null,
@@ -1283,7 +1283,7 @@ exit: 0
             "per_minute_fraction": "8",
             "at": {
               "x": 19,
-              "y": 0
+              "y": 2
             },
             "surplus": false,
             "sink": null,
@@ -1324,11 +1324,11 @@ exit: 0
             "path": [
               {
                 "x": 18,
-                "y": 0
+                "y": 2
               },
               {
                 "x": 19,
-                "y": 0
+                "y": 2
               }
             ]
           },
@@ -1361,11 +1361,11 @@ exit: 0
             "path": [
               {
                 "x": 0,
-                "y": 0
+                "y": 2
               },
               {
                 "x": 1,
-                "y": 0
+                "y": 2
               }
             ]
           },
@@ -1398,11 +1398,11 @@ exit: 0
             "path": [
               {
                 "x": 9,
-                "y": 0
+                "y": 2
               },
               {
                 "x": 10,
-                "y": 0
+                "y": 2
               }
             ]
           }
@@ -1432,9 +1432,9 @@ exit: 0
         ],
         "crossings": 0,
         "loops": 0,
-        "fitness": 24,
+        "fitness": 104,
         "belt_cells": 6,
-        "empty_cells": 18,
+        "empty_cells": 98,
         "bends": 0,
         "columns_by": "early",
         "placed_by": "columns",
@@ -1443,10 +1443,14 @@ exit: 0
         "block_cells": 56,
         "choices_from_log": false,
         "map": [
+          "....................",
+          "....................",
           ">>AAAAAAA>>BBBBBBB>>",
           "..AAAAAAA..BBBBBBB..",
           "..AAAAAAA..BBBBBBB..",
-          "..AAAAAAA..BBBBBBB.."
+          "..AAAAAAA..BBBBBBB..",
+          "....................",
+          "...................."
         ]
       }
     }

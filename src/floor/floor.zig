@@ -994,6 +994,115 @@ pub fn simplify(arena: Allocator, path: []const Point) Allocator.Error![]const P
     return out.items;
 }
 
+/// The floor grown to at least `min_width` by `min_height` cells, as a
+/// platform has a least size: what was laid sits in the middle, the extra
+/// split to either side (the odd cell east or south). A belt to or from a
+/// terminal keeps the cells it has on that terminal's edge there, on the
+/// new edge, so it still runs to the terminal, even where it runs along
+/// the edge; a belt end at a block steps in from the edge with the block.
+/// Nothing else moves apart, so the floor keeps its crossings; `measure`
+/// counts it again.
+pub fn grow(arena: Allocator, graph: Graph, f: Floor, options: Options, min_width: i64, min_height: i64) Allocator.Error!Floor {
+    if (f.width >= min_width and f.height >= min_height) return f;
+    const width = @max(f.width, min_width);
+    const height = @max(f.height, min_height);
+    const dx = @divFloor(width - f.width, 2);
+    const dy = @divFloor(height - f.height, 2);
+    const grown = struct {
+        f: Floor,
+        width: i64,
+        height: i64,
+        dx: i64,
+        dy: i64,
+
+        /// `p`, moved with the blocks.
+        fn shifted(g: @This(), p: Point) Point {
+            return .{ .x = p.x + g.dx, .y = p.y + g.dy };
+        }
+
+        fn onEdge(g: @This(), p: Point, side: Side) bool {
+            return switch (side) {
+                .west => p.x == 0,
+                .east => p.x == g.f.width - 1,
+                .north => p.y == 0,
+                .south => p.y == g.f.height - 1,
+            };
+        }
+
+        /// `q`, a cell moved with the blocks, put on `side`'s edge of the
+        /// new floor.
+        fn pinned(g: @This(), q: Point, side: Side) Point {
+            return switch (side) {
+                .west => .{ .x = 0, .y = q.y },
+                .east => .{ .x = g.width - 1, .y = q.y },
+                .north => .{ .x = q.x, .y = 0 },
+                .south => .{ .x = q.x, .y = g.height - 1 },
+            };
+        }
+
+        /// How many of `belt`'s cells from its start (or from its end, when
+        /// `from_end`) lie on `side`'s edge.
+        fn run(g: @This(), belt: []const Point, side: Side, from_end: bool) usize {
+            var n: usize = 0;
+            while (n < belt.len) : (n += 1) {
+                const p = if (from_end) belt[belt.len - 1 - n] else belt[n];
+                if (!g.onEdge(p, side)) break;
+            }
+            return n;
+        }
+    }{ .f = f, .width = width, .height = height, .dx = dx, .dy = dy };
+    const rects = try arena.alloc(Rect, f.nodes.len);
+    for (rects, f.nodes) |*r, old| r.* = .{ .x = old.x + dx, .y = old.y + dy, .width = old.width, .height = old.height };
+    const belts = try arena.alloc([]const Point, f.belts.len);
+    for (belts, f.belts, graph.edges) |*belt, old, e| {
+        const head = if (e.from == .terminal) grown.run(old, options.in, false) else 0;
+        const tail = if (e.to == .terminal) grown.run(old, options.out, true) else 0;
+        var path: std.ArrayList(Point) = .empty;
+        // A belt wholly on the edge but for a block it meets there steps in
+        // with the block: its cell at the block is moved, and a bend leads
+        // to it.
+        const all_pinned = head >= old.len or tail >= old.len;
+        for (old, 0..) |p, i| {
+            var q = grown.shifted(p);
+            if (i < head) q = grown.pinned(q, options.in);
+            if (i >= old.len - tail) q = grown.pinned(q, options.out);
+            try path.append(arena, q);
+        }
+        if (all_pinned) {
+            if (e.to == .port) {
+                const last = path.items[path.items.len - 1];
+                const into = grown.shifted(old[old.len - 1]);
+                if (last.x != into.x and last.y != into.y) try path.append(arena, .{ .x = into.x, .y = last.y });
+                try path.append(arena, into);
+            }
+            if (e.from == .port) {
+                const first = path.items[0];
+                const into = grown.shifted(old[0]);
+                var lead: std.ArrayList(Point) = .empty;
+                try lead.append(arena, into);
+                if (first.x != into.x and first.y != into.y) try lead.append(arena, .{ .x = into.x, .y = first.y });
+                try lead.appendSlice(arena, path.items);
+                path = lead;
+            }
+        }
+        // Drop a repeated point; `simplify` drops the straight ones.
+        var kept: std.ArrayList(Point) = .empty;
+        for (path.items) |p| {
+            if (kept.items.len > 0 and std.meta.eql(kept.items[kept.items.len - 1], p)) continue;
+            try kept.append(arena, p);
+        }
+        belt.* = try simplify(arena, kept.items);
+    }
+    var result = f;
+    result.width = width;
+    result.height = height;
+    result.nodes = rects;
+    result.belts = belts;
+    try setTerminals(arena, graph, &result);
+    try measure(arena, &result);
+    return result;
+}
+
 /// The floor turned a quarter clockwise: west becomes north.
 pub fn turnClockwise(arena: Allocator, f: Floor) Allocator.Error!Floor {
     const turn = struct {
@@ -1338,6 +1447,19 @@ test "property: every floor keeps its belts apart, and counts its crossings (see
             const a = f.columns[e.from.port.node];
             const b = f.columns[e.to.port.node];
             try testing.expect(if (back) b <= a else a < b);
+        }
+        // Grown to a least size, it keeps every rule and its crossings,
+        // and stands in the middle of the new floor.
+        {
+            const min_w = random.intRangeAtMost(i64, 1, f.width + 9);
+            const min_h = random.intRangeAtMost(i64, 1, f.height + 9);
+            const big = try grow(arena, graph, f, options, min_w, min_h);
+            try testing.expectEqual(@max(f.width, min_w), big.width);
+            try testing.expectEqual(@max(f.height, min_h), big.height);
+            const got = try checkFloor(graph, big, options);
+            try testing.expectEqual(f.crossings, got);
+            try testing.expectEqual(f.blockCells(), big.blockCells());
+            for (f.nodes, big.nodes) |a, b| try testing.expectEqual(a.x + @divFloor(big.width - f.width, 2), b.x);
         }
         // The same graph lays out the same way.
         const again = try lay(arena, graph, options);

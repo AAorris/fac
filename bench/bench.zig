@@ -23,6 +23,7 @@ const Budgets = struct {
     line_best_hmf_ms: f64,
     layout_floor_line_hmf_ms: f64,
     scout_hmf_ms: f64,
+    world_four_cold_ms: f64,
 };
 
 const warmup_runs = 2;
@@ -43,8 +44,8 @@ pub fn main(init: std.process.Init) !u8 {
     defer out.flush() catch {}; // The exit code still reports the result.
 
     const args = try init.minimal.args.toSlice(arena);
-    if (args.len != 3) {
-        try out.writeAll("usage: bench <fac> <budgets.zon>\n");
+    if (args.len != 4) {
+        try out.writeAll("usage: bench <fac> <budgets.zon> <world.state>\n");
         return 2;
     }
     const fac_path = args[1];
@@ -80,6 +81,8 @@ pub fn main(init: std.process.Init) !u8 {
         try measure(io, "line best HMF (in process)", budgets.line_best_hmf_ms, lineBestHmf, .{init.gpa}),
         try measure(io, "floor on a line HMF (in process)", budgets.layout_floor_line_hmf_ms, layoutFloorLineHmf, .{init.gpa}),
         try measure(io, "scout HMF, 1 km (in process)", budgets.scout_hmf_ms, scoutHmf, .{init.gpa}),
+        // Four factories from a playthrough, each planned and laid out.
+        try measure(io, "fac world, 4 factories (cold)", budgets.world_four_cold_ms, runFac, .{ init.gpa, io, fac_path, &.{ "world", "--json", "--state", args[3] } }),
     };
 
     try out.print("{s: <34}{s: >11}{s: >11}{s: >11}  result\n", .{ "benchmark", "median", "min", "budget" });

@@ -1,0 +1,6 @@
+$ fac world rip
+exit: 2
+--- stdout
+--- stderr
+fac: 'world' takes no arguments, but got 'rip'
+Run 'fac help' for usage.

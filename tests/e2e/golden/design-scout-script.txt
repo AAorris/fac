@@ -34,11 +34,12 @@ logged place -58,996 / -224,575: 84 x 28 m, 5 blocks, 7 belts, 0 crossings; fits
 > toward -52,877 / -201,762
 logged toward -52,877 / -201,762: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 > show
-design rip.design: rip 5; place -58,996 / -224,575; toward -52,877 / -201,762
+planned factory 1 (in rip.design): rip 5; place -58,996 / -224,575; toward -52,877 / -201,762
 4 decisions in effect, 4 in the file
 floor: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state
 state: origin -104,000 / -203,000, radius 100 m
-map: 1 nodes in reach within 100 m
+world: no factories yet
+map: 1 node in reach within 100 m
 > scout off
 the scout is off the map
 > pick 1

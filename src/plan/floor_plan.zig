@@ -35,6 +35,12 @@ const ItemIndex = catalog.ItemIndex;
 /// A cell of the floor: one belt's lane, 2 m.
 pub const cell_cm = 200;
 
+/// The least platform a factory stands on: each side at least this many
+/// foundations, so a small factory still has room to walk round and to
+/// meet its line. A bigger floor keeps its size.
+pub const min_platform_foundations = 2;
+pub const min_platform_cells = min_platform_foundations * space.Grid.foundation_cm / cell_cm;
+
 /// Every machine turns so its outputs face east, along the flow: a quarter
 /// turn the other way takes its own +y side to +x.
 pub const yaw: space.Yaw = .r270;
@@ -441,7 +447,7 @@ pub fn layFolded(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan
         .outputs = @intCast(outputs.items.len),
         .edges = edges,
     };
-    const laid = try pack.lay(arena, graph, options);
+    const laid = try floor.grow(arena, graph, try pack.lay(arena, graph, options), options, min_platform_cells, min_platform_cells);
 
     for (blocks.items, laid.nodes[0..blocks.items.len], laid.columns[0..blocks.items.len]) |*block, rect, column| {
         block.at = rect;

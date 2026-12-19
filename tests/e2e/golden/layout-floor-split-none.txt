@@ -6,9 +6,9 @@ No step makes more items than it takes, so there is one floor.
 
 Floor 1, main:
 In on the west side, out on the east side (--in and --out to change).
-Takes 36 m west to east by 12 m north to south, on 10 foundations.
+Takes 36 m west to east by 16 m north to south, on 10 foundations.
 Belts: 3, 0 crossings, 0 loops.
-Score: 24 cells, lower is better: 6 of belt, 18 empty, and 0 turns at a cell each. Blocks stand as near the input side as they go.
+Score: 60 cells, lower is better: 6 of belt, 54 empty, and 0 turns at a cell each. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  1 x Refinery at 100%, Plastic: 28 x 12 m, column 1
@@ -24,10 +24,12 @@ Byproducts (--byproduct <item>=<picks> to change):
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.
 
+  ..................
   >>AAAAAAAAAAAAAA>>
   ..AAAAAAAAAAAAAA>>
   ..AAAAAAAAAAAAAA..
   ..AAAAAAAAAAAAAA..
   ..AAAAAAAAAAAAAA..
   ..AAAAAAAAAAAAAA..
+  ..................
 --- stderr

@@ -2226,7 +2226,7 @@ test "a map session opens on the state's origin" {
     var why: []const u8 = "";
     var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
     defer s.deinit();
-    try testing.expect(std.mem.endsWith(u8, out.written(), "origin -60,000 / -212,000, radius 300 m; 'help' lists the commands\n"));
+    try testing.expect(std.mem.endsWith(u8, out.written(), "origin -60,000 / -212,000, radius 300 m; no factories yet; 'help' lists the commands\n"));
 }
 
 test "a scout's candidates are each their place's best line, none beats another, and the place found by hand is one" {
@@ -2317,4 +2317,103 @@ test "a design's scout plays fac's search back, and a pick makes its place and l
     // Off the map.
     _ = try s.applyLine(a, "scout off", &out.writer);
     try testing.expect(s.view.scout == null);
+}
+
+test "fac world lays a built factory out whole, as it was planned, whatever was unlocked since" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const run = struct {
+        fn ok(al: std.mem.Allocator, dir: std.Io.Dir, args: []const [:0]const u8) ![]const u8 {
+            const r = try runFacIn(al, dir, args);
+            if (r.code != fac.cli.exit_ok) std.debug.print("{s}\n", .{r.stderr});
+            try testing.expectEqual(fac.cli.exit_ok, r.code);
+            return r.stdout;
+        }
+    }.ok;
+    _ = try run(a, tmp.dir, &.{ "state", "power", "200" });
+    _ = try run(a, tmp.dir, &.{ "state", "belt", "1" });
+    _ = try run(a, tmp.dir, &.{ "state", "radius", "150" });
+    _ = try run(a, tmp.dir, &.{ "state", "origin", "-47,085 / -141,055" });
+    const toward = "-52,877 / -201,762";
+    const planned = try run(a, tmp.dir, &.{ "layout", "floor", "reinforced iron plate", "10", "rotor", "4", "--toward", toward, "--json" });
+    _ = try run(a, tmp.dir, &.{ "state", "commit", "reinforced iron plate", "10", "rotor", "4", "--toward", toward });
+    _ = try run(a, tmp.dir, &.{ "state", "built" });
+    // Faster belts since: fewer lanes, a narrower floor, were it planned now.
+    _ = try run(a, tmp.dir, &.{ "state", "belt", "5" });
+    const world = try run(a, tmp.dir, &.{ "world", "--json" });
+    _ = try checkFractions(a, try std.json.parseFromSliceLeaky(std.json.Value, a, world, .{ .parse_numbers = false }));
+    const before = try std.json.parseFromSliceLeaky(std.json.Value, a, planned, .{});
+    const after = try std.json.parseFromSliceLeaky(std.json.Value, a, world, .{});
+    const factories = after.object.get("factories").?.array.items;
+    try testing.expectEqual(@as(usize, 1), factories.len);
+    const f = factories[0].object;
+    try testing.expectEqualStrings("built", f.get("status").?.string);
+    const fl = f.get("floor").?.object;
+    for ([_][]const u8{ "width", "height", "foundations", "crossings" }) |key| try testing.expectEqual(before.object.get(key).?.integer, fl.get(key).?.integer);
+    try testing.expectEqual(before.object.get("blocks").?.array.items.len, fl.get("blocks").?.array.items.len);
+    try testing.expect(fl.get("fits").?.bool);
+    // Its line is the one logged with it.
+    const t = f.get("transport").?.object.get("toward").?.object;
+    try testing.expectEqual(@as(i64, -52877), t.get("x").?.integer);
+}
+
+test "a map session shows the world from the state, and its planned factories in dump; a commit joins the world" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    for ([_][]const [:0]const u8{
+        &.{ "state", "power", "100" },
+        &.{ "state", "origin", "-104,000 / -203,000" },
+        &.{ "state", "radius", "100" },
+        &.{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" },
+        &.{ "state", "built" },
+    }) |words| try testing.expectEqual(@as(u8, 0), try in.fac().run(a, words, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    // The built factory stands on its line, as `fac world` laid it out.
+    const w = s.view.world.?;
+    try testing.expectEqual(@as(usize, 1), w.factories.len);
+    try testing.expectEqual(fac.view.world_scene.Status.built, w.factories[0].status);
+    const g = w.factories[0].ghost.?;
+    try testing.expect(g.line != null);
+    try testing.expect(g.sites.len > 0);
+
+    for ([_][]const u8{ "plan rotor 4", "select none", "origin -58,996 / -224,575", "plan 'iron ingot' 30" }) |line| _ = try s.applyLine(a, line, &out.writer);
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "dump", &out.writer);
+    const Dump = struct {
+        selected: ?usize,
+        planned: []const struct { number: usize, goals: []const u8, box: ?struct { width_m: f64 } },
+        world: struct { factories: []const struct { number: u32, status: []const u8, box: ?struct { width_m: f64, line_m: ?f64 } } },
+        factory: ?std.json.Value,
+    };
+    const d = try std.json.parseFromSliceLeaky(Dump, a, out.written(), .{ .ignore_unknown_fields = true });
+    try testing.expectEqual(@as(?usize, 2), d.selected);
+    try testing.expectEqual(@as(usize, 1), d.planned.len);
+    try testing.expectEqualStrings("rotor 4", d.planned[0].goals);
+    try testing.expect(d.planned[0].box != null);
+    try testing.expect(d.factory != null);
+    try testing.expectEqual(@as(usize, 1), d.world.factories.len);
+    try testing.expectEqualStrings("built", d.world.factories[0].status);
+    try testing.expect(d.world.factories[0].box.?.line_m != null);
+
+    // Committed, the planned factory leaves the planned ones and joins the
+    // world; the other stays planned.
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "commit", &out.writer);
+    try testing.expect(std.mem.indexOf(u8, out.written(), "is in the world now, committed") != null);
+    try testing.expectEqual(@as(usize, 2), s.view.world.?.factories.len);
+    try testing.expectEqual(fac.view.world_scene.Status.committed, s.view.world.?.factories[1].status);
+    try testing.expectEqual(@as(usize, 1), s.planned.items.len);
+    try testing.expectEqual(@as(?usize, null), s.selected);
+    try testing.expectEqual(@as(usize, 1), s.view.planned.len);
 }
