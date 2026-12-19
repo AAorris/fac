@@ -36,6 +36,8 @@ test {
     _ = @import("space/space.zig");
     _ = @import("floor/floor.zig");
     _ = @import("floor/pack.zig");
+    _ = @import("floor/spine.zig");
+    _ = @import("floor/ramp.zig");
     _ = @import("floor/compact.zig");
     _ = @import("plan/plan.zig");
     _ = @import("plan/suggest.zig");
@@ -56,4 +58,5 @@ test {
     _ = @import("view/world_scene.zig");
     _ = @import("session/session.zig");
     _ = @import("session/design.zig");
+    _ = @import("session/background.zig");
 }

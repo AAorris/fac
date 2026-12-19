@@ -21,9 +21,9 @@ exit: 0
   "in": "west",
   "out": "east",
   "cell_m": 2,
-  "width": 83,
-  "height": 55,
-  "foundations": 294,
+  "width": 86,
+  "height": 52,
+  "foundations": 286,
   "blocks": [
     {
       "label": "A",
@@ -41,8 +41,8 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 7,
-        "y": 16,
+        "x": 8,
+        "y": 8,
         "width": 7,
         "height": 14
       },
@@ -80,45 +80,45 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 21,
-          "x_m_fraction": "21",
-          "y_m": 34.5,
-          "y_m_fraction": "69/2",
+          "x_m": 23,
+          "x_m_fraction": "23",
+          "y_m": 18.5,
+          "y_m_fraction": "37/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 21,
-          "x_m_fraction": "21",
-          "y_m": 39.5,
-          "y_m_fraction": "79/2",
+          "x_m": 23,
+          "x_m_fraction": "23",
+          "y_m": 23.5,
+          "y_m_fraction": "47/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 21,
-          "x_m_fraction": "21",
-          "y_m": 44.5,
-          "y_m_fraction": "89/2",
+          "x_m": 23,
+          "x_m_fraction": "23",
+          "y_m": 28.5,
+          "y_m_fraction": "57/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 21,
-          "x_m_fraction": "21",
-          "y_m": 49.5,
-          "y_m_fraction": "99/2",
+          "x_m": 23,
+          "x_m_fraction": "23",
+          "y_m": 33.5,
+          "y_m_fraction": "67/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 21,
-          "x_m_fraction": "21",
-          "y_m": 54.5,
-          "y_m_fraction": "109/2",
+          "x_m": 23,
+          "x_m_fraction": "23",
+          "y_m": 38.5,
+          "y_m_fraction": "77/2",
           "yaw_degrees": 270
         }
       ]
     },
     {
       "label": "B",
-      "column": 4,
+      "column": 1,
       "recipe": {
         "key": "Recipe_Concrete_C",
         "name": "Concrete"
@@ -132,8 +132,8 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 39,
-        "y": 40,
+        "x": 8,
+        "y": 24,
         "width": 7,
         "height": 8
       },
@@ -171,17 +171,17 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 85,
-          "x_m_fraction": "85",
-          "y_m": 84,
-          "y_m_fraction": "84",
+          "x_m": 23,
+          "x_m_fraction": "23",
+          "y_m": 52,
+          "y_m_fraction": "52",
           "yaw_degrees": 270
         },
         {
-          "x_m": 85,
-          "x_m_fraction": "85",
-          "y_m": 92,
-          "y_m_fraction": "92",
+          "x_m": 23,
+          "x_m_fraction": "23",
+          "y_m": 60,
+          "y_m_fraction": "60",
           "yaw_degrees": 270
         }
       ]
@@ -202,8 +202,8 @@ exit: 0
       "clock_percent": 91.666667,
       "clock_percent_fraction": "275/3",
       "at": {
-        "x": 18,
-        "y": 8,
+        "x": 20,
+        "y": 0,
         "width": 7,
         "height": 24
       },
@@ -241,45 +241,45 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 43,
-          "x_m_fraction": "43",
+          "x_m": 47,
+          "x_m_fraction": "47",
+          "y_m": 4,
+          "y_m_fraction": "4",
+          "yaw_degrees": 270
+        },
+        {
+          "x_m": 47,
+          "x_m_fraction": "47",
+          "y_m": 12,
+          "y_m_fraction": "12",
+          "yaw_degrees": 270
+        },
+        {
+          "x_m": 47,
+          "x_m_fraction": "47",
           "y_m": 20,
           "y_m_fraction": "20",
           "yaw_degrees": 270
         },
         {
-          "x_m": 43,
-          "x_m_fraction": "43",
+          "x_m": 47,
+          "x_m_fraction": "47",
           "y_m": 28,
           "y_m_fraction": "28",
           "yaw_degrees": 270
         },
         {
-          "x_m": 43,
-          "x_m_fraction": "43",
+          "x_m": 47,
+          "x_m_fraction": "47",
           "y_m": 36,
           "y_m_fraction": "36",
           "yaw_degrees": 270
         },
         {
-          "x_m": 43,
-          "x_m_fraction": "43",
+          "x_m": 47,
+          "x_m_fraction": "47",
           "y_m": 44,
           "y_m_fraction": "44",
-          "yaw_degrees": 270
-        },
-        {
-          "x_m": 43,
-          "x_m_fraction": "43",
-          "y_m": 52,
-          "y_m_fraction": "52",
-          "yaw_degrees": 270
-        },
-        {
-          "x_m": 43,
-          "x_m_fraction": "43",
-          "y_m": 60,
-          "y_m_fraction": "60",
           "yaw_degrees": 270
         }
       ]
@@ -300,8 +300,8 @@ exit: 0
       "clock_percent": 87.5,
       "clock_percent_fraction": "175/2",
       "at": {
-        "x": 27,
-        "y": 0,
+        "x": 29,
+        "y": 4,
         "width": 7,
         "height": 24
       },
@@ -339,52 +339,52 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 61,
-          "x_m_fraction": "61",
-          "y_m": 4,
-          "y_m_fraction": "4",
-          "yaw_degrees": 270
-        },
-        {
-          "x_m": 61,
-          "x_m_fraction": "61",
+          "x_m": 65,
+          "x_m_fraction": "65",
           "y_m": 12,
           "y_m_fraction": "12",
           "yaw_degrees": 270
         },
         {
-          "x_m": 61,
-          "x_m_fraction": "61",
+          "x_m": 65,
+          "x_m_fraction": "65",
           "y_m": 20,
           "y_m_fraction": "20",
           "yaw_degrees": 270
         },
         {
-          "x_m": 61,
-          "x_m_fraction": "61",
+          "x_m": 65,
+          "x_m_fraction": "65",
           "y_m": 28,
           "y_m_fraction": "28",
           "yaw_degrees": 270
         },
         {
-          "x_m": 61,
-          "x_m_fraction": "61",
+          "x_m": 65,
+          "x_m_fraction": "65",
           "y_m": 36,
           "y_m_fraction": "36",
           "yaw_degrees": 270
         },
         {
-          "x_m": 61,
-          "x_m_fraction": "61",
+          "x_m": 65,
+          "x_m_fraction": "65",
           "y_m": 44,
           "y_m_fraction": "44",
+          "yaw_degrees": 270
+        },
+        {
+          "x_m": 65,
+          "x_m_fraction": "65",
+          "y_m": 52,
+          "y_m_fraction": "52",
           "yaw_degrees": 270
         }
       ]
     },
     {
       "label": "E",
-      "column": 3,
+      "column": 2,
       "recipe": {
         "key": "Recipe_IronPlate_C",
         "name": "Iron Plate"
@@ -398,8 +398,8 @@ exit: 0
       "clock_percent": 75,
       "clock_percent_fraction": "75",
       "at": {
-        "x": 27,
-        "y": 26,
+        "x": 20,
+        "y": 25,
         "width": 7,
         "height": 12
       },
@@ -437,24 +437,24 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 61,
-          "x_m_fraction": "61",
-          "y_m": 56,
-          "y_m_fraction": "56",
+          "x_m": 47,
+          "x_m_fraction": "47",
+          "y_m": 54,
+          "y_m_fraction": "54",
           "yaw_degrees": 270
         },
         {
-          "x_m": 61,
-          "x_m_fraction": "61",
-          "y_m": 64,
-          "y_m_fraction": "64",
+          "x_m": 47,
+          "x_m_fraction": "47",
+          "y_m": 62,
+          "y_m_fraction": "62",
           "yaw_degrees": 270
         },
         {
-          "x_m": 61,
-          "x_m_fraction": "61",
-          "y_m": 72,
-          "y_m_fraction": "72",
+          "x_m": 47,
+          "x_m_fraction": "47",
+          "y_m": 70,
+          "y_m_fraction": "70",
           "yaw_degrees": 270
         }
       ]
@@ -475,8 +475,8 @@ exit: 0
       "clock_percent": 75,
       "clock_percent_fraction": "75",
       "at": {
-        "x": 39,
-        "y": 14,
+        "x": 42,
+        "y": 19,
         "width": 11,
         "height": 10
       },
@@ -528,24 +528,24 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 90,
-          "x_m_fraction": "90",
-          "y_m": 32.5,
-          "y_m_fraction": "65/2",
+          "x_m": 96,
+          "x_m_fraction": "96",
+          "y_m": 42.5,
+          "y_m_fraction": "85/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 90,
-          "x_m_fraction": "90",
-          "y_m": 41.5,
-          "y_m_fraction": "83/2",
+          "x_m": 96,
+          "x_m_fraction": "96",
+          "y_m": 51.5,
+          "y_m_fraction": "103/2",
           "yaw_degrees": 270
         }
       ]
     },
     {
       "label": "G",
-      "column": 3,
+      "column": 1,
       "recipe": {
         "key": "Recipe_IngotSteel_C",
         "name": "Steel Ingot"
@@ -559,8 +559,8 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 27,
-        "y": 44,
+        "x": 8,
+        "y": 34,
         "width": 8,
         "height": 10
       },
@@ -612,24 +612,24 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 63,
-          "x_m_fraction": "63",
-          "y_m": 93,
-          "y_m_fraction": "93",
+          "x_m": 25,
+          "x_m_fraction": "25",
+          "y_m": 73,
+          "y_m_fraction": "73",
           "yaw_degrees": 270
         },
         {
-          "x_m": 63,
-          "x_m_fraction": "63",
-          "y_m": 103,
-          "y_m_fraction": "103",
+          "x_m": 25,
+          "x_m_fraction": "25",
+          "y_m": 83,
+          "y_m_fraction": "83",
           "yaw_degrees": 270
         }
       ]
     },
     {
       "label": "H",
-      "column": 5,
+      "column": 2,
       "recipe": {
         "key": "Recipe_SteelPipe_C",
         "name": "Steel Pipe"
@@ -643,8 +643,8 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 52,
-        "y": 32,
+        "x": 20,
+        "y": 48,
         "width": 7,
         "height": 4
       },
@@ -682,17 +682,17 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 111,
-          "x_m_fraction": "111",
-          "y_m": 68,
-          "y_m_fraction": "68",
+          "x_m": 47,
+          "x_m_fraction": "47",
+          "y_m": 100,
+          "y_m_fraction": "100",
           "yaw_degrees": 270
         }
       ]
     },
     {
       "label": "I",
-      "column": 4,
+      "column": 2,
       "recipe": {
         "key": "Recipe_SteelBeam_C",
         "name": "Steel Beam"
@@ -706,8 +706,8 @@ exit: 0
       "clock_percent": 100,
       "clock_percent_fraction": "100",
       "at": {
-        "x": 39,
-        "y": 34,
+        "x": 20,
+        "y": 43,
         "width": 7,
         "height": 4
       },
@@ -745,10 +745,10 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 85,
-          "x_m_fraction": "85",
-          "y_m": 72,
-          "y_m_fraction": "72",
+          "x_m": 47,
+          "x_m_fraction": "47",
+          "y_m": 90,
+          "y_m_fraction": "90",
           "yaw_degrees": 270
         }
       ]
@@ -769,8 +769,8 @@ exit: 0
       "clock_percent": 83.333333,
       "clock_percent_fraction": "250/3",
       "at": {
-        "x": 52,
-        "y": 16,
+        "x": 55,
+        "y": 18,
         "width": 11,
         "height": 14
       },
@@ -822,31 +822,31 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 116,
-          "x_m_fraction": "116",
-          "y_m": 36.5,
-          "y_m_fraction": "73/2",
+          "x_m": 122,
+          "x_m_fraction": "122",
+          "y_m": 40.5,
+          "y_m_fraction": "81/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 116,
-          "x_m_fraction": "116",
-          "y_m": 45.5,
-          "y_m_fraction": "91/2",
+          "x_m": 122,
+          "x_m_fraction": "122",
+          "y_m": 49.5,
+          "y_m_fraction": "99/2",
           "yaw_degrees": 270
         },
         {
-          "x_m": 116,
-          "x_m_fraction": "116",
-          "y_m": 54.5,
-          "y_m_fraction": "109/2",
+          "x_m": 122,
+          "x_m_fraction": "122",
+          "y_m": 58.5,
+          "y_m_fraction": "117/2",
           "yaw_degrees": 270
         }
       ]
     },
     {
       "label": "K",
-      "column": 5,
+      "column": 3,
       "recipe": {
         "key": "Recipe_EncasedIndustrialBeam_C",
         "name": "Encased Industrial Beam"
@@ -860,7 +860,7 @@ exit: 0
       "clock_percent": 83.333333,
       "clock_percent_fraction": "250/3",
       "at": {
-        "x": 52,
+        "x": 29,
         "y": 38,
         "width": 11,
         "height": 6
@@ -913,8 +913,8 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 116,
-          "x_m_fraction": "116",
+          "x_m": 70,
+          "x_m_fraction": "70",
           "y_m": 80.5,
           "y_m_fraction": "161/2",
           "yaw_degrees": 270
@@ -937,8 +937,8 @@ exit: 0
       "clock_percent": 50,
       "clock_percent_fraction": "50",
       "at": {
-        "x": 66,
-        "y": 24,
+        "x": 69,
+        "y": 16,
         "width": 15,
         "height": 10
       },
@@ -1018,10 +1018,10 @@ exit: 0
       ],
       "placements": [
         {
-          "x_m": 150,
-          "x_m_fraction": "150",
-          "y_m": 57,
-          "y_m_fraction": "57",
+          "x_m": 156,
+          "x_m_fraction": "156",
+          "y_m": 41,
+          "y_m_fraction": "41",
           "yaw_degrees": 270
         }
       ]
@@ -1038,7 +1038,7 @@ exit: 0
       "per_minute_fraction": "90",
       "at": {
         "x": 0,
-        "y": 26
+        "y": 24
       },
       "surplus": false,
       "sink": null,
@@ -1057,7 +1057,7 @@ exit: 0
       "per_minute_fraction": "240",
       "at": {
         "x": 0,
-        "y": 26
+        "y": 24
       },
       "surplus": false,
       "sink": null,
@@ -1076,7 +1076,7 @@ exit: 0
       "per_minute_fraction": "90",
       "at": {
         "x": 0,
-        "y": 26
+        "y": 24
       },
       "surplus": false,
       "sink": null,
@@ -1096,8 +1096,8 @@ exit: 0
       "per_minute": 1,
       "per_minute_fraction": "1",
       "at": {
-        "x": 82,
-        "y": 24
+        "x": 85,
+        "y": 16
       },
       "surplus": false,
       "sink": null,
@@ -1110,11 +1110,11 @@ exit: 0
   "ingress": {
     "at": {
       "x": 0,
-      "y": 26
+      "y": 24
     },
     "station": {
       "x": 2,
-      "y": 26,
+      "y": 24,
       "width": 2,
       "height": 6
     },
@@ -1122,11 +1122,11 @@ exit: 0
     "path": [
       {
         "x": 0,
-        "y": 26
+        "y": 24
       },
       {
         "x": 1,
-        "y": 26
+        "y": 24
       }
     ],
     "items": [
@@ -1188,12 +1188,20 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 46,
-          "y": 42
+          "x": 15,
+          "y": 31
         },
         {
-          "x": 51,
-          "y": 42
+          "x": 18,
+          "y": 31
+        },
+        {
+          "x": 18,
+          "y": 38
+        },
+        {
+          "x": 28,
+          "y": 38
         }
       ]
     },
@@ -1226,19 +1234,19 @@ exit: 0
       "path": [
         {
           "x": 4,
-          "y": 31
+          "y": 29
         },
         {
-          "x": 15,
-          "y": 31
+          "x": 5,
+          "y": 29
         },
         {
-          "x": 15,
-          "y": 45
+          "x": 5,
+          "y": 35
         },
         {
-          "x": 26,
-          "y": 45
+          "x": 7,
+          "y": 35
         }
       ]
     },
@@ -1270,12 +1278,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 14,
-          "y": 22
+          "x": 15,
+          "y": 14
         },
         {
-          "x": 17,
-          "y": 22
+          "x": 19,
+          "y": 14
         }
       ]
     },
@@ -1307,20 +1315,16 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 14,
-          "y": 22
+          "x": 15,
+          "y": 14
         },
         {
-          "x": 17,
-          "y": 22
+          "x": 19,
+          "y": 14
         },
         {
-          "x": 17,
-          "y": 32
-        },
-        {
-          "x": 26,
-          "y": 32
+          "x": 19,
+          "y": 25
         }
       ]
     },
@@ -1352,12 +1356,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 50,
-          "y": 16
+          "x": 53,
+          "y": 19
         },
         {
-          "x": 51,
-          "y": 16
+          "x": 54,
+          "y": 19
         }
       ]
     },
@@ -1389,16 +1393,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 34,
-          "y": 26
+          "x": 27,
+          "y": 28
         },
         {
-          "x": 34,
-          "y": 23
-        },
-        {
-          "x": 38,
-          "y": 23
+          "x": 41,
+          "y": 28
         }
       ]
     },
@@ -1430,12 +1430,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 25,
-          "y": 20
+          "x": 27,
+          "y": 12
         },
         {
-          "x": 26,
-          "y": 20
+          "x": 28,
+          "y": 12
         }
       ]
     },
@@ -1467,20 +1467,20 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 25,
-          "y": 20
+          "x": 27,
+          "y": 12
         },
         {
-          "x": 26,
-          "y": 20
+          "x": 28,
+          "y": 12
         },
         {
-          "x": 26,
-          "y": 24
+          "x": 28,
+          "y": 29
         },
         {
-          "x": 51,
-          "y": 24
+          "x": 54,
+          "y": 29
         }
       ]
     },
@@ -1512,16 +1512,16 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 34,
-          "y": 12
+          "x": 36,
+          "y": 16
         },
         {
-          "x": 38,
-          "y": 12
+          "x": 41,
+          "y": 16
         },
         {
-          "x": 38,
-          "y": 14
+          "x": 41,
+          "y": 19
         }
       ]
     },
@@ -1553,20 +1553,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 34,
-          "y": 12
+          "x": 36,
+          "y": 16
         },
         {
-          "x": 64,
-          "y": 12
-        },
-        {
-          "x": 64,
-          "y": 24
-        },
-        {
-          "x": 65,
-          "y": 24
+          "x": 68,
+          "y": 16
         }
       ]
     },
@@ -1598,12 +1590,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 81,
-          "y": 24
+          "x": 84,
+          "y": 16
         },
         {
-          "x": 82,
-          "y": 24
+          "x": 85,
+          "y": 16
         }
       ]
     },
@@ -1635,12 +1627,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 63,
-          "y": 25
+          "x": 66,
+          "y": 18
         },
         {
-          "x": 65,
-          "y": 25
+          "x": 68,
+          "y": 18
         }
       ]
     },
@@ -1673,11 +1665,19 @@ exit: 0
       "path": [
         {
           "x": 4,
-          "y": 28
+          "y": 26
         },
         {
           "x": 6,
-          "y": 28
+          "y": 26
+        },
+        {
+          "x": 6,
+          "y": 21
+        },
+        {
+          "x": 7,
+          "y": 21
         }
       ]
     },
@@ -1710,27 +1710,19 @@ exit: 0
       "path": [
         {
           "x": 4,
-          "y": 28
+          "y": 26
         },
         {
           "x": 6,
-          "y": 28
+          "y": 26
         },
         {
           "x": 6,
-          "y": 30
+          "y": 34
         },
         {
-          "x": 16,
-          "y": 30
-        },
-        {
-          "x": 16,
-          "y": 44
-        },
-        {
-          "x": 26,
-          "y": 44
+          "x": 7,
+          "y": 34
         }
       ]
     },
@@ -1762,20 +1754,20 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 35,
+          "x": 16,
+          "y": 38
+        },
+        {
+          "x": 17,
+          "y": 38
+        },
+        {
+          "x": 17,
           "y": 48
         },
         {
-          "x": 36,
+          "x": 19,
           "y": 48
-        },
-        {
-          "x": 36,
-          "y": 33
-        },
-        {
-          "x": 51,
-          "y": 33
         }
       ]
     },
@@ -1807,20 +1799,20 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 35,
-          "y": 48
+          "x": 16,
+          "y": 38
         },
         {
-          "x": 36,
-          "y": 48
+          "x": 17,
+          "y": 38
         },
         {
-          "x": 36,
-          "y": 37
+          "x": 17,
+          "y": 43
         },
         {
-          "x": 38,
-          "y": 37
+          "x": 19,
+          "y": 43
         }
       ]
     },
@@ -1852,12 +1844,16 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 59,
-          "y": 32
+          "x": 27,
+          "y": 48
         },
         {
-          "x": 65,
-          "y": 32
+          "x": 68,
+          "y": 48
+        },
+        {
+          "x": 68,
+          "y": 25
         }
       ]
     },
@@ -1889,16 +1885,20 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 63,
+          "x": 40,
           "y": 38
         },
         {
-          "x": 63,
-          "y": 33
+          "x": 67,
+          "y": 38
         },
         {
-          "x": 65,
-          "y": 33
+          "x": 67,
+          "y": 24
+        },
+        {
+          "x": 68,
+          "y": 24
         }
       ]
     },
@@ -1930,16 +1930,12 @@ exit: 0
       "overflow": false,
       "path": [
         {
-          "x": 46,
-          "y": 37
+          "x": 27,
+          "y": 43
         },
         {
-          "x": 46,
-          "y": 38
-        },
-        {
-          "x": 51,
-          "y": 38
+          "x": 28,
+          "y": 43
         }
       ]
     },
@@ -1972,27 +1968,11 @@ exit: 0
       "path": [
         {
           "x": 4,
-          "y": 30
+          "y": 24
         },
         {
-          "x": 5,
-          "y": 30
-        },
-        {
-          "x": 5,
-          "y": 54
-        },
-        {
-          "x": 37,
-          "y": 54
-        },
-        {
-          "x": 37,
-          "y": 47
-        },
-        {
-          "x": 38,
-          "y": 47
+          "x": 7,
+          "y": 24
         }
       ]
     }
@@ -2001,73 +1981,76 @@ exit: 0
   "exported": [],
   "byproducts": [],
   "crossings": 2,
+  "ramps": 0,
+  "lifts": 0,
+  "level_crossings": 0,
+  "ramp_rise_m": 4,
+  "ramp_run_m": 10,
+  "routes": [],
   "loops": 0,
-  "fitness": 3391,
-  "belt_cells": 319,
-  "empty_cells": 3044,
-  "bends": 28,
-  "columns_by": "late",
+  "fitness": 3292,
+  "belt_cells": 298,
+  "empty_cells": 2972,
+  "bends": 22,
+  "columns_by": "early",
   "placed_by": "columns",
   "fill_target": null,
   "pack_asked": "columns",
   "block_cells": 1202,
   "choices_from_log": false,
   "map": [
-    "...........................DDDDDDD.................................................",
-    "...........................DDDDDDD.................................................",
-    "...........................DDDDDDD.................................................",
-    "...........................DDDDDDD.................................................",
-    "...........................DDDDDDD.................................................",
-    "...........................DDDDDDD.................................................",
-    "...........................DDDDDDD.................................................",
-    "...........................DDDDDDD.................................................",
-    "..................CCCCCCC..DDDDDDD.................................................",
-    "..................CCCCCCC..DDDDDDD.................................................",
-    "..................CCCCCCC..DDDDDDD.................................................",
-    "..................CCCCCCC..DDDDDDD.................................................",
-    "..................CCCCCCC..DDDDDDD>>>>+>>>>>>>>>>>>>>>>>>>>>>>>>v..................",
-    "..................CCCCCCC..DDDDDDD....v.........................v..................",
-    "..................CCCCCCC..DDDDDDD....vFFFFFFFFFFF..............v..................",
-    "..................CCCCCCC..DDDDDDD.....FFFFFFFFFFF..............v..................",
-    ".......AAAAAAA....CCCCCCC..DDDDDDD.....FFFFFFFFFFF>>JJJJJJJJJJJ.v..................",
-    ".......AAAAAAA....CCCCCCC..DDDDDDD.....FFFFFFFFFFF..JJJJJJJJJJJ.v..................",
-    ".......AAAAAAA....CCCCCCC..DDDDDDD.....FFFFFFFFFFF..JJJJJJJJJJJ.v..................",
-    ".......AAAAAAA....CCCCCCC..DDDDDDD.....FFFFFFFFFFF..JJJJJJJJJJJ.v..................",
-    ".......AAAAAAA....CCCCCCC>+DDDDDDD.....FFFFFFFFFFF..JJJJJJJJJJJ.v..................",
-    ".......AAAAAAA....CCCCCCC.vDDDDDDD.....FFFFFFFFFFF..JJJJJJJJJJJ.v..................",
-    ".......AAAAAAA>>>+CCCCCCC.vDDDDDDD.....FFFFFFFFFFF..JJJJJJJJJJJ.v..................",
-    ".......AAAAAAA...vCCCCCCC.vDDDDDDD>>>>>FFFFFFFFFFF..JJJJJJJJJJJ.v..................",
-    ".......AAAAAAA...vCCCCCCC.>>>>>>>>+>>>>>>>>>>>>>>>>>JJJJJJJJJJJ.>>LLLLLLLLLLLLLLL>>",
-    ".......AAAAAAA...vCCCCCCC.........^.................JJJJJJJJJJJ>>>LLLLLLLLLLLLLLL..",
-    ">>==...AAAAAAA...vCCCCCCC..EEEEEEE^.................JJJJJJJJJJJ...LLLLLLLLLLLLLLL..",
-    "..==...AAAAAAA...vCCCCCCC..EEEEEEE..................JJJJJJJJJJJ...LLLLLLLLLLLLLLL..",
-    "..==>>+AAAAAAA...vCCCCCCC..EEEEEEE..................JJJJJJJJJJJ...LLLLLLLLLLLLLLL..",
-    "..==..vAAAAAAA...vCCCCCCC..EEEEEEE..................JJJJJJJJJJJ...LLLLLLLLLLLLLLL..",
-    "..==>v>>>>>>>>>>vvCCCCCCC..EEEEEEE................................LLLLLLLLLLLLLLL..",
-    "..==>+>>>>>>>>>vvvCCCCCCC..EEEEEEE................................LLLLLLLLLLLLLLL..",
-    ".....v.........vv>>>>>>>>>>EEEEEEE..................HHHHHHH>>>>>>>LLLLLLLLLLLLLLL..",
-    ".....v.........vv..........EEEEEEE..>>>>>>>>>>>>>>>>HHHHHHH....>>>LLLLLLLLLLLLLLL..",
-    ".....v.........vv..........EEEEEEE..^..IIIIIII......HHHHHHH....^...................",
-    ".....v.........vv..........EEEEEEE..^..IIIIIII......HHHHHHH....^...................",
-    ".....v.........vv..........EEEEEEE..^..IIIIIII.................^...................",
-    ".....v.........vv..........EEEEEEE..+>>IIIIIIIv................^...................",
-    ".....v.........vv...................^.........>>>>>>KKKKKKKKKKK^...................",
-    ".....v.........vv...................^...............KKKKKKKKKKK....................",
-    ".....v.........vv...................^..BBBBBBB......KKKKKKKKKKK....................",
-    ".....v.........vv...................^..BBBBBBB......KKKKKKKKKKK....................",
-    ".....v.........vv...................^..BBBBBBB>>>>>>KKKKKKKKKKK....................",
-    ".....v.........vv...................^..BBBBBBB......KKKKKKKKKKK....................",
-    ".....v.........v>>>>>>>>>>>GGGGGGGG.^..BBBBBBB.....................................",
-    ".....v.........>>>>>>>>>>>>GGGGGGGG.^..BBBBBBB.....................................",
-    ".....v.....................GGGGGGGG.^..BBBBBBB.....................................",
-    ".....v.....................GGGGGGGG.^>>BBBBBBB.....................................",
-    ".....v.....................GGGGGGGG>^^.............................................",
-    ".....v.....................GGGGGGGG..^.............................................",
-    ".....v.....................GGGGGGGG..^.............................................",
-    ".....v.....................GGGGGGGG..^.............................................",
-    ".....v.....................GGGGGGGG..^.............................................",
-    ".....v.....................GGGGGGGG..^.............................................",
-    ".....>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>^............................................."
+    "....................CCCCCCC...........................................................",
+    "....................CCCCCCC...........................................................",
+    "....................CCCCCCC...........................................................",
+    "....................CCCCCCC...........................................................",
+    "....................CCCCCCC..DDDDDDD..................................................",
+    "....................CCCCCCC..DDDDDDD..................................................",
+    "....................CCCCCCC..DDDDDDD..................................................",
+    "....................CCCCCCC..DDDDDDD..................................................",
+    "........AAAAAAA.....CCCCCCC..DDDDDDD..................................................",
+    "........AAAAAAA.....CCCCCCC..DDDDDDD..................................................",
+    "........AAAAAAA.....CCCCCCC..DDDDDDD..................................................",
+    "........AAAAAAA.....CCCCCCC..DDDDDDD..................................................",
+    "........AAAAAAA.....CCCCCCC>+DDDDDDD..................................................",
+    "........AAAAAAA.....CCCCCCC.vDDDDDDD..................................................",
+    "........AAAAAAA>>>>+CCCCCCC.vDDDDDDD..................................................",
+    "........AAAAAAA....vCCCCCCC.vDDDDDDD..................................................",
+    "........AAAAAAA....vCCCCCCC.vDDDDDDD>>>>>+>>>>>>>>>>>>>>>>>>>>>>>>>>>LLLLLLLLLLLLLLL>>",
+    "........AAAAAAA....vCCCCCCC.vDDDDDDD.....v...........................LLLLLLLLLLLLLLL..",
+    "........AAAAAAA....vCCCCCCC.vDDDDDDD.....v.............JJJJJJJJJJJ>>>LLLLLLLLLLLLLLL..",
+    "........AAAAAAA....vCCCCCCC.vDDDDDDD.....vFFFFFFFFFFF>>JJJJJJJJJJJ...LLLLLLLLLLLLLLL..",
+    "........AAAAAAA....vCCCCCCC.vDDDDDDD......FFFFFFFFFFF..JJJJJJJJJJJ...LLLLLLLLLLLLLLL..",
+    "......>>AAAAAAA....vCCCCCCC.vDDDDDDD......FFFFFFFFFFF..JJJJJJJJJJJ...LLLLLLLLLLLLLLL..",
+    "......^............vCCCCCCC.vDDDDDDD......FFFFFFFFFFF..JJJJJJJJJJJ...LLLLLLLLLLLLLLL..",
+    "......^............vCCCCCCC.vDDDDDDD......FFFFFFFFFFF..JJJJJJJJJJJ...LLLLLLLLLLLLLLL..",
+    ">>==>>+>BBBBBBB....v........vDDDDDDD......FFFFFFFFFFF..JJJJJJJJJJJ.>>LLLLLLLLLLLLLLL..",
+    "..==..^.BBBBBBB....vEEEEEEE.vDDDDDDD......FFFFFFFFFFF..JJJJJJJJJJJ.^^LLLLLLLLLLLLLLL..",
+    "..==>>^.BBBBBBB.....EEEEEEE.vDDDDDDD......FFFFFFFFFFF..JJJJJJJJJJJ.^^.................",
+    "..==..v.BBBBBBB.....EEEEEEE.vDDDDDDD......FFFFFFFFFFF..JJJJJJJJJJJ.^^.................",
+    "..==..v.BBBBBBB.....EEEEEEE>+>>>>>>>>>>>>>FFFFFFFFFFF..JJJJJJJJJJJ.^^.................",
+    "..==>vv.BBBBBBB.....EEEEEEE.>>>>>>>>>>>>>>>>>>>>>>>>>>>JJJJJJJJJJJ.^^.................",
+    ".....vv.BBBBBBB.....EEEEEEE............................JJJJJJJJJJJ.^^.................",
+    ".....vv.BBBBBBB>>>v.EEEEEEE............................JJJJJJJJJJJ.^^.................",
+    ".....vv...........v.EEEEEEE........................................^^.................",
+    ".....vv...........v.EEEEEEE........................................^^.................",
+    ".....v>>GGGGGGGG..v.EEEEEEE........................................^^.................",
+    ".....>>>GGGGGGGG..v.EEEEEEE........................................^^.................",
+    "........GGGGGGGG..v.EEEEEEE........................................^^.................",
+    "........GGGGGGGG..v................................................^^.................",
+    "........GGGGGGGG>v>>>>>>>>>>>KKKKKKKKKKK>>>>>>>>>>>>>>>>>>>>>>>>>>>^^.................",
+    "........GGGGGGGG.v...........KKKKKKKKKKK............................^.................",
+    "........GGGGGGGG.v...........KKKKKKKKKKK............................^.................",
+    "........GGGGGGGG.v...........KKKKKKKKKKK............................^.................",
+    "........GGGGGGGG.v...........KKKKKKKKKKK............................^.................",
+    "........GGGGGGGG.+>>IIIIIII>>KKKKKKKKKKK............................^.................",
+    ".................v..IIIIIII.........................................^.................",
+    ".................v..IIIIIII.........................................^.................",
+    ".................v..IIIIIII.........................................^.................",
+    ".................v..................................................^.................",
+    ".................>>>HHHHHHH>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>^.................",
+    "....................HHHHHHH...........................................................",
+    "....................HHHHHHH...........................................................",
+    "....................HHHHHHH..........................................................."
   ]
 }
 --- stderr

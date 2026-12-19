@@ -3,9 +3,9 @@ exit: 0
 --- stdout
 Floor plan: 5 Reinforced Iron Plate per minute.
 In on the west side, out on the east side (--in and --out to change).
-Takes 66 m west to east by 28 m north to south, on 36 foundations.
+Takes 66 m west to east by 26 m north to south, on 36 foundations.
 Belts: 7, 0 crossings, 0 loops.
-Score: 258 cells, lower is better: 15 of belt, 241 empty, and 2 turns at a cell each. Blocks stand as near the input side as they go.
+Score: 223 cells, lower is better: 14 of belt, 209 empty, and 0 turns at a cell each. Blocks stand as near the input side as they go.
 
 Blocks, from the input side:
   A  1 x Smelter at 83.333333%, Iron Ingot: 14 x 8 m, column 1
@@ -31,10 +31,9 @@ Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, . open floor.
 
   ...........DDDDDDD...............
-  ...........DDDDDDD...............
   >>AAAAAAA>>DDDDDDD...............
-  ..AAAAAAA..DDDDDDDv..............
-  ..AAAAAAA.........>>EEEEEEEEEEE>>
+  ..AAAAAAA..DDDDDDD...............
+  ..AAAAAAA..DDDDDDD>>EEEEEEEEEEE>>
   ..AAAAAAA...........EEEEEEEEEEE..
   ...........CCCCCCC>>EEEEEEEEEEE..
   ...........CCCCCCC..EEEEEEEEEEE..

@@ -160,15 +160,21 @@ pub const View = struct {
 
     /// Runs `fac scout <words> --events` and plays it back from the
     /// start: null when it did, else what fac said.
+    /// The last scout plays on until fac answers (`swap`).
     pub fn runScout(v: *View, words: []const []const u8, goals: []const u8) !?[]const u8 {
-        v.clearScout();
-        const a = v.scout_arena.allocator();
+        var next: std.heap.ArenaAllocator = .init(v.gpa);
+        errdefer next.deinit();
+        const a = next.allocator();
         const result = try v.runFac(a, words);
-        if (result.code != exit_ok) return messageOf(a, result.stderr);
-        v.scout = scout_scene.decode(a, try a.dupe(u8, goals), result.stdout) catch |err| switch (err) {
+        const why: ?[]const u8 = if (result.code != exit_ok) messageOf(a, result.stderr) else null;
+        const played: ?scout_scene.Scout = if (why != null) null else scout_scene.decode(a, try a.dupe(u8, goals), result.stdout) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Malformed => return "fac scout gave events the view cannot read",
+            error.Malformed => null,
         };
+        swap(&v.scout_arena, next);
+        v.scout = played;
+        if (why) |w| return w;
+        if (played == null) return "fac scout gave events the view cannot read";
         return null;
     }
 
@@ -218,23 +224,34 @@ pub const View = struct {
     }
 
     /// Reads every factory in the state from `fac world --json`.
+    /// The world read last stays until fac answers (`swap`).
     pub fn loadWorld(v: *View) !void {
-        _ = v.world_arena.reset(.retain_capacity);
-        v.world = null;
-        v.world_note = "";
-        const a = v.world_arena.allocator();
+        var next: std.heap.ArenaAllocator = .init(v.gpa);
+        errdefer next.deinit();
+        const a = next.allocator();
         const result = try v.runFac(a, &.{"world"});
-        const answer = world_scene.decode(a, v.data, result.code, result.stdout, result.stderr) catch |err| switch (err) {
+        var world: ?world_scene.World = null;
+        var note: []const u8 = "";
+        if (world_scene.decode(a, v.data, result.code, result.stdout, result.stderr)) |answer| switch (answer) {
+            .world => |w| world = w,
+            .failure => |failure| note = failure.message,
+        } else |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Malformed => {
-                v.world_note = "fac world gave JSON the view cannot read";
-                return;
-            },
-        };
-        switch (answer) {
-            .world => |w| v.world = w,
-            .failure => |failure| v.world_note = failure.message,
+            error.Malformed => note = "fac world gave JSON the view cannot read",
         }
+        swap(&v.world_arena, next);
+        v.world = world;
+        v.world_note = note;
+    }
+
+    /// Puts `next` in `arena`'s place and frees what `arena` held. What the
+    /// view draws is laid into new memory and swapped in only once fac has
+    /// answered, so a window that draws while fac runs on another thread
+    /// (`session.Background`) draws the last answer whole, never one half
+    /// gone; whatever pointed into the old memory is set again at once.
+    pub fn swap(arena: *std.heap.ArenaAllocator, next: std.heap.ArenaAllocator) void {
+        arena.deinit();
+        arena.* = next;
     }
 
     pub const Result = struct { code: u8, stdout: []const u8, stderr: []const u8 };
@@ -363,32 +380,33 @@ pub const View = struct {
 
     /// As `setScene`, but the camera stays: a design's floor laid out
     /// again after a decision.
+    /// The scene drawn last stays until fac answers (`swap`).
     pub fn layOut(v: *View, kind: Scene, args: []const []const u8) !void {
-        _ = v.scene_arena.reset(.retain_capacity);
-        v.message = "";
-        v.floor = null;
-        v.selected = null;
-        v.scene = kind;
+        var next: std.heap.ArenaAllocator = .init(v.gpa);
+        errdefer next.deinit();
+        const a = next.allocator();
+        var floor: ?Floor = null;
+        var message: []const u8 = "";
         if (kind == .floor and args.len == 0) {
-            v.message = "scene floor needs goals, such as 'scene floor rip 5'";
-            return;
-        }
-        if (kind == .floor) {
-            const a = v.scene_arena.allocator();
+            message = "scene floor needs goals, such as 'scene floor rip 5'";
+        } else if (kind == .floor) {
             var words: std.ArrayList([]const u8) = .empty;
             try words.appendSlice(a, &.{ "layout", "floor" });
             for (args) |arg| try words.append(a, try a.dupe(u8, arg));
             const result = try v.runFac(a, words.items);
-            const answer = floor_scene.decode(a, result.code, result.stdout, result.stderr) catch |err| switch (err) {
+            if (floor_scene.decode(a, result.code, result.stdout, result.stderr)) |answer| {
+                floor = .{ .args = words.items, .answer = answer };
+                if (answer == .failure) message = answer.failure.message;
+            } else |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.Malformed => {
-                    v.message = "fac layout floor gave JSON the view cannot read";
-                    return;
-                },
-            };
-            v.floor = .{ .args = words.items, .answer = answer };
-            if (answer == .failure) v.message = answer.failure.message;
+                error.Malformed => message = "fac layout floor gave JSON the view cannot read",
+            }
         }
+        swap(&v.scene_arena, next);
+        v.message = message;
+        v.floor = floor;
+        v.selected = null;
+        v.scene = kind;
     }
 
     /// Takes the factory off the map.
@@ -407,13 +425,13 @@ pub const View = struct {
     /// `factory_note`.
     /// With a transport line in the args (`--toward`), the box stands on
     /// it instead (`ghost.Ghost.standOnLine`): `stand` and `degrees` give way.
+    /// The factory laid out last stays until fac answers (`swap`).
     pub fn layFactory(v: *View, floor_args: []const []const u8, plan_args: []const []const u8, stand: ?map_point.MapPoint, degrees: u16) !void {
-        v.clearFactory("");
-        const origin = v.origin orelse {
-            v.factory_note = "no place yet: click the map to place the factory";
-            return;
-        };
-        const laid = try v.layGhost(v.factory_arena.allocator(), origin, floor_args, plan_args, stand, degrees);
+        const origin = v.origin orelse return v.clearFactory("no place yet: click the map to place the factory");
+        var next: std.heap.ArenaAllocator = .init(v.gpa);
+        errdefer next.deinit();
+        const laid = try v.layGhost(next.allocator(), origin, floor_args, plan_args, stand, degrees);
+        swap(&v.factory_arena, next);
         v.factory = laid.ghost;
         v.factory_note = laid.note;
     }
@@ -1111,8 +1129,9 @@ pub const View = struct {
             .floor => {
                 if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
                 if (v.laidFloor()) |laid| {
-                    try lines.append(arena, try arena.print("{d} x {d} m, {d} foundations, {d} blocks, {d} belts, {d} crossing{s}{s}.", .{
-                        laid.width * laid.cell_m, laid.height * laid.cell_m, laid.foundations, laid.blocks.len, laid.belts.len, laid.crossings, if (laid.crossings == 1) "" else "s", if (laid.fits) "" else ", does not fit",
+                    const lifted = if (laid.ramps + laid.lifts > 0) try arena.print(", over {d} ramps and {d} lifts", .{ laid.ramps, laid.lifts }) else "";
+                    try lines.append(arena, try arena.print("{d} x {d} m, {d} foundations, {d} blocks, {d} belts, {d} crossing{s}{s}{s}.", .{
+                        laid.width * laid.cell_m, laid.height * laid.cell_m, laid.foundations, laid.blocks.len, laid.belts.len, laid.crossings, if (laid.crossings == 1) "" else "s", lifted, if (laid.fits) "" else ", does not fit",
                     }));
                     try lines.append(arena, try arena.print("In ({s}): {s}", .{ laid.in, try flowText(arena, laid.inputs) }));
                     try lines.append(arena, try arena.print("Out ({s}): {s}", .{ laid.out, try flowText(arena, laid.outputs) }));

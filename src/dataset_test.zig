@@ -507,6 +507,84 @@ test "every item has a default source, and every preference is used" {
     try testing.expectEqual(@as(usize, 140), d.order.len);
 }
 
+fn amountIn(amounts: []const fac.catalog.Amount, item: fac.catalog.ItemIndex) Rational {
+    for (amounts) |amount| if (amount.item == item) return amount.amount;
+    return Rational.zero;
+}
+
+/// Whether a schematic of `kind` unlocks the recipe, itself or through the
+/// purchase that grants it.
+fn unlockedBy(recipe: fac.catalog.Recipe, kind: fac.catalog.SchematicKind) bool {
+    for (recipe.unlocked_by) |index| {
+        const schematic = dataset.schematics[index];
+        if (schematic.kind == kind) return true;
+        for (schematic.granted_by) |by| if (dataset.schematics[by].kind == kind) return true;
+    }
+    return false;
+}
+
+test "the preference table's reasons hold in the game data" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+
+    // Biomass: Wood and Leaves come with the same purchase; Wood takes a
+    // tenth of the gathering and a fifth of the Constructors.
+    const biomass = try itemIndex(c, "Desc_GenericBiomass_C");
+    const wood = c.recipes[try recipeIndex(c, "Recipe_Biomass_Wood_C")];
+    const leaves = c.recipes[try recipeIndex(c, "Recipe_Biomass_Leaves_C")];
+    try testing.expectEqualSlices(fac.catalog.SchematicIndex, leaves.unlocked_by, wood.unlocked_by);
+    const per_wood = try amountIn(wood.outputs, biomass).div(wood.inputs[0].amount);
+    const per_leaf = try amountIn(leaves.outputs, biomass).div(leaves.inputs[0].amount);
+    try testing.expect(per_wood.eql(try per_leaf.mul(.int(10))));
+    const wood_rate = try wood.perMinute(amountIn(wood.outputs, biomass));
+    const leaves_rate = try leaves.perMinute(amountIn(leaves.outputs, biomass));
+    try testing.expect(wood_rate.eql(try leaves_rate.mul(.int(5))));
+
+    // Ficsite Ingot: all three from Matter Conversion; Caterium takes less
+    // SAM than Iron, leaves nothing over, and its plan has the fewest
+    // machines and no fluids.
+    const sam = try itemIndex(c, "Desc_SAMIngot_C");
+    const by_iron = c.recipes[try recipeIndex(c, "Recipe_FicsiteIngot_Iron_C")];
+    const by_caterium = c.recipes[try recipeIndex(c, "Recipe_FicsiteIngot_CAT_C")];
+    const by_aluminum = c.recipes[try recipeIndex(c, "Recipe_FicsiteIngot_AL_C")];
+    for ([_]fac.catalog.Recipe{ by_iron, by_caterium, by_aluminum }) |recipe| try testing.expect(unlockedBy(recipe, .milestone));
+    try testing.expectEqual(std.math.Order.lt, amountIn(by_caterium.inputs, sam).order(amountIn(by_iron.inputs, sam)));
+    try testing.expectEqual(@as(usize, 1), by_caterium.outputs.len);
+    const ficsite = try itemIndex(c, "Desc_FicsiteIngot_C");
+    const r = try resolve.resolve(a, c, d, ficsite, .int(10));
+    var machines: i64 = 0;
+    for (r.runs) |run| {
+        machines += run.machines.ceil();
+        for (c.recipes[run.recipe].inputs) |amount| try testing.expect(!c.items[amount.item].form.isFluid());
+    }
+    try testing.expect(r.surplus.len == 0);
+    try testing.expect(machines <= 7);
+
+    // Turbo Rifle Ammo: the Blender recipe is the research's own.
+    const blender_ammo = c.recipes[try recipeIndex(c, "Recipe_CartridgeChaos_C")];
+    try testing.expect(blender_ammo.unlocked_by.len == 1 and dataset.schematics[blender_ammo.unlocked_by[0]].kind == .mam);
+
+    // Heavy Oil Residue: Rubber leaves twice what Plastic does.
+    const residue = try itemIndex(c, "Desc_HeavyOilResidue_C");
+    const rubber = c.recipes[try recipeIndex(c, "Recipe_Rubber_C")];
+    const plastic = c.recipes[try recipeIndex(c, "Recipe_Plastic_C")];
+    try testing.expect(amountIn(rubber.outputs, residue).eql(try amountIn(plastic.outputs, residue).mul(.int(2))));
+    try testing.expectEqualSlices(fac.catalog.SchematicIndex, plastic.unlocked_by, rubber.unlocked_by);
+
+    // Turbofuel and Compacted Coal: the picks come from MAM research; the
+    // other Turbofuel recipes take hard drives.
+    try testing.expect(unlockedBy(c.recipes[try recipeIndex(c, "Recipe_Alternate_Turbofuel_C")], .mam));
+    try testing.expect(unlockedBy(c.recipes[try recipeIndex(c, "Recipe_Alternate_EnrichedCoal_C")], .mam));
+    for ([_][]const u8{ "Recipe_Alternate_TurboHeavyFuel_C", "Recipe_Alternate_TurboBlendFuel_C" }) |key| {
+        const recipe = c.recipes[try recipeIndex(c, key)];
+        try testing.expect(!unlockedBy(recipe, .mam));
+        try testing.expect(unlockedBy(recipe, .alternate));
+    }
+}
+
 test "every item in the game resolves, without loops, and balances" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -1603,6 +1681,65 @@ test "save appends the origin and radius through fac state, once" {
     defer again.deinit();
     try testing.expectEqual(@as(i32, 1000), again.origin.?.x);
     try testing.expectEqual(@as(u32, 51225), again.radius_cm);
+}
+
+/// A runner that looks at the view each time fac runs, as a window drawing
+/// on another thread would (`session.Background`).
+const Watch = struct {
+    in: *const fac.cli.InProcess,
+    v: ?*View = null,
+    /// Per run: the floor's block count, or null with none drawn; and
+    /// whether a factory stood on the map.
+    floors: [8]?usize = undefined,
+    factories: [8]bool = undefined,
+    runs: usize = 0,
+
+    fn runner(w: *Watch) fac.view.Fac {
+        return .{ .context = w, .runFn = run };
+    }
+
+    fn run(context: *const anyopaque, arena: std.mem.Allocator, args: []const [:0]const u8, stdout: *std.Io.Writer, stderr: *std.Io.Writer) fac.view.Fac.Error!u8 {
+        const w: *Watch = @ptrCast(@alignCast(@constCast(context)));
+        if (w.v) |v| {
+            // Read all of it, as drawing does: a block's label and machine.
+            const floor = v.laidFloor();
+            if (floor) |f| for (f.blocks) |b| std.debug.assert(b.label.len > 0 and b.machine.name.len > 0);
+            w.floors[w.runs] = if (floor) |f| f.blocks.len else null;
+            w.factories[w.runs] = v.factory != null;
+            w.runs += 1;
+        }
+        return w.in.fac().run(arena, args, stdout, stderr);
+    }
+};
+
+test "while fac lays a floor or a factory out again, the view still holds the last one whole" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in_v: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var watch: Watch = .{ .in = &in_v };
+    var v = try View.init(testing.allocator, &dataset, watch.runner(), null);
+    defer v.deinit();
+    v.width = 1280;
+    v.height = 720;
+    try v.setScene(.floor, &.{ "rip", "5" });
+    const rip = v.laidFloor().?.blocks.len;
+    v.setOrigin(.{ .x = -249899, .y = -190381 });
+    try v.layFactory(&.{ "rip", "5" }, &.{ "rip", "5" }, null, 0);
+    try testing.expect(v.factory != null);
+
+    watch.v = &v;
+    try v.setScene(.floor, &.{ "computer", "1" });
+    try v.layFactory(&.{ "computer", "1" }, &.{ "computer", "1" }, null, 0);
+    // The floor run saw rip 5's floor; the factory's two runs (its floor,
+    // then its plan) saw computer 1's floor and the factory as it stood.
+    try testing.expectEqual(@as(usize, 3), watch.runs);
+    try testing.expectEqual(@as(?usize, rip), watch.floors[0]);
+    const computer = v.laidFloor().?.blocks.len;
+    try testing.expect(computer != rip);
+    try testing.expectEqual(@as(?usize, computer), watch.floors[1]);
+    try testing.expectEqual(@as(?usize, computer), watch.floors[2]);
+    try testing.expect(watch.factories[0] and watch.factories[1] and watch.factories[2]);
+    try testing.expect(v.factory != null);
 }
 
 test "a floor scene draws what fac layout floor answers, machines inside their blocks" {

@@ -109,23 +109,32 @@ pub fn roles(arena: Allocator, c: Catalog) Allocator.Error![]const Role {
 /// recipe that makes it by default, by key, with the reason. A row that no
 /// longer names a real item and a recipe that makes it fails a test.
 pub const preferred = [_]Preference{
-    // Four remains make it; hogs are the most common creature.
+    // Four remains make it, one for one, from MAM research of one tier;
+    // hogs are the most common creature.
     .{ .item = "Desc_AlienProtein_C", .recipe = "Recipe_Protein_Hog_C" },
-    // Four make it from gathered items; leaves are the most plentiful.
-    .{ .item = "Desc_GenericBiomass_C", .recipe = "Recipe_Biomass_Leaves_C" },
-    // Three Converter recipes; iron is the most abundant ingot.
-    .{ .item = "Desc_FicsiteIngot_C", .recipe = "Recipe_FicsiteIngot_Iron_C" },
+    // Four make it from gathered items. Wood and Leaves come with the same
+    // HUB upgrade and are both gathered by hand, but 4 Wood make 20 Biomass
+    // and 10 Leaves make 5: a tenth of the gathering, a fifth of the
+    // Constructors.
+    .{ .item = "Desc_GenericBiomass_C", .recipe = "Recipe_Biomass_Wood_C" },
+    // Three Converter recipes from the one milestone. Caterium takes the
+    // fewest machines and solids only (no fluids, no byproducts), and less
+    // SAM than Iron, which takes 4 SAM and 24 Iron Ingots an ingot.
+    .{ .item = "Desc_FicsiteIngot_C", .recipe = "Recipe_FicsiteIngot_CAT_C" },
     // Slugs or the Quantum Encoder; blue slugs are the most common.
     .{ .item = "Desc_CrystalShard_C", .recipe = "Recipe_PowerCrystalShard_1_C" },
-    // The Blender version takes Turbofuel straight; the other packages it.
+    // The Blender version takes Turbofuel straight, and is the one its MAM
+    // research unlocks; the other packages it and comes with it.
     .{ .item = "Desc_CartridgeChaos_C", .recipe = "Recipe_CartridgeChaos_C" },
     // A byproduct of Plastic and of Rubber; Rubber leaves twice as much.
     .{ .item = "Desc_HeavyOilResidue_C", .recipe = "Recipe_Rubber_C" },
-    // Only alternates make it; Turbofuel (Fuel and Compacted Coal in a
-    // Refinery) is the first one the game offers.
+    // Only recipes the data marks alternate make it. Turbofuel (Fuel and
+    // Compacted Coal in a Refinery) is the one MAM research unlocks, with no
+    // hard drive; Turbo Heavy Fuel and Turbo Blend Fuel take hard drives.
     .{ .item = "Desc_LiquidTurboFuel_C", .recipe = "Recipe_Alternate_Turbofuel_C" },
     // A byproduct of Rocket Fuel and Ionized Fuel, which need Turbofuel,
-    // which needs it: making it on purpose takes the Compacted Coal alternate.
+    // which needs it: making it on purpose takes the Compacted Coal
+    // recipe, which MAM research unlocks, with no hard drive.
     .{ .item = "Desc_CompactedCoal_C", .recipe = "Recipe_Alternate_EnrichedCoal_C" },
 };
 

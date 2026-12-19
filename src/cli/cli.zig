@@ -20,6 +20,7 @@ const state = @import("../state/state.zig");
 const plan = @import("../plan/plan.zig");
 const space = @import("../space/space.zig");
 const floor = @import("../floor/floor.zig");
+const ramp = @import("../floor/ramp.zig");
 const floor_plan = plan.floor_plan;
 const floor_split = plan.floor_split;
 const json_out = @import("json.zig");
@@ -479,7 +480,7 @@ const Flag = enum {
             .@"export" => "<item>",
             .byproduct => "<item>=<recycle|export|store|sink, joined by +>",
             .pass => "<raw item>",
-            .pack => "<columns|anneal|spring>",
+            .pack => "<columns|anneal|spring|spine>",
             .fill => "<percent>",
             .fold => "<machines|auto>",
             .use => "<alternate recipe>",
@@ -513,7 +514,7 @@ const Flag = enum {
             .@"export" => "let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more",
             .byproduct => "where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more",
             .pass => "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
-            .pack => "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, or pulled together by springs along belts and spread out",
+            .pack => "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another",
             .fill => "with --pack anneal or spring, the fill to aim at: the percent of the floor blocks cover, from 10 to 90 (default: try 80 down to 30 and keep the lowest score)",
             .fold => "fold each block's machines into rows side by side, each row with its own manifolds: at most this many machines a row, or auto for the rows that make each block squarest (default: one row)",
             .split => "split the floor in two or more: each step that makes more items than it takes (Screws from Iron Rod) stands on a local floor by what uses its output, so only the compact item travels between floors; the rest is the main floor",
@@ -1203,7 +1204,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     if (spec.command == .layout_floor) {
         if (parsed.pack) |text| {
             parsed.sides.pack.placer = std.meta.stringToEnum(floor.Placer, text) orelse {
-                usage_error.* = .{ .invalid_value = .{ .flag = "--pack", .value = text, .expected = "a placer: columns, anneal, or spring" } };
+                usage_error.* = .{ .invalid_value = .{ .flag = "--pack", .value = text, .expected = "a placer: columns, anneal, spring, or spine" } };
                 return error.Usage;
             };
         }
@@ -1213,7 +1214,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
                 usage_error.* = .{ .invalid_value = .{ .flag = "--fill", .value = text, .expected = "a whole percent from 10 to 90" } };
                 return error.Usage;
             }
-            if (parsed.sides.pack.placer == .columns) {
+            if (parsed.sides.pack.placer == .columns or parsed.sides.pack.placer == .spine) {
                 usage_error.* = .{ .needs_flag = .{ .flag = "--fill", .needs = "--pack anneal or --pack spring" } };
                 return error.Usage;
             }
@@ -3944,6 +3945,21 @@ const FloorSnapshot = struct {
     byproducts: []const ByproductRow = &.{},
     /// Cells where two belts cross.
     crossings: u64,
+    /// With `--pack spine`, where belts cross, the one across the flow
+    /// goes a level up over the other: ramps up and down, each a straight
+    /// run of `ramp_run_m` climbing `ramp_rise_m`, and lifts where no
+    /// ramp found room.
+    ramps: u64 = 0,
+    lifts: u64 = 0,
+    /// Crossings still on one level, where both belts share their cells
+    /// with others (a split or a merge) and neither can leave the floor.
+    level_crossings: u64 = 0,
+    ramp_rise_m: u32 = ramp.level_cm / map_point.cm_per_meter,
+    ramp_run_m: u32 = ramp.ramp_cells * ramp.cell_cm / map_point.cm_per_meter,
+    /// The belts that leave the floor: by belt, into `belts`, its cells
+    /// in order, each turn and each ramp's foot and top, at its level (0
+    /// on the floor, 1 a level up).
+    routes: []const RouteRow = &.{},
     /// Belts that run back against the flow.
     loops: u64,
     /// What the floor is scored by, fewer the better: `belt_cells` plus
@@ -3960,8 +3976,8 @@ const FloorSnapshot = struct {
     /// `early`: blocks as near the input side as they go; `late`: as near
     /// what they feed.
     columns_by: floor.Columns = .early,
-    /// How blocks were placed (`--pack`): `columns`, `anneal`, or
-    /// `spring`; with `columns`, `columns_by` says which rule.
+    /// How blocks were placed (`--pack`): `columns`, `anneal`, `spring`,
+    /// or `spine`; with `columns`, `columns_by` says which rule.
     placed_by: floor.Placer = .columns,
     /// The fill the packer aimed at, in percent; null for `columns`.
     fill_target: ?u8 = null,
@@ -4053,6 +4069,8 @@ const FloorSnapshot = struct {
     /// less than comes, the byproduct backs up and its maker stops; fresh
     /// input of the same item can fill the belt first, and a loop waits
     /// on itself.
+    const RouteRow = struct { belt: u32, points: []const floor.Point3 };
+
     const RiskRow = struct {
         block: EndRow,
         item: Ref,
@@ -4105,6 +4123,16 @@ const FloorSnapshot = struct {
         if (s.ingress) |in| try w.print("Everything comes in on the transport line, to the station = in column {d}, which sends each item on.\n", .{in.column + 1});
         try w.print("Takes {d} m west to east by {d} m north to south, on {f}.\n", .{ s.width * s.cell_m, s.height * s.cell_m, count(s.foundations, "foundation") });
         try w.print("Belts: {d}, {f}, {f}.\n", .{ s.belts.len, count(s.crossings, "crossing"), count(s.loops, "loop") });
+        if (s.ramps + s.lifts > 0) {
+            if (s.level_crossings == 0) {
+                try w.writeAll("Every crossing goes a level up over the other belt");
+            } else {
+                try w.print("Crossings go a level up over the other belt, but for {d} where both share a split or a merge", .{s.level_crossings});
+            }
+            try w.print(": {f}, each {d} m up over {d} m", .{ count(s.ramps, "ramp"), s.ramp_rise_m, s.ramp_run_m });
+            if (s.lifts > 0) try w.print(", and {f} where a ramp found no room", .{count(s.lifts, "lift")});
+            try w.writeAll(".\n");
+        }
         switch (s.placed_by) {
             .columns => {
                 try w.print("Score: {d} cells, lower is better: {d} of belt, {d} empty, and {f} at a cell each. Blocks stand {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, count(s.bends, "turn"), switch (s.columns_by) {
@@ -4112,6 +4140,12 @@ const FloorSnapshot = struct {
                     .late => "as near what they feed as they go",
                 } });
                 if (s.pack_asked != .columns) try w.writeAll("Packing found no floor whose belts all route, so blocks stand in columns; try a lower --fill.\n");
+            },
+            .spine => {
+                try w.print("Score: {d} cells, lower is better: {d} of belt, {d} empty, and {f} at a cell each. Blocks stand on one grid either side of a bus spine, {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, count(s.bends, "turn"), switch (s.columns_by) {
+                    .early => "each as near the input side as it goes",
+                    .late => "each as near what it feeds as it goes",
+                } });
             },
             .anneal, .spring => {
                 try w.print("Score: {d} cells, lower is better: {d} of belt, {d} empty, and {f} at a cell each. Blocks packed {s}.\n", .{ s.fitness, s.belt_cells, s.empty_cells, count(s.bends, "turn"), switch (s.placed_by) {
@@ -4391,8 +4425,18 @@ const Session = struct {
             if (machine.kind != .extractor) continue;
             const extractor = machine.kind.extractor;
             if (std.mem.findScalar(catalog.ItemIndex, extractor.resources, index) == null) continue;
-            try extracted_by.append(session.ctx.arena, .{ .machine = .of(machine), .per_minute = try extractor.perMinute() });
+            const rate = extractor.perMinute() catch return session.failDataTooBig(query, try session.ctx.arena.print("{s}'s rate per minute", .{machine.name}), found.name);
+            try extracted_by.append(session.ctx.arena, .{ .machine = .of(machine), .per_minute = rate });
         }
+        const recipe_past = try session.ctx.arena.print("a rate per minute of a recipe that makes or takes {s}", .{found.name});
+        const produced_by = session.recipeRates(session.data.producers[index], index, .outputs) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return session.failDataTooBig(query, recipe_past, found.name),
+            else => |e| return e,
+        };
+        const consumed_by = session.recipeRates(session.data.consumers[index], index, .inputs) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return session.failDataTooBig(query, recipe_past, found.name),
+            else => |e| return e,
+        };
         return session.emit(ItemSnapshot{
             .key = found.key,
             .name = found.name,
@@ -4410,8 +4454,8 @@ const Session = struct {
                 else => null,
             },
             .extracted_by = extracted_by.items,
-            .produced_by = try session.recipeRates(session.data.producers[index], index, .outputs),
-            .consumed_by = try session.recipeRates(session.data.consumers[index], index, .inputs),
+            .produced_by = produced_by,
+            .consumed_by = consumed_by,
         });
     }
 
@@ -4472,6 +4516,15 @@ const Session = struct {
         const default_items = try defaults.defaultFor(session.ctx.arena, index);
         const default_for = try session.ctx.arena.alloc(Ref, default_items.len);
         for (default_items, default_for) |item, *ref| ref.* = .of(session.data.items[item]);
+        const past = try session.ctx.arena.print("{s}'s rate per minute", .{found.name});
+        const inputs = session.flows(found, found.inputs) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return session.failDataTooBig(query, past, found.name),
+            else => |e| return e,
+        };
+        const outputs = session.flows(found, found.outputs) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return session.failDataTooBig(query, past, found.name),
+            else => |e| return e,
+        };
         return session.emit(RecipeSnapshot{
             .key = found.key,
             .name = found.name,
@@ -4482,8 +4535,8 @@ const Session = struct {
             .cycle_seconds = found.duration,
             .power_mw = if (found.power) |range| try range.average() else machine.power,
             .power_range_mw = found.power,
-            .inputs = try session.flows(found, found.inputs),
-            .outputs = try session.flows(found, found.outputs),
+            .inputs = inputs,
+            .outputs = outputs,
         });
     }
 
@@ -4556,7 +4609,7 @@ const Session = struct {
                     .cycle_seconds = extractor.cycle,
                     .unit = if (fluid) catalog.Form.liquid.unit() else catalog.Form.solid.unit(),
                     .per_cycle = extractor.per_cycle,
-                    .per_minute = try extractor.perMinute(),
+                    .per_minute = extractor.perMinute() catch return session.failDataTooBig(query, try arena.print("{s}'s rate per minute", .{found.name}), found.name),
                     .resources = resources.items,
                     .site = extractor.site,
                 };
@@ -4583,7 +4636,7 @@ const Session = struct {
         for (try byName(catalog.Item, arena, session.data.items)) |index| {
             const it = session.data.items[index];
             if (!it.raw) continue;
-            const extraction = try session.extractionOf(map, index);
+            const extraction = try session.extractionOf(map, index, null, "the resources") orelse return exit_failed;
             const by = try arena.alloc(ExtractorRate, extraction.len);
             for (extraction, by) |e, *rate| rate.* = .{ .machine = e.machine, .per_minute = e.per_minute };
             try rows.append(arena, .{
@@ -4595,7 +4648,7 @@ const Session = struct {
                 .nodes = map.count(index, .node),
                 .well_satellites = map.count(index, .well),
                 .wells = map.wellCount(index),
-                .map_max_per_minute = try mapMaximum(extraction),
+                .map_max_per_minute = mapMaximum(extraction) catch return session.failDataTooBig(null, try arena.print("{s}'s map maximum", .{it.name}), "the resources"),
             });
         }
         return session.emit(ResourcesSnapshot{ .map_version = map.version, .resources = rows.items });
@@ -4615,7 +4668,8 @@ const Session = struct {
             return exit_failed;
         }
         const map = session.map;
-        const extraction = try session.extractionOf(map, index);
+        const extraction = try session.extractionOf(map, index, query, found.name) orelse return exit_failed;
+        const map_max = mapMaximum(extraction) catch return session.failDataTooBig(query, try session.ctx.arena.print("{s}'s map maximum", .{found.name}), found.name);
         return session.emit(ResourceSnapshot{
             .key = found.key,
             .name = found.name,
@@ -4626,7 +4680,7 @@ const Session = struct {
             .well_satellites = map.count(index, .well),
             .wells = map.wellCount(index),
             .extraction = extraction,
-            .map_max_per_minute = try mapMaximum(extraction),
+            .map_max_per_minute = map_max,
         });
     }
 
@@ -4656,11 +4710,10 @@ const Session = struct {
             goal.* = .{ .item = item, .per_minute = per_minute.? }; // parseGoals refuses max for scout
             rate.* = .{ .item = item, .per_minute = per_minute.? };
         }
-        const too_big = tooBig(parsed);
         // Committed plans of other goals hold their power and nodes.
         const seen = now.seenBy(arena, named) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return session.fail(too_big),
+            else => return session.failTooBig(parsed),
         };
         const area: ?plan.scout.Area = if (parsed.center) |p| .{ .near = .{ .x = p.x, .y = p.y }, .within_cm = parsed.radius_cm } else null;
         var reach = seen;
@@ -4669,7 +4722,7 @@ const Session = struct {
         const found = plan.scout.scout(arena, c, defaults, session.map, reach, goals, area) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.NotPositive => unreachable, // parseRate refuses it
-            error.Overflow, error.DivisionByZero => return session.fail(too_big),
+            error.Overflow, error.DivisionByZero => return session.failTooBig(parsed),
         };
         const rows = try arena.alloc(ScoutSnapshot.Row, found.candidates.len);
         for (rows, found.candidates, 1..) |*row, cand, rank| row.* = try session.scoutRow(cand, rank);
@@ -4900,8 +4953,10 @@ const Session = struct {
         return best;
     }
 
-    /// Every extractor of `resource`, in name order, with its rates on the map.
-    fn extractionOf(session: Session, map: catalog.Map, resource: catalog.ItemIndex) Error![]const ResourceSnapshot.Extraction {
+    /// Every extractor of `resource`, in name order, with its rates on the
+    /// map. Null, the failure written, when the game data's numbers pass
+    /// what fac computes exactly: `query` and `what` go in that failure.
+    fn extractionOf(session: Session, map: catalog.Map, resource: catalog.ItemIndex, query: ?[]const u8, what: []const u8) Error!?[]const ResourceSnapshot.Extraction {
         const arena = session.ctx.arena;
         var list: std.ArrayList(ResourceSnapshot.Extraction) = .empty;
         for (try byName(catalog.Machine, arena, session.data.machines)) |machine_index| {
@@ -4909,17 +4964,20 @@ const Session = struct {
             if (m.kind != .extractor) continue;
             const extractor = m.kind.extractor;
             if (std.mem.findScalar(catalog.ItemIndex, extractor.resources, resource) == null) continue;
-            const base = try extractor.perMinute();
+            const base = extractor.perMinute() catch {
+                _ = try session.failDataTooBig(query, try arena.print("{s}'s rate per minute", .{m.name}), what);
+                return null;
+            };
+            const rates = extractionRates(map, extractor, resource, base) catch {
+                _ = try session.failDataTooBig(query, try arena.print("{s}'s rate on the map", .{m.name}), what);
+                return null;
+            };
             try list.append(arena, .{
                 .machine = .of(m),
                 .site = extractor.site,
                 .per_minute = base,
-                .per_minute_by_purity = if (extractor.site == .water) null else .{
-                    .impure = try base.mul(catalog.Purity.impure.multiplier()),
-                    .normal = try base.mul(catalog.Purity.normal.multiplier()),
-                    .pure = try base.mul(catalog.Purity.pure.multiplier()),
-                },
-                .map_per_minute = try map.capacity(extractor, resource),
+                .per_minute_by_purity = rates.by_purity,
+                .map_per_minute = rates.map,
             });
         }
         return list.items;
@@ -6034,7 +6092,6 @@ const Session = struct {
         // `--toward` runs the factory's line that way, for this plan only.
         if (parsed.toward_point) |point| now.toward = point;
         const flagged = try session.picking(try session.defaultRule() orelse return .{ .exit = exit_failed }, parsed.byproducts, parsed.passes) orelse return .{ .exit = exit_failed };
-        const too_big = tooBig(parsed);
         // Committed plans of other goals hold their power and nodes; with
         // max, every committed plan does, since a plan at its most is of
         // no rate yet.
@@ -6069,7 +6126,7 @@ const Session = struct {
         now.toward = chosen.choices.toward;
         var seen = now.seenBy(arena, named) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return .{ .exit = try session.fail(too_big) },
+            else => return .{ .exit = try session.failTooBig(parsed) },
         };
         // `--toward best`: fac picks the line, of those toward every node
         // the plan mines, that covers it with the least line and spurs.
@@ -6086,7 +6143,7 @@ const Session = struct {
             picked_line = plan.transport.best(arena, session.data, defaults, session.map, seen, goals) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.NotPositive => unreachable, // parseRate refuses it
-                error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
+                error.Overflow, error.DivisionByZero => return .{ .exit = try session.failTooBig(parsed) },
             };
             if (picked_line) |b| {
                 now.toward = b.toward;
@@ -6097,11 +6154,11 @@ const Session = struct {
         const planned = session.planAndSuggest(defaults, seen, targets, rates) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.NotPositive => unreachable, // parseRate refuses it, and maxRate gives none
-            error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
+            error.Overflow, error.DivisionByZero => return .{ .exit = try session.failTooBig(parsed) },
         };
         const snapshot = try arena.create(PlanSnapshot);
         snapshot.* = session.planSnapshot(planned.plan, planned.lift, defaults, now, seen, path, log) catch |err| switch (err) {
-            error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
+            error.Overflow, error.DivisionByZero => return .{ .exit = try session.failTooBig(parsed) },
             else => |e| return e,
         };
         if (snapshot.transport) |*line| {
@@ -6284,14 +6341,52 @@ const Session = struct {
 
     const Planned = struct { plan: plan.Plan, defaults: resolve.Defaults, snapshot: *PlanSnapshot, none_fits: bool, choices: state.Choices = .{} };
 
-    /// The failure when a plan's numbers pass what fac computes exactly.
-    fn tooBig(parsed: Parsed) Failure {
-        return .{
+    /// Fails as a plan whose numbers pass what fac computes exactly. When
+    /// a rate in the game data passes it too, a simpler rate may not help,
+    /// so the message names that rate instead of suggesting one.
+    fn failTooBig(session: Session, parsed: Parsed) Error!u8 {
+        const base = "the plan's numbers grow past what fac computes exactly";
+        return session.fail(.{
             .@"error" = .failed,
-            .message = "the plan's numbers grow past what fac computes exactly; try a simpler rate",
+            .message = if (try session.dataPastExact()) |whose|
+                try session.ctx.arena.print(base ++ ", and so does {s} in the game data itself; a simpler rate may not help", .{whose})
+            else
+                base ++ "; try a simpler rate",
             .exit_code = exit_failed,
             .query = parsed.query,
-        };
+        });
+    }
+
+    /// The first rate in the game data that passes what fac computes
+    /// exactly: an extractor's rate per minute, else a recipe's, by name.
+    /// Null when none does, as in the game's own data.
+    fn dataPastExact(session: Session) Error!?[]const u8 {
+        const arena = session.ctx.arena;
+        for (try byName(catalog.Machine, arena, session.data.machines)) |index| {
+            const m = session.data.machines[index];
+            if (m.kind != .extractor) continue;
+            _ = m.kind.extractor.perMinute() catch return try arena.print("{s}'s rate per minute", .{m.name});
+        }
+        for (try byName(catalog.Recipe, arena, session.data.recipes)) |index| {
+            const r = session.data.recipes[index];
+            for ([_][]const catalog.Amount{ r.inputs, r.outputs }) |amounts| {
+                for (amounts) |amount| {
+                    _ = r.perMinute(amount.amount) catch return try arena.print("the {s} recipe's rate per minute", .{r.name});
+                }
+            }
+        }
+        return null;
+    }
+
+    /// Fails as numbers from the game data that pass what fac computes
+    /// exactly: `whose` names them, `what` is what fac cannot show.
+    fn failDataTooBig(session: Session, query: ?[]const u8, whose: []const u8, what: []const u8) Error!u8 {
+        return session.fail(.{
+            .@"error" = .failed,
+            .message = try session.ctx.arena.print("{s} passes what fac computes exactly, in the game data itself, so fac cannot show {s}", .{ whose, what }),
+            .exit_code = exit_failed,
+            .query = query,
+        });
     }
 
     /// `fac plan <item> <rate> ...`: the plan of every goal at once under
@@ -6372,7 +6467,7 @@ const Session = struct {
     fn layFailure(session: Session, parsed: Parsed, err: floor_plan.Error) Error!u8 {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.DivisionByZero => session.fail(tooBig(parsed)),
+            error.Overflow, error.DivisionByZero => session.failTooBig(parsed),
             error.NoSize => session.fail(.{
                 .@"error" = .failed,
                 .message = "a machine in the plan has no size in fac, so it cannot be laid out",
@@ -6408,7 +6503,7 @@ const Session = struct {
                 .machine = .of(c.machines[block.machine]),
                 .machines = block.machines,
                 .rows = block.rows,
-                .clock_percent = block.clock.mul(.int(100)) catch return .{ .exit = try session.fail(tooBig(parsed)) },
+                .clock_percent = block.clock.mul(.int(100)) catch return .{ .exit = try session.failTooBig(parsed) },
                 .at = block.at,
                 .inputs = try floorPorts(arena, c, block.inputs),
                 .outputs = try floorPorts(arena, c, block.outputs),
@@ -6416,8 +6511,8 @@ const Session = struct {
                     const placed = try floor_plan.placements(arena, laid, block);
                     const rows = try arena.alloc(FloorSnapshot.PlacementRow, placed.len);
                     for (rows, placed) |*placement, p| placement.* = .{
-                        .x_m = Rational.init(p.at.x, map_point.cm_per_meter) catch return .{ .exit = try session.fail(tooBig(parsed)) },
-                        .y_m = Rational.init(p.at.y, map_point.cm_per_meter) catch return .{ .exit = try session.fail(tooBig(parsed)) },
+                        .x_m = Rational.init(p.at.x, map_point.cm_per_meter) catch return .{ .exit = try session.failTooBig(parsed) },
+                        .y_m = Rational.init(p.at.y, map_point.cm_per_meter) catch return .{ .exit = try session.failTooBig(parsed) },
                         .yaw_degrees = @as(u16, @backingInt(p.yaw)) * 90,
                     };
                     break :placements rows;
@@ -6439,6 +6534,10 @@ const Session = struct {
                 .overflow = belt.overflow,
                 .path = belt.path,
             };
+        }
+        var routes: std.ArrayList(FloorSnapshot.RouteRow) = .empty;
+        for (laid.belts, 0..) |belt, b| {
+            if (belt.route.len > 0) try routes.append(arena, .{ .belt = @intCast(b), .points = belt.route });
         }
         const foundation_cells = 8 * map_point.cm_per_meter / floor_plan.cell_cm;
         return .{ .snapshot = FloorSnapshot{
@@ -6480,6 +6579,10 @@ const Session = struct {
             .exported = snapshot.exported,
             .byproducts = snapshot.byproducts,
             .crossings = laid.crossings,
+            .ramps = laid.ramps,
+            .lifts = laid.lifts,
+            .level_crossings = laid.level_crossings,
+            .routes = routes.items,
             .loops = laid.loops,
             .fitness = laid.belt_cells + laid.empty_cells + laid.bends,
             .belt_cells = laid.belt_cells,
@@ -6537,7 +6640,7 @@ const Session = struct {
         for (decompressing, done.decompressing) |*row, step| {
             row.* = .{
                 .recipe = .of(c.recipes[p.steps[step].recipe]),
-                .ratio = (floor_split.ratio(arena, c, p.steps[step]) catch return session.fail(tooBig(parsed))).?,
+                .ratio = (floor_split.ratio(arena, c, p.steps[step]) catch return session.failTooBig(parsed)).?,
             };
         }
         const links = try arena.alloc(SplitSnapshot.LinkRow, done.links.len);
@@ -7242,6 +7345,19 @@ fn variablePower(machine: catalog.Machine) bool {
 /// The most a resource yields across the map at 100% clock: on each kind of
 /// site, the fastest extractor on every node there, summed over sites. Null
 /// when an extractor stands on water, which nothing limits.
+/// An extractor's rates for `fac resource` from `base`, its rate on a
+/// normal node: by purity, and on the whole map.
+fn extractionRates(map: catalog.Map, extractor: catalog.Extractor, resource: catalog.ItemIndex, base: Rational) Rational.Error!struct { by_purity: ?PurityRates, map: ?Rational } {
+    return .{
+        .by_purity = if (extractor.site == .water) null else .{
+            .impure = try base.mul(catalog.Purity.impure.multiplier()),
+            .normal = try base.mul(catalog.Purity.normal.multiplier()),
+            .pure = try base.mul(catalog.Purity.pure.multiplier()),
+        },
+        .map = try map.capacity(extractor, resource),
+    };
+}
+
 fn mapMaximum(extraction: []const ResourceSnapshot.Extraction) Rational.Error!?Rational {
     var best: std.EnumArray(catalog.Site, Rational) = .initFill(.zero);
     for (extraction) |e| {
@@ -8133,7 +8249,7 @@ test "with --json, numbers past what fac computes are one JSON failure too" {
     try testing.expectEqualStrings("", stdout.written());
     const parsed = try std.json.parseFromSliceLeaky(Failure, a, stderr.written(), .{});
     try testing.expectEqual(Failure.Reason.failed, parsed.@"error");
-    try testing.expectEqualStrings("internal error: Overflow", parsed.message);
+    try testing.expectEqualStrings("Iron Ingot's rate per minute passes what fac computes exactly, in the game data itself, so fac cannot show Iron Ingot", parsed.message);
     try testing.expectEqualStrings("iron ingot", parsed.query.?);
 }
 
@@ -8175,6 +8291,60 @@ test "a plan whose numbers pass what fac computes fails, and a simpler rate plan
     try testing.expectEqual(Failure.Reason.failed, failure.@"error");
     try testing.expectEqualStrings(message, failure.message);
     try testing.expectEqualStrings("iron ingot", failure.query.?);
+}
+
+test "an extractor whose own rate passes what fac computes fails clearly, and offers no simpler rate" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var docs_diagnostic: docs.Diagnostic = .{};
+    const fixture = try docs.decode(a, docs.minimal_docs, &docs_diagnostic);
+    var map_diagnostic: mapdata.Diagnostic = .{};
+    // The Miner mines so much a cycle that its rate per minute passes i64,
+    // and it is the only extractor of Iron Ore.
+    const machines = try a.dupe(catalog.Machine, fixture.machines);
+    for (machines) |*m| {
+        if (m.kind == .extractor and std.mem.eql(u8, m.name, "Miner Mk.1")) m.kind.extractor.per_cycle = .int(std.math.maxInt(i64) / 2);
+    }
+    const data: catalog.Dataset = .{
+        .items = fixture.items,
+        .recipes = fixture.recipes,
+        .machines = machines,
+        .map = try mapdata.decode(a, mapdata.minimal_mapdata, fixture.items, &map_diagnostic),
+    };
+    const past = " passes what fac computes exactly, in the game data itself, so fac cannot show ";
+
+    // A plan that mines the ore: no rate plans it, so none is offered.
+    const planned = try runOn(a, tmp.dir, &data, &.{ "plan", "iron ingot", "1" });
+    try testing.expectEqual(exit_failed, planned.code);
+    try testing.expectEqualStrings("", planned.stdout);
+    try testing.expectEqualStrings("fac: the plan's numbers grow past what fac computes exactly, and so does Miner Mk.1's rate per minute in the game data itself; a simpler rate may not help\n", planned.stderr);
+
+    // The commands that show the Miner's rate say why they cannot.
+    const cases = [_]struct { args: []const [:0]const u8, message: []const u8 }{
+        .{ .args = &.{ "item", "iron ore" }, .message = "Miner Mk.1's rate per minute" ++ past ++ "Iron Ore" },
+        .{ .args = &.{ "machine", "miner mk.1" }, .message = "Miner Mk.1's rate per minute" ++ past ++ "Miner Mk.1" },
+        .{ .args = &.{ "resource", "iron ore" }, .message = "Miner Mk.1's rate per minute" ++ past ++ "Iron Ore" },
+        .{ .args = &.{"resources"}, .message = "Miner Mk.1's rate per minute" ++ past ++ "the resources" },
+    };
+    for (cases) |case| {
+        const text = try runOn(a, tmp.dir, &data, case.args);
+        try testing.expectEqual(exit_failed, text.code);
+        try testing.expectEqualStrings("", text.stdout);
+        try testing.expectEqualStrings(try std.mem.concat(a, u8, &.{ "fac: ", case.message, "\n" }), text.stderr);
+        const json = try runOn(a, tmp.dir, &data, try std.mem.concat(a, [:0]const u8, &.{ case.args, &.{"--json"} }));
+        try testing.expectEqual(exit_failed, json.code);
+        const failure = try std.json.parseFromSliceLeaky(Failure, a, json.stderr, .{});
+        try testing.expectEqual(Failure.Reason.failed, failure.@"error");
+        try testing.expectEqualStrings(case.message, failure.message);
+    }
+
+    // Water, which the Miner does not mine, still shows.
+    const water = try runOn(a, tmp.dir, &data, &.{ "item", "water" });
+    try testing.expectEqual(exit_ok, water.code);
+    try testing.expectEqualStrings("", water.stderr);
 }
 
 test "a plan gives the same numbers as text and as JSON" {

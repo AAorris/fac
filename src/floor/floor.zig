@@ -96,6 +96,9 @@ pub const Placer = enum {
     /// Pulled together by springs along belts, then spread out and set
     /// down without overlaps, as analytic chip placers do (`pack.zig`).
     spring,
+    /// On one grid either side of a bus spine, belts that cross going over
+    /// one another on ramps (`spine.zig`, `ramp.zig`).
+    spine,
 };
 
 /// The packer's choices (`pack.zig`).
@@ -107,6 +110,9 @@ pub const Pack = struct {
 };
 
 pub const Point = struct { x: i64, y: i64 };
+/// A cell, and the level a belt runs at there: 0 on the floor, 1 over
+/// what it crosses.
+pub const Point3 = struct { x: i64, y: i64, level: u8 };
 pub const Rect = struct { x: i64, y: i64, width: i64, height: i64 };
 
 pub const Floor = struct {
@@ -141,6 +147,17 @@ pub const Floor = struct {
     placed_by: Placer = .columns,
     /// The fill the packer aimed at, in percent; null for `columns`.
     fill_target: ?u8 = null,
+    /// By edge: its belt as it climbs, every turn and every ramp's foot
+    /// and top at its level, the level changing only along a ramp (or at
+    /// a lift, two points on one cell); empty for a belt that stays on
+    /// the floor, or when nothing was raised (`ramp.raise`).
+    routes: []const []const Point3 = &.{},
+    /// Ramps, up or down, and lifts left where no ramp found room.
+    ramps: u64 = 0,
+    lifts: u64 = 0,
+    /// Crossings left on one level, where neither belt could leave the
+    /// floor (both share their cells with others there).
+    level_crossings: u64 = 0,
 
     /// Cells blocks cover.
     pub fn blockCells(f: Floor) u64 {
@@ -524,6 +541,10 @@ fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, c
     if (straight) {
         try straighten.straighten(arena, graph, &result, out_inside);
         // 7. Compact: rows and columns only belts cross go.
+        try compact.compact(arena, &result);
+        // 8. Nudge: blocks moved so their belts run level, then compacted
+        // again.
+        try straighten.nudge(arena, graph, &result, out_inside);
         try compact.compact(arena, &result);
     }
     try setTerminals(arena, graph, &result);
@@ -1139,7 +1160,40 @@ pub fn turnClockwise(arena: Allocator, f: Floor) Allocator.Error!Floor {
         .columns_by = f.columns_by,
         .placed_by = f.placed_by,
         .fill_target = f.fill_target,
+        .routes = f.routes,
+        .ramps = f.ramps,
+        .lifts = f.lifts,
+        .level_crossings = f.level_crossings,
     };
+}
+
+/// Where a run across the flow, `across`, crosses a run along it, `along`:
+/// inside both, at neither's end, as `checkFloor` counts a crossing. Runs
+/// are two points of a belt; `along_x` says the flow runs along x.
+fn runsCross(across: [2]Point, along: [2]Point, along_x: bool) bool {
+    const v = if (along_x) across else along;
+    const h = if (along_x) along else across;
+    if (v[0].x != v[1].x or v[0].y == v[1].y) return false;
+    if (h[0].y != h[1].y or h[0].x == h[1].x) return false;
+    const x = v[0].x;
+    const y = h[0].y;
+    return x > @min(h[0].x, h[1].x) and x < @max(h[0].x, h[1].x) and
+        y > @min(v[0].y, v[1].y) and y < @max(v[0].y, v[1].y);
+}
+
+/// The places where one belt crosses another, run by run: the count
+/// `checkFloor` finds, for a floor whose belts meet only at crossings,
+/// splits, and merges.
+pub fn crossingsOf(belts: []const []const Point) u64 {
+    var count: u64 = 0;
+    for (belts, 0..) |a, i| for (belts, 0..) |b, j| {
+        if (i == j or a.len < 2 or b.len < 2) continue;
+        for (a[0 .. a.len - 1], a[1..]) |a0, a1| for (b[0 .. b.len - 1], b[1..]) |b0, b1| {
+            // Each crossing once: `a`'s run along y, `b`'s along x.
+            count += @intFromBool(runsCross(.{ a0, a1 }, .{ b0, b1 }, true));
+        };
+    };
+    return count;
 }
 
 /// The floor as text, one line a row of cells: each block filled with its

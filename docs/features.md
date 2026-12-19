@@ -185,7 +185,7 @@ Each floor has a score, in cells, lower is better: the cells belts take,
 the open cells inside its rectangle, and a cell for each turn a belt
 makes. Once the blocks stand, fac lays each belt again with as few turns
 as the other belts leave room for, never crossing more belts than it did:
-long belts run on one row, and the one-cell jogs at block ports go. Then rows and columns that only belts cross go. fac lays the blocks out two ways,
+long belts run on one row, and the one-cell jogs at block ports go. Then rows and columns that only belts cross go, and blocks move up or down their column where that lines their belts up. fac lays the blocks out two ways,
 each as near the input side as it goes and each as near what it feeds as it
 goes, and keeps the lower score; the ports stay on the sides you picked.
 
@@ -193,9 +193,9 @@ goes, and keeps the lower score; the ports stay on the sides you picked.
 ```text
 $ fac layout floor computer max
 ...
-Takes 114 m west to east by 36 m north to south, on 75 foundations.
+Takes 112 m west to east by 36 m north to south, on 70 foundations.
 Belts: 12, 0 crossings, 0 loops.
-Score: 576 cells, lower is better: 101 of belt, 467 empty, and 8 turns at a cell each. Blocks stand as near the input side as they go.
+Score: 554 cells, lower is better: 96 of belt, 454 empty, and 4 turns at a cell each. Blocks stand as near the input side as they go.
 ...
 ```
 
@@ -456,6 +456,13 @@ belts as ribbons, inputs and outputs as posts on their sides. It draws what
 fac answers and lays nothing out itself. A script of commands drives it the
 same way the mouse does, and it writes PNGs, so an agent with no screen can
 play it under a virtual display.
+
+While fac works, the window keeps drawing: a person's lines and clicks run
+on a thread of their own, and the window shows the last answer until the
+new one is in, so a floor or a world that takes fac a while to lay out
+does not stop the camera. To play it, open a world with many factories,
+or `scene floor hmf 1 --pack spring` (about 60 ms in fac), and orbit
+while it lays out.
 
 It is its own package, `view/`, so building fac needs nothing new. It
 opens a session (see Sessions, below): `fac map --ui` and `fac design
@@ -748,7 +755,7 @@ them north and west into the gaps. Each pads every block so blocks cover
 about the `--fill` asked, then routes the belts with a maze router that
 keeps every floor rule, and crops the floor. Without `--fill`, it tries
 80% down to 30% and keeps the lowest score, then the fewest crossings,
-and straightens the belts of the floor it keeps, then takes out rows and columns only belts cross. When no packed floor routes, blocks stand in columns and the floor says
+and straightens the belts of the floor it keeps, then takes out rows and columns only belts cross and nudges blocks so belts run level. When no packed floor routes, blocks stand in columns and the floor says
 so.
 
 <!-- golden: layout-floor-pack-anneal -->
@@ -789,6 +796,64 @@ and `--fill 60`; try `--pack spring`; then a few `--use` alternates from
 
 Cases: `layout-floor-pack-anneal`, `layout-floor-pack-spring`, `layout-floor-pack-json`, `layout-floor-pack-fill`, `layout-floor-pack-too-full`, `layout-floor-use`, `layout-floor-use-pack`, `layout-floor-toward-pack`, `error-layout-floor-bad-pack`, `error-layout-floor-bad-fill`, `error-layout-floor-fill-needs-pack`, `error-layout-floor-use-not-alternate`
 
+## A bus spine in 3D
+
+`--pack spine` lays the floor along a bus spine, like a train line
+through a yard: lanes down the middle, blocks either side tapping off it.
+Blocks stand on one grid, each column as wide as its own widest block
+and each slot as tall as the tallest block in it, so they line up both
+ways: a column's blocks share their west side, a slot's their top. A belt
+to the next column crosses straight over; the rest drop to the spine, run
+along a lane, and rise to what they feed. Where two belts cross, the one
+across the flow ramps a level up over the other and back down: 4 m up
+over 10 m, about 22 degrees, well inside the game's 35, every ramp
+straight and every turn level, since a belt in the game cannot climb and
+turn at once. Where a ramp has no room, the floor gets rows or columns
+added beside the crossing. `fac-view` draws belts as solids with grey
+tops and the item's color down their sides, the ramps as slopes and the
+raised runs on poles.
+
+<!-- golden: layout-floor-pack-spine -->
+```text
+$ fac layout floor rip 5 --pack spine
+...
+Takes 120 m west to east by 48 m north to south, on 90 foundations.
+Belts: 7, 2 crossings, 0 loops.
+Every crossing goes a level up over the other belt: 4 ramps, each 4 m up over 10 m.
+Score: 1208 cells, lower is better: 99 of belt, 1093 empty, and 16 turns at a cell each. Blocks stand on one grid either side of a bus spine, each as near the input side as it goes.
+...
+  ............................................................
+  ....AAAAAAA........BBBBBBB....CCCCCCC........EEEEEEEEEEE....
+  ....AAAAAAA........BBBBBBB....CCCCCCC........EEEEEEEEEEE....
+  ....AAAAAAA>+>>>>v.BBBBBBB>v..CCCCCCC........EEEEEEEEEEE>v..
+  ..>>AAAAAAA.>>>>>+>BBBBBBB.v..CCCCCCC..>>>>>>EEEEEEEEEEE.v..
+  ..^.AAAAAAA......v.........v..CCCCCCC>v^.....EEEEEEEEEEE.v..
+  ..^.AAAAAAA......v.........>>>CCCCCCC.>+>>>>>EEEEEEEEEEE.v..
+  ..^..............v............CCCCCCC..^.................v..
+  ..^..............v............CCCCCCC..^.................v..
+  ..^..............v.....................^.................v..
+  ..^..............v.....................^.................v..
+  >>^..............v.....................^.................>>>
+  .................v..........>>>>>>>>>>>^....................
+  .................v.DDDDDDD..^...............................
+  .................v.DDDDDDD..^...............................
+  .................v.DDDDDDD..^...............................
+  .................v.DDDDDDD..^...............................
+  .................v.DDDDDDD>>^...............................
+  .................>>DDDDDDD..................................
+  ...................DDDDDDD..................................
+  ...................DDDDDDD..................................
+  ............................................................
+  ............................................................
+  ............................................................
+```
+
+Play it: `fac layout floor hmf 1 --pack spine` beside `fac layout floor
+hmf 1`; then `cd view && zig build run -- map` and `scene floor hmf 1
+--pack spine`, `camera iso`.
+
+Cases: `layout-floor-pack-spine`, `layout-floor-pack-spine-json`, `layout-floor-pack-spine-sides`, `error-layout-floor-spine-fill`
+
 ## Folded rows and split floors
 
 Two of the player's ideas for long lines, each behind a flag so a floor
@@ -805,9 +870,9 @@ thin block leaves open floor beside it, so folding it cuts the score.
 ```text
 $ fac layout floor hmf 1 --fold auto
 ...
-Takes 178 m west to east by 88 m north to south, on 253 foundations.
+Takes 172 m west to east by 88 m north to south, on 242 foundations.
 ...
-Score: 2696 cells, lower is better: 309 of belt, 2361 empty, and 26 turns at a cell each. Blocks stand as near what they feed as they go.
+Score: 2552 cells, lower is better: 272 of belt, 2266 empty, and 14 turns at a cell each. Blocks stand as near what they feed as they go.
 ...
   D  6 x Constructor at 87.5%, Screws: 28 x 28 m, column 3, in 2 rows
 ...
@@ -839,13 +904,13 @@ Floor 2, local, by Reinforced Iron Plate:
 ...
   >>AAAAAAA...............
   ..AAAAAAA...............
+  ..AAAAAAA...............
   ..AAAAAAA>>BBBBBBBBBBB>>
   ..AAAAAAA..BBBBBBBBBBB..
   ..AAAAAAA..BBBBBBBBBBB..
   ..AAAAAAA..BBBBBBBBBBB..
   ..AAAAAAA..BBBBBBBBBBB..
-  ..AAAAAAA>>BBBBBBBBBBB..
-  >>>>>>>>>^..............
+  >>>>>>>>>>>BBBBBBBBBBB..
 ```
 
 Play it: `fac layout floor hmf 1` against `--fold auto`, then `--fold 2`

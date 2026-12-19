@@ -103,8 +103,9 @@ pub const Supply = struct {
     radius: ?u32,
     /// With a reach: the fewest nodes outside it to claim so that it
     /// covers `needed`, and of those the set whose farthest node is
-    /// nearest; richest first, then nearest. Empty without a reach, or
-    /// when the whole map does not cover it.
+    /// nearest; richest first, then nearest. Empty without a reach, when
+    /// the whole map does not cover it, or when the plan with every
+    /// suggested claim made passes i64.
     claim: []const UsedNode,
 };
 
@@ -136,17 +137,22 @@ pub fn suggest(
     // The plan at the radius, with or without a budget: other extractors
     // can pass i64 where the plan's did not. Then the radius goes
     // unsuggested, and the power is the plan's as it stands. Each
-    // resource's own radius and claims stay: they are the map's facts.
+    // resource's own radius stays: it is the map's fact.
     var needed = p.power;
     if (radius) |r| {
         var wider = s;
         wider.radius = r;
-        if (plan_.planWith(arena, c, d, map, wider, p.goals, .{ .lines = p.built, .supply = p.supply, .feeds = p.feeds })) |at_radius| {
-            needed = at_radius.power;
+        if (plan_.powerUnder(arena, c, d, map, wider, p)) |at_radius| {
+            needed = at_radius;
         } else |err| switch (err) {
             error.Overflow => radius = null,
             else => |e| return e,
         }
+    }
+    // The plan with every suggested claim made passes i64 the same way:
+    // then no claim is suggested.
+    if (try claimsOverflow(arena, c, d, map, s, p, supply.items)) {
+        for (supply.items) |*lift| lift.claim = &.{};
     }
     var power: ?Rational = null;
     if (s.power) |budget| {
@@ -176,6 +182,33 @@ pub fn suggest(
         // other limits are what they are now.
         .max_rates_at_tier = if (tier != null) try maxRatesAnyTier(arena, c, p) else null,
     };
+}
+
+/// Whether the plan of `p`'s goals, with every node in `supply`'s claims
+/// claimed too, passes i64. False when no claim is suggested.
+fn claimsOverflow(
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    p: Plan,
+    supply: []const Supply,
+) Error!bool {
+    var claimed: std.ArrayList(state.NodeIndex) = .empty;
+    for (supply) |lift| {
+        for (lift.claim) |node| try claimed.append(arena, node.node);
+    }
+    if (claimed.items.len == 0) return false;
+    try claimed.appendSlice(arena, s.claimed);
+    std.mem.sort(state.NodeIndex, claimed.items, {}, std.sort.asc(state.NodeIndex));
+    var with = s;
+    with.claimed = claimed.items;
+    _ = plan_.powerUnder(arena, c, d, map, with, p) catch |err| switch (err) {
+        error.Overflow => return true,
+        else => |e| return e,
+    };
+    return false;
 }
 
 /// The smallest radius and the fewest claims that cover extraction `e`.
@@ -752,7 +785,7 @@ test "the radius and the claims that put enough ore in reach" {
     try testing.expectEqual(@as(?Rational, null), easy.power);
 }
 
-test "a radius whose plan passes i64 goes unsuggested, and the power is the plan's" {
+test "a radius or claims whose plan passes i64 go unsuggested, and the power is the plan's" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -774,14 +807,20 @@ test "a radius whose plan passes i64 goes unsuggested, and the power is the plan
     wider.radius = 20000;
     try testing.expectError(error.Overflow, plan_.plan(a, c, d, F.map, wider, F.ore, rate));
 
+    // Claiming the normal node instead puts the same two nodes in the plan.
+    var claiming = s;
+    claiming.claimed = &.{1}; // B
+    try testing.expectEqualStrings("B", F.map.nodes[1].id);
+    try testing.expectError(error.Overflow, plan_.plan(a, c, d, F.map, claiming, F.ore, rate));
+
     const lift = try suggest(a, c, d, F.map, s, p);
-    // The ore still says 200 m, or claiming the normal node, covers it:
-    // facts of the map. But fac cannot plan at 200 m, so the plan's radius
-    // goes unsuggested, and the power is the plan's, one Miner at 100%.
+    // The ore still says 200 m covers it: a fact of the map. But fac
+    // cannot plan at 200 m, so the plan's radius goes unsuggested, and
+    // the power is the plan's, one Miner at 100%. Nor can it plan with the
+    // normal node claimed, so no claim is suggested either.
     try testing.expectEqual(@as(usize, 1), lift.supply.len);
     try testing.expectEqual(@as(?u32, 20000), lift.supply[0].radius);
-    try testing.expectEqual(@as(usize, 1), lift.supply[0].claim.len);
-    try testing.expectEqualStrings("B", F.map.nodes[lift.supply[0].claim[0].node].id);
+    try testing.expectEqual(@as(usize, 0), lift.supply[0].claim.len);
     try testing.expectEqual(@as(?u32, null), lift.radius);
     try testing.expectEqual(Rational.int(999_983), p.power);
     try testing.expectEqual(try ceilScaled(p.power), lift.power.?);
@@ -952,6 +991,32 @@ test "property: a ladder's work is the plan's own extractor work at any demand" 
         const in_big: Ladder(Wide) = .{ .per_rate = one, .draw = one, .thresholds = wide.items };
         const work = try in_big.work(a, try .of(a, e.per_minute));
         try testing.expectEqual(std.math.Order.eq, try work.order(try .of(a, e.exact)));
+    }
+}
+
+test "property: a plan's power under another reach is the power of the plan made there" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var prng: std.Random.DefaultPrng = .init(0x57E9_000A);
+    const random = prng.random();
+    for (0..1500) |_| {
+        _ = arena.reset(.retain_capacity);
+        const a = arena.allocator();
+        const w = try F.world(a);
+        const s = try randomState(a, random);
+        const target = random.uintLessThan(ItemIndex, F.items.len);
+        const rate = try Rational.init(random.intRangeAtMost(i64, 1, 300), random.intRangeAtMost(i64, 1, 6));
+        const p = try F.planned(a, s, target, rate);
+        // Another reach and other claims: suggestions only add nodes, but
+        // any state plans the same way.
+        const other = try randomState(a, random);
+        var there = s;
+        there.origin = other.origin;
+        there.radius = other.radius;
+        there.toward = other.toward;
+        there.claimed = other.claimed;
+        const planned = try F.planned(a, there, target, rate);
+        try testing.expectEqual(planned.power, try plan_.powerUnder(a, w.c, w.d, F.map, there, p));
     }
 }
 
