@@ -6,6 +6,8 @@ const std = @import("std");
 ///   zig build e2e          run the built fac against tests/e2e golden files
 ///   zig build verify       format check, build, test, and e2e: the done gate
 ///   zig build bench        ReleaseSafe timings against bench/budgets.zon
+///   zig build chaos        fac-view's frame, no window, as a world of
+///                          factories grows, against bench/chaos_budgets.zon
 ///   zig build dist-linux   a static Linux x86_64 fac in zig-out/dist
 ///   zig build ir           regenerate src/data/fac.zon from bootstrap/
 ///   zig build ir-check     fail if src/data/fac.zon is stale against bootstrap/
@@ -138,6 +140,25 @@ pub fn build(b: *std.Build) void {
     run_bench.addFileArg2(b.path("bench/world.state"), .{});
     run_bench.has_side_effects = true;
     b.step("bench", "Time fac (ReleaseSafe) against bench/budgets.zon").dependOn(&run_bench.step);
+
+    // fac-view's frame with no window, as factories spawn all over the map
+    // and the camera flies (`src/view/chaos.zig`). Arguments after `--`
+    // go to it: `zig build chaos -- --sizes 0,100 --csv frames.csv`.
+    const chaos = b.addExecutable(.{
+        .name = "chaos",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/chaos.zig"),
+            .target = b.graph.host,
+            .optimize = .safe,
+        }),
+    });
+    chaos.root_module.addImport("fac", bench_fac_module);
+    chaos.root_module.addImport("dataset", datasetModule(b, bench_fac_module, b.graph.host, .safe));
+    const run_chaos = b.addRunArtifact(chaos);
+    run_chaos.addFileArg2(b.path("bench/chaos_budgets.zon"), .{});
+    run_chaos.addPassthruArgs();
+    run_chaos.has_side_effects = true;
+    b.step("chaos", "Time fac-view's frame (ReleaseSafe, no window) as a world of factories grows").dependOn(&run_chaos.step);
 }
 
 /// The IR, committed: fac's only data at build and run time.

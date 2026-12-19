@@ -466,6 +466,9 @@ at its place, in one answer:
 $ fac world --json
 ```
 
+- `--pack <columns|anneal|spring|spine>` lays every floor out with that
+  placer, as `fac layout floor --pack` does; a placer it does not know
+  is a usage error (exit 2).
 - `status` is `built` (built in full), `part_built` (some lines built,
   the rest committed), or `committed` (planned, nothing built yet).
 - A factory is planned as it was built: whole, as if its own lines were
@@ -1196,8 +1199,8 @@ runs along a lane (lanes grouped by the side their belts' ends stand on,
 and shared where spans do not overlap), and rises to the block it feeds.
 What comes in enters the spine's lanes on the input side. Where belts
 cross, the one across the flow goes a level up over the other, on a
-straight ramp of `ramp_run_m` climbing `ramp_rise_m` (4 m over 10 m,
-about 22 degrees; the game allows 35 and no climbing while turning, so
+straight ramp of `ramp_run_m` climbing `ramp_rise_m` (1 m over 8 m,
+a 12.5% slope: a belt is 1 m tall, so that just clears one; the game allows 35 and no climbing while turning, so
 every turn is level). Where a ramp has no room, rows or columns no block
 stands on are added (`width` and `height` grow), or the crossing turns
 round; `lifts` counts any belt that still had to rise on a lift, and
@@ -1285,7 +1288,11 @@ fac state commit --design <file> [--state <log>] [--json]
 ```
 
 A session shows the world: every factory in the state, as `fac world`
-lays it out, read again whenever the state log changes. Beside it are
+lays it out, read again whenever the state log changes. `factory <n>`
+picks one and flies to it, `enter [<n>]` shows its floor in the floor
+scene, `leave` comes back to the map, and `floors <placer>` lays the
+world's floors out with `fac world --pack <placer>`; `terrain on|off`
+draws the map's ground in the window. Beside it are
 planned factories, each a design; decisions go to the one selected. `fac
 design <file>` opens with that file's factory planned and selected; `plan
 <goals>` starts one kept only in the session, at the map's origin, and

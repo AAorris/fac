@@ -83,7 +83,7 @@ pub const Floor = struct {
     ramps: u64 = 0,
     lifts: u64 = 0,
     level_crossings: u64 = 0,
-    ramp_rise_m: f64 = 4,
+    ramp_rise_m: f64 = 1,
     routes: []const Route = &.{},
     loops: u64,
     ingress: ?Ingress = null,

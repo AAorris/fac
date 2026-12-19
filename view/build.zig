@@ -30,6 +30,9 @@ pub fn build(b: *std.Build) void {
     module.addImport("fac", fac_dep.module("fac"));
     module.addImport("dataset", fac_dep.module("dataset"));
     module.addImport("c", sokol_h.createModule());
+    // The map's ground: heights over the whole map, from a heightmap by
+    // terrain/terrain.py, which fac-view cuts into plates.
+    module.addAnonymousImport("terrain_heights", .{ .root_source_file = b.path("terrain/ground.u8") });
     module.addIncludePath(sokol_dep.path(""));
     module.addIncludePath(b.path("src"));
     module.addCSourceFile(.{ .file = b.path("src/sokol.c"), .flags = &.{"-DSOKOL_GLCORE"} });
@@ -38,6 +41,18 @@ pub fn build(b: *std.Build) void {
         .linux => for ([_][]const u8{ "X11", "Xi", "Xcursor", "GL", "dl", "pthread", "m" }) |lib| module.linkSystemLibrary(lib, .{}),
         else => {},
     }
+
+    // The terrain lines up with the map: no window, no sokol.
+    const terrain_tests = b.createModule(.{
+        .root_source_file = b.path("src/terrain_test.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    terrain_tests.addImport("fac", fac_dep.module("fac"));
+    terrain_tests.addImport("dataset", fac_dep.module("dataset"));
+    terrain_tests.addAnonymousImport("terrain_heights", .{ .root_source_file = b.path("terrain/ground.u8") });
+    const run_tests = b.addRunArtifact(b.addTest(.{ .root_module = terrain_tests }));
+    b.step("test", "Check the terrain lines up with the map's nodes").dependOn(&run_tests.step);
 
     const exe = b.addExecutable(.{ .name = "fac-view", .root_module = module });
     b.installArtifact(exe);
@@ -64,6 +79,8 @@ pub fn build(b: *std.Build) void {
         .{ .name = "design", .args = &.{ "design", "shots/rip.design", "rip", "5", "--new-design" } },
         .{ .name = "scout", .args = &.{ "design", "shots/hmf.design", "heavy modular frame", "1", "--new-design" } },
         .{ .name = "world", .args = &.{"map"} },
+        .{ .name = "scene", .args = &.{"map"} },
+        .{ .name = "terrain", .args = &.{"map"} },
         .{ .name = "balance", .args = &.{"map"} },
     }) |script| {
         const shot = b.addRunArtifact(exe);
