@@ -161,7 +161,9 @@ unpackaging, conversion, byproduct_recovery, event) and which items it is
 the default for (`default_for`). The rule is written once, in
 `src/resolve/resolve.zig`: a standard recipe before an alternate, a main
 output before a byproduct, and a short list of named preferences where the
-game offers a real choice.
+game offers a real choice. A recipe that MAM research unlocks counts as
+standard, though the data marks it alternate, since it needs no hard drive:
+Turbofuel defaults to the Turbofuel recipe that way.
 
 ## Map positions
 

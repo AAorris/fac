@@ -61,7 +61,19 @@ Form: solid   Unit: items   Sink points: 6
 By default: made by Iron Plate, in a Constructor.
 ```
 
-Cases: `items`, `item-iron-plate`, `item-water`, `item-no-sink-points`, `item-json`, `item-default-byproduct`, `item-default-unmade`
+A recipe MAM research unlocks counts as standard, since it needs no hard
+drive, though the game marks it alternate: Compacted Coal is made on
+purpose only by such a recipe, and fac picks it by default.
+
+<!-- golden: item-default-mam-research -->
+```text
+$ fac item compacted coal
+Compacted Coal (Desc_CompactedCoal_C)
+...
+By default: made by Alternate: Compacted Coal, in a Assembler.
+```
+
+Cases: `items`, `item-iron-plate`, `item-water`, `item-no-sink-points`, `item-json`, `item-default-byproduct`, `item-default-unmade`, `item-default-mam-research`
 
 ## Recipes
 

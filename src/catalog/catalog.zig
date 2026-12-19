@@ -407,7 +407,9 @@ pub const Catalog = struct {
     /// For each machine, the milestone that unlocks it (`unlockOf`), or
     /// null when fac does not know it.
     unlocks: []const ?Unlock,
-    /// Unlocks and logistics (ROADMAP.md step 4), as in `Dataset`.
+    /// Unlocks and logistics (ROADMAP.md step 4), as in `Dataset`. Every
+    /// index in a recipe's `unlocked_by` points into `schematics`, so a
+    /// catalog that resolves defaults sets it (`resolve.standard`).
     schematics: []const Schematic = &.{},
     belts: []const Transport = &.{},
     pipes: []const Transport = &.{},
