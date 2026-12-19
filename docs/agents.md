@@ -1196,8 +1196,8 @@ runs along a lane (lanes grouped by the side their belts' ends stand on,
 and shared where spans do not overlap), and rises to the block it feeds.
 What comes in enters the spine's lanes on the input side. Where belts
 cross, the one across the flow goes a level up over the other, on a
-straight ramp of `ramp_run_m` climbing `ramp_rise_m` (4 m over 10 m,
-about 22 degrees; the game allows 35 and no climbing while turning, so
+straight ramp of `ramp_run_m` climbing `ramp_rise_m` (1 m over 8 m,
+a 12.5% slope: a belt is 1 m tall, so that just clears one; the game allows 35 and no climbing while turning, so
 every turn is level). Where a ramp has no room, rows or columns no block
 stands on are added (`width` and `height` grow), or the crossing turns
 round; `lifts` counts any belt that still had to rise on a lift, and

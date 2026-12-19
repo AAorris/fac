@@ -863,8 +863,9 @@ and each slot as tall as the tallest block in it, so they line up both
 ways: a column's blocks share their west side, a slot's their top. A belt
 to the next column crosses straight over; the rest drop to the spine, run
 along a lane, and rise to what they feed. Where two belts cross, the one
-across the flow ramps a level up over the other and back down: 4 m up
-over 10 m, about 22 degrees, well inside the game's 35, every ramp
+across the flow ramps a level up over the other and back down: 1 m up
+over 8 m, a 12.5% slope like a 1 m foundation ramp, just clearing the 1 m belt under it and well
+inside the game's 35, every ramp
 straight and every turn level, since a belt in the game cannot climb and
 turn at once. Where a ramp has no room, the floor gets rows or columns
 added beside the crossing. `fac-view` draws belts as solids with grey
@@ -875,35 +876,35 @@ raised runs on poles.
 ```text
 $ fac layout floor rip 5 --pack spine
 ...
-Takes 120 m west to east by 48 m north to south, on 90 foundations.
+Takes 116 m west to east by 48 m north to south, on 90 foundations.
 Belts: 7, 2 crossings, 0 loops.
-Every crossing goes a level up over the other belt: 4 ramps, each 4 m up over 10 m.
-Score: 1208 cells, lower is better: 99 of belt, 1093 empty, and 16 turns at a cell each. Blocks stand on one grid either side of a bus spine, each as near the input side as it goes.
-...
-  ............................................................
-  ....AAAAAAA........BBBBBBB....CCCCCCC........EEEEEEEEEEE....
-  ....AAAAAAA........BBBBBBB....CCCCCCC........EEEEEEEEEEE....
-  ....AAAAAAA>+>>>>v.BBBBBBB>v..CCCCCCC........EEEEEEEEEEE>v..
-  ..>>AAAAAAA.>>>>>+>BBBBBBB.v..CCCCCCC..>>>>>>EEEEEEEEEEE.v..
-  ..^.AAAAAAA......v.........v..CCCCCCC>v^.....EEEEEEEEEEE.v..
-  ..^.AAAAAAA......v.........>>>CCCCCCC.>+>>>>>EEEEEEEEEEE.v..
-  ..^..............v............CCCCCCC..^.................v..
-  ..^..............v............CCCCCCC..^.................v..
-  ..^..............v.....................^.................v..
-  ..^..............v.....................^.................v..
-  >>^..............v.....................^.................>>>
-  .................v..........>>>>>>>>>>>^....................
-  .................v.DDDDDDD..^...............................
-  .................v.DDDDDDD..^...............................
-  .................v.DDDDDDD..^...............................
-  .................v.DDDDDDD..^...............................
-  .................v.DDDDDDD>>^...............................
-  .................>>DDDDDDD..................................
-  ...................DDDDDDD..................................
-  ...................DDDDDDD..................................
-  ............................................................
-  ............................................................
-  ............................................................
+Every crossing goes a level up over the other belt: 4 ramps, each 1 m up over 8 m.
+Score: 1160 cells, lower is better: 95 of belt, 1049 empty, and 16 turns at a cell each. Blocks stand on one grid either side of a bus spine, each as near the input side as it goes.
+
+Blocks, from the input side:
+  A  2 x Smelter at 100%, Iron Ingot: 14 x 12 m, column 1
+    in   60 Iron Ore    belt Mk 1
+    out  60 Iron Ingot  belt Mk 1
+  B  1 x Constructor at 100%, Iron Rod: 14 x 8 m, column 2
+    in   15 Iron Ingot  belt Mk 1
+    out  15 Iron Rod    belt Mk 1
+  D  2 x Constructor at 75%, Iron Plate: 14 x 16 m, column 2
+    in   45 Iron Ingot  belt Mk 1
+    out  30 Iron Plate  belt Mk 1
+  C  2 x Constructor at 75%, Screws: 14 x 16 m, column 3
+    in   15 Iron Rod  belt Mk 1
+    out  60 Screws    belt Mk 1
+  E  1 x Assembler at 100%, Reinforced Iron Plate: 22 x 12 m, column 4
+    in   30 Iron Plate            belt Mk 1
+    in   60 Screws                belt Mk 1
+    out  5 Reinforced Iron Plate  belt Mk 1
+Comes in: 60 Iron Ore.
+Goes out: 5 Reinforced Iron Plate.
+
+Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
++ a crossing or a split, . open floor.
+
+  ..........................................................
 ```
 
 Play it: `fac layout floor hmf 1 --pack spine` beside `fac layout floor
