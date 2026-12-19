@@ -480,8 +480,6 @@ fn box(lo: view.Vec3, hi: view.Vec3, rgb: [3]f32) void {
 const belt_half = 0.6;
 const belt_depth = 0.4;
 const belt_base = 0.1;
-/// How far up a lifted run rides: clear of a belt and a person under it.
-const lift_m = 4.0;
 
 /// A run of belt from `lo` to `hi`: the top grey, as a belt's surface
 /// reads in the game, and the sides the item's color, lit as a box is.
@@ -496,6 +494,51 @@ fn beltSlab(lo: view.Vec3, hi: view.Vec3, side: [3]f32) void {
     // The item's color along the top's edges too, so a belt seen from
     // above still says what it carries.
     edges(lo, hi, side, scaled(side, 0.85));
+}
+
+/// A run of belt from `a` at height `za` to `b` at `zb`, along x or y:
+/// flat, or a straight ramp. Its top grey and its sides the item's color,
+/// a little past each end so runs meet at turns.
+fn beam(a: [2]f64, za: f64, b: [2]f64, zb: f64, side: [3]f32) void {
+    const len = @sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]));
+    if (len == 0) return;
+    const d: [2]f64 = .{ (b[0] - a[0]) / len * belt_half, (b[1] - a[1]) / len * belt_half };
+    const n: [2]f64 = .{ -d[1], d[0] };
+    const a0: [2]f64 = .{ a[0] - d[0], a[1] - d[1] };
+    const b0: [2]f64 = .{ b[0] + d[0], b[1] + d[1] };
+    const corner = struct {
+        fn of(p: [2]f64, off: [2]f64, k: f64, z: f64) [3]f32 {
+            return .{ f(p[0] + off[0] * k), f(p[1] + off[1] * k), f(z) };
+        }
+    }.of;
+    const top_a = za + belt_depth;
+    const top_b = zb + belt_depth;
+    c.sgl_begin_quads();
+    color(palette.belt_top, 1);
+    quad(corner(a0, n, 1, top_a), corner(b0, n, 1, top_b), corner(b0, n, -1, top_b), corner(a0, n, -1, top_a));
+    color(side, 0.95);
+    quad(corner(a0, n, 1, za), corner(b0, n, 1, zb), corner(b0, n, 1, top_b), corner(a0, n, 1, top_a));
+    color(side, 0.75);
+    quad(corner(a0, n, -1, za), corner(b0, n, -1, zb), corner(b0, n, -1, top_b), corner(a0, n, -1, top_a));
+    color(side, 0.85);
+    quad(corner(a0, n, 1, za), corner(a0, n, -1, za), corner(a0, n, -1, top_a), corner(a0, n, 1, top_a));
+    quad(corner(b0, n, 1, zb), corner(b0, n, -1, zb), corner(b0, n, -1, top_b), corner(b0, n, 1, top_b));
+    c.sgl_end();
+    // The item's color along the top's two long edges.
+    c.sgl_begin_lines();
+    color(side, 1);
+    for ([_]f64{ 1, -1 }) |k| {
+        const p = corner(a0, n, k * 1.02, top_a + 0.03);
+        const q = corner(b0, n, k * 1.02, top_b + 0.03);
+        c.sgl_v3f(p[0], p[1], p[2]);
+        c.sgl_v3f(q[0], q[1], q[2]);
+    }
+    c.sgl_end();
+}
+
+/// A thin grey pole from the floor up to a belt a level up.
+fn pole(at: [2]f64, z: f64) void {
+    box(.{ at[0] - 0.15, at[1] - 0.15, 0 }, .{ at[0] + 0.15, at[1] + 0.15, z }, palette.belt_top);
 }
 
 /// A lift at `at`: a post from the floor belt's level up to the lifted
@@ -872,9 +915,10 @@ fn drawFloor(v: *view.View, arena: std.mem.Allocator) void {
 
     // Belts as solids, the way they stand in the game: a slab across the
     // cells where each turns, its top grey and its sides the item's color.
-    // Loops and byproducts ride a little higher so they read apart. A run
-    // lifted over what it crosses (`--pack spine`) rides a level up, over
-    // a lift at each end.
+    // Loops and byproducts ride a little higher so they read apart. A belt
+    // that crosses over another (`--pack spine`) climbs a ramp to a level
+    // up, rides it on poles, and comes down on another ramp.
+    const rise = laid.ramp_rise_m;
     for (laid.belts, 0..) |belt, index| {
         const shade: f32 = if (belt.overflow) 0.55 else 1;
         const side = scaled(view.colorOf(belt.item.key), shade);
@@ -883,17 +927,28 @@ fn drawFloor(v: *view.View, arena: std.mem.Allocator) void {
             const p = cellMiddle(belt.path[0], cell);
             beltSlab(.{ p[0] - belt_half, p[1] - belt_half, base }, .{ p[0] + belt_half, p[1] + belt_half, base + belt_depth }, side);
         }
-        if (belt.path.len >= 2) for (belt.path[0 .. belt.path.len - 1], belt.path[1..], 0..) |a, b, run| {
-            const up = laid.isLifted(index, run);
-            const z: f64 = base + (if (up) @as(f64, lift_m) else 0);
-            const pa = cellMiddle(a, cell);
-            const pb = cellMiddle(b, cell);
-            beltSlab(
-                .{ @min(pa[0], pb[0]) - belt_half, @min(pa[1], pb[1]) - belt_half, z },
-                .{ @max(pa[0], pb[0]) + belt_half, @max(pa[1], pb[1]) + belt_half, z + belt_depth },
-                side,
-            );
-            if (up) for ([_][2]f64{ pa, pb }) |p| liftPost(p, base, z + belt_depth, side);
+        if (laid.routeOf(index)) |route| {
+            if (route.len >= 2) for (route[0 .. route.len - 1], route[1..]) |a, b| {
+                const pa = cellMiddle(.{ .x = a.x, .y = a.y }, cell);
+                const pb = cellMiddle(.{ .x = b.x, .y = b.y }, cell);
+                const za = base + @as(f64, @floatFromInt(a.level)) * rise;
+                const zb = base + @as(f64, @floatFromInt(b.level)) * rise;
+                if (a.x == b.x and a.y == b.y) {
+                    liftPost(pa, base, @max(za, zb) + belt_depth, side);
+                    continue;
+                }
+                beam(pa, za, pb, zb, side);
+                // Poles under a run a level up, a cell or so apart.
+                if (a.level == 1 and b.level == 1) {
+                    const n: usize = @intFromFloat(@max(@abs(pb[0] - pa[0]), @abs(pb[1] - pa[1])) / (2 * cell));
+                    for (0..n + 1) |k| {
+                        const t = @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(@max(n, 1)));
+                        pole(.{ pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t }, za);
+                    }
+                }
+            };
+        } else if (belt.path.len >= 2) for (belt.path[0 .. belt.path.len - 1], belt.path[1..]) |a, b| {
+            beam(cellMiddle(a, cell), base, cellMiddle(b, cell), base, side);
         };
     }
     for (crossings(arena, laid) catch &.{}) |at| ring(cellMiddle(at, cell), 2.4, 0.3, 1.5, palette.accent);
@@ -1112,7 +1167,7 @@ fn segment(a: [2]f64, b: [2]f64, half: f64, z: f64, rgb: [3]f32) void {
 
 /// Where two belts cross at right angles, away from either one's ends:
 /// the cells the floor's crossings are in, to mark.
-/// Where belts cross on one level: a run lifted over another is no
+/// Where belts cross on one level: a belt a level over another is no
 /// crossing.
 fn crossings(arena: std.mem.Allocator, laid: view.floor_scene.Floor) ![]const view.floor_scene.Cell {
     const belts = laid.belts;
@@ -1120,10 +1175,10 @@ fn crossings(arena: std.mem.Allocator, laid: view.floor_scene.Floor) ![]const vi
     for (belts, 0..) |a, i| {
         for (belts[i + 1 ..], i + 1..) |b, j| {
             if (a.path.len < 2 or b.path.len < 2) continue;
-            for (a.path[0 .. a.path.len - 1], a.path[1..], 0..) |a0, a1, ka| {
-                for (b.path[0 .. b.path.len - 1], b.path[1..], 0..) |b0, b1, kb| {
+            for (a.path[0 .. a.path.len - 1], a.path[1..]) |a0, a1| {
+                for (b.path[0 .. b.path.len - 1], b.path[1..]) |b0, b1| {
                     const at = (crossing(a0, a1, b0, b1) orelse crossing(b0, b1, a0, a1)) orelse continue;
-                    if (laid.isLifted(i, ka) != laid.isLifted(j, kb)) continue;
+                    if (@abs(laid.levelAt(i, at) - laid.levelAt(j, at)) >= 0.5) continue;
                     for (out.items) |seen| {
                         if (seen.x == at.x and seen.y == at.y) break;
                     } else try out.append(arena, at);
@@ -1358,8 +1413,8 @@ fn drawChips(v: *view.View, arena: std.mem.Allocator, laid: view.floor_scene.Flo
         .{ .text = std.fmt.allocPrint(arena, "{d} belt{s}", .{ laid.belts.len, plural(laid.belts.len) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
         // A crossing lifted a level is no crossing on the floor: the chip
         // marks only those left, and counts the lifts.
-        if (laid.lifts > 0)
-            .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s} lifted, {d} lifts", .{ laid.crossings - @min(laid.crossings, left), plural(laid.crossings - @min(laid.crossings, left)), laid.lifts }) catch "", .rgb = if (left > 0) palette.accent else palette.body, .edge = if (left > 0) palette.accent_edge else palette.chip_edge }
+        if (laid.ramps + laid.lifts > 0)
+            .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s} over, {d} ramps{s}", .{ laid.crossings - @min(laid.crossings, left), plural(laid.crossings - @min(laid.crossings, left)), laid.ramps, if (laid.lifts > 0) std.fmt.allocPrint(arena, ", {d} lifts", .{laid.lifts}) catch "" else "" }) catch "", .rgb = if (left > 0) palette.accent else palette.body, .edge = if (left > 0) palette.accent_edge else palette.chip_edge }
         else
             .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s}", .{ laid.crossings, plural(laid.crossings) }) catch "", .rgb = if (laid.crossings > 0) palette.accent else palette.body, .edge = if (laid.crossings > 0) palette.accent_edge else palette.chip_edge },
         .{ .text = std.fmt.allocPrint(arena, "{d} foundation{s}", .{ laid.foundations, plural(laid.foundations) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
