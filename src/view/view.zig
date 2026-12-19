@@ -565,7 +565,8 @@ pub const View = struct {
                 v.camera.goal.distance = std.math.clamp(d, range[0], range[1]);
             },
             .camera_look => |p| v.camera.goal.target = switch (v.scene) {
-                .map => camera.toRender(p.x, p.y, 0),
+                // On the terrain, the camera looks at the ground there.
+                .map => if (v.onGround()) |g| camera.toRender(p.x, p.y, @intFromFloat(@round(g.at(@as(f64, @floatFromInt(p.x)) / 100, @as(f64, @floatFromInt(p.y)) / 100) * 100))) else camera.toRender(p.x, p.y, 0),
                 .floor => .{ @floatFromInt(p.x), -@as(f64, @floatFromInt(p.y)), 0 },
             },
             .drag => |d| v.camera.orbit(-d.dx * 0.25, d.dy * 0.25),
