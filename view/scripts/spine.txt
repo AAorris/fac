@@ -28,5 +28,12 @@ camera orbit 35 22
 camera dist 70
 settle
 shot shots/spine-rip-ramps.png
+# Close on the crossings between Screws and Reinforced Iron Plate, low,
+# so each ramp's 1 m rise over 8 m shows against the belt it clears.
+camera look 82 / 12
+camera orbit 160 12
+camera dist 40
+settle
+shot shots/spine-rip-crossing.png
 dump
 quit
