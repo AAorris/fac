@@ -704,7 +704,7 @@ fn cellCenter(at: view.floor_scene.Cell, cell: f64) [2]f64 {
     return .{ (@as(f64, @floatFromInt(at.x)) + 0.5) * cell, (@as(f64, @floatFromInt(at.y)) + 0.5) * cell };
 }
 
-fn f(x: f64) f32 {
+pub fn f(x: f64) f32 {
     return @floatCast(x);
 }
 
