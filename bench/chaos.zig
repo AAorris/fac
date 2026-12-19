@@ -95,7 +95,12 @@ const Sim = struct {
         const h: f64 = @floatFromInt(v.height);
         for (v.labels(t) catch &.{}) |label| std.mem.doNotOptimizeAway(v.camera.project(label.at, w, h));
         const drawn = std.Io.Timestamp.now(sim.io, .awake);
+        var detailed: usize = 0;
+        if (v.scene == .map) if (v.world) |world| for (world.factories) |wf| {
+            if (wf.ghost) |g| detailed += @intFromBool(draw.detailed(v.camera, v.width, v.height, g));
+        };
         return .{
+            .detailed = detailed,
             .fac_ms = chaos.ms(stepped.durationTo(polled)),
             .draw_ms = chaos.ms(start.durationTo(stepped)) + chaos.ms(polled.durationTo(drawn)),
             .vertices = sim.recorder.vertices.items.len,
@@ -192,8 +197,8 @@ pub fn main(init: std.process.Init) !u8 {
     const specs = try chaos.generate(arena, options.seed, max_size, dataset.map.nodes);
 
     try out.print("chaos: seed {d}; a factory committed every {d} frames while flying, then {d} frames flying at each size; 1280 x 720, ReleaseSafe, no GPU\n\n", .{ options.seed, options.commit_every, options.frames });
-    try out.print("{s: >9} | {s: <33} | {s: >9} {s: >7} | {s}\n", .{ "", "flying: frame ms (camera + draw)", "", "", "committing: frame ms" });
-    try out.print("{s: >9} | {s: >7} {s: >7} {s: >7} {s: >7} | {s: >9} {s: >7} | {s: >7} {s: >7} {s: >7}\n", .{ "factories", "p50", "p95", "p99", "max", "vertices", "cmds", "re-read", "max", "between" });
+    try out.print("{s: >9} | {s: <33} | {s: >9} {s: >7} {s: >5} | {s}\n", .{ "", "flying: frame ms (camera + draw)", "", "", "", "committing: frame ms" });
+    try out.print("{s: >9} | {s: >7} {s: >7} {s: >7} {s: >7} | {s: >9} {s: >7} {s: >5} | {s: >7} {s: >7} {s: >7}\n", .{ "factories", "p50", "p95", "p99", "max", "vertices", "cmds", "near", "re-read", "max", "between" });
 
     var fly_last: chaos.Stats = .{};
     var commit_frames: std.ArrayList(f64) = .empty;
@@ -231,11 +236,13 @@ pub fn main(init: std.process.Init) !u8 {
         var vertices: usize = 0;
         var commands: usize = 0;
         var factories: usize = 0;
+        var near: usize = 0;
         for (fly_times) |*t| {
             const sample = try sim.frame();
             t.* = sample.total();
             vertices = @max(vertices, sample.vertices);
             commands = @max(commands, sample.commands);
+            near = @max(near, sample.detailed);
             factories = sample.factories;
             overflow = overflow or !sample.fits;
             try row(&csv_writer, "fly", size, frame_number, sample);
@@ -245,11 +252,35 @@ pub fn main(init: std.process.Init) !u8 {
         fly_last = fly;
         const re = chaos.Stats.of(reread.items);
         const gaps = chaos.Stats.of(between.items);
-        try out.print("{d: >9} | {d: >7.2} {d: >7.2} {d: >7.2} {d: >7.2} | {d: >9} {d: >7} | ", .{ factories, fly.p50, fly.p95, fly.p99, fly.max, vertices, commands });
+        try out.print("{d: >9} | {d: >7.2} {d: >7.2} {d: >7.2} {d: >7.2} | {d: >9} {d: >7} {d: >5} | ", .{ factories, fly.p50, fly.p95, fly.p99, fly.max, vertices, commands, near });
         if (re.count == 0) try out.print("{s: >7}\n", .{"-"}) else try out.print("{d: >7.2} {d: >7.2} {d: >7.2}\n", .{ re.p50, re.max, gaps.max });
     }
     if (refused > 0) try out.print("\nfac refused {d} of {d} commits, the last: {s}\n", .{ refused, next, last_refusal });
-    try out.writeAll("re-read: median frame where the session read the state and the world again; max: the slowest; between: the slowest frame between them.\n");
+    try out.writeAll("near: the most factories drawn as their floor in one frame, not a slab. re-read: median frame where the session read the state and the world again; max: the slowest; between: the slowest frame between them.\n");
+
+    // The worst the map can ask of sokol_gl: every factory in the world
+    // drawn as its floor in one frame, as if all were close at once.
+    {
+        const v = &s.view;
+        var times: [5]f64 = undefined;
+        var n: usize = 0;
+        for (&times) |*t| {
+            _ = sim.frame_arena.reset(.retain_capacity);
+            sim.recorder.reset();
+            const pen: draw.Pen(*draw.Recorder) = .{ .gl = &sim.recorder };
+            const start = std.Io.Timestamp.now(io, .awake);
+            n = 0;
+            if (v.world) |world| for (world.factories) |wf| {
+                const g = wf.ghost orelse continue;
+                pen.floorOnMap(g, sim.frame_arena.allocator(), .built);
+                n += 1;
+            };
+            t.* = chaos.ms(start.durationTo(std.Io.Timestamp.now(io, .awake)));
+        }
+        const st = chaos.Stats.of(&times);
+        const per = if (n > 0) sim.recorder.vertices.items.len / n else 0;
+        try out.print("every factory's floor at once ({d}): {d:.2} ms, {d} vertices ({d} a factory), {d} commands{s}\n", .{ n, st.p50, sim.recorder.vertices.items.len, per, sim.recorder.commands, if (sim.recorder.fits()) "" else ", OVER sokol_gl's buffers" });
+    }
 
     // Of a re-read, how much is `fac world` laying every factory out again.
     const v = &s.view;

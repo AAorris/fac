@@ -1074,6 +1074,12 @@ pub const View = struct {
     /// a machine fac has no size for is left out.
     pub fn machineBoxes(v: View, arena: Allocator) Allocator.Error![]const MachineBox {
         const f = v.laidFloor() orelse return &.{};
+        return machineBoxesOf(f, arena);
+    }
+
+    /// Each machine on a floor as fac placed it, as `machineBoxes` gives
+    /// them: the map draws every factory's floor this way.
+    pub fn machineBoxesOf(f: floor_scene.Floor, arena: Allocator) Allocator.Error![]const MachineBox {
         var boxes: std.ArrayList(MachineBox) = .empty;
         for (f.blocks, 0..) |block, index| {
             const footprint = space.Footprint.ofKey(block.machine.key) orelse continue;

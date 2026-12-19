@@ -151,6 +151,8 @@ pub const Sample = struct {
     commands: usize,
     fits: bool,
     factories: usize,
+    /// Factories whose floor the map drew, not a slab (`draw.detailed`).
+    detailed: usize = 0,
 
     pub fn total(s: Sample) f64 {
         return s.fac_ms + s.draw_ms;
