@@ -457,6 +457,13 @@ fac answers and lays nothing out itself. A script of commands drives it the
 same way the mouse does, and it writes PNGs, so an agent with no screen can
 play it under a virtual display.
 
+While fac works, the window keeps drawing: a person's lines and clicks run
+on a thread of their own, and the window shows the last answer until the
+new one is in, so a floor or a world that takes fac a while to lay out
+does not stop the camera. To play it, open a world with many factories,
+or `scene floor hmf 1 --pack spring` (about 60 ms in fac), and orbit
+while it lays out.
+
 It is its own package, `view/`, so building fac needs nothing new. It
 opens a session (see Sessions, below): `fac map --ui` and `fac design
 <file> --ui` run it. Play it from `view/`; it runs from the repository

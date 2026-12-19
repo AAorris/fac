@@ -54,4 +54,5 @@ test {
     _ = @import("view/world_scene.zig");
     _ = @import("session/session.zig");
     _ = @import("session/design.zig");
+    _ = @import("session/background.zig");
 }
