@@ -20,6 +20,11 @@
 // about 2 ms a factory at 90: the slowest frame 189 to 203 ms, 85 of 3000
 // frames over 16.7 ms. The budget is the frame; it is reported, not
 // enforced, until that work leaves the frame. Then set `enforce_commit`.
+//
+// 2026-12-19, with the world's train-ready lines (`src/view/rail.zig`):
+// laying 89 legs across the map takes about 50 ms on the first frame after
+// a re-read; at 90 factories the re-read's median was 239 ms and flying's
+// p99 0.91 ms on the same cloud Linux machine. Budgets unchanged.
 .{
     .fly_p99_ms = 1.1,
     .fly_max_ms = 3,

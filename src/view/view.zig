@@ -45,6 +45,8 @@ pub const png = @import("png.zig");
 pub const ground = @import("ground.zig");
 pub const scout_scene = @import("scout_scene.zig");
 pub const world_scene = @import("world_scene.zig");
+pub const rail = @import("rail.zig");
+pub const network = @import("network.zig");
 
 pub const Camera = camera.Camera;
 pub const Command = command.Command;
@@ -108,6 +110,10 @@ pub const View = struct {
     /// Every factory in the state, built or committed, as `fac world` lays
     /// it out; null until read, or when fac could not.
     world: ?world_scene.World = null,
+    /// The world's floors, stations, and lines laid over the ground, from
+    /// `world` and the ground as the map stands now; null until `rails`
+    /// lays them, and again when either changes.
+    laid_rails: ?network.Network = null,
     /// Why there is no world, when fac could not give one.
     world_note: []const u8 = "",
     /// Holds the world; reset each time the state is read.
@@ -255,6 +261,7 @@ pub const View = struct {
         }
         swap(&v.world_arena, next);
         v.world = world;
+        v.laid_rails = null;
         v.world_note = note;
         // The floor of a factory gone into lived in the world just read
         // anew: it points at the new one's, or, with the factory gone,
@@ -301,6 +308,17 @@ pub const View = struct {
     pub fn onGround(v: View) ?ground.Ground {
         if (!v.terrain) return null;
         return v.ground;
+    }
+
+    /// The world's floors, stations, and lines over the ground the map
+    /// stands on now, laid once and kept with the world; null with no world,
+    /// or when memory runs out.
+    pub fn rails(v: *View) ?network.Network {
+        if (v.laid_rails) |n| return n;
+        const w = v.world orelse return null;
+        const terrain: network.Terrain = .{ .plates = v.onGround() };
+        v.laid_rails = network.build(v.world_arena.allocator(), v.gpa, terrain, w) catch return null;
+        return v.laid_rails;
     }
 
     /// The number of the world's factory whose box holds a map point.
@@ -594,6 +612,7 @@ pub const View = struct {
             .factory, .enter, .leave, .floors => try v.worldCommand(c),
             .terrain => |on| {
                 v.terrain = on;
+                v.laid_rails = null;
                 v.message = if (v.ground == null) "this window has no terrain to draw" else if (on) "terrain on: factories and nodes stand on the ground" else "terrain off: the flat map";
             },
             .goal, .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
@@ -1032,8 +1051,59 @@ pub const View = struct {
         };
     }
 
-    const WorldDump = struct { note: []const u8, factories: []const Row = &.{}, balance: world_scene.Balance = .{} };
-    const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump, short: []const u8 = "", over: []const u8 = "" };
+    const WorldDump = struct { note: []const u8, factories: []const Row = &.{}, balance: world_scene.Balance = .{}, lines: []const RailLegDump = &.{} };
+    const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump, short: []const u8 = "", over: []const u8 = "", floor_top_m: ?i32 = null, ground_low_m: ?i32 = null };
+    /// A leg of the world's line, from one factory's station to the next:
+    /// how long, its turns, segments, and ramps, and the first rule it
+    /// breaks, if any (`rail.check`).
+    const RailLegDump = struct {
+        from: u32,
+        to: u32,
+        routed: bool,
+        level: bool,
+        length_m: f64,
+        turns: usize,
+        segments: usize,
+        ramps_12_5: usize,
+        ramps_25: usize,
+        broken: ?[]const u8,
+    };
+
+    fn railLegsDump(v: *View, a: Allocator) ![]const RailLegDump {
+        const n = v.rails() orelse return &.{};
+        const terrain: network.Terrain = .{ .plates = v.onGround() };
+        const blocked = try a.alloc(rail.Rect, n.floors.len + n.stations.len);
+        for (n.floors, blocked[0..n.floors.len]) |f, *r| r.* = f.box;
+        for (n.stations, blocked[n.floors.len..]) |s, *r| r.* = s.rect();
+        const rows = try a.alloc(RailLegDump, n.legs.len);
+        for (rows, n.legs) |*row, leg| {
+            var turns: usize = 0;
+            var r1: usize = 0;
+            var r2: usize = 0;
+            for (leg.steps) |s| switch (s) {
+                .corner => turns += 1,
+                .straight => |t| switch (@abs(t.to - t.from)) {
+                    0 => {},
+                    1 => r1 += 1,
+                    else => r2 += 1,
+                },
+            };
+            const why = rail.check(terrain, blocked, n.stations[leg.from], n.stations[leg.to], leg);
+            row.* = .{
+                .from = n.floors[leg.from].number,
+                .to = n.floors[leg.to].number,
+                .routed = leg.routed,
+                .level = leg.level,
+                .length_m = leg.lengthM(),
+                .turns = turns,
+                .segments = leg.segments.len,
+                .ramps_12_5 = r1,
+                .ramps_25 = r2,
+                .broken = if (why) |b| @tagName(b.rule) else null,
+            };
+        }
+        return rows;
+    }
     const PlannedDump = struct { number: usize, goals: []const u8, box: ?MapBoxDump };
 
     /// The world as `dump` shows it: each factory, its status, goals, and
@@ -1041,8 +1111,12 @@ pub const View = struct {
     fn worldDump(v: *View, a: Allocator) !WorldDump {
         const w = v.world orelse return .{ .note = v.world_note };
         const rows = try a.alloc(Row, w.factories.len);
-        for (rows, w.factories) |*row, f| row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null, .short = f.short, .over = f.over };
-        return .{ .note = v.world_note, .factories = rows, .balance = w.balance };
+        const laid = v.rails();
+        for (rows, w.factories) |*row, f| {
+            const fl = if (laid) |n| n.floorOf(f.number) else null;
+            row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null, .short = f.short, .over = f.over, .floor_top_m = if (fl) |x| x.top else null, .ground_low_m = if (fl) |x| x.low else null };
+        }
+        return .{ .note = v.world_note, .factories = rows, .balance = w.balance, .lines = try v.railLegsDump(a) };
     }
 
     /// The planned factories not selected, as `dump` shows them.
