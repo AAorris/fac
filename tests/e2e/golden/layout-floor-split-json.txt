@@ -51,18 +51,18 @@ exit: 0
   "items_per_minute_fraction": "16",
   "fluid_per_minute": 0,
   "fluid_per_minute_fraction": "0",
-  "score": 654,
+  "score": 598,
   "machines": 8,
   "kept": {
     "items_per_minute": 24,
     "items_per_minute_fraction": "24",
     "fluid_per_minute": 0,
     "fluid_per_minute_fraction": "0",
-    "score": 732,
+    "score": 656,
     "machines": 8
   },
   "one_floor": {
-    "score": 568,
+    "score": 550,
     "machines": 8
   },
   "floors": [
@@ -89,8 +89,8 @@ exit: 0
         "out": "east",
         "cell_m": 2,
         "width": 56,
-        "height": 17,
-        "foundations": 70,
+        "height": 16,
+        "foundations": 56,
         "blocks": [
           {
             "label": "A",
@@ -172,7 +172,7 @@ exit: 0
             "clock_percent_fraction": "80",
             "at": {
               "x": 2,
-              "y": 6,
+              "y": 5,
               "width": 14,
               "height": 10
             },
@@ -226,15 +226,15 @@ exit: 0
               {
                 "x_m": 17,
                 "x_m_fraction": "17",
-                "y_m": 17,
-                "y_m_fraction": "17",
+                "y_m": 15,
+                "y_m_fraction": "15",
                 "yaw_degrees": 270
               },
               {
                 "x_m": 17,
                 "x_m_fraction": "17",
-                "y_m": 27,
-                "y_m_fraction": "27",
+                "y_m": 25,
+                "y_m_fraction": "25",
                 "yaw_degrees": 270
               }
             ]
@@ -482,7 +482,7 @@ exit: 0
             "per_minute_fraction": "8",
             "at": {
               "x": 0,
-              "y": 16
+              "y": 15
             },
             "surplus": false,
             "sink": null,
@@ -501,7 +501,7 @@ exit: 0
             "per_minute_fraction": "48",
             "at": {
               "x": 0,
-              "y": 6
+              "y": 5
             },
             "surplus": false,
             "sink": null,
@@ -641,15 +641,11 @@ exit: 0
             "path": [
               {
                 "x": 0,
-                "y": 16
+                "y": 15
               },
               {
-                "x": 18,
-                "y": 16
-              },
-              {
-                "x": 18,
-                "y": 13
+                "x": 39,
+                "y": 15
               },
               {
                 "x": 39,
@@ -879,11 +875,11 @@ exit: 0
             "path": [
               {
                 "x": 0,
-                "y": 6
+                "y": 5
               },
               {
                 "x": 1,
-                "y": 6
+                "y": 5
               }
             ]
           },
@@ -953,11 +949,7 @@ exit: 0
             "path": [
               {
                 "x": 16,
-                "y": 8
-              },
-              {
-                "x": 26,
-                "y": 8
+                "y": 7
               },
               {
                 "x": 26,
@@ -994,6 +986,14 @@ exit: 0
             "path": [
               {
                 "x": 16,
+                "y": 7
+              },
+              {
+                "x": 26,
+                "y": 7
+              },
+              {
+                "x": 26,
                 "y": 8
               },
               {
@@ -1067,9 +1067,9 @@ exit: 0
         "lifts": 0,
         "lifted": [],
         "loops": 0,
-        "fitness": 556,
-        "belt_cells": 165,
-        "empty_cells": 385,
+        "fitness": 500,
+        "belt_cells": 164,
+        "empty_cells": 330,
         "bends": 6,
         "columns_by": "early",
         "placed_by": "columns",
@@ -1083,18 +1083,17 @@ exit: 0
           "..AAAAAAA>>>>>>>>+CCCCCCC>>DDDDDDDDDDD..................",
           "..AAAAAAA.........CCCCCCC..DDDDDDDDDDD..................",
           "..................CCCCCCC..DDDDDDDDDDD>>EEEEEEEEEEEEEE>>",
-          "..................CCCCCCC..DDDDDDDDDDD..EEEEEEEEEEEEEE..",
-          ">>BBBBBBBBBBBBBB...........DDDDDDDDDDD..EEEEEEEEEEEEEE..",
-          "..BBBBBBBBBBBBBB..........^DDDDDDDDDDD..EEEEEEEEEEEEEE..",
-          "..BBBBBBBBBBBBBB>>>>>>>>>>+>>>>>>>>>>>>>EEEEEEEEEEEEEE..",
+          ">>BBBBBBBBBBBBBB..CCCCCCC..DDDDDDDDDDD..EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB...........DDDDDDDDDDD..EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB>>>>>>>>>>+DDDDDDDDDDD..EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB..........>>>>>>>>>>>>>>EEEEEEEEEEEEEE..",
           "..BBBBBBBBBBBBBB........................EEEEEEEEEEEEEE..",
           "..BBBBBBBBBBBBBB........................EEEEEEEEEEEEEE..",
           "..BBBBBBBBBBBBBB........................EEEEEEEEEEEEEE..",
           "..BBBBBBBBBBBBBB........................EEEEEEEEEEEEEE..",
-          "..BBBBBBBBBBBBBB..>>>>>>>>>>>>>>>>>>>>>>EEEEEEEEEEEEEE..",
-          "..BBBBBBBBBBBBBB>>+>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>",
-          "..BBBBBBBBBBBBBB..^.....................................",
-          ">>>>>>>>>>>>>>>>>>^....................................."
+          "..BBBBBBBBBBBBBB.......................^EEEEEEEEEEEEEE..",
+          "..BBBBBBBBBBBBBB>>>>>>>>>>>>>>>>>>>>>>>+>>>>>>>>>>>>>>>>",
+          ">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>^................"
         ]
       }
     },

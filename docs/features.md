@@ -185,7 +185,7 @@ Each floor has a score, in cells, lower is better: the cells belts take,
 the open cells inside its rectangle, and a cell for each turn a belt
 makes. Once the blocks stand, fac lays each belt again with as few turns
 as the other belts leave room for, never crossing more belts than it did:
-long belts run on one row, and the one-cell jogs at block ports go. Then rows and columns that only belts cross go. fac lays the blocks out two ways,
+long belts run on one row, and the one-cell jogs at block ports go. Then rows and columns that only belts cross go, and blocks move up or down their column where that lines their belts up. fac lays the blocks out two ways,
 each as near the input side as it goes and each as near what it feeds as it
 goes, and keeps the lower score; the ports stay on the sides you picked.
 
@@ -193,9 +193,9 @@ goes, and keeps the lower score; the ports stay on the sides you picked.
 ```text
 $ fac layout floor computer max
 ...
-Takes 114 m west to east by 36 m north to south, on 75 foundations.
+Takes 112 m west to east by 36 m north to south, on 70 foundations.
 Belts: 12, 0 crossings, 0 loops.
-Score: 576 cells, lower is better: 101 of belt, 467 empty, and 8 turns at a cell each. Blocks stand as near the input side as they go.
+Score: 554 cells, lower is better: 96 of belt, 454 empty, and 4 turns at a cell each. Blocks stand as near the input side as they go.
 ...
 ```
 
@@ -758,7 +758,7 @@ them north and west into the gaps. Each pads every block so blocks cover
 about the `--fill` asked, then routes the belts with a maze router that
 keeps every floor rule, and crops the floor. Without `--fill`, it tries
 80% down to 30% and keeps the lowest score, then the fewest crossings,
-and straightens the belts of the floor it keeps, then takes out rows and columns only belts cross. When no packed floor routes, blocks stand in columns and the floor says
+and straightens the belts of the floor it keeps, then takes out rows and columns only belts cross and nudges blocks so belts run level. When no packed floor routes, blocks stand in columns and the floor says
 so.
 
 <!-- golden: layout-floor-pack-anneal -->
@@ -868,9 +868,9 @@ thin block leaves open floor beside it, so folding it cuts the score.
 ```text
 $ fac layout floor hmf 1 --fold auto
 ...
-Takes 178 m west to east by 88 m north to south, on 253 foundations.
+Takes 172 m west to east by 88 m north to south, on 242 foundations.
 ...
-Score: 2696 cells, lower is better: 309 of belt, 2361 empty, and 26 turns at a cell each. Blocks stand as near what they feed as they go.
+Score: 2552 cells, lower is better: 272 of belt, 2266 empty, and 14 turns at a cell each. Blocks stand as near what they feed as they go.
 ...
   D  6 x Constructor at 87.5%, Screws: 28 x 28 m, column 3, in 2 rows
 ...
@@ -902,13 +902,13 @@ Floor 2, local, by Reinforced Iron Plate:
 ...
   >>AAAAAAA...............
   ..AAAAAAA...............
+  ..AAAAAAA...............
   ..AAAAAAA>>BBBBBBBBBBB>>
   ..AAAAAAA..BBBBBBBBBBB..
   ..AAAAAAA..BBBBBBBBBBB..
   ..AAAAAAA..BBBBBBBBBBB..
   ..AAAAAAA..BBBBBBBBBBB..
-  ..AAAAAAA>>BBBBBBBBBBB..
-  >>>>>>>>>^..............
+  >>>>>>>>>>>BBBBBBBBBBB..
 ```
 
 Play it: `fac layout floor hmf 1` against `--fold auto`, then `--fold 2`

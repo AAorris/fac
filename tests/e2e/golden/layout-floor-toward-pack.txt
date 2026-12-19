@@ -7,8 +7,8 @@ Floor plan: 5 Reinforced Iron Plate per minute.
 In on the west side, out on the east side (--in and --out to change).
 Everything comes in on the transport line, to the station = in column 1, which sends each item on.
 Takes 86 m west to east by 32 m north to south, on 44 foundations.
-Belts: 7, 2 crossings, 0 loops.
-Score: 446 cells, lower is better: 40 of belt, 396 empty, and 10 turns at a cell each. Blocks packed by springs along belts, then spread.
+Belts: 7, 1 crossing, 0 loops.
+Score: 442 cells, lower is better: 34 of belt, 402 empty, and 6 turns at a cell each. Blocks packed by springs along belts, then spread.
 Fill: 36% of the floor is blocks, aiming at 80%.
 
 Blocks, from the input side:
@@ -34,15 +34,15 @@ Goes out: 5 Reinforced Iron Plate.
 Map: a character a 2 m cell, north up. Letters are blocks, arrows belts,
 + a crossing or a split, = the station, . open floor.
 
-  ...AAAAAAA..BBBBBBB..DDDDDDD>>EEEEEEEEEEE..
-  ...AAAAAAA..BBBBBBB..DDDDDDD..EEEEEEEEEEE..
-  ...AAAAAAA>+BBBBBBB..DDDDDDD..EEEEEEEEEEE>>
-  ...AAAAAAA.vBBBBBBBv.DDDDDDD..EEEEEEEEEEE..
-  ...AAAAAAA.>>>>>>>>+>DDDDDDD..EEEEEEEEEEE..
-  .>>AAAAAAA.........v.DDDDDDD>>EEEEEEEEEEE..
-  .^.==..............v.DDDDDDD^..............
-  >+>==v.............v.DDDDDDD^..............
-  .^<<<<.............>>CCCCCCC^..............
+  ...AAAAAAA...........DDDDDDD...............
+  ...AAAAAAA...........DDDDDDD...............
+  ...AAAAAAA>+>>>>>>>>>DDDDDDD...............
+  ...AAAAAAA.v.........DDDDDDD>>EEEEEEEEEEE>>
+  ...AAAAAAA.v.........DDDDDDD..EEEEEEEEEEE..
+  .>>AAAAAAA.vBBBBBBB..DDDDDDD..EEEEEEEEEEE..
+  .^.==.......BBBBBBB..DDDDDDD..EEEEEEEEEEE..
+  >+>==v......BBBBBBB..DDDDDDD..EEEEEEEEEEE..
+  .^<<<<......BBBBBBB>>CCCCCCC>>EEEEEEEEEEE..
   .....................CCCCCCC...............
   .....................CCCCCCC...............
   .....................CCCCCCC...............

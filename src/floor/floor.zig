@@ -534,6 +534,10 @@ fn layColumns(arena: Allocator, graph: Graph, options: Options, loops: []bool, c
         try straighten.straighten(arena, graph, &result, out_inside);
         // 7. Compact: rows and columns only belts cross go.
         try compact.compact(arena, &result);
+        // 8. Nudge: blocks moved so their belts run level, then compacted
+        // again.
+        try straighten.nudge(arena, graph, &result, out_inside);
+        try compact.compact(arena, &result);
     }
     try setTerminals(arena, graph, &result);
     try measure(arena, &result);

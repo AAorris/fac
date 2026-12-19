@@ -1140,6 +1140,13 @@ out would leave two blocks side by side with no cell between them, and
 the floor keeps at least one cell each way. Blocks keep their order and
 sides; `width`, `height`, `empty_cells` and `belt_cells` shrink.
 
+Nudging: then fac tries moving each block up or down its column (across
+the flow) by each amount that would put one of its belts' ends level with
+the other end, lays that block's belts again, straightens the belts near
+them, and keeps the move when the floor has no more crossings and no more
+turns, and fewer of one of those or fewer cells of belt. Blocks keep a
+cell apart and stay inside the floor, which is compacted again after.
+
 Packing: `--pack anneal` or `--pack spring` places blocks as chip
 floorplanners do instead (`placed_by`): `anneal` anneals a sequence pair
 toward the least area plus belt length, `spring` pulls blocks together
@@ -1147,7 +1154,7 @@ along belts, spreads them by area, and slides them into gaps. Blocks are
 padded so they cover about `fill_target` percent of the floor
 (`--fill 10..90`; without it, 80 down to 30 are tried and the lowest
 score kept), belts are maze-routed under the same floor rules, and the
-floor is cropped; only the floor kept is straightened and compacted. `block_cells` over `width` times `height` is the fill
+floor is cropped; only the floor kept is straightened, compacted and nudged. `block_cells` over `width` times `height` is the fill
 reached. When no packed floor routes, `placed_by` is `columns` while
 `pack_asked` keeps the placer asked for, and the text says so.
 
