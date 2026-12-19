@@ -574,7 +574,7 @@ pub fn Pen(comptime Gl: type) type {
     };
 }
 
-fn f(x: f64) f32 {
+pub fn f(x: f64) f32 {
     return @floatCast(x);
 }
 
