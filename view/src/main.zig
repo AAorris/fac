@@ -191,6 +191,9 @@ pub fn main(init: std.process.Init) !u8 {
     };
     defer app.s.deinit();
     app.s.echo = true;
+    bakeTerrain(init.gpa);
+    defer terrain_arena.deinit();
+    if (terrain) |t| app.s.view.ground = t.ground;
     app.s.view.width = size[0];
     app.s.view.height = size[1];
     if (options.record_path) |path| {
@@ -498,7 +501,44 @@ const Sgl = struct {
     pub fn v3f(_: Sgl, x: f32, y: f32, z: f32) void {
         c.sgl_v3f(x, y, z);
     }
+    pub fn pushZ(_: Sgl, z: f32) void {
+        c.sgl_push_matrix();
+        c.sgl_translate(0, 0, z);
+    }
+    pub fn popZ(_: Sgl) void {
+        c.sgl_pop_matrix();
+    }
 };
+
+/// The map's terrain: its plates and walls cut from the heights
+/// `terrain/terrain.py` made, built in, when the window opens.
+var terrain: ?view.ground.Terrain = null;
+var terrain_arena: std.heap.ArenaAllocator = undefined;
+
+/// How many gray levels tall a plate is.
+const terrain_band = 10;
+
+fn bakeTerrain(gpa: std.mem.Allocator) void {
+    terrain_arena = .init(gpa);
+    terrain = view.ground.bake(terrain_arena.allocator(), @embedFile("terrain_heights"), terrain_band) catch null;
+}
+
+/// The terrain under the map: its plates and walls, the sea, and the rims.
+fn drawTerrain() void {
+    const t = terrain orelse return;
+    c.sgl_begin_quads();
+    for (t.quads) |q| {
+        c.sgl_c3f(q.rgb[0], q.rgb[1], q.rgb[2]);
+        for (q.corners) |p| c.sgl_v3f(p[0], p[1], p[2]);
+    }
+    c.sgl_end();
+    c.sgl_begin_lines();
+    for (t.lines) |l| {
+        c.sgl_c3f(l.rgb[0], l.rgb[1], l.rgb[2]);
+        for (l.ends) |p| c.sgl_v3f(p[0], p[1], p[2]);
+    }
+    c.sgl_end();
+}
 
 const pen: view.draw.Pen(Sgl) = .{ .gl = .{} };
 
@@ -526,6 +566,7 @@ fn draw(arena: std.mem.Allocator) void {
     c.sgl_matrix_mode_modelview();
     c.sgl_lookat(f(eye[0]), f(eye[1]), f(eye[2]), f(cam.now.target[0]), f(cam.now.target[1]), f(cam.now.target[2]), 0, 0, 1);
 
+    if (v.scene == .map and v.onGround() != null) drawTerrain();
     pen.scene(v, arena);
     // One sgl_draw a frame, in drawText: sokol_gl uploads its vertices at
     // the first draw of a frame, so a second would miss the overlay's.
@@ -824,6 +865,8 @@ fn handle(e: c.sapp_event) !void {
             // 1 to 9 pick that candidate of the scout.
             c.SAPP_KEYCODE_1, c.SAPP_KEYCODE_2, c.SAPP_KEYCODE_3, c.SAPP_KEYCODE_4, c.SAPP_KEYCODE_5, c.SAPP_KEYCODE_6, c.SAPP_KEYCODE_7, c.SAPP_KEYCODE_8, c.SAPP_KEYCODE_9 => .{ .pick = @intCast(e.key_code - c.SAPP_KEYCODE_0) },
             c.SAPP_KEYCODE_F => .camera_fit,
+            // G shows the ground, or the flat map.
+            c.SAPP_KEYCODE_G => .{ .terrain = !v.terrain },
             c.SAPP_KEYCODE_T => .camera_top,
             c.SAPP_KEYCODE_V => if (v.camera.goal.ortho) .camera_persp else .camera_iso,
             c.SAPP_KEYCODE_F12 => .{ .shot = try arena.print("fac-view-{d}.png", .{v.frames}) },

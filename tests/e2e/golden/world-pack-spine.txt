@@ -1,0 +1,31 @@
+# setup: fac state power 100
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+# setup: fac state built
+# setup: fac state belt 3
+# setup: fac state origin '-58,996 / -224,575'
+# setup: fac state commit 'iron ingot' 30
+$ fac world --pack spine
+exit: 0
+--- stdout
+World in fac.state: 2 factories, up to 41.5 MW built of 100 MW.
+
+1. 5 Reinforced Iron Plate per minute at -104,000 / -203,000: built.
+   Floor 114 x 46 m on 90 foundations, in west, out east; out: 5 Reinforced Iron Plate.
+   Line toward -40,000 / -140,000: 898.05 m of line and 32.79 m of spurs, 2 stations.
+   Built: 1 line, up to 41.5 MW, 1 node.
+
+2. 30 Iron Ingot per minute at -58,996 / -224,575: committed.
+   Floor 30 x 18 m on 12 foundations, in west, out east; out: 30 Iron Ingot.
+   Committed: up to 6.5 MW, 1 node.
+--- stderr
+--- file fac.state
+power 100
+origin -104,000 / -203,000
+radius 100
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+belt 3
+origin -58,996 / -224,575
+commit Desc_IronIngot_C 30; steps Recipe_IngotIron_C 1 at 100%; power 6.5; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -58,996 / -224,575

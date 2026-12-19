@@ -23,6 +23,19 @@ camera look -72,000 / -190,000
 camera dist 1800
 settle
 shot shots/scene-map.png
+# The whole map, tilted: the ground as plates, walls where it steps down,
+# the sea one sheet, and the nodes standing on it.
+camera look 40,000 / -20,000
+camera dist 7500
+camera orbit 15 50
+settle
+shot shots/scene-terrain.png
+# Closer over the world's factories, each on the ground under it.
+camera look -62,000 / -205,000
+camera dist 1400
+camera orbit 30 45
+settle
+shot shots/scene-terrain-near.png
 # The chip picks factory 2 and flies to it: its floor shows, ringed.
 factory 2
 settle

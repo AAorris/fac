@@ -18,5 +18,6 @@
         "build.zig.zon",
         "src",
         "scripts",
+        "terrain",
     },
 }

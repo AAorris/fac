@@ -74,6 +74,23 @@ pub fn Pen(comptime Gl: type) type {
             }
         }
 
+        /// Draws what follows `z` meters up, until `drop`, where the gl
+        /// can (sokol_gl's matrix stack); a recorder draws it flat.
+        fn lift(pen: Self, z: f64) void {
+            if (@hasDecl(Gl, "pushZ")) pen.gl.pushZ(f(z));
+        }
+
+        fn drop(pen: Self) void {
+            if (@hasDecl(Gl, "popZ")) pen.gl.popZ();
+        }
+
+        /// Lifts a factory onto the terrain: its floor on the highest
+        /// ground under its box.
+        fn liftOver(pen: Self, v: *view.View, g: view.ghost.Ghost) void {
+            const ground = v.onGround() orelse return pen.lift(0);
+            pen.lift(ground.highest(g.corners()));
+        }
+
         fn color(pen: Self, rgb: [3]f32, scale: f32) void {
             pen.gl.c3f(rgb[0] * scale, rgb[1] * scale, rgb[2] * scale);
         }
@@ -194,12 +211,17 @@ pub fn Pen(comptime Gl: type) type {
                     hi[k] = @max(hi[k], p[k] + 500);
                 }
             }
-            pen.gl.beginQuads();
-            pen.color(palette.slab, 1);
-            pen.quad(.{ f(lo[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(hi[1]), -0.5 }, .{ f(lo[0]), f(hi[1]), -0.5 });
-            pen.gl.end();
-            if (v.camera.now.distance < 2500) pen.grid(lo, hi, 100, 0, palette.map_minor);
-            pen.grid(lo, hi, 1000, 0.1, palette.map_major);
+            // On the terrain, the ground is the window's to draw; with none,
+            // a flat slab with a grid.
+            const ground = v.onGround();
+            if (ground == null) {
+                pen.gl.beginQuads();
+                pen.color(palette.slab, 1);
+                pen.quad(.{ f(lo[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(hi[1]), -0.5 }, .{ f(lo[0]), f(hi[1]), -0.5 });
+                pen.gl.end();
+                if (v.camera.now.distance < 2500) pen.grid(lo, hi, 100, 0, palette.map_minor);
+                pen.grid(lo, hi, 1000, 0.1, palette.map_major);
+            }
 
             // Each node a column, its height by purity, its color by resource;
             // with an origin set, those out of reach grey.
@@ -213,11 +235,15 @@ pub fn Pen(comptime Gl: type) type {
                     .pure => 100,
                 }) * @max(1, v.camera.now.distance / 2500);
                 const rgb = if (!any_origin or in) view.colorOf(v.data.items[node.resource].key) else palette.dimmed;
-                pen.box(.{ p[0] - half, p[1] - half, 0 }, .{ p[0] + half, p[1] + half, tall }, rgb);
+                const z0 = if (ground) |g| g.at(p[0], -p[1]) else 0;
+                pen.box(.{ p[0] - half, p[1] - half, z0 }, .{ p[0] + half, p[1] + half, z0 + tall }, rgb);
             }
 
             if (v.origin) |o| {
-                const center = view.camera.toRender(o.x, o.y, 0);
+                const center0 = view.camera.toRender(o.x, o.y, 0);
+                const center: view.Vec3 = .{ center0[0], center0[1], if (ground) |g| g.at(center0[0], -center0[1]) else 0 };
+                pen.lift(center[2]);
+                defer pen.drop();
                 const r = @as(f64, @floatFromInt(v.radius_cm)) / 100;
                 // The reach, dashed as the mockup draws it.
                 pen.gl.beginLines();
@@ -233,7 +259,11 @@ pub fn Pen(comptime Gl: type) type {
                 pen.box(.{ center[0] - pin, center[1] - pin, 0 }, .{ center[0] + pin, center[1] + pin, pin * 12 }, palette.accent);
             }
             pen.drawWorld(v, arena);
-            if (v.factory) |g| pen.drawFactory(v, g, arena, .selected);
+            if (v.factory) |g| {
+                pen.liftOver(v, g);
+                defer pen.drop();
+                pen.drawFactory(v, g, arena, .selected);
+            }
             if (v.scout) |sc| pen.drawScout(v, sc);
         }
 
@@ -304,6 +334,8 @@ pub fn Pen(comptime Gl: type) type {
         pub fn drawWorld(pen: Self, v: *view.View, arena: std.mem.Allocator) void {
             if (v.world) |w| for (w.factories) |wf| {
                 const g = wf.ghost orelse continue;
+                pen.liftOver(v, g);
+                defer pen.drop();
                 pen.drawFactory(v, g, arena, switch (wf.status) {
                     .built => .built,
                     .part_built => .part_built,
@@ -311,7 +343,11 @@ pub fn Pen(comptime Gl: type) type {
                 });
                 if (v.picked == wf.number) pen.pickedRing(v, g);
             };
-            for (v.planned) |p| if (p.ghost) |g| pen.drawFactory(v, g, arena, .planned);
+            for (v.planned) |p| if (p.ghost) |g| {
+                pen.liftOver(v, g);
+                defer pen.drop();
+                pen.drawFactory(v, g, arena, .planned);
+            };
         }
 
         /// The picked factory: a band in the accent around its box, a little

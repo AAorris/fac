@@ -464,6 +464,9 @@ at its place, in one answer:
 $ fac world --json
 ```
 
+- `--pack <columns|anneal|spring|spine>` lays every floor out with that
+  placer, as `fac layout floor --pack` does; a placer it does not know
+  is a usage error (exit 2).
 - `status` is `built` (built in full), `part_built` (some lines built,
   the rest committed), or `committed` (planned, nothing built yet).
 - A factory is planned as it was built: whole, as if its own lines were
@@ -1253,7 +1256,11 @@ fac state commit --design <file> [--state <log>] [--json]
 ```
 
 A session shows the world: every factory in the state, as `fac world`
-lays it out, read again whenever the state log changes. Beside it are
+lays it out, read again whenever the state log changes. `factory <n>`
+picks one and flies to it, `enter [<n>]` shows its floor in the floor
+scene, `leave` comes back to the map, and `floors <placer>` lays the
+world's floors out with `fac world --pack <placer>`; `terrain on|off`
+draws the map's ground in the window. Beside it are
 planned factories, each a design; decisions go to the one selected. `fac
 design <file>` opens with that file's factory planned and selected; `plan
 <goals>` starts one kept only in the session, at the map's origin, and

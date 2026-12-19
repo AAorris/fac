@@ -412,7 +412,11 @@ commit another at another place, then `fac world`. `--json` gives each
 factory's `floor` as `fac layout floor --json` does, and its `transport`
 as `fac plan --json` does.
 
-Cases: `world`, `world-json`, `world-empty`, `error-world-args`
+`--pack <placer>` lays every factory's floor out with that placer, as
+`fac layout floor --pack` does: `fac world --pack spine` puts each on a
+bus spine, crossing belts lifted a level.
+
+Cases: `world`, `world-json`, `world-empty`, `error-world-args`, `world-pack-spine`, `error-world-pack`
 
 ## The world in a window: fac map
 
@@ -448,6 +452,36 @@ factories not selected (`planned`), with `selected` naming the one that
 is.
 
 Cases: `map-world`
+
+
+## Going into a factory: factory, enter, leave
+
+A factory of the world is picked by a click on its box, by its chip along
+the bottom of the map, or `factory <n>`: the camera flies to it, close
+enough that its floor shows, and rings it in the accent. `enter` (Enter, a
+double-click on it, or the Enter button) goes inside: the floor scene shows
+the floor fac laid out for it, as `fac world` laid it. `leave` (Esc,
+Backspace, or the Back button) returns to the map, framed on it.
+`floors <placer>` lays the world's floors out with `fac world --pack`;
+the Floors button switches between spine and columns. In the window the
+map stands on the ground: a terrain cut from a heightmap of the whole map
+into flat plates (`src/view/ground.zig`, `view/terrain/`), each factory on
+the highest ground under its box; `terrain off` (G) shows the flat map.
+
+<!-- golden: map-enter -->
+```text
+$ fac map --script e.txt
+> factory 2
+factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Enter (or double-click it) goes inside
+> enter
+inside factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Back (or Esc) leaves for the map
+```
+
+Play it: with a state that has a factory or two, `cd view && zig build run
+-- map`, press a factory's chip along the bottom, then Enter factory; Esc
+comes back. `zig build shots` takes `scripts/scene.txt`'s pictures.
+
+Cases: `map-enter`
 
 ## The view: the map and a floor in 3D
 

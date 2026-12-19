@@ -1,0 +1,70 @@
+--- file e.txt
+enter
+factory 2
+enter
+show
+leave
+leave
+enter 1
+enter 7
+floors spine
+enter 2
+terrain off
+# setup: fac state power 100
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+# setup: fac state built
+# setup: fac state origin '-58,996 / -224,575'
+# setup: fac state commit 'iron ingot' 30
+$ fac map --script e.txt
+exit: 0
+--- stdout
+map: 577 nodes and well satellites; origin -58,996 / -224,575, radius 100 m; 2 factories, 1 built in full, up to 41.50 MW built; 'help' lists the commands
+> enter
+no factory picked: click one on the map or its chip, or type 'enter <number>'
+> factory 2
+factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Enter (or double-click it) goes inside
+> enter
+inside factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Back (or Esc) leaves for the map
+> show
+state: origin -58,996 / -224,575, radius 100 m
+world: 2 factories, 1 built in full, up to 41.50 MW built
+  factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000
+  factory 2, committed: 30 Iron Ingot at -58,996 / -224,575
+map: 1 node in reach within 100 m
+> leave
+factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Enter (or double-click it) goes inside
+> leave
+already on the map
+> enter 1
+inside factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000; Back (or Esc) leaves for the map
+> enter 7
+no factory 7 in the world
+> floors spine
+the world's floors laid out on a bus spine, crossing belts lifted
+> enter 2
+inside factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Back (or Esc) leaves for the map
+> terrain off
+this window has no terrain to draw
+--- stderr
+--- file e.txt
+enter
+factory 2
+enter
+show
+leave
+leave
+enter 1
+enter 7
+floors spine
+enter 2
+terrain off
+--- file fac.state
+power 100
+origin -104,000 / -203,000
+radius 100
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+origin -58,996 / -224,575
+commit Desc_IronIngot_C 30; steps Recipe_IngotIron_C 1 at 100%; power 6.5; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -58,996 / -224,575

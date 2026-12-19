@@ -42,6 +42,7 @@ pub const ghost = @import("ghost.zig");
 pub const draw = @import("draw.zig");
 pub const chaos = @import("chaos.zig");
 pub const png = @import("png.zig");
+pub const ground = @import("ground.zig");
 pub const scout_scene = @import("scout_scene.zig");
 pub const world_scene = @import("world_scene.zig");
 
@@ -125,6 +126,11 @@ pub const View = struct {
     inside: ?u32 = null,
     /// How fac lays the world's floors out (`fac world --pack`).
     floors: command.Placer = .columns,
+    /// The map's ground, when the window has a terrain to draw: the map
+    /// stands its factories, nodes, and origin on it.
+    ground: ?ground.Ground = null,
+    /// Whether the map draws the terrain (`terrain on|off`).
+    terrain: bool = true,
 
     /// A planned factory not selected, as the map shows it.
     pub const Planned = struct {
@@ -290,6 +296,13 @@ pub const View = struct {
         }
     }
 
+    /// The ground the map stands things on: none with no terrain, or with
+    /// it off.
+    pub fn onGround(v: View) ?ground.Ground {
+        if (!v.terrain) return null;
+        return v.ground;
+    }
+
     /// The number of the world's factory whose box holds a map point.
     pub fn factoryAt(v: View, point: map_point.MapPoint) ?u32 {
         const w = v.world orelse return null;
@@ -333,6 +346,7 @@ pub const View = struct {
         if (wf.ghost) |g| {
             const half = @max(g.widthM(), g.heightM()) * 0.9;
             v.frameArea(.{ .x = @intFromFloat(@round(g.center[0] * 100)), .y = @intFromFloat(@round(g.center[1] * 100)) }, @max(half, 40));
+            if (v.onGround()) |ground_| v.camera.goal.target[2] = ground_.highest(g.corners());
             v.camera.goal.pitch = 55;
             v.camera.goal.yaw = 20;
         }
@@ -577,6 +591,10 @@ pub const View = struct {
             },
             .quit => return .quit,
             .factory, .enter, .leave, .floors => try v.worldCommand(c),
+            .terrain => |on| {
+                v.terrain = on;
+                v.message = if (v.ground == null) "this window has no terrain to draw" else if (on) "terrain on: factories and nodes stand on the ground" else "terrain off: the flat map";
+            },
             .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
@@ -808,9 +826,15 @@ pub const View = struct {
     /// The map point under a pixel, in whole centimeters; null with
     /// `message` saying why when there is none.
     pub fn pickMap(v: *View, px: f64, py: f64) ?map_point.MapPoint {
-        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), v.camera.goal.target[2]) orelse {
+        var hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), v.camera.goal.target[2]) orelse {
             v.message = "that pixel does not meet the ground";
             return null;
+        };
+        // On the terrain, the ray meets the ground where it stands: a few
+        // steps from the plane at the camera's target to the plate there.
+        if (v.onGround()) |g| for (0..4) |_| {
+            const z = g.at(hit[0], -hit[1]);
+            hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), z) orelse break;
         };
         const cm = camera.fromRender(hit) orelse {
             v.message = "that point is off the map";
@@ -1535,6 +1559,10 @@ pub const View = struct {
                 }
             },
         }
+        // On the terrain, the map's labels stand on the ground under them.
+        if (v.scene == .map) if (v.onGround()) |g| for (out.items) |*label| {
+            label.at[2] += g.at(label.at[0], -label.at[1]);
+        };
         return out.items;
     }
 };

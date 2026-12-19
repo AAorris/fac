@@ -312,6 +312,10 @@ pub const Session = struct {
                 _ = try s.view.apply(c, out);
                 try s.say(out, c, s.view.scene == .map, s.view.message);
             },
+            .terrain => {
+                _ = try s.view.apply(c, out);
+                try s.say(out, c, s.view.ground != null, s.view.message);
+            },
             .floors => {
                 _ = try s.view.apply(c, out);
                 try s.say(out, c, s.view.world_note.len == 0, s.view.message);
@@ -1123,6 +1127,7 @@ pub const help_text =
     \\  enter [<n>]               go inside the picked factory, or n: its floor; Enter, a double-click, or the Enter button
     \\  leave                     back to the map from inside a factory; Esc, Backspace, or the Back button
     \\  floors columns|spine|anneal|spring   how the world's floors are laid out ('fac world --pack'); the Floors button
+    \\  terrain on|off            the map's ground under the factories, or the flat map; G
     \\Planned factories, each a design; decisions go to the selected one:
     \\  plan <item> <rate> ...    start one at the map's origin, and select it; 'goal' with none selected does too
     \\  select <n> | next | none  pick one, by its number; a click on its box; Tab next, Shift-Tab none

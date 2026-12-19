@@ -30,6 +30,9 @@ pub fn build(b: *std.Build) void {
     module.addImport("fac", fac_dep.module("fac"));
     module.addImport("dataset", fac_dep.module("dataset"));
     module.addImport("c", sokol_h.createModule());
+    // The map's ground: heights over the whole map, from a heightmap by
+    // terrain/terrain.py, which fac-view cuts into plates.
+    module.addAnonymousImport("terrain_heights", .{ .root_source_file = b.path("terrain/ground.u8") });
     module.addIncludePath(sokol_dep.path(""));
     module.addIncludePath(b.path("src"));
     module.addCSourceFile(.{ .file = b.path("src/sokol.c"), .flags = &.{"-DSOKOL_GLCORE"} });

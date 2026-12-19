@@ -138,6 +138,8 @@ pub const Command = union(enum) {
     leave,
     /// How fac lays out the world's floors: `fac world --pack <placer>`.
     floors: Placer,
+    /// Draw the map's terrain, or not.
+    terrain: bool,
 
     /// Whether the line belongs in a design file.
     pub fn isDecision(command: Command) bool {
@@ -340,6 +342,12 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (rest.len != 1) return error.Invalid;
         return .{ .floors = std.meta.stringToEnum(Placer, rest[0]) orelse return error.Invalid };
     }
+    if (eql(verb, "terrain")) {
+        if (rest.len != 1) return error.Invalid;
+        if (eql(rest[0], "on")) return .{ .terrain = true };
+        if (eql(rest[0], "off")) return .{ .terrain = false };
+        return error.Invalid;
+    }
     if (eql(verb, "enter")) {
         if (rest.len == 0) return .{ .enter = null };
         if (rest.len != 1) return error.Invalid;
@@ -445,6 +453,7 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .enter => |n| if (n) |number| try writer.print("enter {d}", .{number}) else try writer.writeAll("enter"),
         .leave => try writer.writeAll("leave"),
         .floors => |placer| try writer.print("floors {t}", .{placer}),
+        .terrain => |on| try writer.writeAll(if (on) "terrain on" else "terrain off"),
     }
 }
 
@@ -567,6 +576,8 @@ test "every command reads back as it writes" {
         "leave",
         "floors spine",
         "floors columns",
+        "terrain on",
+        "terrain off",
     };
     for (lines) |line| {
         const command = try parse(a, line);
