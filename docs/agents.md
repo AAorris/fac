@@ -109,7 +109,7 @@ an item, recipe, or machine.
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
-| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--pack columns\|anneal\|spring] [--fill percent] [--fold machines\|auto] [--use alternate ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, rows, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, loops, fitness, belt_cells, empty_cells, bends, columns_by, placed_by, fill_target, pack_asked, block_cells, choices_from_log, map` |
+| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--pack columns\|anneal\|spring\|spine] [--fill percent] [--fold machines\|auto] [--use alternate ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, rows, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, ramps, lifts, level_crossings, ramp_rise_m, ramp_run_m, routes: [{belt, points: [{x, y, level}]}], loops, fitness, belt_cells, empty_cells, bends, columns_by, placed_by, fill_target, pack_asked, block_cells, choices_from_log, map` |
 | `layout floor <item> <rate> ... --split` | `goals, decompressing: [{recipe, ratio}], links: [{item, unit, per_minute, from, to}], items_per_minute, fluid_per_minute, score, machines, kept: {items_per_minute, fluid_per_minute, score, machines}, one_floor: {score, machines}, floors: [{number, kind: main\|local, by, floor}]`, each `floor` as `layout floor` gives one |
 | `scout <item> <rate> [<item> <rate> ...] [--near "x / y"] [--within m] [--events]` | `goals, radius_m, radius_set, near, within_m, places, covered, counts, candidates: [{rank, place_node, place, toward, fits, binds, cost_m, length_m, spur_m, longest_spur_m, stations, most_per_station, resources, power_mw, nearest_factory_m, transport}]` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
@@ -1159,8 +1159,28 @@ score kept), belts are maze-routed under the same floor rules, and the
 floor is cropped; only the floor kept is straightened, compacted and nudged. `block_cells` over `width` times `height` is the fill
 reached. When no packed floor routes, `placed_by` is `columns` while
 `pack_asked` keeps the placer asked for, and the text says so.
-`--use <alternate>` makes what that alternate makes with it in this plan
-only; it logs nothing.
+
+Spine: `--pack spine` (`placed_by: "spine"`) stands blocks on one grid
+either side of a bus spine: columns by depth as without `--pack`, each
+column as wide as its widest block and each slot as tall as the tallest
+block in it across every column, so blocks align both ways (a column's
+share their west side, a slot's their top); each channel is as wide as
+its own tracks, ordered so stubs cross none. A belt to the next column
+crosses its channel on a track of its own; any other drops to the spine,
+runs along a lane (lanes grouped by the side their belts' ends stand on,
+and shared where spans do not overlap), and rises to the block it feeds.
+What comes in enters the spine's lanes on the input side. Where belts
+cross, the one across the flow goes a level up over the other, on a
+straight ramp of `ramp_run_m` climbing `ramp_rise_m` (4 m over 10 m,
+about 22 degrees; the game allows 35 and no climbing while turning, so
+every turn is level). Where a ramp has no room, rows or columns no block
+stands on are added (`width` and `height` grow), or the crossing turns
+round; `lifts` counts any belt that still had to rise on a lift, and
+`level_crossings` any crossing left on one level. `routes` gives each
+belt that leaves the floor as its cells in order, each turn and each
+ramp's foot and top, at `level` 0 or 1; `ramps` counts ramps up and
+down. `crossings` still counts where belts cross in plan. `--fill` does
+not apply. Not straightened or compacted, which would break the grid.
 
 Folding: `--fold <machines>` stands each block's machines in rows of at
 most that many, side by side west to east (before the floor turns), each
