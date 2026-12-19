@@ -1,0 +1,31 @@
+$ fac plan rip 10 --import 'iron plate' --import screws
+exit: 0
+--- stdout
+Plan: 10 Reinforced Iron Plate per minute.
+State: fac.state does not exist yet, so only the map limits the plan.
+
+Fits, at any rate fac plans.
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item                   Made by        Clock  Line
+10          Reinforced Iron Plate  2 x Assembler  100%   belt Mk 1
+60            Iron Plate           taken in              belt Mk 1
+120           Screws               taken in              belt Mk 2
+
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Reinforced Iron Plate 10 --part <id>
+  planned  reinforced-iron-plate  2 x Assembler at 100%
+
+Totals:
+  Raw input per minute  none
+  Taken in per minute   Iron Plate 60, Screws 120
+  Surplus per minute    none
+  Machines              2, all whole
+                        2 x Assembler
+  Power                 up to 30 MW
+  Fastest line          belt Mk 2, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
+- What is imported (--import, or as kept in your log) is taken in, made elsewhere: 'fac world' shows it short until another factory makes it.
+--- stderr

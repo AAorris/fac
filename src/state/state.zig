@@ -110,6 +110,9 @@ pub const Choices = struct {
     /// Raw items whose extractors run at full clock, the extra passing
     /// through, in item order.
     passed: []const catalog.ItemIndex = &.{},
+    /// Items the factory takes in, made elsewhere, rather than makes
+    /// (`--import`), in item order.
+    imported: []const catalog.ItemIndex = &.{},
     in: ?Side = null,
     out: ?Side = null,
     /// Which way the factory's transport line runs from its origin
@@ -117,11 +120,11 @@ pub const Choices = struct {
     toward: ?MapPoint = null,
 
     pub fn isEmpty(c: Choices) bool {
-        return c.picks.len == 0 and c.passed.len == 0 and c.in == null and c.out == null and c.toward == null;
+        return c.picks.len == 0 and c.passed.len == 0 and c.imported.len == 0 and c.in == null and c.out == null and c.toward == null;
     }
 
     pub fn eql(a: Choices, b: Choices) bool {
-        if (a.picks.len != b.picks.len or !std.mem.eql(catalog.ItemIndex, a.passed, b.passed) or a.in != b.in or a.out != b.out or !std.meta.eql(a.toward, b.toward)) return false;
+        if (a.picks.len != b.picks.len or !std.mem.eql(catalog.ItemIndex, a.passed, b.passed) or !std.mem.eql(catalog.ItemIndex, a.imported, b.imported) or a.in != b.in or a.out != b.out or !std.meta.eql(a.toward, b.toward)) return false;
         for (a.picks, b.picks) |x, y| if (x.item != y.item or x.handling != y.handling) return false;
         return true;
     }

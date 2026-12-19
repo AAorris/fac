@@ -342,7 +342,7 @@ say so; a `--toward` flag replaces it for one plan.
 # setup: fac state commit rip 5 --toward '-40,000 / -140,000'
 $ fac plan rip 5
 Transport line from -104,000 / -203,000 toward -40,000 / -140,000: 898.05 m of line and 32.79 m of spurs, 2 stations.
-- Kept with this factory in your log: toward -40,000 / -140,000. Give --byproduct, --export, --pass, --in, --out, or --toward to change them.
+- Kept with this factory in your log: toward -40,000 / -140,000. Give --byproduct, --export, --pass, --import, --in, --out, or --toward to change them.
 ```
 
 Cases: `plan-toward`, `plan-toward-json`, `plan-toward-radius`, `plan-toward-origin`, `plan-toward-no-origin`, `plan-toward-best`, `plan-toward-best-json`, `plan-toward-best-none`, `layout-floor-toward`, `layout-floor-toward-json`, `state-commit-toward`, `state-built-toward`, `state-built-toward-none`, `state-places-toward`, `state-places-toward-show-json`, `error-plan-toward-bad`, `error-plan-toward-best-max`
@@ -429,6 +429,52 @@ as `fac plan --json` does.
 bus spine, crossing belts lifted a level.
 
 Cases: `world`, `world-json`, `world-empty`, `error-world-args`, `world-pack-spine`, `error-world-pack`
+
+## The world's balance: what is short, and what is over
+
+`fac world` ends with the world's balance: power against your budget,
+and each item once every factory's outputs meet the others' inputs. A
+factory offers the world its goals, the byproducts it exports, and what
+it passes through; it takes from the world what it imports, what no
+recipe makes, and what it takes of other factories' freed output. What
+it stores or sinks is counted, never offered. Each item is `short`
+(taken in beyond what is made: make it elsewhere), `unprocessed` (over,
+some of it a byproduct or a pass-through nothing takes), `unused` (a
+goal no other factory takes), `balanced`, or `kept` (only stored or
+sunk).
+
+`--import <item>` (on `plan`, `layout floor`, `state commit`, `state
+built`, and `design`; `import <item>` in a session) is how a factory
+leans on others: its default recipe does not run for the item, so what
+the plan uses of it comes in on the input side, and the log keeps the
+import with the factory. Build a factory for a high-level output on
+imports, and the balance says what to make elsewhere:
+
+<!-- golden: world-balance -->
+```text
+$ fac world
+Balance across the world, per minute:
+  Power: up to 29 MW built and 30 MW committed of 200 MW: 141 MW spare.
+  short        Screws                 120 taken in by factory 2: 120 short, make it elsewhere
+  unprocessed  Iron Ore               30 left over by factory 1: 30 over, nothing takes it
+  unused       Reinforced Iron Plate  10 made by factory 2: no other factory takes it
+  balanced     Iron Plate             60 made by factory 1, 60 taken in by factory 2
+```
+
+Play it: `fac state commit 'iron plate' 60 --pass 'iron ore'`, `fac state
+built`, move your origin, `fac state commit rip 10 --import 'iron plate'
+--import screws`, then `fac world`: Screws are short. Commit `screws 120`
+at a third place, and `fac world` shows them balanced. `--json` gives
+`balance.power` (`budget_mw`, `built_mw`, `committed_mw`, `spare_mw`) and
+`balance.items`, each with its `status`, its `made`, `left`, `taken`,
+`stored`, `sunk`, and `net` per minute, and the factories by number that
+make it (`makers`) and take it (`takers`). In `fac map`, the HUD lists
+the power, what is short, and what is over, and each factory's label on
+the map says what it is short of (`short Screws`) and what nothing takes
+from it (`over Iron Ore`); `cd view && zig build shots` saves
+`balance.png` and `balance-made.png`.
+
+Cases: `world-balance`, `world-balance-made`, `plan-import`, `plan-import-raw`, `error-plan-import-unknown`
 
 ## The world in a window: fac map
 
@@ -783,7 +829,7 @@ them for that plan, and the log keeps its own.
 # setup: fac state commit 'aluminum scrap' 120 --byproduct water=recycle+sink --byproduct silica=store+sink --in south --out north
 $ fac plan "aluminum scrap" 120
 ...
-- Kept with this factory in your log: Silica store+sink, Water recycle+sink; in south; out north. Give --byproduct, --export, --pass, --in, --out, or --toward to change them.
+- Kept with this factory in your log: Silica store+sink, Water recycle+sink; in south; out north. Give --byproduct, --export, --pass, --import, --in, --out, or --toward to change them.
 ...
 ```
 

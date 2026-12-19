@@ -110,6 +110,7 @@ exit: 0
       "choices": {
         "byproducts": [],
         "passed": [],
+        "imported": [],
         "in": null,
         "out": null,
         "toward": null
@@ -215,6 +216,7 @@ exit: 0
       "choices": {
         "byproducts": [],
         "passed": [],
+        "imported": [],
         "in": null,
         "out": null,
         "toward": null

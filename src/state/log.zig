@@ -235,6 +235,7 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
     var choices: state.Choices = .{};
     var picked = false;
     var passed = false;
+    var imported = false;
     while (parts.next()) |raw| {
         const part = std.mem.trim(u8, raw, " \t");
         const space = std.mem.findAny(u8, part, " \t") orelse part.len;
@@ -310,6 +311,18 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
             }
             if (list.items.len == 0) return refuse(arena, detail, "{s}: pass needs at least one item key", .{label});
             choices.passed = list.items;
+        } else if (std.mem.eql(u8, name, "import")) {
+            if (imported) return refuse(arena, detail, "{s}: import is given twice", .{label});
+            imported = true;
+            var list: std.ArrayList(@FieldType(state.Pick, "item")) = .empty;
+            var words = std.mem.tokenizeAny(u8, rest, " \t");
+            while (words.next()) |key| {
+                const item = world.itemByKey(key) orelse return refuse(arena, detail, "{s}: import '{f}' is not the key of an item", .{ label, shown(key) });
+                if (list.items.len > 0 and list.items[list.items.len - 1] >= item) return refuse(arena, detail, "{s}: import: list each item once, in key order", .{label});
+                try list.append(arena, item);
+            }
+            if (list.items.len == 0) return refuse(arena, detail, "{s}: import needs at least one item key", .{label});
+            choices.imported = list.items;
         } else if (std.mem.eql(u8, name, "toward")) {
             if (choices.toward != null) return refuse(arena, detail, "{s}: toward is given twice", .{label});
             choices.toward = map_point.MapPoint.parse(rest) orelse
@@ -319,7 +332,7 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
             if (side.* != null) return refuse(arena, detail, "{s}: {s} is given twice", .{ label, name });
             side.* = std.meta.stringToEnum(state.Side, rest) orelse
                 return refuse(arena, detail, "{s}: {s} '{f}' is not north, east, south, or west", .{ label, name, shown(rest) });
-        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'in <side>', or 'out <side>': {s}", .{ label, shown(part), built_example });
+        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'import <items>', 'in <side>', or 'out <side>': {s}", .{ label, shown(part), built_example });
     }
     if ((ids == null) != (makes == null)) return refuse(arena, detail, "{s}: part and makes go together: the parts, and what they make", .{label});
     if (ids != null and steps == null) return refuse(arena, detail, "{s}: part needs the steps built", .{label});
@@ -547,6 +560,8 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
             }
             if (line.choices.passed.len > 0) try writer.writeAll("; pass");
             for (line.choices.passed) |item| try writer.print(" {s}", .{world.items[item].key});
+            if (line.choices.imported.len > 0) try writer.writeAll("; import");
+            for (line.choices.imported) |item| try writer.print(" {s}", .{world.items[item].key});
             if (line.choices.in) |side| try writer.print("; in {t}", .{side});
             if (line.choices.out) |side| try writer.print("; out {t}", .{side});
         },
@@ -746,7 +761,7 @@ test "a built line that does not read is refused with why" {
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode9", 1, "built: node 'BP_ResourceNode9' is not the id of a map node");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes", 1, "built: nodes needs at least one node id");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2; nodes BP_ResourceNode3", 1, "built: nodes are given twice");
-    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'in <side>', or 'out <side>': " ++ example);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'import <items>', 'in <side>', or 'out <side>': " ++ example);
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 12", 1, "built: origin '12' is not a map position as the map shows it, such as -249,899 / -190,381");
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 0 / 0; origin 1 / 1", 1, "built: origin is given twice");
     // Steps, parts, and what they make.
@@ -993,17 +1008,18 @@ test "a line records where it was planned, and one with no place reads and write
     try testing.expect(!read[0].eql(.{ .built = state.test_built[3] }));
 }
 
-test "a line keeps its byproduct picks, passes, and sides, and reads them back" {
+test "a line keeps its byproduct picks, passes, imports, and sides, and reads them back" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const text = "commit Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%; power 4; byproduct Desc_IronIngot_C recycle+sink, Desc_IronPlate_C store; pass Desc_IronIngot_C; in south; out north";
+    const text = "commit Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%; power 4; byproduct Desc_IronIngot_C recycle+sink, Desc_IronPlate_C store; pass Desc_IronIngot_C; import Desc_IronIngot_C; in south; out north";
     const events = try decodeForTest(a, text);
     const choices = events[0].commit.choices;
     try testing.expectEqual(@as(usize, 2), choices.picks.len);
     try testing.expectEqual(state.Handling{ .recycle = true, .sink = true }, choices.picks[0].handling);
     try testing.expectEqual(state.Handling{ .recycle = false, .store = true }, choices.picks[1].handling);
     try testing.expectEqual(@as(usize, 1), choices.passed.len);
+    try testing.expectEqual(@as(usize, 1), choices.imported.len);
     try testing.expectEqual(state.Side.south, choices.in.?);
     try testing.expectEqual(state.Side.north, choices.out.?);
     var written: std.Io.Writer.Allocating = .init(a);
@@ -1016,6 +1032,8 @@ test "a line keeps its byproduct picks, passes, and sides, and reads them back" 
     try expectRefused("built Desc_IronPlate_C 5; power 4; byproduct Desc_IronPlate_C sink, Desc_IronIngot_C sink", 1, "built: byproduct: list each item once, in key order");
     try expectRefused("built Desc_IronPlate_C 5; power 4; byproduct Nope sink", 1, "built: byproduct 'Nope' is not the key of an item");
     try expectRefused("built Desc_IronPlate_C 5; power 4; pass", 1, "built: pass needs at least one item key");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; import", 1, "built: import needs at least one item key");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; import Desc_IronPlate_C; import Desc_IronIngot_C", 1, "built: import is given twice");
     try expectRefused("built Desc_IronPlate_C 5; power 4; in up", 1, "built: in 'up' is not north, east, south, or west");
     try expectRefused("built Desc_IronPlate_C 5; power 4; out east; out west", 1, "built: out is given twice");
 }
