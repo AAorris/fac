@@ -184,6 +184,10 @@ pub const Defaults = struct {
     /// By item index, or empty: raw items whose extractors run at 100%
     /// clock, the extra passing through the factory (`--pass`).
     passed: []const bool = &.{},
+    /// By item index, or empty: items the factory takes in rather than
+    /// makes (`--import`): its default recipe does not run for them, so
+    /// what the plan uses of them is imported, made elsewhere.
+    imported: []const bool = &.{},
 
     /// What the factory does with `item`'s byproducts and surplus.
     pub fn handlingOf(d: Defaults, item: ItemIndex) Handling {
@@ -200,6 +204,12 @@ pub const Defaults = struct {
     /// through.
     pub fn passes(d: Defaults, item: ItemIndex) bool {
         return item < d.passed.len and d.passed[item];
+    }
+
+    /// Whether the factory takes `item` in, made elsewhere, rather than
+    /// making it.
+    pub fn imports(d: Defaults, item: ItemIndex) bool {
+        return item < d.imported.len and d.imported[item];
     }
 
     pub const Error = Allocator.Error || Rational.Error || error{
@@ -488,6 +498,8 @@ pub fn goalsWith(
         for (recipe.outputs, 0..) |output, position| {
             const source = d.sources[output.item];
             if (source != .recipe or source.recipe != recipe_index) continue;
+            // An imported item is taken in, never made here.
+            if (d.imports(output.item)) continue;
             // An item listed twice counts once, with both amounts.
             if (listedBefore(recipe.outputs, position, output.item)) continue;
             // What runs make is never negative, so with nothing used
@@ -533,8 +545,9 @@ pub fn goalsWith(
         switch (net.order(.zero)) {
             .eq => {},
             .gt => try surplus.append(arena, .{ .item = @intCast(item), .per_minute = net }),
-            // A shortfall left after every recipe ran is only ever a raw or
-            // unmade item: every other item's default recipe covered it.
+            // A shortfall left after every recipe ran is only ever a raw,
+            // unmade, or imported item: every other item's default recipe
+            // covered it.
             .lt => try imports.append(arena, .{ .item = @intCast(item), .per_minute = try net.neg() }),
         }
     }
@@ -766,6 +779,35 @@ test "an exported byproduct leaves, and its default recipe makes what is used" {
     try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(3) }}, out.surplus);
     try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(3) }}, out.exported);
     try testing.expectEqualSlices(ItemRate, &.{}, recycled.exported);
+}
+
+test "an imported item is taken in, not made, and its byproducts elsewhere still count" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const c = try F.catalogWith(a, &.{
+        F.recipe("Recipe_Ingot_C", 0, &.{F.amount(F.ore, 1)}, &.{F.amount(F.ingot, 1)}),
+        F.recipe("Recipe_Ornament_C", 0, &.{F.amount(F.gift, 1)}, &.{ F.amount(F.ornament, 1), F.amount(F.ingot, 1) }),
+        F.recipe("Recipe_Plate_C", 0, &.{F.amount(F.ingot, 3)}, &.{F.amount(F.plate, 2)}),
+    });
+    var diagnostic: Defaults.Diagnostic = .{};
+    var d = try Defaults.init(a, c, &diagnostic);
+    const imported = try a.alloc(bool, c.items.len);
+    @memset(imported, false);
+    imported[F.ingot] = true;
+    d.imported = imported;
+
+    // 2 plates take 3 ingots, all imported: no smelter runs, no ore.
+    const plates = try resolve(a, c, d, F.plate, .int(2));
+    try testing.expectEqual(@as(usize, 1), plates.runs.len);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(3) }}, plates.imports);
+
+    // With ornaments, their ingots on the side still feed the plates, and
+    // only the rest is imported.
+    const both = try goals(a, c, d, &.{ .{ .item = F.ornament, .per_minute = .int(1) }, .{ .item = F.plate, .per_minute = .int(2) } });
+    try testing.expectEqualSlices(ItemRate, &.{ .{ .item = F.gift, .per_minute = .int(1) }, .{ .item = F.ingot, .per_minute = .int(2) } }, both.imports);
+    for (both.runs) |run| try testing.expect(!std.mem.eql(u8, recipeKey(c, run.recipe), "Recipe_Ingot_C"));
 }
 
 test "an unsettled choice and a loop are errors that name the item" {

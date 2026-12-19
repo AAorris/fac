@@ -209,7 +209,7 @@ pub const Session = struct {
         switch (c) {
             // With none selected, goals start a planned factory.
             .goal => |words| if (s.selected == null) try s.startPlan(arena, c, words, out) else try s.decide(c, out),
-            .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
+            .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
             .plan => |words| try s.startPlan(arena, c, words, out),
             .select => |which| try s.select(arena, c, which, out),
             .drop => try s.drop(arena, c, out),
@@ -1101,6 +1101,7 @@ pub const help_text =
     \\Decisions, kept in its design file when it has one:
     \\  goal <item> <rate> ...    what the factory makes, as 'fac plan' takes it
     \\  pass <raw item>           run its extractors at full clock; pass the rest out
+    \\  import <item>             take it in, made elsewhere: the world shows it short until a factory makes it
     \\  export <item>             let its byproducts leave the factory
     \\  byproduct <item>=<picks>  recycle, export, store, sink, joined by +
     \\  in <side> / out <side>    north, east, south, or west
@@ -1149,6 +1150,7 @@ fn dupeCommand(arena: Allocator, c: Command) Allocator.Error!Command {
     return switch (c) {
         .goal => |words| .{ .goal = try dupeWords(arena, words) },
         .pass => |item| .{ .pass = try arena.dupe(u8, item) },
+        .import => |item| .{ .import = try arena.dupe(u8, item) },
         .@"export" => |item| .{ .@"export" = try arena.dupe(u8, item) },
         .byproduct => |text| .{ .byproduct = try arena.dupe(u8, text) },
         .plan => |words| .{ .plan = try dupeWords(arena, words) },

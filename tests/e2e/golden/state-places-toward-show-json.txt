@@ -125,6 +125,7 @@ exit: 0
       "choices": {
         "byproducts": [],
         "passed": [],
+        "imported": [],
         "in": null,
         "out": null,
         "toward": {

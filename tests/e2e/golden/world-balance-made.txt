@@ -1,0 +1,43 @@
+# setup: fac state power 200
+# setup: fac state radius 1500
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state commit 'iron plate' 60 --pass 'iron ore'
+# setup: fac state built
+# setup: fac state origin '-58,996 / -224,575'
+# setup: fac state commit rip 10 --import 'iron plate' --import screws
+# setup: fac state origin '-80,000 / -210,000'
+# setup: fac state commit screws 120
+$ fac world
+exit: 0
+--- stdout
+World in fac.state: 3 factories, up to 29 MW built of 200 MW.
+
+1. 60 Iron Plate per minute at -104,000 / -203,000: built.
+   Floor 40 x 26 m on 20 foundations, in west, out east; out: 60 Iron Plate and 30 Iron Ore.
+   Built: 1 line, up to 29 MW, 1 node.
+
+2. 10 Reinforced Iron Plate per minute at -58,996 / -224,575: committed.
+   Floor 30 x 20 m on 12 foundations, in west, out east; out: 10 Reinforced Iron Plate.
+   Committed: up to 30 MW, 0 nodes.
+
+3. 120 Screws per minute at -80,000 / -210,000: committed.
+   Floor 58 x 24 m on 24 foundations, in west, out east; out: 120 Screws.
+   Committed: up to 25.25 MW, 1 node.
+
+Balance across the world, per minute:
+  Power: up to 29 MW built and 55.25 MW committed of 200 MW: 115.75 MW spare.
+  unprocessed  Iron Ore               30 left over by factory 1: 30 over, nothing takes it
+  unused       Reinforced Iron Plate  10 made by factory 2: no other factory takes it
+  balanced     Iron Plate             60 made by factory 1, 60 taken in by factory 2
+  balanced     Screws                 120 made by factory 3, 120 taken in by factory 2
+--- stderr
+--- file fac.state
+power 200
+radius 1500
+origin -104,000 / -203,000
+commit Desc_IronPlate_C 60; steps Recipe_IronPlate_C 3 at 100%, Recipe_IngotIron_C 3 at 100%; power 29; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000; pass Desc_OreIron_C
+built Desc_IronPlate_C 60; steps Recipe_IronPlate_C 3 at 100%, Recipe_IngotIron_C 3 at 100%; power 29; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000; pass Desc_OreIron_C
+origin -58,996 / -224,575
+commit Desc_IronPlateReinforced_C 10; steps Recipe_IronPlateReinforced_C 2 at 100%; power 30; origin -58,996 / -224,575; import Desc_IronPlate_C Desc_IronScrew_C
+origin -80,000 / -210,000
+commit Desc_IronScrew_C 120; steps Recipe_Screw_C 3 at 100%, Recipe_IronRod_C 2 at 100%, Recipe_IngotIron_C 1 at 100%; power 25.25; nodes BP_ResourceNode55_1215; origin -80,000 / -210,000
