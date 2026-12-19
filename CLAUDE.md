@@ -36,7 +36,7 @@ meant (loose names, initials, did-you-mean, unlock) with care.
 
 GitHub Actions runs `zig build verify` on Linux and Windows for every push
 to main and every pull request (`.github/workflows/verify.yml`), then the
-bench: a case over budget there is a warning, since shared runners are
+bench and chaos: a case over budget there is a warning, since shared runners are
 noisy, but a bench that fails to build or crashes fails the run.
 
 ## Toolchain
@@ -52,6 +52,8 @@ zig build e2e                   # built fac against tests/e2e/golden
 zig build e2e -Dupdate-golden   # rewrite golden files, then read the diff
 zig build verify                # fmt check + build + test + e2e: the gate
 zig build bench                 # ReleaseSafe timings against bench/budgets.zon
+zig build chaos                 # fac-view's frame, no window, as factories are committed
+zig build chaos -- --sizes 0,50,200 --csv frames.csv   # sizes, per-frame CSV
 zig build run -- recipe iron plate
 zig build dist-linux            # zig-out/dist/fac-linux-x86_64: static, stripped
 zig build ir                    # regenerate src/data/fac.zon from bootstrap/
@@ -83,7 +85,7 @@ cd view && zig build shots      # run view/scripts/*.txt; PNGs in view/zig-out/s
 | `src/plan/` | The plan: whole machines, power, extraction on nodes in reach, belts and pipes, the state's limits, and what each surplus takes to sink, on top of the resolver (ROADMAP.md step 6); and its floor plan (`floor_plan.zig`, step 9) | `std`, `core`, `catalog`, `resolve`, `state`, `space`, `floor` |
 | `src/floor/` | Floor plans of any graph of blocks with ports, like a circuit: columns, order to cut crossings, a track a belt, loops against the flow, belts straightened to fewer turns and blocks nudged to line them up (`straighten.zig`), rows and columns only belts cross taken out (`compact.zig`), sides turned (ROADMAP.md step 9) | `std` |
 | `src/cli/` | Arguments, commands, snapshots, text and JSON output (`json.zig`: every number with its exact `_fraction`); reading and appending the state log; running sessions and `--ui` | all of the above |
-| `src/view/` | fac-view's state and behaviour with no window: commands, the orbit camera and picking, the map scene, a floor read from `layout floor --json`, the JSON dump, and the PNG writer. Asks the dataset for facts and a runner it is handed (`view.Fac`) for fac's answers | `std`, `core`, `catalog`, `space` |
+| `src/view/` | fac-view's state and behaviour with no window: commands, the orbit camera and picking, the map scene, a floor read from `layout floor --json`, the JSON dump, and the PNG writer; the drawing calls a frame makes (`draw.zig`, on any `gl`: sokol_gl in the window, a recorder without one), and chaos's pieces, a seeded world of many factories and a camera flying over it (`chaos.zig`), which `bench/chaos.zig` times frame by frame through a session. Asks the dataset for facts and a runner it is handed (`view.Fac`) for fac's answers | `std`, `core`, `catalog`, `space` |
 | `src/session/` | `fac map` and `fac design`: a REPL over a view and a design file (an event log of decisions), its answers, recording, commit, the watch on the state log and design file, and its work run on a thread of its own for a window (`background.zig`) | `std`, `core`, `catalog`, `view` |
 | `src/fac.zig` | Library front door | |
 | `src/main.zig` | Wiring only: process, streams, exit code | `fac`, `dataset`, `console` |
@@ -93,7 +95,7 @@ cd view && zig build shots      # run view/scripts/*.txt; PNGs in view/zig-out/s
 | `src/data/dataset.zig` | The `dataset` module: the IR imported at compile time | `fac` |
 | `src/dataset_test.zig` | Invariants of the real data, run on the IR | `fac`, `dataset` |
 | `tests/e2e/` | Golden-transcript runner, cases, and golden files. Each case runs in a fresh directory, with optional `files` and `setup` commands | `std` |
-| `bench/` | Benchmark and budgets | `fac`, `dataset` |
+| `bench/` | Benchmark and budgets; `chaos.zig`, fac-view's frame as a world grows, and its budgets | `fac`, `dataset` |
 | `view/` | fac-view's window, its own package (depends on fac by path and on sokol): sokol draws the session `src/session/` holds, turns input into its commands, and reads typed lines from stdin; `scripts/` holds the checks `zig build shots` runs | `fac`, `dataset`, sokol |
 
 `docs/agents.md` is the guide for an AI agent that drives fac: the JSON
