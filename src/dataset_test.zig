@@ -507,6 +507,84 @@ test "every item has a default source, and every preference is used" {
     try testing.expectEqual(@as(usize, 140), d.order.len);
 }
 
+fn amountIn(amounts: []const fac.catalog.Amount, item: fac.catalog.ItemIndex) Rational {
+    for (amounts) |amount| if (amount.item == item) return amount.amount;
+    return Rational.zero;
+}
+
+/// Whether a schematic of `kind` unlocks the recipe, itself or through the
+/// purchase that grants it.
+fn unlockedBy(recipe: fac.catalog.Recipe, kind: fac.catalog.SchematicKind) bool {
+    for (recipe.unlocked_by) |index| {
+        const schematic = dataset.schematics[index];
+        if (schematic.kind == kind) return true;
+        for (schematic.granted_by) |by| if (dataset.schematics[by].kind == kind) return true;
+    }
+    return false;
+}
+
+test "the preference table's reasons hold in the game data" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+
+    // Biomass: Wood and Leaves come with the same purchase; Wood takes a
+    // tenth of the gathering and a fifth of the Constructors.
+    const biomass = try itemIndex(c, "Desc_GenericBiomass_C");
+    const wood = c.recipes[try recipeIndex(c, "Recipe_Biomass_Wood_C")];
+    const leaves = c.recipes[try recipeIndex(c, "Recipe_Biomass_Leaves_C")];
+    try testing.expectEqualSlices(fac.catalog.SchematicIndex, leaves.unlocked_by, wood.unlocked_by);
+    const per_wood = try amountIn(wood.outputs, biomass).div(wood.inputs[0].amount);
+    const per_leaf = try amountIn(leaves.outputs, biomass).div(leaves.inputs[0].amount);
+    try testing.expect(per_wood.eql(try per_leaf.mul(.int(10))));
+    const wood_rate = try wood.perMinute(amountIn(wood.outputs, biomass));
+    const leaves_rate = try leaves.perMinute(amountIn(leaves.outputs, biomass));
+    try testing.expect(wood_rate.eql(try leaves_rate.mul(.int(5))));
+
+    // Ficsite Ingot: all three from Matter Conversion; Caterium takes less
+    // SAM than Iron, leaves nothing over, and its plan has the fewest
+    // machines and no fluids.
+    const sam = try itemIndex(c, "Desc_SAMIngot_C");
+    const by_iron = c.recipes[try recipeIndex(c, "Recipe_FicsiteIngot_Iron_C")];
+    const by_caterium = c.recipes[try recipeIndex(c, "Recipe_FicsiteIngot_CAT_C")];
+    const by_aluminum = c.recipes[try recipeIndex(c, "Recipe_FicsiteIngot_AL_C")];
+    for ([_]fac.catalog.Recipe{ by_iron, by_caterium, by_aluminum }) |recipe| try testing.expect(unlockedBy(recipe, .milestone));
+    try testing.expectEqual(std.math.Order.lt, amountIn(by_caterium.inputs, sam).order(amountIn(by_iron.inputs, sam)));
+    try testing.expectEqual(@as(usize, 1), by_caterium.outputs.len);
+    const ficsite = try itemIndex(c, "Desc_FicsiteIngot_C");
+    const r = try resolve.resolve(a, c, d, ficsite, .int(10));
+    var machines: i64 = 0;
+    for (r.runs) |run| {
+        machines += run.machines.ceil();
+        for (c.recipes[run.recipe].inputs) |amount| try testing.expect(!c.items[amount.item].form.isFluid());
+    }
+    try testing.expect(r.surplus.len == 0);
+    try testing.expect(machines <= 7);
+
+    // Turbo Rifle Ammo: the Blender recipe is the research's own.
+    const blender_ammo = c.recipes[try recipeIndex(c, "Recipe_CartridgeChaos_C")];
+    try testing.expect(blender_ammo.unlocked_by.len == 1 and dataset.schematics[blender_ammo.unlocked_by[0]].kind == .mam);
+
+    // Heavy Oil Residue: Rubber leaves twice what Plastic does.
+    const residue = try itemIndex(c, "Desc_HeavyOilResidue_C");
+    const rubber = c.recipes[try recipeIndex(c, "Recipe_Rubber_C")];
+    const plastic = c.recipes[try recipeIndex(c, "Recipe_Plastic_C")];
+    try testing.expect(amountIn(rubber.outputs, residue).eql(try amountIn(plastic.outputs, residue).mul(.int(2))));
+    try testing.expectEqualSlices(fac.catalog.SchematicIndex, plastic.unlocked_by, rubber.unlocked_by);
+
+    // Turbofuel and Compacted Coal: the picks come from MAM research; the
+    // other Turbofuel recipes take hard drives.
+    try testing.expect(unlockedBy(c.recipes[try recipeIndex(c, "Recipe_Alternate_Turbofuel_C")], .mam));
+    try testing.expect(unlockedBy(c.recipes[try recipeIndex(c, "Recipe_Alternate_EnrichedCoal_C")], .mam));
+    for ([_][]const u8{ "Recipe_Alternate_TurboHeavyFuel_C", "Recipe_Alternate_TurboBlendFuel_C" }) |key| {
+        const recipe = c.recipes[try recipeIndex(c, key)];
+        try testing.expect(!unlockedBy(recipe, .mam));
+        try testing.expect(unlockedBy(recipe, .alternate));
+    }
+}
+
 test "every item in the game resolves, without loops, and balances" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

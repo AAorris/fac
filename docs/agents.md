@@ -664,7 +664,7 @@ Fields, from real runs:
     falls short of, or nodes farther than that: `supply` then still names
     the nodes to claim), or when the plan at that radius passes what fac
     computes exactly (then every `supply` row has its own `radius_m`, and
-    setting the widest of them makes `fac plan` fail; claims may too). `power_mw` is the budget the plan needs with that
+    setting the widest of them makes `fac plan` fail). `power_mw` is the budget the plan needs with that
     radius set, rounded up to 6 places: more nodes in reach changes the
     extractors, so it can differ from the power limit's `needed`. Without
     `radius_m` it is the budget as the plan stands, and claims change it.
@@ -680,7 +680,9 @@ Fields, from real runs:
     the other way: the fewest nodes outside reach to claim, and of those
     the nearest set, as node rows (`{id, purity, claimed, position,
     distance_m, per_minute}`). Both are `null` and empty when the scope is
-    the whole map or the whole map falls short.
+    the whole map or the whole map falls short. Every `claim` is empty
+    when the plan with all of them claimed passes what fac computes
+    exactly, so no suggested claim makes `fac plan` fail.
   - `tier` is the lowest tier that unlocks every machine the plan
     builds, when a tier limit binds; `null` otherwise. Once the player
     has it, `fac state tier <tier>`. `max_per_minute_at_tier` is the most
