@@ -1,0 +1,760 @@
+$ fac layout floor 'aluminum scrap' 120 --pack spine --json
+exit: 0
+--- stdout
+{
+  "goals": [
+    {
+      "item": {
+        "key": "Desc_AluminumScrap_C",
+        "name": "Aluminum Scrap"
+      },
+      "unit": "items",
+      "per_minute": 120,
+      "per_minute_fraction": "120"
+    }
+  ],
+  "fits": true,
+  "no_rate_fits": false,
+  "limits": [],
+  "in": "west",
+  "out": "east",
+  "cell_m": 2,
+  "width": 46,
+  "height": 13,
+  "foundations": 48,
+  "blocks": [
+    {
+      "label": "A",
+      "column": 0,
+      "recipe": {
+        "key": "Recipe_AluminaSolution_C",
+        "name": "Alumina Solution"
+      },
+      "machine": {
+        "key": "Build_OilRefinery_C",
+        "name": "Refinery"
+      },
+      "machines": 1,
+      "rows": 1,
+      "clock_percent": 66.666667,
+      "clock_percent_fraction": "200/3",
+      "at": {
+        "x": 6,
+        "y": 1,
+        "width": 15,
+        "height": 6
+      },
+      "inputs": [
+        {
+          "item": {
+            "key": "Desc_OreBauxite_C",
+            "name": "Bauxite"
+          },
+          "unit": "items",
+          "per_minute": 80,
+          "per_minute_fraction": "80",
+          "line": {
+            "carrier": "belt",
+            "mk": 2,
+            "count": 1
+          }
+        },
+        {
+          "item": {
+            "key": "Desc_Water_C",
+            "name": "Water"
+          },
+          "unit": "m3",
+          "per_minute": 120,
+          "per_minute_fraction": "120",
+          "line": {
+            "carrier": "pipe",
+            "mk": 1,
+            "count": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_AluminaSolution_C",
+            "name": "Alumina Solution"
+          },
+          "unit": "m3",
+          "per_minute": 80,
+          "per_minute_fraction": "80",
+          "line": {
+            "carrier": "pipe",
+            "mk": 1,
+            "count": 1
+          }
+        },
+        {
+          "item": {
+            "key": "Desc_Silica_C",
+            "name": "Silica"
+          },
+          "unit": "items",
+          "per_minute": 33.333333,
+          "per_minute_fraction": "100/3",
+          "line": {
+            "carrier": "belt",
+            "mk": 1,
+            "count": 1
+          }
+        }
+      ],
+      "placements": [
+        {
+          "x_m": 27,
+          "x_m_fraction": "27",
+          "y_m": 7,
+          "y_m_fraction": "7",
+          "yaw_degrees": 270
+        }
+      ]
+    },
+    {
+      "label": "B",
+      "column": 1,
+      "recipe": {
+        "key": "Recipe_AluminumScrap_C",
+        "name": "Aluminum Scrap"
+      },
+      "machine": {
+        "key": "Build_OilRefinery_C",
+        "name": "Refinery"
+      },
+      "machines": 1,
+      "rows": 1,
+      "clock_percent": 33.333333,
+      "clock_percent_fraction": "100/3",
+      "at": {
+        "x": 26,
+        "y": 1,
+        "width": 15,
+        "height": 6
+      },
+      "inputs": [
+        {
+          "item": {
+            "key": "Desc_AluminaSolution_C",
+            "name": "Alumina Solution"
+          },
+          "unit": "m3",
+          "per_minute": 80,
+          "per_minute_fraction": "80",
+          "line": {
+            "carrier": "pipe",
+            "mk": 1,
+            "count": 1
+          }
+        },
+        {
+          "item": {
+            "key": "Desc_Coal_C",
+            "name": "Coal"
+          },
+          "unit": "items",
+          "per_minute": 40,
+          "per_minute_fraction": "40",
+          "line": {
+            "carrier": "belt",
+            "mk": 1,
+            "count": 1
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_AluminumScrap_C",
+            "name": "Aluminum Scrap"
+          },
+          "unit": "items",
+          "per_minute": 120,
+          "per_minute_fraction": "120",
+          "line": {
+            "carrier": "belt",
+            "mk": 2,
+            "count": 1
+          }
+        },
+        {
+          "item": {
+            "key": "Desc_Water_C",
+            "name": "Water"
+          },
+          "unit": "m3",
+          "per_minute": 40,
+          "per_minute_fraction": "40",
+          "line": {
+            "carrier": "pipe",
+            "mk": 1,
+            "count": 1
+          }
+        }
+      ],
+      "placements": [
+        {
+          "x_m": 67,
+          "x_m_fraction": "67",
+          "y_m": 7,
+          "y_m_fraction": "7",
+          "yaw_degrees": 270
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "item": {
+        "key": "Desc_Coal_C",
+        "name": "Coal"
+      },
+      "unit": "items",
+      "per_minute": 40,
+      "per_minute_fraction": "40",
+      "at": {
+        "x": 0,
+        "y": 9
+      },
+      "surplus": false,
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
+    },
+    {
+      "item": {
+        "key": "Desc_OreBauxite_C",
+        "name": "Bauxite"
+      },
+      "unit": "items",
+      "per_minute": 80,
+      "per_minute_fraction": "80",
+      "at": {
+        "x": 0,
+        "y": 10
+      },
+      "surplus": false,
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
+    },
+    {
+      "item": {
+        "key": "Desc_Water_C",
+        "name": "Water"
+      },
+      "unit": "m3",
+      "per_minute": 80,
+      "per_minute_fraction": "80",
+      "at": {
+        "x": 0,
+        "y": 11
+      },
+      "surplus": false,
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
+    }
+  ],
+  "outputs": [
+    {
+      "item": {
+        "key": "Desc_AluminumScrap_C",
+        "name": "Aluminum Scrap"
+      },
+      "unit": "items",
+      "per_minute": 120,
+      "per_minute_fraction": "120",
+      "at": {
+        "x": 45,
+        "y": 9
+      },
+      "surplus": false,
+      "sink": null,
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
+    },
+    {
+      "item": {
+        "key": "Desc_Silica_C",
+        "name": "Silica"
+      },
+      "unit": "items",
+      "per_minute": 33.333333,
+      "per_minute_fraction": "100/3",
+      "at": {
+        "x": 45,
+        "y": 11
+      },
+      "surplus": true,
+      "sink": {
+        "item": {
+          "key": "Desc_Silica_C",
+          "name": "Silica"
+        },
+        "sink": "as_is",
+        "points": 20,
+        "recipe": null,
+        "machine": null,
+        "makes": []
+      },
+      "to": null,
+      "overflow": false,
+      "passed_per_minute": 0,
+      "passed_per_minute_fraction": "0"
+    }
+  ],
+  "ingress": null,
+  "belts": [
+    {
+      "item": {
+        "key": "Desc_AluminaSolution_C",
+        "name": "Alumina Solution"
+      },
+      "unit": "m3",
+      "per_minute": 80,
+      "per_minute_fraction": "80",
+      "line": {
+        "carrier": "pipe",
+        "mk": 1,
+        "count": 1
+      },
+      "from": {
+        "kind": "block",
+        "index": 0,
+        "label": "A"
+      },
+      "to": {
+        "kind": "block",
+        "index": 1,
+        "label": "B"
+      },
+      "loop": false,
+      "byproduct": false,
+      "overflow": false,
+      "path": [
+        {
+          "x": 21,
+          "y": 3
+        },
+        {
+          "x": 22,
+          "y": 3
+        },
+        {
+          "x": 22,
+          "y": 4
+        },
+        {
+          "x": 25,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "item": {
+        "key": "Desc_AluminumScrap_C",
+        "name": "Aluminum Scrap"
+      },
+      "unit": "items",
+      "per_minute": 120,
+      "per_minute_fraction": "120",
+      "line": {
+        "carrier": "belt",
+        "mk": 2,
+        "count": 1
+      },
+      "from": {
+        "kind": "block",
+        "index": 1,
+        "label": "B"
+      },
+      "to": {
+        "kind": "output",
+        "index": 0,
+        "label": null
+      },
+      "loop": false,
+      "byproduct": false,
+      "overflow": false,
+      "path": [
+        {
+          "x": 41,
+          "y": 3
+        },
+        {
+          "x": 42,
+          "y": 3
+        },
+        {
+          "x": 42,
+          "y": 9
+        },
+        {
+          "x": 45,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "item": {
+        "key": "Desc_Coal_C",
+        "name": "Coal"
+      },
+      "unit": "items",
+      "per_minute": 40,
+      "per_minute_fraction": "40",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      },
+      "from": {
+        "kind": "input",
+        "index": 0,
+        "label": null
+      },
+      "to": {
+        "kind": "block",
+        "index": 1,
+        "label": "B"
+      },
+      "loop": false,
+      "byproduct": false,
+      "overflow": false,
+      "path": [
+        {
+          "x": 0,
+          "y": 9
+        },
+        {
+          "x": 24,
+          "y": 9
+        },
+        {
+          "x": 24,
+          "y": 6
+        },
+        {
+          "x": 25,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "item": {
+        "key": "Desc_OreBauxite_C",
+        "name": "Bauxite"
+      },
+      "unit": "items",
+      "per_minute": 80,
+      "per_minute_fraction": "80",
+      "line": {
+        "carrier": "belt",
+        "mk": 2,
+        "count": 1
+      },
+      "from": {
+        "kind": "input",
+        "index": 1,
+        "label": null
+      },
+      "to": {
+        "kind": "block",
+        "index": 0,
+        "label": "A"
+      },
+      "loop": false,
+      "byproduct": false,
+      "overflow": false,
+      "path": [
+        {
+          "x": 0,
+          "y": 10
+        },
+        {
+          "x": 2,
+          "y": 10
+        },
+        {
+          "x": 2,
+          "y": 4
+        },
+        {
+          "x": 5,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "item": {
+        "key": "Desc_Water_C",
+        "name": "Water"
+      },
+      "unit": "m3",
+      "per_minute": 80,
+      "per_minute_fraction": "80",
+      "line": {
+        "carrier": "pipe",
+        "mk": 1,
+        "count": 1
+      },
+      "from": {
+        "kind": "input",
+        "index": 2,
+        "label": null
+      },
+      "to": {
+        "kind": "block",
+        "index": 0,
+        "label": "A"
+      },
+      "loop": false,
+      "byproduct": false,
+      "overflow": false,
+      "path": [
+        {
+          "x": 0,
+          "y": 11
+        },
+        {
+          "x": 3,
+          "y": 11
+        },
+        {
+          "x": 3,
+          "y": 6
+        },
+        {
+          "x": 5,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "item": {
+        "key": "Desc_Silica_C",
+        "name": "Silica"
+      },
+      "unit": "items",
+      "per_minute": 33.333333,
+      "per_minute_fraction": "100/3",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      },
+      "from": {
+        "kind": "block",
+        "index": 0,
+        "label": "A"
+      },
+      "to": {
+        "kind": "output",
+        "index": 1,
+        "label": null
+      },
+      "loop": false,
+      "byproduct": true,
+      "overflow": false,
+      "path": [
+        {
+          "x": 21,
+          "y": 5
+        },
+        {
+          "x": 23,
+          "y": 5
+        },
+        {
+          "x": 23,
+          "y": 11
+        },
+        {
+          "x": 45,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "item": {
+        "key": "Desc_Water_C",
+        "name": "Water"
+      },
+      "unit": "m3",
+      "per_minute": 40,
+      "per_minute_fraction": "40",
+      "line": {
+        "carrier": "pipe",
+        "mk": 1,
+        "count": 1
+      },
+      "from": {
+        "kind": "block",
+        "index": 1,
+        "label": "B"
+      },
+      "to": {
+        "kind": "block",
+        "index": 0,
+        "label": "A"
+      },
+      "loop": true,
+      "byproduct": true,
+      "overflow": false,
+      "path": [
+        {
+          "x": 41,
+          "y": 5
+        },
+        {
+          "x": 43,
+          "y": 5
+        },
+        {
+          "x": 43,
+          "y": 10
+        },
+        {
+          "x": 4,
+          "y": 10
+        },
+        {
+          "x": 4,
+          "y": 6
+        },
+        {
+          "x": 5,
+          "y": 6
+        }
+      ]
+    }
+  ],
+  "risks": [
+    {
+      "block": {
+        "kind": "block",
+        "index": 0,
+        "label": "A"
+      },
+      "item": {
+        "key": "Desc_Water_C",
+        "name": "Water"
+      },
+      "unit": "m3",
+      "recycled": 40,
+      "recycled_fraction": "40",
+      "fresh": 80,
+      "fresh_fraction": "80",
+      "loop": true,
+      "overflow": null
+    }
+  ],
+  "exported": [],
+  "byproducts": [
+    {
+      "item": {
+        "key": "Desc_Silica_C",
+        "name": "Silica"
+      },
+      "unit": "items",
+      "made_per_minute": 33.333333,
+      "made_per_minute_fraction": "100/3",
+      "recycled_per_minute": 0,
+      "recycled_per_minute_fraction": "0",
+      "leaving_per_minute": 0,
+      "leaving_per_minute_fraction": "0",
+      "extra_per_minute": 33.333333,
+      "extra_per_minute_fraction": "100/3",
+      "handling": "recycle",
+      "to": null,
+      "overflow": null,
+      "sink": null
+    },
+    {
+      "item": {
+        "key": "Desc_Water_C",
+        "name": "Water"
+      },
+      "unit": "m3",
+      "made_per_minute": 40,
+      "made_per_minute_fraction": "40",
+      "recycled_per_minute": 40,
+      "recycled_per_minute_fraction": "40",
+      "leaving_per_minute": 0,
+      "leaving_per_minute_fraction": "0",
+      "extra_per_minute": 0,
+      "extra_per_minute_fraction": "0",
+      "handling": "recycle",
+      "to": null,
+      "overflow": null,
+      "sink": null
+    }
+  ],
+  "crossings": 7,
+  "lifts": 12,
+  "lifted": [
+    {
+      "belt": 1,
+      "run": 1
+    },
+    {
+      "belt": 3,
+      "run": 1
+    },
+    {
+      "belt": 4,
+      "run": 1
+    },
+    {
+      "belt": 5,
+      "run": 1
+    },
+    {
+      "belt": 6,
+      "run": 1
+    },
+    {
+      "belt": 6,
+      "run": 3
+    }
+  ],
+  "loops": 1,
+  "fitness": 434,
+  "belt_cells": 143,
+  "empty_cells": 275,
+  "bends": 16,
+  "columns_by": "early",
+  "placed_by": "spine",
+  "fill_target": null,
+  "pack_asked": "spine",
+  "block_cells": 180,
+  "choices_from_log": false,
+  "map": [
+    "..............................................",
+    "......AAAAAAAAAAAAAAA.....BBBBBBBBBBBBBBB.....",
+    "......AAAAAAAAAAAAAAA.....BBBBBBBBBBBBBBB.....",
+    "......AAAAAAAAAAAAAAA>v...BBBBBBBBBBBBBBB>v...",
+    "..>>>>AAAAAAAAAAAAAAA.>>>>BBBBBBBBBBBBBBB.v...",
+    "..^...AAAAAAAAAAAAAAA>>v..BBBBBBBBBBBBBBB>+v..",
+    "..^>>>AAAAAAAAAAAAAAA..v>>BBBBBBBBBBBBBBB.vv..",
+    "..^^^..................v^.................vv..",
+    "..^^^..................v^.................vv..",
+    ">>+++>>>>>>>>>>>>>>>>>>+^.................>+>>",
+    ">>^^^<<<<<<<<<<<<<<<<<<+<<<<<<<<<<<<<<<<<<<<..",
+    ">>>^...................>>>>>>>>>>>>>>>>>>>>>>>",
+    ".............................................."
+  ]
+}
+--- stderr

@@ -1,0 +1,26 @@
+# A floor on a bus spine (`--pack spine`): blocks on one grid either side
+# of the spine's lanes, belts as solids with grey tops, and every belt that
+# would cross another lifted a level over it on a lift at each end.
+size 1280 720
+scene floor heavy modular frame 1 --pack spine
+camera iso
+camera fit
+settle
+shot shots/spine-iso.png
+camera top
+settle
+shot shots/spine-plan.png
+# The same floor laid in columns, to set beside it.
+scene floor heavy modular frame 1
+camera iso
+camera fit
+settle
+shot shots/columns-iso.png
+# Closer, along the flow, so the lifted runs stand over the lanes.
+scene floor rip 5 --pack spine
+camera iso
+camera fit
+settle
+shot shots/spine-rip-iso.png
+dump
+quit

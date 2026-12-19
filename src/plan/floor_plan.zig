@@ -134,6 +134,9 @@ pub const Belt = struct {
     overflow: bool = false,
     /// The cells where it turns, in the order it flows.
     path: []const floor.Point,
+    /// By run between two of `path`'s cells: 0 on the floor, 1 lifted
+    /// over what it crosses (`floor.lift`). Empty when nothing is lifted.
+    levels: []const u8 = &.{},
 };
 
 pub const Terminal = struct {
@@ -198,6 +201,8 @@ pub const Floor = struct {
     /// input comes in at its own place on the input side.
     ingress: ?Ingress = null,
     crossings: u64,
+    /// Lifts, where belts go up a level to cross (`floor.lift`).
+    lifts: u64 = 0,
     loops: u64,
     /// Cells belts cover, and cells nothing covers: `floor.Floor`.
     belt_cells: u64,
@@ -447,7 +452,9 @@ pub fn layFolded(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan
         .outputs = @intCast(outputs.items.len),
         .edges = edges,
     };
-    const laid = try floor.grow(arena, graph, try pack.lay(arena, graph, options), options, min_platform_cells, min_platform_cells);
+    var laid = try floor.grow(arena, graph, try pack.lay(arena, graph, options), options, min_platform_cells, min_platform_cells);
+    // On a spine, what crosses goes up a level, over lifts.
+    if (laid.placed_by == .spine) try floor.lift(arena, &laid, options.in == .west or options.in == .east);
 
     for (blocks.items, laid.nodes[0..blocks.items.len], laid.columns[0..blocks.items.len]) |*block, rect, column| {
         block.at = rect;
@@ -465,7 +472,7 @@ pub fn layFolded(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan
     for (outputs.items, laid.outputs) |*terminal, at| terminal.at = at;
     const belts = try arena.alloc(Belt, ordered.items.len);
     var loops: u64 = 0;
-    for (belts, ordered.items, laid.belts[0..ordered.items.len], laid.loops[0..ordered.items.len]) |*belt, flow, path, loop| {
+    for (belts, ordered.items, laid.belts[0..ordered.items.len], laid.loops[0..ordered.items.len], 0..) |*belt, flow, path, loop, edge| {
         belt.* = .{
             .item = flow.item,
             .per_minute = flow.per_minute,
@@ -476,6 +483,7 @@ pub fn layFolded(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan
             .byproduct = flow.byproduct,
             .overflow = flow.overflow,
             .path = path,
+            .levels = if (edge < laid.levels.len) laid.levels[edge] else &.{},
         };
         loops += @intFromBool(loop);
     }
@@ -515,6 +523,7 @@ pub fn layFolded(arena: Allocator, c: Catalog, d: resolve.Defaults, p: plan.Plan
         .belts = belts,
         .ingress = ingress,
         .crossings = laid.crossings,
+        .lifts = laid.lifts,
         .loops = loops,
         .belt_cells = laid.belt_cells,
         .empty_cells = laid.empty_cells,

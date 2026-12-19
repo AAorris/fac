@@ -701,6 +701,7 @@ fn drawChips(v: *view.View, arena: std.mem.Allocator, laid: view.floor_scene.Flo
     _ = w;
     var byproducts: usize = 0;
     for (laid.belts) |belt| byproducts += @intFromBool(belt.byproduct);
+    const left: u64 = if (view.draw.crossings(arena, laid)) |list| list.len else |_| 0;
     const Chip = struct { text: []const u8, rgb: [3]f32, edge: [3]f32 };
     const plural = struct {
         fn s(n: anytype) []const u8 {
@@ -710,7 +711,12 @@ fn drawChips(v: *view.View, arena: std.mem.Allocator, laid: view.floor_scene.Flo
     const chips = [_]Chip{
         .{ .text = std.fmt.allocPrint(arena, "{d} block{s}", .{ laid.blocks.len, plural(laid.blocks.len) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
         .{ .text = std.fmt.allocPrint(arena, "{d} belt{s}", .{ laid.belts.len, plural(laid.belts.len) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
-        .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s}", .{ laid.crossings, plural(laid.crossings) }) catch "", .rgb = if (laid.crossings > 0) palette.accent else palette.body, .edge = if (laid.crossings > 0) palette.accent_edge else palette.chip_edge },
+        // A crossing lifted a level is no crossing on the floor: the chip
+        // marks only those left, and counts the lifts.
+        if (laid.lifts > 0)
+            .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s} lifted, {d} lifts", .{ laid.crossings - @min(laid.crossings, left), plural(laid.crossings - @min(laid.crossings, left)), laid.lifts }) catch "", .rgb = if (left > 0) palette.accent else palette.body, .edge = if (left > 0) palette.accent_edge else palette.chip_edge }
+        else
+            .{ .text = std.fmt.allocPrint(arena, "{d} crossing{s}", .{ laid.crossings, plural(laid.crossings) }) catch "", .rgb = if (laid.crossings > 0) palette.accent else palette.body, .edge = if (laid.crossings > 0) palette.accent_edge else palette.chip_edge },
         .{ .text = std.fmt.allocPrint(arena, "{d} foundation{s}", .{ laid.foundations, plural(laid.foundations) }) catch "", .rgb = palette.body, .edge = palette.chip_edge },
         .{ .text = if (byproducts == 0) "byproducts: none" else std.fmt.allocPrint(arena, "byproducts: {d} belt{s}", .{ byproducts, plural(byproducts) }) catch "", .rgb = palette.muted, .edge = palette.chip_edge },
         .{ .text = if (laid.fits) "fits" else "does not fit", .rgb = if (laid.fits) palette.muted else palette.accent, .edge = if (laid.fits) palette.chip_edge else palette.accent_edge },

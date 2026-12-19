@@ -1064,6 +1064,8 @@ exit: 0
           }
         ],
         "crossings": 1,
+        "lifts": 0,
+        "lifted": [],
         "loops": 0,
         "fitness": 556,
         "belt_cells": 165,
@@ -1432,6 +1434,8 @@ exit: 0
           }
         ],
         "crossings": 0,
+        "lifts": 0,
+        "lifted": [],
         "loops": 0,
         "fitness": 104,
         "belt_cells": 6,

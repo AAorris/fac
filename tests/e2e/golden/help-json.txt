@@ -691,8 +691,8 @@ exit: 0
     },
     {
       "name": "--pack",
-      "value": "<columns|anneal|spring>",
-      "help": "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, or pulled together by springs along belts and spread out",
+      "value": "<columns|anneal|spring|spine>",
+      "help": "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross lifted a level over them",
       "commands": [
         "layout floor"
       ]

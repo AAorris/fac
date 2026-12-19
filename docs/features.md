@@ -799,6 +799,59 @@ and `--fill 60`; try `--pack spring`; then a few `--use` alternates from
 
 Cases: `layout-floor-pack-anneal`, `layout-floor-pack-spring`, `layout-floor-pack-json`, `layout-floor-pack-fill`, `layout-floor-pack-too-full`, `layout-floor-use`, `layout-floor-use-pack`, `layout-floor-toward-pack`, `error-layout-floor-bad-pack`, `error-layout-floor-bad-fill`, `error-layout-floor-fill-needs-pack`, `error-layout-floor-use-not-alternate`
 
+## A bus spine in 3D
+
+`--pack spine` lays the floor along a bus spine, like a train line
+through a yard: lanes down the middle, blocks either side tapping off it.
+Blocks stand on one grid, each column as wide as its own widest block
+and each slot as tall as the tallest block in it, so they line up both
+ways: a column's blocks share their west side, a slot's their top. A belt to the next column crosses straight over; the rest
+drop to the spine, run along a lane, and rise to what they feed. Where a
+belt across the flow crosses another, it goes up a level on a lift at
+each end, so no two belts cross on one floor: `fac-view` draws belts as
+solids with grey tops and the item's color down their sides, the lifted
+runs a level up.
+
+<!-- golden: layout-floor-pack-spine -->
+```text
+$ fac layout floor rip 5 --pack spine
+...
+Takes 104 m west to east by 46 m north to south, on 78 foundations.
+Belts: 7, 2 crossings, 0 loops.
+Every crossing goes over the other belt on a second level: 4 lifts.
+Score: 964 cells, lower is better: 81 of belt, 867 empty, and 16 turns at a cell each. Blocks stand on one grid either side of a bus spine, each as near the input side as it goes.
+...
+  ....................................................
+  ....AAAAAAA....BBBBBBB....CCCCCCC....EEEEEEEEEEE....
+  ....AAAAAAA....BBBBBBB....CCCCCCC....EEEEEEEEEEE....
+  ....AAAAAAA>+v.BBBBBBB>>v.CCCCCCC....EEEEEEEEEEE>v..
+  ..>>AAAAAAA.>+>BBBBBBB..v.CCCCCCC..>>EEEEEEEEEEE.v..
+  ..^.AAAAAAA..v..........v.CCCCCCC>v^.EEEEEEEEEEE.v..
+  ..^.AAAAAAA..v..........>>CCCCCCC.>+>EEEEEEEEEEE.v..
+  ..^..........v............CCCCCCC..^.............v..
+  ..^..........v............CCCCCCC..^.............v..
+  ..^..........v.....................^.............v..
+  ..^..........v.....................^.............v..
+  >>^..........v.........>>>>>>>>>>>>^.............>>>
+  .............v.DDDDDDD.^............................
+  .............v.DDDDDDD.^............................
+  .............v.DDDDDDD.^............................
+  .............v.DDDDDDD.^............................
+  .............v.DDDDDDD>^............................
+  .............>>DDDDDDD..............................
+  ...............DDDDDDD..............................
+  ...............DDDDDDD..............................
+  ....................................................
+  ....................................................
+  ....................................................
+```
+
+Play it: `fac layout floor hmf 1 --pack spine` beside `fac layout floor
+hmf 1`; then `cd view && zig build run -- map` and `scene floor hmf 1
+--pack spine`, `camera iso`.
+
+Cases: `layout-floor-pack-spine`, `layout-floor-pack-spine-json`, `layout-floor-pack-spine-sides`, `error-layout-floor-spine-fill`
+
 ## Folded rows and split floors
 
 Two of the player's ideas for long lines, each behind a flag so a floor
