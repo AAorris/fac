@@ -320,6 +320,11 @@ pub const Session = struct {
                 _ = try s.view.apply(c, out);
                 try s.say(out, c, s.view.world_note.len == 0, s.view.message);
             },
+            .line, .car, .simulate => {
+                _ = try s.view.apply(c, out);
+                const ok = !std.mem.startsWith(u8, s.view.message, "no ") and std.mem.find(u8, s.view.message, "not") == null;
+                try s.say(out, c, ok, s.view.message);
+            },
             .scout => |area| try s.scout(arena, c, area, out),
             .pick => |rank| try s.pick(arena, c, rank, out),
             .show => try s.say(out, c, true, try s.showText(arena)),
@@ -1128,6 +1133,11 @@ pub const help_text =
     \\  leave                     back to the map from inside a factory; Esc, Backspace, or the Back button
     \\  floors columns|spine|anneal|spring   how the world's floors are laid out ('fac world --pack'); the Floors button
     \\  terrain on|off            the map's ground under the factories, or the flat map; G
+    \\Train lines, yours to draw: factories are an unordered set (docs/lines.md):
+    \\  line <n> <n> ...          a line through those factories' stations, round and back; one item a car to start
+    \\  line clear                take every line off
+    \\  car <line> <car> at <n> load|unload <item> | clear   what a car does at a stop
+    \\  simulate                  run the lines with every factory at its planned rate; 'dump' lists what fails
     \\Planned factories, each a design; decisions go to the selected one:
     \\  plan <item> <rate> ...    start one at the map's origin, and select it; 'goal' with none selected does too
     \\  select <n> | next | none  pick one, by its number; a click on its box; Tab next, Shift-Tab none

@@ -547,25 +547,35 @@ Cases: `map-enter`
 
 ## Train-ready lines between factories
 
-On the map, fac-view lays the world's lines over the ground so they can
-become rails without moving (`src/view/rail.zig`, `src/view/network.zig`).
-Each factory's floor stands on a block of foundations 1 m over the lowest
-ground under it. Beside its input side stands a station: a platform row of
-6 foundations (the station, a freight platform in, one out) and, one row
-out, a bypass track 10 foundations long. A line runs from each factory's
-station to the next by number, past the stations between on their bypass.
-It keeps to the 8 m foundation grid: 90 degree turns only, each a 28 m
-curve on a block of 4 x 4 foundations; straights cut into segments of 16 m
-to 96 m; climbs on 1 m ramps (12.5%, yellow) and 2 m ones (25%) only where
-the ground leaves no room; turns and stations level; never cutting the
-ground. `dump` lists each leg (`world.lines`: length, turns, segments,
-ramps, and any rule it breaks) and each floor's `floor_top_m`.
+On the map, fac-view lays out the lines you draw over the ground so they
+can become rails without moving (`src/view/rail.zig`,
+`src/view/network.zig`), and it runs them to show what fails
+(`src/view/traffic.zig`). `docs/lines.md` has the principles. Each
+factory's floor stands on a block of foundations 1 m over the lowest
+ground under it, with a station beside its input side: a platform row of
+6 foundations (the station, a freight platform in, one out) and a bypass
+track one row out.
 
-Play it: with a state of two or three factories, `cd view && zig build run
--- map`; `zig build shots` takes `scripts/rails.txt`'s pictures.
+Factories are an unordered set, so no line is laid until you draw one.
+`line 1 3 2` runs a train through those stations in that order and back
+to the first. The track keeps to the 8 m foundation grid: 90 degree turns
+only, each a 28 m curve on 4 x 4 foundations, with straights in segments
+of 16 m to 96 m. It climbs on 12.5% ramps (yellow), and on 25% ramps only
+where the ground leaves no room. Turns and stations are level, and the
+track never cuts into the ground. A new line starts with one item a car.
+`car <line> <car> at <n> load|unload <item>` changes what a car does at a
+stop. `simulate` runs every line for 12 round trips with each factory at
+its planned rate, and reports cars that fill, crowd, or come in empty,
+makers that back up, takers that run dry, and unloading split with no
+rate. `dump` lists each leg (`world.lines`), each train and its problems
+(`world.trains`), and each floor's `floor_top_m`.
 
-No golden case: `zig build test` holds every leg it lays to these rules
-(`rail.check`), on flat ground, plates, and random stations.
+Play it: commit a factory that makes an item and one that imports it,
+then `line 1 2` and `simulate`. In `view/`, `zig build shots` takes the
+pictures in `scripts/rails.txt`.
+
+No golden case: `zig build test` checks every leg it lays against the
+track rules (`rail.check`) and checks each problem the simulation names.
 
 ## The view: the map and a floor in 3D
 

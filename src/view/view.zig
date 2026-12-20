@@ -47,6 +47,8 @@ pub const scout_scene = @import("scout_scene.zig");
 pub const world_scene = @import("world_scene.zig");
 pub const rail = @import("rail.zig");
 pub const network = @import("network.zig");
+pub const traffic = @import("traffic.zig");
+const Rational_ = @import("../core/rational.zig").Rational;
 
 pub const Camera = camera.Camera;
 pub const Command = command.Command;
@@ -118,6 +120,10 @@ pub const View = struct {
     world_note: []const u8 = "",
     /// Holds the world; reset each time the state is read.
     world_arena: std.heap.ArenaAllocator,
+    /// The operator's lines and what each car does at each stop: kept
+    /// across reads of the world, until `line clear`.
+    chosen: std.ArrayList(Choice) = .empty,
+    choice_arena: std.heap.ArenaAllocator,
     /// The planned factories a session holds that are not the one selected
     /// (that one is `factory`): each laid out by the session, drawn faint.
     planned: []const Planned = &.{},
@@ -161,6 +167,7 @@ pub const View = struct {
             .factory_arena = .init(gpa),
             .scout_arena = .init(gpa),
             .world_arena = .init(gpa),
+            .choice_arena = .init(gpa),
         };
         errdefer v.deinit();
         @memset(v.in_reach, false);
@@ -210,6 +217,7 @@ pub const View = struct {
         v.factory_arena.deinit();
         v.scout_arena.deinit();
         v.world_arena.deinit();
+        v.choice_arena.deinit();
     }
 
     /// Reads the origin and radius from `fac state show --json`, and the
@@ -317,8 +325,160 @@ pub const View = struct {
         if (v.laid_rails) |n| return n;
         const w = v.world orelse return null;
         const terrain: network.Terrain = .{ .plates = v.onGround() };
-        v.laid_rails = network.build(v.world_arena.allocator(), v.gpa, terrain, w) catch return null;
+        const a = v.world_arena.allocator();
+        const stops = a.alloc([]const u32, v.chosen.items.len) catch return null;
+        for (stops, v.chosen.items) |*st, c| st.* = c.stops;
+        v.laid_rails = network.build(a, v.gpa, terrain, w, stops) catch return null;
         return v.laid_rails;
+    }
+
+    /// A line the operator drew: the factories it stops at, in order, and
+    /// what each of its cars does at each stop.
+    pub const Choice = struct {
+        stops: []const u32,
+        assigns: std.ArrayList(traffic.Assign) = .empty,
+    };
+
+    /// What a factory of the world makes and takes, as its floor plans it.
+    fn flowsOf(a: Allocator, f: world_scene.Factory) !traffic.Stop {
+        const g = f.ghost orelse return .{ .factory = f.number, .makes = &.{}, .takes = &.{} };
+        const conv = struct {
+            fn of(al: Allocator, ts: []const floor_scene.Terminal) ![]const traffic.Flow {
+                const out = try al.alloc(traffic.Flow, ts.len);
+                for (out, ts) |*o, t| o.* = .{
+                    .key = t.item.key,
+                    .name = t.item.name,
+                    .per_minute = Rational_.parseExact(t.per_minute_fraction) catch Rational_.int(0),
+                    .fluid = !std.mem.eql(u8, t.unit, "items"),
+                };
+                return out;
+            }
+        }.of;
+        return .{ .factory = f.number, .makes = try conv(a, g.floor.outputs), .takes = try conv(a, g.floor.inputs) };
+    }
+
+    /// Line `k` (from 0) as the simulation runs it: its stops on the map,
+    /// what their factories make and take, the time from each to the next,
+    /// and the operator's car jobs. Null with no world or rails.
+    pub fn trafficLine(v: *View, a: Allocator, k: usize) !?traffic.Line {
+        const n = v.rails() orelse return null;
+        const w = v.world orelse return null;
+        const order = n.orders[k];
+        if (order.len < 2) return null;
+        const stops = try a.alloc(traffic.Stop, order.len);
+        for (stops, order) |*st, at| {
+            const number = n.floors[at].number;
+            st.* = for (w.factories) |f| {
+                if (f.number == number) break try flowsOf(a, f);
+            } else .{ .factory = number, .makes = &.{}, .takes = &.{} };
+        }
+        const travel = try a.alloc(u32, order.len);
+        for (travel, 0..) |*t, i| {
+            const from = order[i];
+            const to = order[(i + 1) % order.len];
+            t.* = for (n.legs) |leg| {
+                if (leg.line != k) continue;
+                if ((leg.from == from and leg.to == to) or (order.len == 2 and leg.from == to and leg.to == from)) break traffic.travelS(leg.meters());
+            } else 0;
+        }
+        return .{ .stops = stops, .travel_s = travel, .assigns = v.chosen.items[k].assigns.items };
+    }
+
+    /// The operator's lines and car jobs: `line`, `car`, `simulate`.
+    fn lineCommand(v: *View, c: Command) !void {
+        const ca = v.choice_arena.allocator();
+        const sa = v.scene_arena.allocator();
+        switch (c) {
+            .line => |stops| {
+                v.laid_rails = null;
+                if (stops.len == 0) {
+                    v.chosen = .empty;
+                    _ = v.choice_arena.reset(.retain_capacity);
+                    v.message = "every line taken off: factories stand apart until you draw one";
+                    return;
+                }
+                const w = v.world orelse {
+                    v.message = "no world to draw a line in: commit a factory first";
+                    return;
+                };
+                for (stops) |number| {
+                    const on = for (w.factories) |f| {
+                        if (f.number == number and f.ghost != null) break true;
+                    } else false;
+                    if (!on) {
+                        v.message = try v.keep(try std.fmt.allocPrint(sa, "factory {d} is not on the map: no line drawn", .{number}));
+                        return;
+                    }
+                }
+                var choice: Choice = .{ .stops = try ca.dupe(u32, stops) };
+                try v.chosen.append(ca, choice);
+                // The recommended start: one item a car (`traffic.oneItemPerCar`).
+                const line = (try v.trafficLine(ca, v.chosen.items.len - 1)) orelse return;
+                const auto = try traffic.oneItemPerCar(ca, line.stops);
+                choice.assigns = .empty;
+                try choice.assigns.appendSlice(ca, auto);
+                v.chosen.items[v.chosen.items.len - 1] = choice;
+                var cars: u8 = 0;
+                for (auto) |a| cars = @max(cars, a.car);
+                v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} through {d} stations, {d} car{s}, one item each; 'car' changes what a car does where, 'simulate' runs it", .{ v.chosen.items.len, stops.len, cars, if (cars == 1) "" else "s" }));
+            },
+            .car => |job| {
+                if (job.line == 0 or job.line > v.chosen.items.len) {
+                    v.message = "no such line: 'line <n> <n> ...' draws one";
+                    return;
+                }
+                const choice = &v.chosen.items[job.line - 1];
+                const on = for (choice.stops) |n| {
+                    if (n == job.at) break true;
+                } else false;
+                if (!on) {
+                    v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} does not stop at factory {d}", .{ job.line, job.at }));
+                    return;
+                }
+                if (job.job == .clear) {
+                    var k: usize = 0;
+                    while (k < choice.assigns.items.len) {
+                        const a = choice.assigns.items[k];
+                        if (a.car == job.car and a.at == job.at) _ = choice.assigns.orderedRemove(k) else k += 1;
+                    }
+                    v.message = try v.keep(try std.fmt.allocPrint(sa, "car {d} of line {d} does nothing at factory {d}", .{ job.car, job.line, job.at }));
+                    return;
+                }
+                // The item by its key or name, among what the factory makes
+                // or takes; any other is kept as typed, and 'simulate' says
+                // the factory does not make or take it.
+                var key: []const u8 = try ca.dupe(u8, job.item);
+                if (v.world) |w| for (w.factories) |f| {
+                    if (f.number != job.at) continue;
+                    const st = try flowsOf(sa, f);
+                    for (if (job.job == .load) st.makes else st.takes) |fl| {
+                        if (std.ascii.eqlIgnoreCase(fl.key, job.item) or std.ascii.eqlIgnoreCase(fl.name, job.item)) key = try ca.dupe(u8, fl.key);
+                    }
+                };
+                try choice.assigns.append(ca, .{ .car = job.car, .at = job.at, .load = job.job == .load, .item = key });
+                v.message = try v.keep(try std.fmt.allocPrint(sa, "car {d} of line {d} {s} {s} at factory {d}", .{ job.car, job.line, if (job.job == .load) "loads" else "unloads", job.item, job.at }));
+            },
+            .simulate => {
+                if (v.chosen.items.len == 0) {
+                    v.message = "no lines to run: 'line <n> <n> ...' draws one";
+                    return;
+                }
+                var problems: usize = 0;
+                var first: ?struct { line: usize, f: traffic.Finding } = null;
+                for (0..v.chosen.items.len) |k| {
+                    const line = (try v.trafficLine(sa, k)) orelse continue;
+                    const found = try traffic.simulate(sa, line);
+                    problems += found.len;
+                    if (first == null and found.len > 0) first = .{ .line = k + 1, .f = found[0] };
+                }
+                const head = try std.fmt.allocPrint(sa, "ran {d} line{s} {d} round trips with every factory at its planned rate: {d} problem{s}", .{ v.chosen.items.len, if (v.chosen.items.len == 1) "" else "s", traffic.trips, problems, if (problems == 1) "" else "s" });
+                v.message = try v.keep(if (first) |p|
+                    try std.fmt.allocPrint(sa, "{s}; first, line {d}, car {d}, {s} at factory {d}: {s}; 'dump' lists them all", .{ head, p.line, p.f.car, v.itemName(p.f.item), p.f.factory, p.f.kind.says() })
+                else
+                    head);
+            },
+            else => unreachable,
+        }
     }
 
     /// The number of the world's factory whose box holds a map point.
@@ -610,6 +770,7 @@ pub const View = struct {
             },
             .quit => return .quit,
             .factory, .enter, .leave, .floors => try v.worldCommand(c),
+            .line, .car, .simulate => try v.lineCommand(c),
             .terrain => |on| {
                 v.terrain = on;
                 v.laid_rails = null;
@@ -1051,12 +1212,43 @@ pub const View = struct {
         };
     }
 
-    const WorldDump = struct { note: []const u8, factories: []const Row = &.{}, balance: world_scene.Balance = .{}, lines: []const RailLegDump = &.{} };
+    const WorldDump = struct { note: []const u8, factories: []const Row = &.{}, balance: world_scene.Balance = .{}, lines: []const RailLegDump = &.{}, trains: []const TrainDump = &.{} };
+    /// A line the operator drew, as the simulation ran it: its stops, its
+    /// round trip, what each car does where, and what failed.
+    const TrainDump = struct {
+        line: usize,
+        stops: []const u32,
+        round_trip_s: u64,
+        cars: []const traffic.Assign,
+        problems: []const ProblemDump,
+    };
+    const ProblemDump = struct { kind: traffic.Kind, says: []const u8, factory: u32, car: u8, item: []const u8, item_name: []const u8, first_trip: u32, trips: u32, fills_in_trips: u32 };
+
+    /// An item's name, by its key; the key itself for one not in the data.
+    fn itemName(v: View, key: []const u8) []const u8 {
+        for (v.data.items) |it| if (std.mem.eql(u8, it.key, key)) return it.name;
+        return key;
+    }
+
+    fn trainsDump(v: *View, a: Allocator) ![]const TrainDump {
+        const rows = try a.alloc(TrainDump, v.chosen.items.len);
+        var n: usize = 0;
+        for (v.chosen.items, 0..) |choice, k| {
+            const line = (try v.trafficLine(a, k)) orelse continue;
+            const found = try traffic.simulate(a, line);
+            const problems = try a.alloc(ProblemDump, found.len);
+            for (problems, found) |*p, f| p.* = .{ .kind = f.kind, .says = f.kind.says(), .factory = f.factory, .car = f.car, .item = f.item, .item_name = v.itemName(f.item), .first_trip = f.first_trip, .trips = f.trips, .fills_in_trips = f.fills_in_trips };
+            rows[n] = .{ .line = k + 1, .stops = choice.stops, .round_trip_s = line.roundTripS(), .cars = choice.assigns.items, .problems = problems };
+            n += 1;
+        }
+        return rows[0..n];
+    }
     const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump, short: []const u8 = "", over: []const u8 = "", floor_top_m: ?i32 = null, ground_low_m: ?i32 = null };
     /// A leg of the world's line, from one factory's station to the next:
     /// how long, its turns, segments, and ramps, and the first rule it
     /// breaks, if any (`rail.check`).
     const RailLegDump = struct {
+        line: usize,
         from: u32,
         to: u32,
         routed: bool,
@@ -1090,6 +1282,7 @@ pub const View = struct {
             };
             const why = rail.check(terrain, blocked, n.stations[leg.from], n.stations[leg.to], leg);
             row.* = .{
+                .line = leg.line + 1,
                 .from = n.floors[leg.from].number,
                 .to = n.floors[leg.to].number,
                 .routed = leg.routed,
@@ -1116,7 +1309,7 @@ pub const View = struct {
             const fl = if (laid) |n| n.floorOf(f.number) else null;
             row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null, .short = f.short, .over = f.over, .floor_top_m = if (fl) |x| x.top else null, .ground_low_m = if (fl) |x| x.low else null };
         }
-        return .{ .note = v.world_note, .factories = rows, .balance = w.balance, .lines = try v.railLegsDump(a) };
+        return .{ .note = v.world_note, .factories = rows, .balance = w.balance, .lines = try v.railLegsDump(a), .trains = try v.trainsDump(a) };
     }
 
     /// The planned factories not selected, as `dump` shows them.
