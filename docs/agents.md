@@ -1186,7 +1186,8 @@ reached. When no packed floor routes, `placed_by` is `columns` while
 `pack_asked` keeps the placer asked for, and the text says so.
 
 Spine: `--pack spine` (`placed_by: "spine"`) stands blocks on one grid
-either side of a bus spine: columns by depth as without `--pack`, each
+either side of a bus spine: columns by depth, each block as near what
+feeds it as it goes (`columns_by: "early"` always), each
 column as wide as its widest block and each slot as tall as the tallest
 block in it across every column, so blocks align both ways (a column's
 share their west side, a slot's their top); each channel is as wide as
@@ -1198,9 +1199,11 @@ What comes in enters the spine's lanes on the input side. Where belts
 cross, the one across the flow goes a level up over the other, on a
 straight ramp of `ramp_run_m` climbing `ramp_rise_m` (1 m over 8 m,
 a 12.5% slope: a belt is 1 m tall, so that just clears one; the game allows 35 and no climbing while turning, so
-every turn is level). Where a ramp has no room, rows or columns no block
+every turn is level), and 4 m clear of any turn, so no belt climbs out
+of a corner. Where a ramp has no room, rows or columns no block
 stands on are added (`width` and `height` grow), or the crossing turns
-round; `lifts` counts any belt that still had to rise on a lift, and
+round; `lifts` counts any belt that still had to rise on a lift (at a
+turn where there is one, a lift that turns with the belt), and
 `level_crossings` any crossing left on one level. `routes` gives each
 belt that leaves the floor as its cells in order, each turn and each
 ramp's foot and top, at `level` 0 or 1; `ramps` counts ramps up and
