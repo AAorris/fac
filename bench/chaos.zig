@@ -105,12 +105,13 @@ const Sim = struct {
         const h: f64 = @floatFromInt(v.height);
         for (v.labels(t) catch &.{}) |label| std.mem.doNotOptimizeAway(v.camera.project(label.at, w, h));
         const factories = if (v.world) |world| world.factories.len else 0;
-        sim.bg.lock.unlock(sim.io);
         const drawn = std.Io.Timestamp.now(sim.io, .awake);
+        // Not timed: how many factories the map drew as their floor.
         var detailed: usize = 0;
         if (v.scene == .map) if (v.world) |world| for (world.factories) |wf| {
             if (wf.ghost) |g| detailed += @intFromBool(draw.detailed(v.camera, v.width, v.height, g));
         };
+        sim.bg.lock.unlock(sim.io);
         if (sim.paced) {
             const spent = start.durationTo(drawn).nanoseconds;
             const budget: i96 = @intFromFloat(fac.view.frame_dt * std.time.ns_per_s);
@@ -311,12 +312,13 @@ pub fn main(init: std.process.Init) !u8 {
     }
     try sim.settle();
     if (refused > 0) try out.print("\nfac refused {d} of {d} commits, the last: {s}\n", .{ refused, next, last_refusal });
-    try out.writeAll("near: the most factories drawn as their floor in one frame, not a slab.\n");
-    try out.writeAll("committing: p99 and slowest frame; waited: the longest a frame waited for the worker's hold on the session; shown: the median ms from a commit until the world on screen has it.\n");
+    try out.writeAll("near: the most factories drawn as their floor in one frame, not a slab. committing: p99 and slowest frame; waited: the longest a frame waited for the worker's hold on the session; shown: the median ms from a commit until the world on screen has it.\n");
 
     // The worst the map can ask of sokol_gl: every factory in the world
     // drawn as its floor in one frame, as if all were close at once.
     {
+        sim.bg.lock.lockUncancelable(io);
+        defer sim.bg.lock.unlock(io);
         const v = &s.view;
         var times: [5]f64 = undefined;
         var n: usize = 0;
