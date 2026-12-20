@@ -54,3 +54,16 @@ jobs:
             exit 0
           fi
           exit "$status"
+      # fac-view's frame with no window as a world of factories grows
+      # (`src/view/chaos.zig`): same rule as the bench, a frame over
+      # budget is a warning on a shared runner, a crash fails the run.
+      - name: zig build chaos
+        run: |
+          set +e
+          python -m ziglang build chaos 2>&1 | tee chaos.txt
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ] && grep -q "OVER BUDGET" chaos.txt; then
+            echo "::warning::A chaos frame budget is over on this runner; see the table above."
+            exit 0
+          fi
+          exit "$status"
