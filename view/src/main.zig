@@ -1487,7 +1487,8 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     if (app.armed) |a| {
         drawAsk(arena, a, w, h);
     } else if (app.hovering and app.button == null) {
-        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], app.shift) catch null) |hint| drawHint(arena, hint, w, h);
+        // The hint picks at the mouse's pixels, and draws in points.
+        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], app.shift) catch null) |hint| drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, w, h);
     }
 
     c.sgl_draw();
@@ -1496,15 +1497,15 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
 }
 
 /// What a left click will do, on a small panel below and right of the
-/// mouse, kept on the screen.
-fn drawHint(arena: std.mem.Allocator, hint: []const u8, w: f32, h: f32) void {
+/// mouse (`mouse`, in points), kept on the screen.
+fn drawHint(arena: std.mem.Allocator, hint: []const u8, mouse: [2]f32, w: f32, h: f32) void {
     const pad = 6.0;
     const tw = textWidth(hint, 1) + pad * 2;
     const th = 8 + pad * 2;
-    var x: f64 = app.mouse[0] + 16;
-    var y: f64 = app.mouse[1] + 20;
-    if (x + tw > w - 4) x = @max(4, app.mouse[0] - 8 - tw);
-    if (y + th > h - 4) y = @max(4, app.mouse[1] - 12 - th);
+    var x: f64 = mouse[0] + 16;
+    var y: f64 = mouse[1] + 20;
+    if (x + tw > w - 4) x = @max(4, mouse[0] - 8 - tw);
+    if (y + th > h - 4) y = @max(4, mouse[1] - 12 - th);
     pixelRect(x, y, tw, th, palette.background, 0.9, true);
     pixelRect(x, y, tw, th, palette.chip_edge, 1, false);
     textAt(arena, hint, x + pad, y + pad, 1, palette.text);
