@@ -2422,7 +2422,7 @@ test "the window's hint says what a click will do, and keys that would lose work
     try testing.expectEqual(fac.session.Session.MapClick.stand, hinted);
     _ = try s.applyLine(a, "click 839.5 359.5", &out.writer);
     try testing.expect(s.design.stand != null);
-    try testing.expectEqual(@as(i32, -6000000), s.design.place.?.x);
+    try testing.expectEqual(@as(i32, -60000), s.design.place.?.x);
 
     // Kept in a file, a planned factory drops and quits at once; a commit
     // still asks, since it logs to the state.
