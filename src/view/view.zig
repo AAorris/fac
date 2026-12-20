@@ -582,15 +582,28 @@ pub const View = struct {
     /// The map point under a pixel, in whole centimeters; null with
     /// `message` saying why when there is none.
     pub fn pickMap(v: *View, px: f64, py: f64) ?map_point.MapPoint {
-        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), v.camera.goal.target[2]) orelse {
-            v.message = "that pixel does not meet the ground";
-            return null;
+        return switch (v.mapAt(px, py)) {
+            .point => |p| p,
+            .no_ground => {
+                v.message = "that pixel does not meet the ground";
+                return null;
+            },
+            .off_map => {
+                v.message = "that point is off the map";
+                return null;
+            },
         };
-        const cm = camera.fromRender(hit) orelse {
-            v.message = "that point is off the map";
-            return null;
-        };
-        return .{ .x = cm[0], .y = cm[1] };
+    }
+
+    /// What is under a pixel on the map: a point, or why there is none.
+    pub const MapAt = union(enum) { point: map_point.MapPoint, no_ground, off_map };
+
+    /// The map point under a pixel, changing nothing: the window's hint of
+    /// what a click will do asks it every frame.
+    pub fn mapAt(v: *const View, px: f64, py: f64) MapAt {
+        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), v.camera.goal.target[2]) orelse return .no_ground;
+        const cm = camera.fromRender(hit) orelse return .off_map;
+        return .{ .point = .{ .x = cm[0], .y = cm[1] } };
     }
 
     /// What a click on a floor picked: a block, or an input or output where
@@ -605,11 +618,21 @@ pub const View = struct {
     /// within two cells, and says what it is in `message`.
     pub fn select(v: *View, px: f64, py: f64) void {
         v.selected = null;
-        const f = v.laidFloor() orelse return;
-        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) orelse {
+        if (v.laidFloor() == null) return;
+        if (v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) == null) {
             v.message = "that pixel does not meet the floor";
             return;
-        };
+        }
+        v.selected = v.floorAt(px, py);
+        v.message = v.selectionText() catch "";
+    }
+
+    /// What a click at a pixel on the floor would select, changing
+    /// nothing: the block under it, or the input or output nearest it
+    /// within two cells.
+    pub fn floorAt(v: *const View, px: f64, py: f64) ?Selection {
+        const f = v.laidFloor() orelse return null;
+        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) orelse return null;
         const cell: f64 = @floatFromInt(f.cell_m);
         // The floor's frame: cells, x east and y south.
         const cx = hit[0] / cell;
@@ -632,8 +655,7 @@ pub const View = struct {
             const y0: f64 = @floatFromInt(b.at.y);
             if (cx >= x0 and cy >= y0 and cx < x0 + @as(f64, @floatFromInt(b.at.width)) and cy < y0 + @as(f64, @floatFromInt(b.at.height))) best = .{ .block = index };
         };
-        v.selected = best;
-        v.message = v.selectionText() catch "";
+        return best;
     }
 
     /// The selection in words, kept with the scene.
@@ -1172,7 +1194,7 @@ pub const View = struct {
                 for (try v.worldLines(arena)) |line| try lines.append(arena, line);
                 for (try v.factoryLines(arena)) |line| try lines.append(arena, line);
                 for (try v.scoutLines(arena)) |line| try lines.append(arena, line);
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, Shift-S scout, 1-9 pick, F fit, T top, V iso, F12 shot.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S log origin and radius to state, Shift-S scout, 1-9 pick, F fit, T top, V iso, F12 shot.");
             },
             .floor => {
                 if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));

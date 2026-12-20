@@ -8,7 +8,22 @@ const map_point = @import("../core/map_point.zig");
 pub const Scene = enum { map, floor };
 
 /// A side of a floor, as `fac layout floor --in` takes it.
-pub const Side = enum { north, east, south, west };
+pub const Side = enum {
+    north,
+    east,
+    south,
+    west,
+
+    /// The side fac lays a floor's inputs on when none is given (`--in`).
+    pub const default_in: Side = .west;
+    /// The side its outputs leave from when none is given (`--out`).
+    pub const default_out: Side = .east;
+
+    /// The next side going clockwise: what the window's I and O turn to.
+    pub fn clockwise(s: Side) Side {
+        return @fromBackingInt(@intCast(@backingInt(s) +% 1));
+    }
+};
 
 pub const Command = union(enum) {
     /// The window's size in pixels.
@@ -538,6 +553,12 @@ test "every command reads back as it writes" {
         try format(command, &out.writer);
         try testing.expectEqualStrings(line, out.written());
     }
+}
+
+test "I and O turn a side clockwise, from fac's default when none is set" {
+    try std.testing.expectEqual(Side.north, Side.default_in.clockwise());
+    try std.testing.expectEqual(Side.south, Side.default_out.clockwise());
+    try std.testing.expectEqual(Side.north, Side.west.clockwise());
 }
 
 test "a turn is a whole number of degrees below 360" {

@@ -2383,6 +2383,55 @@ test "a design's transport line stands the box on it: its ingress at the place, 
     try testing.expect(std.mem.endsWith(u8, file, "toward -40,000 / -140,000\ntoward best\ntoward none\n"));
 }
 
+test "the window's hint says what a click will do, and keys that would lose work ask first" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    s.view.width = 1280;
+    s.view.height = 720;
+    for ([_][]const u8{ "camera look -60,000 / -212,000", "camera dist 1600", "radius 400" }) |line| _ = try s.applyLine(a, line, &out.writer);
+    s.view.camera.snap();
+    const x = 639.5;
+    const y = 359.5;
+
+    // Nothing planned: a click sets the origin, and no key asks first.
+    try testing.expectEqualStrings("click: set the origin here", (try s.clickHint(a, x, y, false)).?);
+    for ([_]fac.view.Command{ .commit, .drop, .quit }) |c| try testing.expect(try s.askFirst(a, c) == null);
+    _ = try s.applyLine(a, "origin -60,000 / -212,000", &out.writer);
+    try testing.expectEqualStrings("click: move the origin here", (try s.clickHint(a, x, y, false)).?);
+
+    // A planned factory only the session keeps: a click moves its box, a
+    // shift-click its place, and commit, drop, and quit each ask first.
+    _ = try s.applyLine(a, "plan rip 5", &out.writer);
+    try testing.expectEqualStrings("click: move planned factory 1's box here; shift-click: its place", (try s.clickHint(a, x, y, false)).?);
+    try testing.expectEqualStrings("click: move planned factory 1's place here; fac picks its nodes around it", (try s.clickHint(a, x, y, true)).?);
+    try testing.expect(std.mem.indexOf(u8, (try s.askFirst(a, .commit)).?.prompt, "Press C again") != null);
+    try testing.expect(std.mem.indexOf(u8, (try s.askFirst(a, .drop)).?.prompt, "Press Del again") != null);
+    try testing.expect(std.mem.startsWith(u8, (try s.askFirst(a, .quit)).?.prompt, "Quit and lose planned factory 1?"));
+    try testing.expect(try s.askFirst(a, .camera_fit) == null);
+
+    // The click does what its hint said: the box moves, the place stays.
+    const hinted = s.mapClick(s.view.pickMap(x + 200, y).?, false);
+    try testing.expectEqual(fac.session.Session.MapClick.stand, hinted);
+    _ = try s.applyLine(a, "click 839.5 359.5", &out.writer);
+    try testing.expect(s.design.stand != null);
+    try testing.expectEqual(@as(i32, -6000000), s.design.place.?.x);
+
+    // Kept in a file, a planned factory drops and quits at once; a commit
+    // still asks, since it logs to the state.
+    _ = try s.applyLine(a, "save keep.design", &out.writer);
+    try testing.expect(try s.askFirst(a, .drop) == null);
+    try testing.expect(try s.askFirst(a, .quit) == null);
+    try testing.expect(try s.askFirst(a, .commit) != null);
+}
+
 test "a map session opens on the state's origin" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
