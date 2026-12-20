@@ -105,18 +105,19 @@ an item, recipe, or machine.
 | `machine <name>` | `key, name, kind, description, power_mw, variable_power, recipes, extractor, size_cm, unlock` |
 | `resources` | `map_version, resources: [{key, name, form, unit, extracted_by, nodes, well_satellites, wells, map_max_per_minute}]` |
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
-| `plan <item> <rate\|max> [<item> <rate> ...] [--byproduct item=picks ...] [--export item ...] [--pass item ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, sinks, exported, byproducts, choices_from_log, fed, totals, notes` |
+| `plan <item> <rate\|max> [<item> <rate> ...] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--import item ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, sinks, exported, byproducts, choices_from_log, fed, totals, notes` |
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
+| `help <command or group>` | `commands, flags, notes`: the entries of `help --json` for that command, or each command of a group such as `state`, and the flags they take; `notes` says how fac-view's window works for `map` and `design`, else null |
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
-| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--pack columns\|anneal\|spring\|spine] [--fill percent] [--fold machines\|auto] [--use alternate ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, rows, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, ramps, lifts, level_crossings, ramp_rise_m, ramp_run_m, routes: [{belt, points: [{x, y, level}]}], loops, fitness, belt_cells, empty_cells, bends, columns_by, placed_by, fill_target, pack_asked, block_cells, choices_from_log, map` |
+| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--import item ...] [--pack columns\|anneal\|spring\|spine] [--fill percent] [--fold machines\|auto] [--use alternate ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, rows, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, ramps, lifts, level_crossings, ramp_rise_m, ramp_run_m, routes: [{belt, points: [{x, y, level}]}], loops, fitness, belt_cells, empty_cells, bends, columns_by, placed_by, fill_target, pack_asked, block_cells, choices_from_log, map` |
 | `layout floor <item> <rate> ... --split` | `goals, decompressing: [{recipe, ratio}], links: [{item, unit, per_minute, from, to}], items_per_minute, fluid_per_minute, score, machines, kept: {items_per_minute, fluid_per_minute, score, machines}, one_floor: {score, machines}, floors: [{number, kind: main\|local, by, floor}]`, each `floor` as `layout floor` gives one |
 | `scout <item> <rate> [<item> <rate> ...] [--near "x / y"] [--within m] [--events]` | `goals, radius_m, radius_set, near, within_m, places, covered, counts, candidates: [{rank, place_node, place, toward, fits, binds, cost_m, length_m, spur_m, longest_spur_m, stations, most_per_station, resources, power_mw, nearest_factory_m, transport}]` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
 | `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
-| `world` | `path, exists, power_mw, built_power_mw, factories: [{number, place, goals, status, built_lines, committed_plans, built_power_mw, nodes, committed_power_mw, committed_nodes, choices, transport, floor}]` |
+| `world` | `path, exists, power_mw, built_power_mw, factories: [{number, place, goals, status, built_lines, committed_plans, built_power_mw, nodes, committed_power_mw, committed_nodes, choices, transport, floor}], balance: {power: {budget_mw, built_mw, committed_mw, spare_mw}, items: [{item, unit, status, made_per_minute, left_per_minute, taken_per_minute, stored_per_minute, sunk_per_minute, net_per_minute, makers, takers}]}` |
 
 Numbers:
 
@@ -161,7 +162,9 @@ unpackaging, conversion, byproduct_recovery, event) and which items it is
 the default for (`default_for`). The rule is written once, in
 `src/resolve/resolve.zig`: a standard recipe before an alternate, a main
 output before a byproduct, and a short list of named preferences where the
-game offers a real choice.
+game offers a real choice. A recipe that MAM research unlocks counts as
+standard, though the data marks it alternate, since it needs no hard drive:
+Turbofuel defaults to the Turbofuel recipe that way.
 
 ## Map positions
 
@@ -480,6 +483,20 @@ $ fac world --json
 - `power_mw` is the state's budget and `built_power_mw` the world's
   built draw. With no factories the text says so and exits 0; with no
   log `exists` is false.
+- `balance` is the world's balance. `power.spare_mw` is `budget_mw`
+  less `built_mw` (built lines) and `committed_mw` (each factory's
+  latest committed plan): negative when they draw more, null with no
+  budget. `items` lists, in key order, every item a factory makes,
+  leaves, or takes in. A factory offers its goals (`made`), and the
+  byproducts and surplus that leave it and what it passes through
+  (`left`); it takes in (`taken`) what it imports (`--import`), what
+  no recipe makes, and what it is fed (see Freed output). What it
+  stores or sinks is `stored` and `sunk`, never offered. `net` is `made`
+  plus `left` less `taken`. `status`: `short` (net below 0: make it
+  elsewhere), `unprocessed` (over, some of it left as a byproduct or
+  pass-through), `unused` (over, all of it goals no other factory
+  takes), `balanced`, or `kept` (only stored or sunk). `makers` and
+  `takers` are factory `number`s.
 
 ### Freed output: one factory feeds the next
 
@@ -751,6 +768,15 @@ Fields, from real runs:
   `extraction[].through_line` the line that carries both in (`null`
   without a pass; `totals.belt_mk` and `pipe_mk` count it), and
   `totals.passed` lists `{item, unit, per_minute}` that passes through.
+- `--import <item>`: the factory takes the item in, made elsewhere: its
+  default recipe does not run for it (a byproduct of another step still
+  feeds it), and a raw item is not extracted. What the plan uses of it
+  is in `taken_in`, a note says it is imported, and `fac world`'s
+  `balance` shows it `short` until another factory makes it. A name fac
+  does not know fails as an unknown item does, exit 1. `state commit`
+  and `state built` keep the imports with the factory (`; import <keys>`
+  in the log, `choices.imported` in `state show --json`); `--import`
+  replaces them all, as `--pass` does the passes.
 - `--origin "<x> / <y>"` (on `plan` and `layout floor`): plan as if the
   state's origin were this map position, for this call only: nothing is
   logged, and the state's radius, tier, and the rest still apply. The
@@ -797,7 +823,7 @@ Fields, from real runs:
   came from the factory's line in the log (`fac state commit` or `fac
   state built` with the same goals at the same origin keep them); a note
   names them. A `--byproduct` or `--export` flag replaces its item's
-  picks, `--pass` all the passes, `--in` or `--out` its side, and
+  picks, `--pass` all the passes, `--import` all the imports, `--in` or `--out` its side, and
   `--toward` the line, for this plan only; a second note names what they
   replace.
 - `fed`: what the plan takes from built lines' freed output (see Freed
@@ -1161,7 +1187,8 @@ reached. When no packed floor routes, `placed_by` is `columns` while
 `pack_asked` keeps the placer asked for, and the text says so.
 
 Spine: `--pack spine` (`placed_by: "spine"`) stands blocks on one grid
-either side of a bus spine: columns by depth as without `--pack`, each
+either side of a bus spine: columns by depth, each block as near what
+feeds it as it goes (`columns_by: "early"` always), each
 column as wide as its widest block and each slot as tall as the tallest
 block in it across every column, so blocks align both ways (a column's
 share their west side, a slot's their top); each channel is as wide as
@@ -1171,11 +1198,13 @@ runs along a lane (lanes grouped by the side their belts' ends stand on,
 and shared where spans do not overlap), and rises to the block it feeds.
 What comes in enters the spine's lanes on the input side. Where belts
 cross, the one across the flow goes a level up over the other, on a
-straight ramp of `ramp_run_m` climbing `ramp_rise_m` (4 m over 10 m,
-about 22 degrees; the game allows 35 and no climbing while turning, so
-every turn is level). Where a ramp has no room, rows or columns no block
+straight ramp of `ramp_run_m` climbing `ramp_rise_m` (1 m over 8 m,
+a 12.5% slope: a belt is 1 m tall, so that just clears one; the game allows 35 and no climbing while turning, so
+every turn is level), and 4 m clear of any turn, so no belt climbs out
+of a corner. Where a ramp has no room, rows or columns no block
 stands on are added (`width` and `height` grow), or the crossing turns
-round; `lifts` counts any belt that still had to rise on a lift, and
+round; `lifts` counts any belt that still had to rise on a lift (at a
+turn where there is one, a lift that turns with the belt), and
 `level_crossings` any crossing left on one level. `routes` gives each
 belt that leaves the floor as its cells in order, each turn and each
 ramp's foot and top, at `level` 0 or 1; `ramps` counts ramps up and
@@ -1255,7 +1284,7 @@ script runs on the window's own thread, a line a frame, as before.
 
 ```
 fac map [--state <log>] [--script <file>] [--record <file>] [--json] [--ui]
-fac design <file> [<item> <rate> ...] [--pass <item>] [--export <item>] [--byproduct <item>=<picks>] [--in <side>] [--out <side>] [same flags]
+fac design <file> [<item> <rate> ...] [--pass <item>] [--import <item>] [--export <item>] [--byproduct <item>=<picks>] [--in <side>] [--out <side>] [same flags]
 fac state commit --design <file> [--state <log>] [--json]
 ```
 
@@ -1280,7 +1309,10 @@ is (`factory 2, committed: 30 Iron Ingot at ...`); elsewhere it sets the
 origin, as in `fac map`. `dump` adds `selected` (the number of the planned
 factory `factory` shows, or null), `planned` (the others: `[{number,
 goals, box}]`), and `world` (`{note, factories: [{number, status, goals,
-box}]}`), where a `box` is `{center_m: [x, y], width_m, height_m, degrees,
+box, short, over}], balance}`: `balance` as `fac world --json` gives it,
+`short` the names of what the factory takes in that the world is short
+of and `over` what it makes or leaves that nothing takes, joined by
+commas, empty when none), where a `box` is `{center_m: [x, y], width_m, height_m, degrees,
 line_m, stations}` in meters in the game's frame, or null for a factory
 fac laid no floor out for.
 
@@ -1293,6 +1325,7 @@ decisions made after it. You may write or edit the file yourself.
 |---|---|
 | `goal <item> <rate> ...` | What the factory makes, as `fac plan` takes goals |
 | `pass <raw item>` | `--pass` |
+| `import <item>` | `--import` |
 | `export <item>` | `--export` |
 | `byproduct <item>=<picks>` | `--byproduct` |
 | `in <side>` / `out <side>` | `--in` / `--out`: north, east, south, or west |
@@ -1352,11 +1385,34 @@ design file that does not read fails the session, exit 1, naming the line.
 arguments; without it, fac fails, exit 1. `cd view && zig build` puts fac
 and fac-view side by side in `view/zig-out/bin`. In the window a click on
 a floor selects a block or an input, and keys make decisions: `P` passes
-the selected item, `I` and `O` turn the sides, `R` turns the factory on
+the selected item, `I` and `O` turn the sides clockwise (the HUD names
+the next), `R` turns the factory on
 the map, `L` runs its transport line toward the mouse (`Shift`-`L`: fac's
 line), `Shift`-`S` scouts places, `1` to `9` pick a candidate, `U` undoes,
 `M` switches map and floor, `C` commits. Each is answered in the terminal, after its
-line, as if typed.
+line, as if typed. `C`, `Del` with a planned factory only the session keeps,
+and `Esc` with one ask to be pressed again first; a typed or scripted
+`commit`, `drop`, or `quit` goes at once. A hint by the mouse says what a
+left click there will do. `?` lists every key, what it does now, and why
+one does nothing yet; a key that does nothing says why in the window, not
+the terminal. When a design's plan does not fit the state, a decision's
+answer ends with `; it does not fit: <what binds>. To fit, <ways>`, from
+`fac plan`'s infeasible failure: `lower the goals to 'goal <item> <rate>
+...'` (each the most that fits together, rounded down to two places),
+`reach further: 'radius <m>', then 'save'`, `raise your power budget to
+<MW> MW ('fac state power <MW>')`, `reach tier <n> ('fac state tier
+<n>')`, joined by `; or `.
+
+`/` opens a command bar along the bottom of the window, and so does Enter
+when no key above takes it. A line typed there runs as a line typed in the
+terminal does, in its turn after them, and is answered in the terminal and
+in the window, where its answer shows as the note at the bottom left,
+after the line. Enter runs the line, `Esc` closes the bar, Up and Down go
+through the lines run from it, and Tab fills in the command the window's
+message gives as an example (`such as 'goal rip 5'`) or says to type, up
+to its first blank. While the bar is open, the keys are its own. In the
+window, a message that says to type a command says to press `/` and type
+it; the terminal's answers are unchanged.
 ## fac-view: the map and a floor in a window
 
 fac-view (`view/`, its own package) draws the map's nodes and a plan's

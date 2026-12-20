@@ -362,7 +362,7 @@ pub const View = struct {
                 try out.flush();
             },
             .quit => return .quit,
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }
@@ -475,6 +475,7 @@ pub const View = struct {
         const laid_out: ghost.Ghost = .{
             .floor = floor,
             .sites = sites,
+            .misfit = if (floor.fits) "" else answer_plan.misfit,
             .center = .{ @as(f64, @floatFromInt((stand orelse origin).x)) / 100, @as(f64, @floatFromInt((stand orelse origin).y)) / 100 },
             .degrees = degrees % 360,
             .line = answer_plan.line,
@@ -584,15 +585,28 @@ pub const View = struct {
     /// The map point under a pixel, in whole centimeters; null with
     /// `message` saying why when there is none.
     pub fn pickMap(v: *View, px: f64, py: f64) ?map_point.MapPoint {
-        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), v.camera.goal.target[2]) orelse {
-            v.message = "that pixel does not meet the ground";
-            return null;
+        return switch (v.mapAt(px, py)) {
+            .point => |p| p,
+            .no_ground => {
+                v.message = "that pixel does not meet the ground";
+                return null;
+            },
+            .off_map => {
+                v.message = "that point is off the map";
+                return null;
+            },
         };
-        const cm = camera.fromRender(hit) orelse {
-            v.message = "that point is off the map";
-            return null;
-        };
-        return .{ .x = cm[0], .y = cm[1] };
+    }
+
+    /// What is under a pixel on the map: a point, or why there is none.
+    pub const MapAt = union(enum) { point: map_point.MapPoint, no_ground, off_map };
+
+    /// The map point under a pixel, changing nothing: the window's hint of
+    /// what a click will do asks it every frame.
+    pub fn mapAt(v: *const View, px: f64, py: f64) MapAt {
+        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), v.camera.goal.target[2]) orelse return .no_ground;
+        const cm = camera.fromRender(hit) orelse return .off_map;
+        return .{ .point = .{ .x = cm[0], .y = cm[1] } };
     }
 
     /// What a click on a floor picked: a block, or an input or output where
@@ -607,11 +621,21 @@ pub const View = struct {
     /// within two cells, and says what it is in `message`.
     pub fn select(v: *View, px: f64, py: f64) void {
         v.selected = null;
-        const f = v.laidFloor() orelse return;
-        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) orelse {
+        if (v.laidFloor() == null) return;
+        if (v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) == null) {
             v.message = "that pixel does not meet the floor";
             return;
-        };
+        }
+        v.selected = v.floorAt(px, py);
+        v.message = v.selectionText() catch "";
+    }
+
+    /// What a click at a pixel on the floor would select, changing
+    /// nothing: the block under it, or the input or output nearest it
+    /// within two cells.
+    pub fn floorAt(v: *const View, px: f64, py: f64) ?Selection {
+        const f = v.laidFloor() orelse return null;
+        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) orelse return null;
         const cell: f64 = @floatFromInt(f.cell_m);
         // The floor's frame: cells, x east and y south.
         const cx = hit[0] / cell;
@@ -634,8 +658,7 @@ pub const View = struct {
             const y0: f64 = @floatFromInt(b.at.y);
             if (cx >= x0 and cy >= y0 and cx < x0 + @as(f64, @floatFromInt(b.at.width)) and cy < y0 + @as(f64, @floatFromInt(b.at.height))) best = .{ .block = index };
         };
-        v.selected = best;
-        v.message = v.selectionText() catch "";
+        return best;
     }
 
     /// The selection in words, kept with the scene.
@@ -781,8 +804,8 @@ pub const View = struct {
         };
     }
 
-    const WorldDump = struct { note: []const u8, factories: []const Row = &.{} };
-    const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump };
+    const WorldDump = struct { note: []const u8, factories: []const Row = &.{}, balance: world_scene.Balance = .{} };
+    const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump, short: []const u8 = "", over: []const u8 = "" };
     const PlannedDump = struct { number: usize, goals: []const u8, box: ?MapBoxDump };
 
     /// The world as `dump` shows it: each factory, its status, goals, and
@@ -790,8 +813,8 @@ pub const View = struct {
     fn worldDump(v: *View, a: Allocator) !WorldDump {
         const w = v.world orelse return .{ .note = v.world_note };
         const rows = try a.alloc(Row, w.factories.len);
-        for (rows, w.factories) |*row, f| row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null };
-        return .{ .note = v.world_note, .factories = rows };
+        for (rows, w.factories) |*row, f| row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null, .short = f.short, .over = f.over };
+        return .{ .note = v.world_note, .factories = rows, .balance = w.balance };
     }
 
     /// The planned factories not selected, as `dump` shows them.
@@ -930,9 +953,10 @@ pub const View = struct {
             w.built_power_mw,
             if (w.power_mw) |mw| try arena.print(" of {d:.2} MW", .{mw}) else "",
         }));
+        for (try balanceLines(arena, w.balance)) |line| try lines.append(arena, line);
         const shown = @min(w.factories.len, max_hud_factories);
-        for (w.factories[w.factories.len - shown ..]) |f| try lines.append(arena, try arena.print("  {d} {s}: {s}{s}", .{
-            f.number, statusWord(f.status), f.goals, if (f.place == null) " (no place)" else "",
+        for (w.factories[w.factories.len - shown ..]) |f| try lines.append(arena, try arena.print("  {d} {s}: {s}{s}{s}", .{
+            f.number, statusWord(f.status), f.goals, if (f.place == null) " (no place)" else "", try balanceMark(arena, f),
         }));
         if (shown < w.factories.len) try lines.append(arena, try arena.print("  and {d} more before them: 'show' lists them all", .{w.factories.len - shown}));
         return lines.items;
@@ -940,6 +964,55 @@ pub const View = struct {
 
     /// The world's factories the HUD lists, the latest; the rest it counts.
     pub const max_hud_factories = 6;
+
+    /// The items a balance line names; the rest it counts.
+    pub const max_balance_items = 5;
+
+    /// The world's balance in a few lines: power against the budget, then
+    /// what is short (make it elsewhere), what nothing processes, and the
+    /// outputs no other factory takes.
+    pub fn balanceLines(arena: Allocator, b: world_scene.Balance) ![]const []const u8 {
+        var lines: std.ArrayList([]const u8) = .empty;
+        const p = b.power;
+        if (p.spare_mw) |spare| {
+            try lines.append(arena, try arena.print("Power: {d:.2} MW {s} of {d:.2} MW ({d:.2} built, {d:.2} committed).", .{
+                @abs(spare), if (spare < 0) "short" else "spare", p.budget_mw.?, p.built_mw, p.committed_mw,
+            }));
+        } else if (p.built_mw > 0 or p.committed_mw > 0) {
+            try lines.append(arena, try arena.print("Power: {d:.2} MW built, {d:.2} committed; no budget set.", .{ p.built_mw, p.committed_mw }));
+        }
+        const Kind = struct { status: world_scene.Balance.Mark, label: []const u8 };
+        for ([_]Kind{
+            .{ .status = .short, .label = "Short, make it elsewhere" },
+            .{ .status = .unprocessed, .label = "Over, nothing processes it" },
+            .{ .status = .unused, .label = "Outputs no other factory takes" },
+        }) |kind| {
+            var parts: std.ArrayList([]const u8) = .empty;
+            var more: usize = 0;
+            for (b.items) |row| {
+                if (row.status != kind.status) continue;
+                if (parts.items.len == max_balance_items) {
+                    more += 1;
+                    continue;
+                }
+                const fluid = std.mem.eql(u8, row.unit, "m3");
+                try parts.append(arena, try arena.print("{d} {s}{s}", .{ @abs(row.net_per_minute), if (fluid) "m3 of " else "", row.item.name }));
+            }
+            if (parts.items.len == 0) continue;
+            if (more > 0) try parts.append(arena, try arena.print("and {d} more", .{more}));
+            try lines.append(arena, try arena.print("{s}: {s} per minute.", .{ kind.label, try std.mem.join(arena, ", ", parts.items) }));
+        }
+        return lines.items;
+    }
+
+    /// ` · short Iron Plate · over Water`, or empty: a factory's part in
+    /// the world's balance, for its line and its label on the map.
+    pub fn balanceMark(arena: Allocator, f: world_scene.Factory) ![]const u8 {
+        var mark: std.ArrayList(u8) = .empty;
+        if (f.short.len > 0) try mark.print(arena, " \u{b7} short {s}", .{f.short});
+        if (f.over.len > 0) try mark.print(arena, " \u{b7} over {s}", .{f.over});
+        return mark.items;
+    }
 
     /// Frames a circle of the map, `half_m` meters around `center`, from
     /// above, north up.
@@ -1130,7 +1203,7 @@ pub const View = struct {
                 for (try v.worldLines(arena)) |line| try lines.append(arena, line);
                 for (try v.factoryLines(arena)) |line| try lines.append(arena, line);
                 for (try v.scoutLines(arena)) |line| try lines.append(arena, line);
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, Shift-S scout, 1-9 pick, F fit, T top, V iso, F12 shot.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, [ ] radius, S log to state. ? lists every key, / types a command.");
             },
             .floor => {
                 if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
@@ -1139,10 +1212,12 @@ pub const View = struct {
                     try lines.append(arena, try arena.print("{d} x {d} m, {d} foundations, {d} blocks, {d} belts, {d} crossing{s}{s}{s}.", .{
                         laid.width * laid.cell_m, laid.height * laid.cell_m, laid.foundations, laid.blocks.len, laid.belts.len, laid.crossings, if (laid.crossings == 1) "" else "s", lifted, if (laid.fits) "" else ", does not fit",
                     }));
+                    // The design's factory on the map says why, when it is this floor's.
+                    if (!laid.fits) if (v.factory) |g| if (g.misfit.len > 0) try lines.append(arena, try arena.print("It {s}.", .{g.misfit}));
                     try lines.append(arena, try arena.print("In ({s}): {s}", .{ laid.in, try flowText(arena, laid.inputs) }));
                     try lines.append(arena, try arena.print("Out ({s}): {s}", .{ laid.out, try flowText(arena, laid.outputs) }));
                 }
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, T top, V iso, F12 shot.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, M map. ? lists every key, / types a command.");
             },
         }
         if (v.message.len > 0) try lines.append(arena, v.message);
@@ -1159,8 +1234,10 @@ pub const View = struct {
         const in_side = command.parseSide(g.floor.in) orelse .west;
         const out_side = command.parseSide(g.floor.out) orelse .east;
         try lines.append(arena, try arena.print("Factory {d:.0} x {d:.0} m, turned {d} degrees: the input faces {d}, the output {d} (degrees clockwise from north){s}.", .{
-            g.widthM(), g.heightM(), g.degrees, g.bearing(in_side), g.bearing(out_side), if (g.floor.fits) "" else "; does not fit your state",
+            g.widthM(), g.heightM(), g.degrees, g.bearing(in_side), g.bearing(out_side), if (g.floor.fits or g.misfit.len > 0) "" else "; does not fit your state",
         }));
+        // Why it does not fit, and fac's ways to make it fit.
+        if (g.misfit.len > 0) try lines.append(arena, try arena.print("  It {s}.", .{g.misfit}));
         if (g.line) |l| {
             const toward: map_point.MapPoint = .{ .x = @intFromFloat(@round(l.toward[0] * 100)), .y = @intFromFloat(@round(l.toward[1] * 100)) };
             try lines.append(arena, try arena.print("  Line toward {f}{s}: {d:.2} m of line, {d:.2} m of spurs, {d} station{s}; the box stands on it, its input at the place.", .{
@@ -1239,7 +1316,7 @@ pub const View = struct {
                 }
                 if (v.world) |w| for (w.factories) |f| {
                     const g = f.ghost orelse continue;
-                    try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("{d} {s}: {s}", .{ f.number, statusWord(f.status), f.goals }) });
+                    try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("{d} {s}: {s}{s}", .{ f.number, statusWord(f.status), f.goals, try balanceMark(arena, f) }) });
                 };
                 for (v.planned) |p| {
                     const g = p.ghost orelse continue;

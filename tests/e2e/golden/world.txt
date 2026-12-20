@@ -19,6 +19,11 @@ World in fac.state: 2 factories, up to 41.5 MW built of 100 MW.
 2. 30 Iron Ingot per minute at -58,996 / -224,575: committed.
    Floor 22 x 16 m on 6 foundations, in west, out east; out: 30 Iron Ingot.
    Committed: up to 6.5 MW, 1 node.
+
+Balance across the world, per minute:
+  Power: up to 41.5 MW built and 6.5 MW committed of 100 MW: 52 MW spare.
+  unused  Iron Ingot             30 made by factory 2: no other factory takes it
+  unused  Reinforced Iron Plate  5 made by factory 1: no other factory takes it
 --- stderr
 --- file fac.state
 power 100

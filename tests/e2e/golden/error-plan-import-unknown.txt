@@ -1,0 +1,7 @@
+$ fac plan rip 10 --import scrws
+exit: 1
+--- stdout
+--- stderr
+fac: no item matches 'scrws'
+Did you mean:
+  Screws (Desc_IronScrew_C)

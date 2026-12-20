@@ -99,12 +99,15 @@ How step 3 settled it (`src/resolve/resolve.zig`):
   in; otherwise a short preference table, then the one candidate in the first
   tier that has any (standard main output, standard byproduct, alternate main
   output, alternate byproduct), never unpackaging or byproduct recovery. A
+  recipe MAM research unlocks counts as standard even where the data marks
+  it alternate, since it needs no hard drive: so the rule itself picks
+  Turbofuel and Compacted Coal, which only such recipes make on purpose. A
   choice the table does not settle is an error, so a game update that adds
   one fails a test.
-- **The preference table** settles eight items, each with its reason in the
+- **The preference table** settles seven items, each with its reason in the
   source: Alien Protein, Biomass, Ficsite Ingot, Power Shard, Turbo Rifle
-  Ammo, Heavy Oil Residue (from Rubber), and Turbofuel and Compacted Coal,
-  which only alternates make on purpose.
+  Ammo, Heavy Oil Residue (from Rubber), and Fabric (from Mycelia, not
+  Polyester Fabric, which research also unlocks).
 - **The resolver** runs each default recipe once, in an order where every
   recipe that uses or also makes an item comes before that item's default, so
   byproducts net against demand exactly: 10 Rocket Fuel a minute makes the

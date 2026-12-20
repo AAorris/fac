@@ -62,6 +62,13 @@ const App = struct {
     moved: bool = false,
     /// Where the mouse last was, in pixels: R faces the factory at it.
     mouse: [2]f32 = .{ 0, 0 },
+    /// Whether the mouse is over the window, so its hint shows by it.
+    hovering: bool = false,
+    /// Whether Shift is held, so the hint says what a shift-click does.
+    shift: bool = false,
+    /// A key that asked to be pressed again before it acts (C, Del, Esc):
+    /// its command, its question, and how long it waits.
+    armed: ?Armed = null,
     /// A shot asked for by key or stdin, taken after the next frame draws.
     pending_shot: ?[]const u8 = null,
     pending_shot_buffer: [256]u8 = undefined,
@@ -83,10 +90,196 @@ const App = struct {
     /// Whether the worker's job is a typed line, so its effect paces the
     /// typed lines after it.
     bg_typed: bool = false,
+    /// The command bar: lines typed in the window itself.
+    bar: Bar = .{},
+    /// The `?` list of every key, over the scene, until ? or Esc.
+    keys_open: bool = false,
+    /// The note, bottom left: the session's latest answer, bright for a
+    /// few seconds when it is new, then dim. `note_seen` is the count of
+    /// answers it last showed (`Session.said`).
+    note_seen: u64 = 0,
+    note_seconds: f64 = 0,
+    /// What the next answer answers, shown before it: the key pressed, the
+    /// click, or the bar's line; `note_label_at` the count it waits after.
+    note_label: [Bar.max_len + 2]u8 = undefined,
+    note_label_len: usize = 0,
+    note_label_at: ?u64 = null,
 };
+
+/// How long a new answer shows bright before it dims.
+const note_bright_seconds = 6.0;
+
+/// The next answer the session gives answers `label`.
+fn labelNext(label: []const u8) void {
+    const n = @min(label.len, app.note_label.len);
+    @memcpy(app.note_label[0..n], label[0..n]);
+    app.note_label_len = n;
+    app.note_label_at = app.s.said;
+}
+
+/// Answers in the window alone, as the note: a key with nothing to do, a
+/// shot written. The terminal's answers are the session's commands'.
+fn sayHere(label: []const u8, text: []const u8, ok: bool) void {
+    const s = &app.s;
+    s.view.message = s.view.keep(text) catch return; // a note short of memory is a note not shown
+    labelNext(label);
+    s.said += 1;
+    s.said_ok = ok;
+}
+
+/// The command bar, along the bottom of the window: a line typed there
+/// runs as a line typed in the terminal does, and is answered the same.
+/// `/` opens it, and Enter when nothing else takes Enter; Enter runs the
+/// line, Esc closes it, Up and Down go through the lines run before, and
+/// Tab fills in the command the window's message names. While it is open,
+/// the keys are the bar's, so typing `plan` presses no P or L.
+const Bar = struct {
+    open: bool = false,
+    buffer: [max_len]u8 = undefined,
+    len: usize = 0,
+    cursor: usize = 0,
+    /// Lines run from the bar this run, oldest first, owned.
+    history: std.ArrayList([]u8) = .empty,
+    /// The line of `history` shown, while Up and Down go through it.
+    browsing: ?usize = null,
+    /// What was typed before Up, given back by Down past the newest line.
+    draft: [max_len]u8 = undefined,
+    draft_len: usize = 0,
+
+    const max_len = 240;
+    const history_max = 100;
+
+    fn text(bar: *const Bar) []const u8 {
+        return bar.buffer[0..bar.len];
+    }
+
+    fn set(bar: *Bar, given: []const u8) void {
+        const n = @min(given.len, max_len);
+        @memcpy(bar.buffer[0..n], given[0..n]);
+        bar.len = n;
+        bar.cursor = n;
+    }
+
+    fn insert(bar: *Bar, byte: u8) void {
+        if (bar.len >= max_len) return;
+        std.mem.copyBackwards(u8, bar.buffer[bar.cursor + 1 .. bar.len + 1], bar.buffer[bar.cursor..bar.len]);
+        bar.buffer[bar.cursor] = byte;
+        bar.len += 1;
+        bar.cursor += 1;
+        bar.browsing = null;
+    }
+
+    /// Takes out the bytes from `from` up to `to`, and leaves the cursor
+    /// where they were.
+    fn erase(bar: *Bar, from: usize, to: usize) void {
+        if (to <= from) return;
+        std.mem.copyForwards(u8, bar.buffer[from .. bar.len - (to - from)], bar.buffer[to..bar.len]);
+        bar.len -= to - from;
+        bar.cursor = from;
+        bar.browsing = null;
+    }
+
+    /// Where the word before the cursor starts.
+    fn wordStart(bar: *const Bar) usize {
+        var k = bar.cursor;
+        while (k > 0 and bar.buffer[k - 1] == ' ') k -= 1;
+        while (k > 0 and bar.buffer[k - 1] != ' ') k -= 1;
+        return k;
+    }
+
+    /// Up (`back`) shows the line run before the one shown; Down the one
+    /// after, and past the newest what was being typed.
+    fn browse(bar: *Bar, back: bool) void {
+        const lines = bar.history.items;
+        if (lines.len == 0) return;
+        if (back) {
+            const k = if (bar.browsing) |k| k -| 1 else blk: {
+                @memcpy(bar.draft[0..bar.len], bar.buffer[0..bar.len]);
+                bar.draft_len = bar.len;
+                break :blk lines.len - 1;
+            };
+            bar.set(lines[k]);
+            bar.browsing = k;
+            return;
+        }
+        const k = bar.browsing orelse return;
+        if (k + 1 < lines.len) {
+            bar.set(lines[k + 1]);
+            bar.browsing = k + 1;
+        } else {
+            bar.set(bar.draft[0..bar.draft_len]);
+            bar.browsing = null;
+        }
+    }
+
+    fn close(bar: *Bar) void {
+        bar.open = false;
+        bar.len = 0;
+        bar.cursor = 0;
+        bar.browsing = null;
+    }
+};
+
+/// The command the window's message names, for Tab: an example it gives
+/// (`such as 'goal rip 5'`), else the command it says to type, else the
+/// first it names with a blank to fill, up to the blank (`'plan <item>
+/// <rate>'` gives `plan `), else `help`. A whole command the message only
+/// mentions, like `'commit'` or `'drop'`, is never offered: Tab then
+/// Enter would run it.
+fn suggestion(message: []const u8) []const u8 {
+    var typed: ?[]const u8 = null;
+    var blank: ?[]const u8 = null;
+    var before: []const u8 = "";
+    var it = std.mem.splitScalar(u8, message, '\'');
+    var k: usize = 0;
+    while (it.next()) |part| : (k += 1) {
+        // Even parts are between quotes; odd parts quoted, when a quote
+        // closes them.
+        if (k % 2 == 0) {
+            before = part;
+            continue;
+        }
+        if (it.peek() == null) break;
+        if (part.len == 0 or part.len > Bar.max_len or std.mem.indexOfAny(u8, part, "\n\r") != null) continue;
+        const filled = if (std.mem.indexOfScalar(u8, part, '<')) |angle| part[0..angle] else part;
+        if (filled.len == 0) continue;
+        if (std.mem.endsWith(u8, before, "such as ") and filled.len == part.len) return part;
+        if (typed == null and std.mem.endsWith(u8, before, "type ")) typed = filled;
+        if (blank == null and filled.len < part.len) blank = filled;
+    }
+    return typed orelse blank orelse "help";
+}
 
 /// How often a session looks at the state log and design file.
 const poll_seconds = 0.5;
+
+/// A key pressed once that acts only when pressed again: the question
+/// shows over the scene until then, and any other key, a click, or the
+/// time running out leaves everything as it was.
+const Armed = struct {
+    key: c.sapp_keycode,
+    command: view.Command,
+    /// Both texts in `gpa`, freed when the key is pressed again or not.
+    prompt: []const u8,
+    kept: []const u8,
+    seconds_left: f64 = armed_seconds,
+
+    fn deinit(a: Armed) void {
+        app.gpa.free(a.prompt);
+        app.gpa.free(a.kept);
+    }
+};
+
+/// How long a key waits to be pressed again.
+const armed_seconds = 6.0;
+
+/// Lets an armed key go without acting: its `kept` line shows in the HUD.
+fn disarm() void {
+    const a = app.armed orelse return;
+    app.armed = null;
+    app.s.view.message = app.s.view.keep(a.kept) catch ""; // a line short of memory is a line not shown
+    a.deinit();
+}
 
 var app: App = undefined;
 var stdout_buffer: [64 * 1024]u8 = undefined;
@@ -221,7 +414,9 @@ pub fn main(init: std.process.Init) !u8 {
         .width = @intCast(size[0]),
         .height = @intCast(size[1]),
         .sample_count = 4,
-        .high_dpi = false,
+        // The framebuffer at the screen's own pixels; `uiScale` grows the
+        // overlay to match, so text reads at its size on any screen.
+        .high_dpi = true,
         .window_title = "fac-view",
         .logger = .{ .func = c.slog_func },
     });
@@ -232,6 +427,8 @@ pub fn main(init: std.process.Init) !u8 {
     app.typed_mutex.unlock(init.io);
     for (app.input.items) |text| app.gpa.free(text);
     app.input.deinit(app.gpa);
+    for (app.bar.history.items) |text| app.gpa.free(text);
+    app.bar.history.deinit(app.gpa);
     app.stdout.interface.flush() catch {}; // stdout closed: the answers had nowhere to go
     app.stderr.interface.flush() catch {}; // the last resort
     return app.exit_code;
@@ -401,6 +598,15 @@ fn frame() !void {
     const dt = if (scripted) view.frame_dt else std.math.clamp(c.sapp_frame_duration(), 0, 0.1);
     v.stepFrame(dt);
     app.since_poll += dt;
+    if (app.armed) |*a| {
+        a.seconds_left -= dt;
+        if (a.seconds_left <= 0) disarm();
+    }
+    // A new answer shows bright for a few seconds, then dims.
+    if (app.s.said != app.note_seen) {
+        app.note_seen = app.s.said;
+        app.note_seconds = note_bright_seconds;
+    } else app.note_seconds = @max(0, app.note_seconds - dt);
     if (scripted) {
         if (app.since_poll >= poll_seconds) {
             app.since_poll = 0;
@@ -432,6 +638,11 @@ fn frame() !void {
         if (app.pending_shot) |path| {
             app.pending_shot = null;
             try shoot(arena, path);
+            // Where it went, in the window too: a person's shot, not a script's.
+            if (app.runner == null) {
+                const full = std.Io.Dir.cwd().realPathFileAlloc(app.io, path, arena) catch path;
+                sayHere("Shot", std.fmt.allocPrint(arena, "saved the window: {s}", .{full}) catch path, true);
+            }
         }
     }
     if (step == .quit) c.sapp_request_quit();
@@ -526,8 +737,19 @@ fn draw(arena: std.mem.Allocator) void {
 
 // Text. sokol_debugtext works in character cells of 8 pixels, scaled by
 // its canvas: the default context draws at 8 pixels, `app.big_text` at
-// `title_scale` times that, for names.
+// `title_scale` times that, for names. Both, and everything else on the
+// overlay, are laid out in points: `uiScale` pixels each.
 const title_scale = 1.5;
+
+/// Pixels to a point of the overlay: the screen's scale (2 on a Retina or
+/// 200% display), times a half step more for each half again a 1280 x 720
+/// window is in both ways, so the 8-point font grows with the window: 1
+/// at 1280 x 720, 1.5 at 1920 x 1080, 2 at 2560 x 1440.
+fn uiScale(width: f32, height: f32) f32 {
+    const dpi = @max(1, c.sapp_dpi_scale());
+    const fit = @min(width / dpi / 1280, height / dpi / 720);
+    return dpi * @max(1, @floor(fit * 2) / 2);
+}
 
 /// The font: the CPC's, with the few signs fac-view writes that it lacks
 /// put where Latin-1 has them, so `printText` can map them.
@@ -599,9 +821,15 @@ fn pixelRect(x: f64, y: f64, w: f64, h: f64, rgb: [3]f32, alpha: f32, filled: bo
 /// chips along the bottom and the camera under them, as the mockup has.
 /// Labels sit beside what they name.
 fn drawText(v: *view.View, arena: std.mem.Allocator) void {
-    const w: f32 = @floatFromInt(v.width);
-    const h: f32 = @floatFromInt(v.height);
-    const lines = app.s.hud(arena) catch &.{};
+    // The window in points; labels project in pixels, then scale down.
+    const pixels_w: f32 = @floatFromInt(v.width);
+    const pixels_h: f32 = @floatFromInt(v.height);
+    const ui = uiScale(pixels_w, pixels_h);
+    const w = pixels_w / ui;
+    const h = pixels_h / ui;
+    var lines = app.s.hud(arena) catch &.{};
+    // The latest answer is the note's, at the bottom, not the HUD's last line.
+    if (lines.len > 0 and lines[lines.len - 1].ptr == v.message.ptr) lines = lines[0 .. lines.len - 1];
     const laid = if (v.scene == .floor) v.laidFloor() else null;
 
     c.sgl_defaults();
@@ -619,7 +847,15 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     var hud_lines: std.ArrayList([]const u8) = .empty;
     for (lines) |l| {
         if (stats.len > 0 and std.mem.startsWith(u8, l, stats)) continue;
-        hud_lines.append(arena, l) catch {}; // a line short of memory is a line not shown
+        // What to type is typed in the window's bar; an answer of many
+        // lines, like help's, is as many lines.
+        // A line wider than the window goes on under itself, indented.
+        const room: usize = @intFromFloat(@max(24, (w - 24) / 8));
+        const indent = std.mem.indexOfNone(u8, l, " ") orelse 0;
+        for (wrap(arena, barWords(arena, l), room - indent - 2), 0..) |part, i| {
+            const shown = if (i == 0) part else std.fmt.allocPrint(arena, "{s}  {s}", .{ l[0..indent], part }) catch part;
+            hud_lines.append(arena, shown) catch {}; // a line short of memory is a line not shown
+        }
     }
 
     // A faint panel behind the HUD, so it reads over the map.
@@ -636,7 +872,7 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
             textAt(arena, l, pad, pad, 1, palette.accent);
             continue;
         }
-        const keys = std.mem.indexOf(u8, l, "drag ") != null or std.mem.startsWith(u8, l, "Click a block");
+        const keys = std.mem.indexOf(u8, l, "drag ") != null or std.mem.startsWith(u8, l, "Keys:");
         textAt(arena, l, pad, pad + title_h + @as(f64, @floatFromInt(k - 1)) * line_h, 1, if (keys) palette.muted else palette.body);
     }
 
@@ -645,14 +881,306 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     // Labels: a block's on its top, a port's beside it.
     const labels = v.labels(arena) catch &.{};
     for (labels) |label| {
-        const p = v.camera.project(label.at, w, h) orelse continue;
+        const at = v.camera.project(label.at, pixels_w, pixels_h) orelse continue;
+        const p: [2]f64 = .{ at[0] / ui, at[1] / ui };
         if (p[0] < 0 or p[1] < 0 or p[0] > w or p[1] > h) continue;
         drawLabel(arena, v.scene, label, p, w);
     }
 
-    c.sgl_draw();
-    c.sdtx_context_draw(c.sdtx_default_context());
-    c.sdtx_context_draw(app.big_text);
+    if (app.armed) |a| {
+        drawAsk(arena, a, w, h);
+    } else if (app.hovering and app.button == null and !app.bar.open) {
+        // The hint picks at the mouse's pixels, and draws in points.
+        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], app.shift) catch null) |hint| drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, w, h);
+    }
+
+    drawBar(arena, w, h);
+    drawNote(arena, v, w, h);
+    if (app.keys_open) drawKeys(arena, w, h);
+
+    // Layer 1, the bar, the note, and the keys, over everything else.
+    c.sgl_draw_layer(0);
+    c.sdtx_context_draw_layer(c.sdtx_default_context(), 0);
+    c.sdtx_context_draw_layer(app.big_text, 0);
+    c.sgl_draw_layer(1);
+    c.sdtx_context_draw_layer(c.sdtx_default_context(), 1);
+    c.sdtx_context_draw_layer(app.big_text, 1);
+}
+
+/// `text` as the window says it: what a message says to type is typed in
+/// the bar, which `/` opens.
+fn barWords(arena: std.mem.Allocator, text: []const u8) []const u8 {
+    return std.mem.replaceOwned(u8, arena, text, "type '", "press / and type '") catch text;
+}
+
+/// Along the bottom: the bar while it is open, else a quiet note that `?`
+/// lists the keys and `/` opens the bar. Drawn in layer 1, over the labels
+/// and the HUD.
+fn drawBar(arena: std.mem.Allocator, w: f32, h: f32) void {
+    const bar = &app.bar;
+    onLayer(1);
+    defer onLayer(0);
+    const margin = 12.0;
+    const bar_h = 32.0;
+    const x0 = margin;
+    const y0 = @as(f64, h) - margin - bar_h;
+    const width = @as(f64, w) - margin * 2;
+    const big = title_scale * 8;
+    const text_y = y0 + (bar_h - big) / 2;
+
+    if (!bar.open) {
+        // A quiet reminder of the two keys that open the rest.
+        const note = "? every key   / a command";
+        const x = @as(f64, w) - margin - textWidth(note, 1);
+        textAt(arena, note, x, @as(f64, h) - 22, 1, palette.muted);
+        textAt(arena, "?", x, @as(f64, h) - 22, 1, palette.accent);
+        textAt(arena, "/", x + textWidth("? every key   ", 1), @as(f64, h) - 22, 1, palette.accent);
+        return;
+    }
+
+    pixelRect(x0, y0, width, bar_h, palette.background, 0.96, true);
+    pixelRect(x0, y0, width, bar_h, palette.accent_edge, 1, false);
+
+    const keys = "Enter runs  Esc closes  Up/Down earlier  Tab fills";
+    const keys_w = textWidth(keys, 1);
+    const show_keys = width > keys_w + 320;
+    if (show_keys) textAt(arena, keys, x0 + width - keys_w - 12, y0 + (bar_h - 8) / 2, 1, palette.muted);
+
+    c.sdtx_set_context(app.big_text);
+    defer c.sdtx_set_context(c.sdtx_default_context());
+    textAt(arena, "/", x0 + 10, text_y, title_scale, palette.accent);
+    const start_x = x0 + 10 + big * 2;
+    const room_px = width - (start_x - x0) - 12 - (if (show_keys) keys_w + 24 else 0);
+    const room: usize = @intFromFloat(@max(4, room_px / big));
+    // The part around the cursor, when the line is longer than the bar.
+    const first = if (bar.cursor >= room) bar.cursor + 1 - room else 0;
+    const shown = bar.text()[first..@min(bar.len, first + room)];
+    textAt(arena, shown, start_x, text_y, title_scale, palette.text);
+    // What Tab fills, after what is typed, dim.
+    const fill = suggestion(app.s.view.message);
+    if (bar.len < fill.len and std.mem.startsWith(u8, fill, bar.text()) and first == 0) {
+        const rest = fill[bar.len..@max(bar.len, @min(fill.len, room))];
+        textAt(arena, rest, start_x + big * @as(f64, @floatFromInt(shown.len)), text_y, title_scale, palette.ghost);
+        if (bar.len == 0 and fill.len + 6 < room) textAt(arena, "  Tab", start_x + big * @as(f64, @floatFromInt(fill.len)), text_y, title_scale, palette.muted);
+    }
+    // The cursor, a bar that blinks.
+    if (c.sapp_frame_count() / 30 % 2 == 0 or app.runner != null) {
+        const cx = start_x + big * @as(f64, @floatFromInt(bar.cursor - first));
+        pixelRect(cx, text_y - 2, 2, big + 4, palette.accent, 1, true);
+    }
+}
+
+/// Draws what comes after in layer `n`: 1 is over the labels and the HUD.
+fn onLayer(n: i32) void {
+    c.sgl_layer(n);
+    c.sdtx_set_context(app.big_text);
+    c.sdtx_layer(n);
+    c.sdtx_set_context(c.sdtx_default_context());
+    c.sdtx_layer(n);
+}
+
+/// `text`'s lines, each cut at spaces to at most `room` letters; a word
+/// longer than that is cut where it must be.
+fn wrap(arena: std.mem.Allocator, text: []const u8, room: usize) []const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    const width = @max(room, 8);
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |whole| {
+        var rest = std.mem.trimEnd(u8, whole, " ");
+        if (rest.len == 0) out.append(arena, "") catch return out.items;
+        while (rest.len > 0) {
+            if (rest.len <= width) {
+                out.append(arena, rest) catch return out.items;
+                break;
+            }
+            const cut = if (std.mem.lastIndexOfScalar(u8, rest[0 .. width + 1], ' ')) |at| (if (at > width / 3) at else width) else width;
+            out.append(arena, std.mem.trimEnd(u8, rest[0..cut], " ")) catch return out.items;
+            rest = std.mem.trimStart(u8, rest[cut..], " ");
+        }
+    }
+    return out.items;
+}
+
+/// The note, bottom left, over the floor's chips and the bar: the
+/// session's latest answer, after what it answers (a key, a click, the
+/// bar's line). New, it shows whole and bright for a few seconds, edged
+/// green when it went through, red when it did not, and in the accent
+/// when the plan does not fit; then it dims to its first line.
+fn drawNote(arena: std.mem.Allocator, v: *view.View, w: f32, h: f32) void {
+    const message = v.message;
+    if (message.len == 0) return;
+    onLayer(1);
+    defer onLayer(0);
+    const bright = app.note_seconds > 0;
+    const tone = if (!app.s.said_ok) palette.fail else if (std.mem.indexOf(u8, message, "does not fit") != null) palette.accent else palette.ok;
+    const label = if (app.note_label_at) |at| (if (app.s.said == at + 1) app.note_label[0..app.note_label_len] else "") else "";
+
+    const margin: f64 = 12.0;
+    const pad: f64 = 8.0;
+    const line_h: f64 = 12.0;
+    var bottom: f64 = @as(f64, h) - margin - 20;
+    // Over the floor's chips, and over the bar while it is open.
+    if (v.scene == .floor and v.laidFloor() != null) bottom = @as(f64, h) - 22 - 30 - 8;
+    if (app.bar.open) bottom = @min(bottom, @as(f64, h) - margin - 32 - 8);
+    const max_w = @min(@as(f64, w) - margin * 2, 760);
+    const label_w = if (label.len > 0) @min(textWidth(label, 1), 200) + 12 else 0;
+    const room: usize = @intFromFloat(@max(16, (max_w - pad * 2 - 4 - label_w) / 8));
+    var lines = wrap(arena, barWords(arena, message), room);
+    // Bright, as many lines as there is room for; dim, or under the
+    // keys' list, the first.
+    const fit: usize = @intFromFloat(@max(1, @min(14, (bottom - @as(f64, h) * 0.3) / line_h)));
+    const most: usize = if (bright and !app.keys_open) fit else 1;
+    var more: []const u8 = "";
+    if (lines.len > most) {
+        if (most > 1) {
+            more = std.fmt.allocPrint(arena, "... {d} more lines in the terminal", .{lines.len - most + 1}) catch "";
+            lines = lines[0 .. most - 1];
+        } else lines = lines[0..1];
+    }
+    var widest: f64 = textWidth(more, 1);
+    for (lines) |l| widest = @max(widest, textWidth(l, 1));
+    const n_lines = lines.len + @intFromBool(more.len > 0);
+    const box_w = 4 + pad * 2 + label_w + widest;
+    const box_h = pad * 2 + 8 + @as(f64, @floatFromInt(n_lines - 1)) * line_h;
+    const x0 = margin;
+    const y0 = bottom - box_h;
+    pixelRect(x0, y0, box_w, box_h, palette.background, if (bright) 0.95 else 0.7, true);
+    pixelRect(x0, y0, 3, box_h, tone, if (bright) 1 else 0.5, true);
+    if (bright) pixelRect(x0, y0, box_w, box_h, palette.chip_edge, 1, false);
+    const tx = x0 + 4 + pad;
+    if (label.len > 0) {
+        const shown = label[0..@min(label.len, 25)];
+        textAt(arena, shown, tx, y0 + pad, 1, if (bright) palette.accent else palette.muted);
+    }
+    for (lines, 0..) |l, k| textAt(arena, l, tx + label_w, y0 + pad + @as(f64, @floatFromInt(k)) * line_h, 1, if (bright) palette.text else palette.muted);
+    if (more.len > 0) textAt(arena, more, tx + label_w, y0 + pad + @as(f64, @floatFromInt(lines.len)) * line_h, 1, palette.muted);
+}
+
+/// The `?` list: every key of the window, grouped, over the scene. A key
+/// that acts now is in the accent with what it does; one that does
+/// nothing now is dim, with why under it (or under its group's title).
+fn drawKeys(arena: std.mem.Allocator, w: f32, h: f32) void {
+    const groups = app.s.keyGroups(arena) catch return;
+    onLayer(1);
+    defer onLayer(0);
+    const pad: f64 = 16.0;
+    const line_h: f64 = 12.0;
+    const title_gap: f64 = 18.0;
+    const group_gap: f64 = 12.0;
+    const key_w: f64 = 13 * 8.0;
+    const panel_w = @min(@as(f64, w) - 48, 1040);
+    const columns: usize = if (panel_w >= 760) 2 else 1;
+    const col_w = (panel_w - pad * @as(f64, @floatFromInt(columns + 1))) / @as(f64, @floatFromInt(columns));
+    const room: usize = @intFromFloat(@max(16, (col_w - key_w) / 8));
+    const why_room: usize = @intFromFloat(@max(16, col_w / 8 - 2));
+
+    // Each group's lines, to lay the groups out in columns by height.
+    const Line = struct { key: []const u8 = "", text: []const u8, rgb: [3]f32, key_rgb: [3]f32 = palette.accent, title: bool = false, under_key: bool = true };
+    var laid: std.ArrayList([]const Line) = .empty;
+    var heights: std.ArrayList(f64) = .empty;
+    var total: f64 = 0;
+    for (groups) |g| {
+        var rows: std.ArrayList(Line) = .empty;
+        rows.append(arena, .{ .text = g.title, .rgb = if (g.why == null) palette.text else palette.muted, .title = true }) catch return;
+        if (g.why) |why| for (wrap(arena, barWords(arena, why), why_room)) |l| rows.append(arena, .{ .text = l, .rgb = palette.why, .under_key = false }) catch return;
+        for (g.keys) |k| {
+            const acts = g.why == null and k.why == null;
+            for (wrap(arena, k.does, room), 0..) |l, i| rows.append(arena, .{
+                .key = if (i == 0) k.key else "",
+                .text = l,
+                .rgb = if (acts) palette.body else palette.muted,
+                .key_rgb = if (acts) palette.accent else palette.muted,
+            }) catch return;
+            if (g.why == null) if (k.why) |why| for (wrap(arena, barWords(arena, why), room)) |l| rows.append(arena, .{ .text = l, .rgb = palette.why }) catch return;
+        }
+        var height: f64 = title_gap + group_gap;
+        height += @as(f64, @floatFromInt(rows.items.len - 1)) * line_h;
+        laid.append(arena, rows.items) catch return;
+        heights.append(arena, height) catch return;
+        total += height;
+    }
+    // Groups fill the first column to about half, then the next.
+    var split: usize = groups.len;
+    var col_h: [2]f64 = .{ 0, 0 };
+    if (columns == 2) {
+        var sum: f64 = 0;
+        for (heights.items, 0..) |hh, i| {
+            if (sum > 0 and sum + hh / 2 > total / 2) {
+                split = i;
+                break;
+            }
+            sum += hh;
+        }
+        col_h = .{ sum, total - sum };
+    } else col_h = .{ total, 0 };
+
+    const header_h: f64 = 36.0;
+    const panel_h = @min(@as(f64, h) - 72, header_h + @max(col_h[0], col_h[1]) + pad);
+    const x0 = (@as(f64, w) - panel_w) / 2;
+    const y0 = @max(24, (@as(f64, h) - 60 - panel_h) / 2);
+    pixelRect(x0, y0, panel_w, panel_h, palette.background, 0.96, true);
+    pixelRect(x0, y0, panel_w, panel_h, palette.accent_edge, 1, false);
+    const scene = if (app.s.view.scene == .map) "Every key, on the map" else "Every key, on the floor";
+    textAt(arena, scene, x0 + pad, y0 + pad, 1, palette.accent);
+    const closes = "? or Esc closes; keys still work while it shows";
+    textAt(arena, closes, x0 + panel_w - pad - textWidth(closes, 1), y0 + pad, 1, palette.muted);
+
+    for (laid.items, 0..) |rows, gi| {
+        const col: usize = if (gi < split) 0 else 1;
+        var y = y0 + header_h;
+        for (laid.items[if (col == 0) 0 else split..gi], 0..) |_, j| y += heights.items[(if (col == 0) 0 else split) + j];
+        const x = x0 + pad + @as(f64, @floatFromInt(col)) * (col_w + pad);
+        for (rows, 0..) |r, k| {
+            const ry = if (k == 0) y else y + title_gap + @as(f64, @floatFromInt(k - 1)) * line_h;
+            if (ry + 8 > y0 + panel_h - 4) break;
+            if (r.title) {
+                textAt(arena, r.text, x, ry, 1, r.rgb);
+                pixelRect(x, ry + 11, @min(col_w, textWidth(r.text, 1)), 1, palette.chip_edge, 1, true);
+                continue;
+            }
+            if (r.key.len > 0) textAt(arena, r.key, x, ry, 1, r.key_rgb);
+            textAt(arena, r.text, x + (if (r.under_key) key_w else 0), ry, 1, r.rgb);
+        }
+    }
+}
+
+/// What a left click will do, on a small panel below and right of the
+/// mouse (`mouse`, in points), kept on the screen.
+fn drawHint(arena: std.mem.Allocator, hint: []const u8, mouse: [2]f32, w: f32, h: f32) void {
+    const pad = 6.0;
+    const tw = textWidth(hint, 1) + pad * 2;
+    const th = 8 + pad * 2;
+    var x: f64 = mouse[0] + 16;
+    var y: f64 = mouse[1] + 20;
+    if (x + tw > w - 4) x = @max(4, mouse[0] - 8 - tw);
+    if (y + th > h - 4) y = @max(4, mouse[1] - 12 - th);
+    pixelRect(x, y, tw, th, palette.background, 0.9, true);
+    pixelRect(x, y, tw, th, palette.chip_edge, 1, false);
+    textAt(arena, hint, x + pad, y + pad, 1, palette.text);
+}
+
+/// An armed key's question, across the middle of the window in the
+/// accent, with the seconds it still waits, until the key is pressed
+/// again or not.
+fn drawAsk(arena: std.mem.Allocator, a: Armed, w: f32, h: f32) void {
+    // Two lines: the question, then which key does it, split at its "Press".
+    const cut = std.mem.indexOf(u8, a.prompt, " Press ") orelse a.prompt.len;
+    const first = a.prompt[0..cut];
+    const second = if (cut < a.prompt.len)
+        std.fmt.allocPrint(arena, "{s} ({d:.0} s)", .{ a.prompt[cut + 1 ..], @ceil(a.seconds_left) }) catch ""
+    else
+        "";
+    const pad = 14.0;
+    const line_h = 16.0;
+    const tw = @max(textWidth(first, 1), textWidth(second, 1)) + pad * 2;
+    const th: f64 = pad * 2 + 8 + @as(f64, if (second.len > 0) line_h else 0);
+    const x = @max(4, (@as(f64, w) - tw) / 2);
+    const y = @as(f64, h) * 0.62;
+    pixelRect(x, y, tw, th, palette.background, 0.94, true);
+    pixelRect(x, y, tw, th, palette.accent_edge, 1, false);
+    pixelRect(x + 1, y + 1, tw - 2, th - 2, palette.accent_edge, 1, false);
+    textAt(arena, first, x + pad, y + pad, 1, palette.accent);
+    if (second.len > 0) textAt(arena, second, x + pad, y + pad + line_h, 1, palette.body);
 }
 
 /// One label at pixel `p`: on the floor a block's letter in the accent and
@@ -755,10 +1283,63 @@ fn handle(e: c.sapp_event) !void {
     if (app.runner != null and e.type != c.SAPP_EVENTTYPE_MOUSE_MOVE) {
         if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN or e.type == c.SAPP_EVENTTYPE_MOUSE_DOWN) app.runner = null else return;
     }
+    // The keyboard is the bar's while it is open; `/` opens it. A `/`
+    // comes as a character, so it opens on any keyboard layout.
+    if (app.bar.open) switch (e.type) {
+        c.SAPP_EVENTTYPE_KEY_DOWN => return barKey(e),
+        c.SAPP_EVENTTYPE_CHAR => return barChar(e),
+        c.SAPP_EVENTTYPE_KEY_UP => return,
+        else => {},
+    } else if (e.type == c.SAPP_EVENTTYPE_CHAR and e.char_code == '/') {
+        app.bar.open = true;
+        return;
+    } else if (e.type == c.SAPP_EVENTTYPE_CHAR and e.char_code == '?') {
+        // `?` comes as a character too, whichever key types it.
+        app.keys_open = !app.keys_open;
+        return;
+    }
+    // Esc closes the keys' list before it would quit.
+    if (app.keys_open and e.type == c.SAPP_EVENTTYPE_KEY_DOWN and e.key_code == c.SAPP_KEYCODE_ESCAPE and !e.key_repeat) {
+        app.keys_open = false;
+        return;
+    }
+    // A held Esc that closed the bar does not go on to quit.
+    if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and e.key_repeat and e.key_code == c.SAPP_KEYCODE_ESCAPE) return;
     switch (e.type) {
-        c.SAPP_EVENTTYPE_MOUSE_MOVE, c.SAPP_EVENTTYPE_MOUSE_DOWN, c.SAPP_EVENTTYPE_MOUSE_UP, c.SAPP_EVENTTYPE_MOUSE_SCROLL => app.mouse = .{ e.mouse_x, e.mouse_y },
+        c.SAPP_EVENTTYPE_MOUSE_MOVE, c.SAPP_EVENTTYPE_MOUSE_DOWN, c.SAPP_EVENTTYPE_MOUSE_UP, c.SAPP_EVENTTYPE_MOUSE_SCROLL => {
+            app.mouse = .{ e.mouse_x, e.mouse_y };
+            app.hovering = true;
+            app.shift = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0;
+        },
+        c.SAPP_EVENTTYPE_MOUSE_ENTER => app.hovering = true,
+        c.SAPP_EVENTTYPE_MOUSE_LEAVE => app.hovering = false,
+        c.SAPP_EVENTTYPE_KEY_DOWN, c.SAPP_EVENTTYPE_KEY_UP => switch (e.key_code) {
+            // Shift's own key reports itself held only on the way down.
+            c.SAPP_KEYCODE_LEFT_SHIFT, c.SAPP_KEYCODE_RIGHT_SHIFT => app.shift = e.type == c.SAPP_EVENTTYPE_KEY_DOWN,
+            else => app.shift = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0,
+        },
         else => {},
     }
+    // A key that asked to be pressed again: pressed, it acts; another key
+    // or a click leaves everything as it was. Shift alone, F12, and a held
+    // key's repeats do neither.
+    if (app.armed) |a| switch (e.type) {
+        c.SAPP_EVENTTYPE_KEY_DOWN => {
+            if (e.key_repeat or e.key_code == c.SAPP_KEYCODE_LEFT_SHIFT or e.key_code == c.SAPP_KEYCODE_RIGHT_SHIFT) return;
+            // F12 takes a shot of the question and leaves it asked.
+            if (e.key_code == c.SAPP_KEYCODE_F12) {
+                app.pending_shot = try std.fmt.bufPrint(&app.pending_shot_buffer, "fac-view-{d}.png", .{app.s.view.frames});
+                return;
+            }
+            if (e.key_code != a.key) return disarm();
+            app.armed = null;
+            defer a.deinit();
+            labelNext(keyLabel(arena, e));
+            return run(arena, a.command);
+        },
+        c.SAPP_EVENTTYPE_MOUSE_DOWN => disarm(),
+        else => {},
+    };
     const command: ?view.Command = switch (e.type) {
         c.SAPP_EVENTTYPE_MOUSE_DOWN => blk: {
             app.button = e.mouse_button;
@@ -768,10 +1349,14 @@ fn handle(e: c.sapp_event) !void {
         },
         c.SAPP_EVENTTYPE_MOUSE_MOVE => blk: {
             const button = app.button orelse break :blk null;
-            if (@abs(e.mouse_x - app.down_at[0]) + @abs(e.mouse_y - app.down_at[1]) > 4) app.moved = true;
+            // Mouse positions are in the framebuffer's pixels: on a 200%
+            // screen, twice a hand's move. The click's slack and the orbit
+            // go by the hand's; a pan by pixels keeps the ground under it.
+            const dpi = @max(1, c.sapp_dpi_scale());
+            if (@abs(e.mouse_x - app.down_at[0]) + @abs(e.mouse_y - app.down_at[1]) > 4 * dpi) app.moved = true;
             if (!app.moved) break :blk null;
             const d: [2]f64 = .{ e.mouse_dx, e.mouse_dy };
-            break :blk if (button == c.SAPP_MOUSEBUTTON_LEFT) .{ .drag = .{ .dx = d[0], .dy = d[1] } } else .{ .pan = .{ .dx = d[0], .dy = d[1] } };
+            break :blk if (button == c.SAPP_MOUSEBUTTON_LEFT) .{ .drag = .{ .dx = d[0] / dpi, .dy = d[1] / dpi } } else .{ .pan = .{ .dx = d[0], .dy = d[1] } };
         },
         c.SAPP_EVENTTYPE_MOUSE_UP => blk: {
             const was = app.button;
@@ -791,6 +1376,8 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_T => .camera_top,
             c.SAPP_KEYCODE_V => if (v.camera.goal.ortho) .camera_persp else .camera_iso,
             c.SAPP_KEYCODE_F12 => .{ .shot = try arena.print("fac-view-{d}.png", .{v.frames}) },
+            // Esc quits; with a planned factory only this session keeps, it
+            // asks first.
             c.SAPP_KEYCODE_ESCAPE => .quit,
             // The planned factories: Tab selects the next, Shift-Tab none,
             // Delete drops the selected one.
@@ -798,8 +1385,9 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_DELETE => .drop,
             // A design's decisions, as their lines.
             c.SAPP_KEYCODE_P => passSelected(),
-            c.SAPP_KEYCODE_I => .{ .in = nextSide(app.s.design.in, .west) },
-            c.SAPP_KEYCODE_O => .{ .out = nextSide(app.s.design.out, .east) },
+            // The sides turn clockwise from where they are; the HUD names the next.
+            c.SAPP_KEYCODE_I => .{ .in = (app.s.design.in orelse view.command.Side.default_in).clockwise() },
+            c.SAPP_KEYCODE_O => .{ .out = (app.s.design.out orelse view.command.Side.default_out).clockwise() },
             // R faces the input at the mouse; Shift-R turns on to the next
             // multiple of 15 degrees clockwise.
             c.SAPP_KEYCODE_R => if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .{ .turn = (app.s.design.turn / 15 + 1) * 15 % 360 } else faceMouse(),
@@ -813,9 +1401,40 @@ fn handle(e: c.sapp_event) !void {
         },
         else => null,
     };
-    const cmd = command orelse return;
-    // The camera moves at once, and a script's input runs as it did; the
-    // rest waits for the worker, in order.
+    const cmd = command orelse {
+        if (e.type != c.SAPP_EVENTTYPE_KEY_DOWN or e.key_repeat) return;
+        // Enter opens the bar when no key above takes it.
+        if (e.key_code == c.SAPP_KEYCODE_ENTER or e.key_code == c.SAPP_KEYCODE_KP_ENTER) {
+            app.bar.open = true;
+            return;
+        }
+        // Any other key answers, though it has nothing to do.
+        if (quietKey(arena, e)) |answer| sayHere(answer.label, answer.text, false);
+        return;
+    };
+    // What the command's answer answers, shown with it.
+    switch (e.type) {
+        c.SAPP_EVENTTYPE_KEY_DOWN => if (!cmd.movesCamera() and cmd != .shot) labelNext(keyLabel(arena, e)),
+        c.SAPP_EVENTTYPE_MOUSE_UP => if (cmd == .click) labelNext(if (cmd.click.place) "Shift-click" else "Click"),
+        else => {},
+    }
+    // A key that commits, drops, or quits with a plan only this session
+    // keeps asks to be pressed again first (`Session.askFirst`).
+    if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and !e.key_repeat) {
+        if (try app.s.askFirst(arena, cmd)) |ask| {
+            const prompt = try app.gpa.dupe(u8, ask.prompt);
+            errdefer app.gpa.free(prompt);
+            app.armed = .{ .key = e.key_code, .command = cmd, .prompt = prompt, .kept = try app.gpa.dupe(u8, ask.kept) };
+            return;
+        }
+    }
+    return run(arena, cmd);
+}
+
+/// Runs a command from the window's input: the camera moves at once, and
+/// a script's input runs as it did; the rest waits for the worker, in
+/// order.
+fn run(arena: std.mem.Allocator, cmd: view.Command) !void {
     if (app.runner != null or cmd.movesCamera()) return effect(try app.s.apply(arena, cmd, &app.stdout.interface));
     var text: std.Io.Writer.Allocating = .init(app.gpa);
     errdefer text.deinit();
@@ -823,6 +1442,132 @@ fn handle(e: c.sapp_event) !void {
     const owned = try text.toOwnedSlice();
     errdefer app.gpa.free(owned);
     try app.input.append(app.gpa, owned);
+}
+
+/// A key as the `?` list names it (`Session.Key.key`): "S", "Shift-S",
+/// "1-9", "[ ]", "Del"; "" for a key it has no name for.
+fn keyLabel(arena: std.mem.Allocator, e: c.sapp_event) []const u8 {
+    const k = e.key_code;
+    const shift = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0;
+    const name: []const u8 = if (k >= c.SAPP_KEYCODE_A and k <= c.SAPP_KEYCODE_Z)
+        arena.dupe(u8, &.{@intCast(k)}) catch return ""
+    else if (k >= c.SAPP_KEYCODE_1 and k <= c.SAPP_KEYCODE_9)
+        "1-9"
+    else if (k >= c.SAPP_KEYCODE_F1 and k <= c.SAPP_KEYCODE_F12)
+        std.fmt.allocPrint(arena, "F{d}", .{k - c.SAPP_KEYCODE_F1 + 1}) catch return ""
+    else switch (k) {
+        c.SAPP_KEYCODE_0 => "0",
+        c.SAPP_KEYCODE_LEFT_BRACKET, c.SAPP_KEYCODE_RIGHT_BRACKET => "[ ]",
+        c.SAPP_KEYCODE_TAB => "Tab",
+        c.SAPP_KEYCODE_DELETE => "Del",
+        c.SAPP_KEYCODE_ESCAPE => "Esc",
+        c.SAPP_KEYCODE_SPACE => "Space",
+        c.SAPP_KEYCODE_BACKSPACE => "Backspace",
+        c.SAPP_KEYCODE_INSERT => "Insert",
+        c.SAPP_KEYCODE_HOME => "Home",
+        c.SAPP_KEYCODE_END => "End",
+        c.SAPP_KEYCODE_PAGE_UP => "Page Up",
+        c.SAPP_KEYCODE_PAGE_DOWN => "Page Down",
+        c.SAPP_KEYCODE_UP => "Up",
+        c.SAPP_KEYCODE_DOWN => "Down",
+        c.SAPP_KEYCODE_LEFT => "Left",
+        c.SAPP_KEYCODE_RIGHT => "Right",
+        else => return "",
+    };
+    // Shift changes what a letter, Tab, or F12 does; the rest are the same.
+    const shifted = shift and ((k >= c.SAPP_KEYCODE_A and k <= c.SAPP_KEYCODE_Z) or k == c.SAPP_KEYCODE_TAB);
+    return if (shifted) std.fmt.allocPrint(arena, "Shift-{s}", .{name}) catch name else name;
+}
+
+/// The answer to a key that sent no command: why the `?` list says it
+/// does nothing now, else what it needs, else that it does nothing here.
+/// Null for keys that only change others (Shift, Ctrl) or type signs.
+fn quietKey(arena: std.mem.Allocator, e: c.sapp_event) ?struct { label: []const u8, text: []const u8 } {
+    // A shortcut with Ctrl, Alt, or Super is the system's.
+    if (e.modifiers & (c.SAPP_MODIFIER_CTRL | c.SAPP_MODIFIER_ALT | c.SAPP_MODIFIER_SUPER) != 0) return null;
+    const label = keyLabel(arena, e);
+    if (label.len == 0) return null;
+    if (app.s.keyWhy(arena, label) catch null) |why| return .{ .label = label, .text = why };
+    const text: []const u8 = switch (e.key_code) {
+        // R and L act on the map at the mouse.
+        c.SAPP_KEYCODE_R, c.SAPP_KEYCODE_L => "point the mouse at the ground on the map first",
+        c.SAPP_KEYCODE_P => "click an input or an output on the floor first",
+        else => "does nothing here: ? lists every key",
+    };
+    return .{ .label = label, .text = text };
+}
+
+/// A key while the bar is open: editing, history, Tab, and Enter or Esc.
+fn barKey(e: c.sapp_event) !void {
+    const bar = &app.bar;
+    const word = e.modifiers & (c.SAPP_MODIFIER_CTRL | c.SAPP_MODIFIER_ALT | c.SAPP_MODIFIER_SUPER) != 0;
+    const ctrl = e.modifiers & c.SAPP_MODIFIER_CTRL != 0;
+    switch (e.key_code) {
+        c.SAPP_KEYCODE_ESCAPE => bar.close(),
+        c.SAPP_KEYCODE_ENTER, c.SAPP_KEYCODE_KP_ENTER => if (!e.key_repeat) try runBar(),
+        c.SAPP_KEYCODE_BACKSPACE => if (word) bar.erase(bar.wordStart(), bar.cursor) else if (bar.cursor > 0) bar.erase(bar.cursor - 1, bar.cursor),
+        c.SAPP_KEYCODE_DELETE => if (bar.cursor < bar.len) bar.erase(bar.cursor, bar.cursor + 1),
+        c.SAPP_KEYCODE_LEFT => bar.cursor = if (word) bar.wordStart() else bar.cursor -| 1,
+        c.SAPP_KEYCODE_RIGHT => bar.cursor = @min(bar.len, bar.cursor + 1),
+        c.SAPP_KEYCODE_HOME => bar.cursor = 0,
+        c.SAPP_KEYCODE_END => bar.cursor = bar.len,
+        c.SAPP_KEYCODE_UP => bar.browse(true),
+        c.SAPP_KEYCODE_DOWN => bar.browse(false),
+        c.SAPP_KEYCODE_TAB => {
+            const fill = suggestion(app.s.view.message);
+            if (std.mem.startsWith(u8, fill, bar.text())) {
+                bar.set(fill);
+                bar.browsing = null;
+            }
+        },
+        // As a terminal's line: Ctrl-A start, Ctrl-E end, Ctrl-U clear
+        // back to the start, Ctrl-W the word before.
+        c.SAPP_KEYCODE_A => if (ctrl) {
+            bar.cursor = 0;
+        },
+        c.SAPP_KEYCODE_E => if (ctrl) {
+            bar.cursor = bar.len;
+        },
+        c.SAPP_KEYCODE_U => if (ctrl) bar.erase(0, bar.cursor),
+        c.SAPP_KEYCODE_W => if (ctrl) bar.erase(bar.wordStart(), bar.cursor),
+        else => {},
+    }
+}
+
+/// A character typed into the bar. The font draws ASCII, as fac's names
+/// and numbers are.
+fn barChar(e: c.sapp_event) void {
+    if (e.modifiers & (c.SAPP_MODIFIER_CTRL | c.SAPP_MODIFIER_SUPER) != 0) return;
+    if (e.char_code < 0x20 or e.char_code > 0x7E) return;
+    app.bar.insert(@intCast(e.char_code));
+}
+
+/// Runs the bar's line as a line typed in the terminal: in its turn after
+/// the lines typed before it, answered in the terminal and the window.
+fn runBar() !void {
+    const bar = &app.bar;
+    defer bar.close();
+    const typed = std.mem.trim(u8, bar.text(), " \t");
+    if (typed.len == 0) return;
+    const lines = &bar.history;
+    if (lines.items.len == 0 or !std.mem.eql(u8, lines.items[lines.items.len - 1], typed)) {
+        if (lines.items.len >= Bar.history_max) app.gpa.free(lines.orderedRemove(0));
+        const kept = try app.gpa.dupe(u8, typed);
+        errdefer app.gpa.free(kept);
+        try lines.append(app.gpa, kept);
+    }
+    // Its answer shows as the note, after the line.
+    var label: [Bar.max_len + 2]u8 = undefined;
+    label[0..2].* = "/ ".*;
+    @memcpy(label[2..][0..typed.len], typed);
+    labelNext(label[0 .. typed.len + 2]);
+    const copy = try app.gpa.dupe(u8, typed);
+    app.typed_mutex.lockUncancelable(app.io);
+    defer app.typed_mutex.unlock(app.io);
+    app.typed.append(app.gpa, copy) catch |err| {
+        app.gpa.free(copy);
+        return err;
+    };
 }
 
 /// `turn toward` the map point under the mouse, on the map.
@@ -853,8 +1598,50 @@ fn passSelected() ?view.Command {
     };
 }
 
-/// The side after `side` going clockwise, or `first` with none set.
-fn nextSide(side: ?view.command.Side, first: view.command.Side) view.command.Side {
-    const now = side orelse return first;
-    return @fromBackingInt(@intCast(@backingInt(now) +% 1));
+test "suggestion: an example, else the command to type, else a blank's start, else help" {
+    try std.testing.expectEqualStrings("goal rip 5", suggestion("no goal yet: type 'goal <item> <rate>', such as 'goal rip 5'"));
+    try std.testing.expectEqualStrings("scene floor rip 5", suggestion("scene floor needs goals, such as 'scene floor rip 5'"));
+    try std.testing.expectEqualStrings("origin ", suggestion("no origin yet: click the map or type 'origin <x> / <y>'. Its decisions go to it: 'commit' logs it, 'drop' takes it out"));
+    try std.testing.expectEqualStrings("plan ", suggestion("no planned factory selected: 'plan <item> <rate>' starts one, 'select <n>' picks one"));
+    // A whole command only mentioned is not offered, nor a quote left open.
+    try std.testing.expectEqualStrings("help", suggestion("'commit' logs it, 'drop' takes it out"));
+    try std.testing.expectEqualStrings("help", suggestion("type 'origin"));
+    try std.testing.expectEqualStrings("help", suggestion(""));
+}
+
+test "bar: typing, erasing a word, and going through earlier lines" {
+    var bar: Bar = .{};
+    defer bar.history.deinit(std.testing.allocator);
+    for ("plan rip 5") |byte| bar.insert(byte);
+    try std.testing.expectEqualStrings("plan rip 5", bar.text());
+    bar.erase(bar.wordStart(), bar.cursor);
+    try std.testing.expectEqualStrings("plan rip ", bar.text());
+    bar.cursor = 0;
+    bar.insert('x');
+    try std.testing.expectEqualStrings("xplan rip ", bar.text());
+    bar.erase(0, 1);
+
+    var first = "scene floor".*;
+    var second = "show".*;
+    try bar.history.append(std.testing.allocator, &first);
+    try bar.history.append(std.testing.allocator, &second);
+    bar.browse(true);
+    try std.testing.expectEqualStrings("show", bar.text());
+    bar.browse(true);
+    bar.browse(true);
+    try std.testing.expectEqualStrings("scene floor", bar.text());
+    bar.browse(false);
+    bar.browse(false);
+    // Past the newest, what was being typed comes back.
+    try std.testing.expectEqualStrings("plan rip ", bar.text());
+}
+
+test "wrap: lines cut at spaces to the room, a long word where it must be, a blank line kept" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const lines = wrap(a, "one two three four\n\nabcdefghijklmnop", 9);
+    const want = [_][]const u8{ "one two", "three", "four", "", "abcdefghi", "jklmnop" };
+    try std.testing.expectEqual(want.len, lines.len);
+    for (want, lines) |w, got| try std.testing.expectEqualStrings(w, got);
 }

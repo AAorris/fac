@@ -1,0 +1,36 @@
+$ fac help state
+exit: 0
+--- stdout
+Commands:
+  state tier <0-9>                Log the highest milestone tier you have unlocked
+  state power <MW>                Log your power budget
+  state belt <Mk>                 Log the fastest conveyor belt you have unlocked
+  state pipe <Mk>                 Log the fastest pipeline you have unlocked
+  state origin "<x> / <y>"        Log where you build, as the map shows it: a new place starts a new factory
+  state radius <meters>           Log how far from the origin nodes are in reach
+  state claim <node id>           Log a map node you use, by its id in 'fac nodes'
+  state unlock <name or key>      Log an alternate recipe you have unlocked
+  state commit <item> <rate>      Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept
+  state built [<item> <rate>]     Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere
+  state free <item> <rate>        Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first
+  state undo                      Log an undo of the latest event still in effect
+  state show                      Replay the log and show your state, built and committed parts by factory
+  state log                       List the log's events, numbered, with their undos
+
+Flags:
+  --json                          Print JSON instead of text
+  --toward "<x> / <y>"|best       run the factory's transport line from your origin toward this map position: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs. state commit and state built keep it with the factory, and its later plans use it; plan and layout floor log nothing
+  --state <path>                  the log to use (default fac.state)
+  --at <n>                        replay only the first n events
+  --part <id>                     log only this part of the plan, with all it needs, by its id in 'fac plan'; repeat for more
+  --in <north|east|south|west>    the side where what the floor needs comes in (default west)
+  --out <north|east|south|west>   the side where what the floor makes leaves (default east)
+  --export <item>                 let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more
+  --byproduct <item>=<recycle|export|store|sink, joined by +>
+                                  where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more
+  --pass <raw item>               run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more
+  --import <item>                 take this item in, made elsewhere, rather than make it here: what the plan uses of it comes in on the input side, and 'fac world' shows it short until another factory makes it; repeat for more
+  --design <file>                 commit what this design file says, in place of goals and flags (see 'design')
+
+'fac help' lists every command.
+--- stderr

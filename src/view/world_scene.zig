@@ -23,6 +23,38 @@ pub const Factory = struct {
     /// Its box on the map, its floor, and its line; null when it has no
     /// place, or fac laid no floor out for it.
     ghost: ?ghost.Ghost,
+    /// What it takes in that the world is short of, by name: `Iron Plate,
+    /// Screws`; empty when none.
+    short: []const u8 = "",
+    /// What it makes or leaves that nothing takes: `Water`; empty when none.
+    over: []const u8 = "",
+};
+
+/// Across the world, as `fac world` balances it (`balance`).
+pub const Balance = struct {
+    power: Power = .{},
+    /// Every item a factory makes, leaves, or takes in, in key order.
+    items: []const Item = &.{},
+
+    pub const Power = struct {
+        budget_mw: ?f64 = null,
+        built_mw: f64 = 0,
+        committed_mw: f64 = 0,
+        /// Negative when the factories draw more than the budget; null with
+        /// no budget.
+        spare_mw: ?f64 = null,
+    };
+
+    pub const Mark = enum { short, unprocessed, unused, balanced, kept };
+
+    pub const Item = struct {
+        item: floor_scene.Ref,
+        unit: []const u8 = "",
+        status: Mark,
+        net_per_minute: f64 = 0,
+        makers: []const u32 = &.{},
+        takers: []const u32 = &.{},
+    };
 };
 
 pub const World = struct {
@@ -30,6 +62,7 @@ pub const World = struct {
     /// The state's power budget, when it sets one, and what is built draws.
     power_mw: ?f64,
     built_power_mw: f64,
+    balance: Balance = .{},
 
     /// The factory whose box holds a map point, in meters; the latest of
     /// those that overlap there.
@@ -71,6 +104,7 @@ const Json = struct {
         transport: ?ghost.TransportJson = null,
         floor: ?floor_scene.Floor = null,
     } = &.{},
+    balance: Balance = .{},
 };
 
 /// Bounds on what is read: far past any world fac lays out.
@@ -119,7 +153,18 @@ pub fn decode(arena: Allocator, data: *const catalog.Dataset, code: u8, stdout: 
         const laid: ghost.Ghost = .{ .floor = floor, .sites = sites.items, .center = center, .degrees = 0, .line = line };
         f.ghost = if (line) |l| laid.standOnLine(l.from, l.toward) else laid;
     }
-    return .{ .world = .{ .factories = factories, .power_mw = json.power_mw, .built_power_mw = json.built_power_mw } };
+    for (factories) |*f| {
+        var short: std.ArrayList([]const u8) = .empty;
+        var over: std.ArrayList([]const u8) = .empty;
+        for (json.balance.items) |row| switch (row.status) {
+            .short => if (std.mem.findScalar(u32, row.takers, f.number) != null) try short.append(arena, row.item.name),
+            .unprocessed, .unused => if (std.mem.findScalar(u32, row.makers, f.number) != null) try over.append(arena, row.item.name),
+            .balanced, .kept => {},
+        };
+        f.short = try std.mem.join(arena, ", ", short.items);
+        f.over = try std.mem.join(arena, ", ", over.items);
+    }
+    return .{ .world = .{ .factories = factories, .power_mw = json.power_mw, .built_power_mw = json.built_power_mw, .balance = json.balance } };
 }
 
 fn mapError(err: anyerror) error{ Malformed, OutOfMemory } {
@@ -172,4 +217,25 @@ test "a factory with a place and a floor stands on the map; one with neither is 
     try testing.expectEqual(@as(?usize, 0), w.at(.{ -91, 219 }));
     try testing.expectEqual(@as(?usize, null), w.at(.{ -89, 200 }));
     try testing.expectEqual(Status.part_built, w.factories[1].status);
+}
+
+test "the balance marks each factory with what it is short of and what nobody takes" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const data = empty_data;
+    const text =
+        \\{"power_mw":400,"built_power_mw":27.75,"factories":[
+        \\{"number":1,"status":"built","goals":[{"item":{"key":"P","name":"Iron Plate"},"per_minute":60}]},
+        \\{"number":2,"status":"committed","goals":[{"item":{"key":"H","name":"Heavy Modular Frame"},"per_minute":2}]}],
+        \\"balance":{"power":{"budget_mw":400,"built_mw":27.75,"committed_mw":352.5,"spare_mw":19.75},"items":[
+        \\{"item":{"key":"H","name":"Heavy Modular Frame"},"unit":"items","status":"unused","net_per_minute":2,"makers":[2],"takers":[]},
+        \\{"item":{"key":"P","name":"Iron Plate"},"unit":"items","status":"short","net_per_minute":-30,"makers":[1],"takers":[2]},
+        \\{"item":{"key":"S","name":"Screws"},"unit":"items","status":"short","net_per_minute":-420,"makers":[],"takers":[2]}]}}
+    ;
+    const w = (try decode(arena.allocator(), &data, 0, text, "")).world;
+    try testing.expectEqualStrings("", w.factories[0].short);
+    try testing.expectEqualStrings("Iron Plate, Screws", w.factories[1].short);
+    try testing.expectEqualStrings("Heavy Modular Frame", w.factories[1].over);
+    try testing.expectEqual(@as(?f64, 19.75), w.balance.power.spare_mw);
+    try testing.expectEqual(@as(usize, 3), w.balance.items.len);
 }

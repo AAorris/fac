@@ -36,9 +36,9 @@ Commands:
   state show                                                   Replay the log and show your state, built and committed parts by factory
   state log                                                    List the log's events, numbered, with their undos
   world                                                        Show every factory in your state as fac lays it out: its place, its floor, its transport line, what it makes, and whether it is built or committed
-  map                                                          Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands
-  design <file> [<item> <rate> ...]                            Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state
-  help                                                         Show this help
+  map                                                          Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands, and --ui opens fac-view's window on it, the map in 3D
+  design <file> [<item> <rate> ...]                            Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state; --ui opens fac-view's window on it, the map and its floor in 3D
+  help [<command>]                                             Show this help, or one command's or group's, such as 'fac help map' or 'fac help state'
   version                                                      Show fac's version
 
 Flags:
@@ -64,6 +64,7 @@ Flags:
   --export <item>                                              plan, layout floor, state commit, state built, design: let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more
   --byproduct <item>=<recycle|export|store|sink, joined by +>  plan, layout floor, state commit, state built, design: where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more
   --pass <raw item>                                            plan, layout floor, state commit, state built, design: run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more
+  --import <item>                                              plan, layout floor, state commit, state built, design: take this item in, made elsewhere, rather than make it here: what the plan uses of it comes in on the input side, and 'fac world' shows it short until another factory makes it; repeat for more
   --pack <columns|anneal|spring|spine>                         layout floor: how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another
   --fill <percent>                                             layout floor: with --pack anneal or spring, the fill to aim at: the percent of the floor blocks cover, from 10 to 90 (default: try 80 down to 30 and keep the lowest score)
   --fold <machines|auto>                                       layout floor: fold each block's machines into rows side by side, each row with its own manifolds: at most this many machines a row, or auto for the rows that make each block squarest (default: one row)
