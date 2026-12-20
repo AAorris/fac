@@ -1,0 +1,6 @@
+$ fac world --pack rows
+exit: 2
+--- stdout
+--- stderr
+fac: --pack 'rows' is not a placer: columns, anneal, spring, or spine
+Run 'fac help' for usage.

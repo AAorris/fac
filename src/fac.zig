@@ -51,11 +51,16 @@ test {
     _ = @import("cli/json.zig");
     _ = @import("view/view.zig");
     _ = @import("view/camera.zig");
+    _ = @import("view/chaos.zig");
+    _ = @import("view/draw.zig");
     _ = @import("view/command.zig");
     _ = @import("view/floor_scene.zig");
     _ = @import("view/png.zig");
     _ = @import("view/scout_scene.zig");
     _ = @import("view/world_scene.zig");
+    _ = @import("view/rail.zig");
+    _ = @import("view/network.zig");
+    _ = @import("view/traffic.zig");
     _ = @import("session/session.zig");
     _ = @import("session/design.zig");
     _ = @import("session/background.zig");

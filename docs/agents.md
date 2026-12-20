@@ -467,6 +467,9 @@ at its place, in one answer:
 $ fac world --json
 ```
 
+- `--pack <columns|anneal|spring|spine>` lays every floor out with that
+  placer, as `fac layout floor --pack` does; a placer it does not know
+  is a usage error (exit 2).
 - `status` is `built` (built in full), `part_built` (some lines built,
   the rest committed), or `committed` (planned, nothing built yet).
 - A factory is planned as it was built: whole, as if its own lines were
@@ -1289,7 +1292,11 @@ fac state commit --design <file> [--state <log>] [--json]
 ```
 
 A session shows the world: every factory in the state, as `fac world`
-lays it out, read again whenever the state log changes. Beside it are
+lays it out, read again whenever the state log changes. `factory <n>`
+picks one and flies to it, `enter [<n>]` shows its floor in the floor
+scene, `leave` comes back to the map, and `floors <placer>` lays the
+world's floors out with `fac world --pack <placer>`; `terrain on|off`
+draws the map's ground in the window. Beside it are
 planned factories, each a design; decisions go to the one selected. `fac
 design <file>` opens with that file's factory planned and selected; `plan
 <goals>` starts one kept only in the session, at the map's origin, and
@@ -1301,9 +1308,11 @@ then), dropped, or when the session ends unless saved to a file.
 |---|---|
 | `plan <item> <rate> ...` | Starts a planned factory with these goals, placed at the map's origin, and selects it; goals fac does not lay out start nothing (`not logged: ...`) |
 | `select <n>`, `select next`, `select none` | Selects planned factory n (from 1), the next, or none; the one before stays where it stands. A click on a planned factory's box selects it; Tab is `select next`, Shift-Tab `select none` |
-| `factory <n>` | Picks factory n of the world and frames it from above (`picked factory 2, committed: 30 Iron Ingot at ...`). A click on its box does too, with no planned factory selected; with no planned factory at all, Tab picks the next factory and Shift-Tab the one before. A factory with no floor or no place is picked too, and its answer says why the map draws a post or nothing for it. A number not in the world fails, naming those that are (`no factory 9 in the world: it has 1, 2`) |
+| `factory <n>` | Picks factory n of the world and flies to it, close enough that its floor shows, ringed in the accent (`picked factory 2, committed: 30 Iron Ingot at ...`). A click on its box or its chip along the bottom does too, with no planned factory selected; with no planned factory at all, Tab picks the next factory and Shift-Tab the one before. A factory with no floor or no place is picked too, and its answer says why the map draws a post or nothing for it. A number not in the world fails, naming those that are (`no factory 9 in the world: it has 1, 2`) |
 | `enter [<n>]` | Goes inside the picked factory, or factory n: the floor scene shows the floor `fac world` laid out for it, framed (`inside factory 1, built: 92 x 28 m, ...`). Enter, `M`, or a second click on the picked factory sends it. With none picked it fails and says how to pick one; so does `scene floor` alone, outside a design, which goes inside the picked factory and otherwise leaves the map as it is |
 | `leave` | Back to the map from a floor; from inside a factory, framed on it, still picked. `Esc`, `Backspace`, or `M` on a floor |
+| `floors columns\|spine\|anneal\|spring` | Lays the world's floors out with `fac world --pack <placer>` and reads the world again (`the world's floors laid out on a bus spine, crossing belts lifted`); the window's Floors button switches spine and columns |
+| `terrain on\|off` | The map's ground under the factories, or the flat map (`G`); with no window there is no terrain (`this window has no terrain to draw`) |
 | `drop` | Takes the selected planned factory out of the session (Delete); a design file it was kept in stays as it is. The numbers after it move down one |
 | `save <file>` | Keeps the selected planned factory in a new design file, its decisions so far written there: later decisions are appended to it, and `fac design <file>` opens it. An existing file is not overwritten (`not saved: ... is there already`) |
 

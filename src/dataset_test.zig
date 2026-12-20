@@ -2556,7 +2556,7 @@ test "a click picks a factory of the world, a second goes inside, and the map fr
     _ = try s.applyLine(a, "factory 1", &out.writer);
     try testing.expectEqual(@as(?u32, 1), s.view.picked);
     s.view.camera.goal = s.view.camera.now;
-    try testing.expectEqualStrings("click: pick factory 2, 30 Iron Ingot", (try s.clickHint(a, p[0], p[1], false)).?);
+    try testing.expectEqualStrings("click: pick factory 2, 30 Iron Ingot; Enter goes inside", (try s.clickHint(a, p[0], p[1], false)).?);
     _ = try s.applyLine(a, try std.fmt.allocPrint(a, "click {d} {d}", .{ p[0], p[1] }), &out.writer);
     try testing.expectEqual(@as(?u32, 2), s.view.picked);
     s.view.camera.snap();

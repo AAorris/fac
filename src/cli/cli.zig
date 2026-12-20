@@ -578,7 +578,7 @@ const specs = [_]Spec{
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
-    .{ .command = .world, .usage = "world", .summary = "Show every factory in your state as fac lays it out: its place, its floor, its transport line, what it makes, and whether it is built or committed", .flags = &.{ .json, .state }, .example = "fac world --state example.state --json" },
+    .{ .command = .world, .usage = "world", .summary = "Show every factory in your state as fac lays it out: its place, its floor, its transport line, what it makes, and whether it is built or committed", .flags = &.{ .json, .state, .pack }, .example = "fac world --state example.state --json" },
     .{ .command = .map, .usage = "map", .summary = "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands, and --ui opens fac-view's window on it, the map in 3D", .flags = &.{ .json, .state, .ui, .script, .record }, .example = "fac map --state example.state --json" },
     .{ .command = .design, .usage = "design <file> [<item> <rate> ...]", .summary = "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state; --ui opens fac-view's window on it, the map and its floor in 3D", .takes_query = true, .operand = "a design file, then any goals, such as 'rip.design rip 5'", .flags = &.{ .json, .state, .ui, .script, .record, .@"export", .byproduct, .pass, .import, .in, .out }, .example = "fac design example.design rip 5 --pass \"iron ore\" --state example.state --json" },
     .{ .command = .help, .usage = "help [<command>]", .summary = "Show this help, or one command's or group's, such as 'fac help map' or 'fac help state'", .takes_query = true, .operand = "a command or group, such as 'map' or 'state'", .flags = &.{.json}, .example = "fac help map --json" },
@@ -1328,6 +1328,13 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             }
         }
     }
+    // `world` lays every floor out with the placer asked for.
+    if (spec.command == .world) if (parsed.pack) |text| {
+        parsed.sides.pack.placer = std.meta.stringToEnum(floor.Placer, text) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--pack", .value = text, .expected = "a placer: columns, anneal, spring, or spine" } };
+            return error.Usage;
+        };
+    };
     if (spec.command == .layout_floor) {
         if (parsed.pack) |text| {
             parsed.sides.pack.placer = std.meta.stringToEnum(floor.Placer, text) orelse {
@@ -6141,6 +6148,8 @@ const Session = struct {
             sub.as_built = .{ .factory = f.ref(), .choices = latest.choices, .until = latestEvent(log.events, cancelled, f) };
             if (f.origin) |place| {
                 sub.origin_point = place;
+                // Every floor laid out by the one placer asked for.
+                sub.sides.pack = parsed.sides.pack;
                 switch (try session.layFloor(sub)) {
                     .laid => |laid| {
                         floor_row = laid.floor;
