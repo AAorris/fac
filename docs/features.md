@@ -45,7 +45,18 @@ $ fac help --json
 ...
 ```
 
-Cases: `help`, `help-no-args`, `help-flag`, `version`, `help-json`, `version-json`, `json-before-command`
+`fac help <command>` is one command's help: its usage, what it does, the
+flags it takes, and for `map` and `design` how fac-view's window works.
+A group, such as `state` or `layout`, lists its commands. fac-view's own
+`--help` points here.
+
+<!-- golden: help-map -->
+```text
+$ fac help map
+Usage: fac map [flags]
+```
+
+Cases: `help`, `help-no-args`, `help-flag`, `version`, `help-json`, `version-json`, `json-before-command`, `help-map`, `help-design`, `help-group`, `help-topic-json`, `help-unknown-topic`
 
 ## Items
 
@@ -605,8 +616,35 @@ $ zig build run -- map
 ```
 
 Left drag orbits, right drag pans, the wheel zooms, a click sets the
-origin, `[` and `]` change the radius, `S` saves, `F` frames the scene,
-`T` looks straight down, `F12` writes a PNG, `Esc` quits. In a design
+origin, `[` and `]` change the radius, `S` logs the origin and radius to
+your state, `F` frames the scene, `T` looks straight down, `F12` writes a
+PNG, `Esc` quits. By the mouse a hint says what a left click there will
+do (set or move the origin, select a planned factory, move a factory's box
+or, with `Shift` held, its place; on a floor, select a block, an input, or
+an output). Keys that would lose work ask to be pressed again, with the
+question across the window: `C` before it commits, `Del` before it drops a
+planned factory only the session keeps, and `Esc` before it quits with
+such a factory; any other key, a click, or six seconds leaves everything as
+it was. `/` opens a command bar along the bottom, where any line the terminal
+takes can be typed in the window itself: Enter runs it, Up and Down
+bring back the lines run before, and Tab fills in the example the
+window's message gives. Play it: press `/`, type `scene floor`, press
+Enter, then `/`, Tab, and Enter again. `?` lists every key, grouped,
+over the scene: what each does now, or, dim, why it does nothing yet
+(no planned factory, no scout, on the floor rather than the map), and
+the keys go on working while it shows; `?` or `Esc` closes it. Every key
+answers: the session's answer, a key's reason for doing nothing, or where
+`F12` saved its shot shows as a note at the bottom left, after the key,
+click, or bar line it answers, edged green when it went through, red when
+it did not, and in the accent when the plan does not fit; bright and
+whole for six seconds, then dim, as its first line. A plan too big for
+your state says why, and fac's ways to make it fit (`fac plan`'s To fit:
+goals that fit together, as a `goal` line to type, a radius, a power
+budget, a tier), in the answer to the decision, in the HUD, and on the
+floor. Play it: `fac state power 50`, then `fac map --ui`, press `/` and
+type `plan rip 5 rotor 4`; the note says it does not fit and gives the
+`goal` that does; press `P` on the map, `R` on the floor, or `Z`, and
+each says why it does nothing. In a design
 (below), the map also shows the factory as a ghost: a black box at its
 place, the size of fac's floor, with its input side in green and its
 output side in orange, a post at each input and output, and one trunk
@@ -683,8 +721,9 @@ undid in north: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 Then type the lines yourself (`fac design rip.design`, then `help`), or
 open the window: build `view/` (`cd view`, `zig build`), and run
 `view/zig-out/bin/fac design rip.design --ui`. Click an input and press
-`P` to pass it, `I` and `O` to turn the sides, `U` to undo, `M` for the
-map (click to place, `R` to turn the factory there), `C` to commit; each
+`P` to pass it, `I` and `O` to turn the sides (clockwise; the HUD names
+the side each turns to next), `U` to undo, `M` for the map (click to place,
+`R` to turn the factory there), `C` twice to commit; each
 shows in the terminal as its line. A turn is a decision, `turn 90` (any
 whole degree below 360, clockwise from the floor as laid out; `turn toward
 <x> / <y>` turns the input to face a point, and is kept as the turn that

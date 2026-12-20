@@ -5,6 +5,7 @@ const std = @import("std");
 ///   zig build              build zig-out/bin/fac-view
 ///   zig build run -- ...   build and run it
 ///   zig build shots        run scripts/*.txt; PNGs land in zig-out/shots
+///   zig build test         its unit tests
 /// It is its own package so fac's build fetches nothing and needs no
 /// graphics libraries; this one depends on fac by path and on sokol.
 pub fn build(b: *std.Build) void {
@@ -52,7 +53,6 @@ pub fn build(b: *std.Build) void {
     terrain_tests.addImport("dataset", fac_dep.module("dataset"));
     terrain_tests.addAnonymousImport("terrain_heights", .{ .root_source_file = b.path("terrain/ground.u8") });
     const run_tests = b.addRunArtifact(b.addTest(.{ .root_module = terrain_tests }));
-    b.step("test", "Check the terrain lines up with the map's nodes").dependOn(&run_tests.step);
 
     const exe = b.addExecutable(.{ .name = "fac-view", .root_module = module });
     b.installArtifact(exe);
@@ -63,6 +63,13 @@ pub fn build(b: *std.Build) void {
     run.setCwd(b.path(".."));
     run.addPassthruArgs();
     b.step("run", "Build and run fac-view").dependOn(&run.step);
+
+    // The window's own logic that needs no window, like the command bar.
+    // And the terrain's check that it lines up with the map's nodes.
+    const tests = b.addTest(.{ .root_module = module });
+    const test_step = b.step("test", "Run fac-view's unit tests and check the terrain lines up with the map's nodes");
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+    test_step.dependOn(&run_tests.step);
 
     // fac beside fac-view, so `fac map --ui` in zig-out/bin finds it.
     b.installArtifact(fac_dep.artifact("fac"));

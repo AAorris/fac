@@ -890,6 +890,7 @@ pub const View = struct {
         const laid_out: ghost.Ghost = .{
             .floor = floor,
             .sites = sites,
+            .misfit = if (floor.fits) "" else answer_plan.misfit,
             .center = .{ @as(f64, @floatFromInt((stand orelse origin).x)) / 100, @as(f64, @floatFromInt((stand orelse origin).y)) / 100 },
             .degrees = degrees % 360,
             .line = answer_plan.line,
@@ -1007,21 +1008,34 @@ pub const View = struct {
     /// The map point under a pixel, in whole centimeters; null with
     /// `message` saying why when there is none.
     pub fn pickMap(v: *View, px: f64, py: f64) ?map_point.MapPoint {
-        var hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), v.camera.goal.target[2]) orelse {
-            v.message = "that pixel does not meet the ground";
-            return null;
+        return switch (v.mapAt(px, py)) {
+            .point => |p| p,
+            .no_ground => {
+                v.message = "that pixel does not meet the ground";
+                return null;
+            },
+            .off_map => {
+                v.message = "that point is off the map";
+                return null;
+            },
         };
+    }
+
+    /// What is under a pixel on the map: a point, or why there is none.
+    pub const MapAt = union(enum) { point: map_point.MapPoint, no_ground, off_map };
+
+    /// The map point under a pixel, changing nothing: the window's hint of
+    /// what a click will do asks it every frame.
+    pub fn mapAt(v: *const View, px: f64, py: f64) MapAt {
+        var hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), v.camera.goal.target[2]) orelse return .no_ground;
         // On the terrain, the ray meets the ground where it stands: a few
         // steps from the plane at the camera's target to the plate there.
         if (v.onGround()) |g| for (0..4) |_| {
             const z = g.at(hit[0], -hit[1]);
             hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), z) orelse break;
         };
-        const cm = camera.fromRender(hit) orelse {
-            v.message = "that point is off the map";
-            return null;
-        };
-        return .{ .x = cm[0], .y = cm[1] };
+        const cm = camera.fromRender(hit) orelse return .off_map;
+        return .{ .point = .{ .x = cm[0], .y = cm[1] } };
     }
 
     /// What a click on a floor picked: a block, or an input or output where
@@ -1036,11 +1050,21 @@ pub const View = struct {
     /// within two cells, and says what it is in `message`.
     pub fn select(v: *View, px: f64, py: f64) void {
         v.selected = null;
-        const f = v.laidFloor() orelse return;
-        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) orelse {
+        if (v.laidFloor() == null) return;
+        if (v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) == null) {
             v.message = "that pixel does not meet the floor";
             return;
-        };
+        }
+        v.selected = v.floorAt(px, py);
+        v.message = v.selectionText() catch "";
+    }
+
+    /// What a click at a pixel on the floor would select, changing
+    /// nothing: the block under it, or the input or output nearest it
+    /// within two cells.
+    pub fn floorAt(v: *const View, px: f64, py: f64) ?Selection {
+        const f = v.laidFloor() orelse return null;
+        const hit = v.camera.pick(px, py, @floatFromInt(v.width), @floatFromInt(v.height), 0) orelse return null;
         const cell: f64 = @floatFromInt(f.cell_m);
         // The floor's frame: cells, x east and y south.
         const cx = hit[0] / cell;
@@ -1063,8 +1087,7 @@ pub const View = struct {
             const y0: f64 = @floatFromInt(b.at.y);
             if (cx >= x0 and cy >= y0 and cx < x0 + @as(f64, @floatFromInt(b.at.width)) and cy < y0 + @as(f64, @floatFromInt(b.at.height))) best = .{ .block = index };
         };
-        v.selected = best;
-        v.message = v.selectionText() catch "";
+        return best;
     }
 
     /// The selection in words, kept with the scene.
@@ -1698,7 +1721,7 @@ pub const View = struct {
                 for (try v.worldLines(arena)) |line| try lines.append(arena, line);
                 for (try v.factoryLines(arena)) |line| try lines.append(arena, line);
                 for (try v.scoutLines(arena)) |line| try lines.append(arena, line);
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S save, Shift-S scout, 1-9 pick, F fit, T top, V iso, F12 shot.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, [ ] radius, S log to state. ? lists every key, / types a command.");
             },
             .floor => {
                 if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
@@ -1707,10 +1730,12 @@ pub const View = struct {
                     try lines.append(arena, try arena.print("{d} x {d} m, {d} foundations, {d} blocks, {d} belts, {d} crossing{s}{s}{s}.", .{
                         laid.width * laid.cell_m, laid.height * laid.cell_m, laid.foundations, laid.blocks.len, laid.belts.len, laid.crossings, if (laid.crossings == 1) "" else "s", lifted, if (laid.fits) "" else ", does not fit",
                     }));
+                    // The design's factory on the map says why, when it is this floor's.
+                    if (!laid.fits) if (v.factory) |g| if (g.misfit.len > 0) try lines.append(arena, try arena.print("It {s}.", .{g.misfit}));
                     try lines.append(arena, try arena.print("In ({s}): {s}", .{ laid.in, try flowText(arena, laid.inputs) }));
                     try lines.append(arena, try arena.print("Out ({s}): {s}", .{ laid.out, try flowText(arena, laid.outputs) }));
                 }
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, T top, V iso, F12 shot.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, M map. ? lists every key, / types a command.");
             },
         }
         if (v.message.len > 0) try lines.append(arena, v.message);
@@ -1727,8 +1752,10 @@ pub const View = struct {
         const in_side = command.parseSide(g.floor.in) orelse .west;
         const out_side = command.parseSide(g.floor.out) orelse .east;
         try lines.append(arena, try arena.print("Factory {d:.0} x {d:.0} m, turned {d} degrees: the input faces {d}, the output {d} (degrees clockwise from north){s}.", .{
-            g.widthM(), g.heightM(), g.degrees, g.bearing(in_side), g.bearing(out_side), if (g.floor.fits) "" else "; does not fit your state",
+            g.widthM(), g.heightM(), g.degrees, g.bearing(in_side), g.bearing(out_side), if (g.floor.fits or g.misfit.len > 0) "" else "; does not fit your state",
         }));
+        // Why it does not fit, and fac's ways to make it fit.
+        if (g.misfit.len > 0) try lines.append(arena, try arena.print("  It {s}.", .{g.misfit}));
         if (g.line) |l| {
             const toward: map_point.MapPoint = .{ .x = @intFromFloat(@round(l.toward[0] * 100)), .y = @intFromFloat(@round(l.toward[1] * 100)) };
             try lines.append(arena, try arena.print("  Line toward {f}{s}: {d:.2} m of line, {d:.2} m of spurs, {d} station{s}; the box stands on it, its input at the place.", .{

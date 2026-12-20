@@ -107,6 +107,7 @@ an item, recipe, or machine.
 | `resource <name>` | `key, name, form, unit, map_version, nodes, well_satellites, wells, extraction, map_max_per_minute` |
 | `plan <item> <rate\|max> [<item> <rate> ...] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--import item ...]` | `item, unit, per_minute, goals, state, fits, limits, suggestions, flow, steps, extraction, parts, taken_in, surplus, sinks, exported, byproducts, choices_from_log, fed, totals, notes` |
 | `help` | `name, version, usage, commands, flags, exit_codes, notes, numbers, errors` |
+| `help <command or group>` | `commands, flags, notes`: the entries of `help --json` for that command, or each command of a group such as `state`, and the flags they take; `notes` says how fac-view's window works for `map` and `design`, else null |
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
 | `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--import item ...] [--pack columns\|anneal\|spring\|spine] [--fill percent] [--fold machines\|auto] [--use alternate ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, rows, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, ramps, lifts, level_crossings, ramp_rise_m, ramp_run_m, routes: [{belt, points: [{x, y, level}]}], loops, fitness, belt_cells, empty_cells, bends, columns_by, placed_by, fill_target, pack_asked, block_cells, choices_from_log, map` |
@@ -1391,11 +1392,34 @@ design file that does not read fails the session, exit 1, naming the line.
 arguments; without it, fac fails, exit 1. `cd view && zig build` puts fac
 and fac-view side by side in `view/zig-out/bin`. In the window a click on
 a floor selects a block or an input, and keys make decisions: `P` passes
-the selected item, `I` and `O` turn the sides, `R` turns the factory on
+the selected item, `I` and `O` turn the sides clockwise (the HUD names
+the next), `R` turns the factory on
 the map, `L` runs its transport line toward the mouse (`Shift`-`L`: fac's
 line), `Shift`-`S` scouts places, `1` to `9` pick a candidate, `U` undoes,
 `M` switches map and floor, `C` commits. Each is answered in the terminal, after its
-line, as if typed.
+line, as if typed. `C`, `Del` with a planned factory only the session keeps,
+and `Esc` with one ask to be pressed again first; a typed or scripted
+`commit`, `drop`, or `quit` goes at once. A hint by the mouse says what a
+left click there will do. `?` lists every key, what it does now, and why
+one does nothing yet; a key that does nothing says why in the window, not
+the terminal. When a design's plan does not fit the state, a decision's
+answer ends with `; it does not fit: <what binds>. To fit, <ways>`, from
+`fac plan`'s infeasible failure: `lower the goals to 'goal <item> <rate>
+...'` (each the most that fits together, rounded down to two places),
+`reach further: 'radius <m>', then 'save'`, `raise your power budget to
+<MW> MW ('fac state power <MW>')`, `reach tier <n> ('fac state tier
+<n>')`, joined by `; or `.
+
+`/` opens a command bar along the bottom of the window, and so does Enter
+when no key above takes it. A line typed there runs as a line typed in the
+terminal does, in its turn after them, and is answered in the terminal and
+in the window, where its answer shows as the note at the bottom left,
+after the line. Enter runs the line, `Esc` closes the bar, Up and Down go
+through the lines run from it, and Tab fills in the command the window's
+message gives as an example (`such as 'goal rip 5'`) or says to type, up
+to its first blank. While the bar is open, the keys are its own. In the
+window, a message that says to type a command says to press `/` and type
+it; the terminal's answers are unchanged.
 ## fac-view: the map and a floor in a window
 
 fac-view (`view/`, its own package) draws the map's nodes and a plan's

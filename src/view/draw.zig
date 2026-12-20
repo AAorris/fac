@@ -55,6 +55,13 @@ pub const palette = struct {
     pub const map_major = rgb(0x2A2F36);
     pub const map_minor = rgb(0x1E232A);
     pub const dimmed = rgb(0x353B44);
+    /// What Tab would fill in the command bar.
+    pub const ghost = rgb(0x5A636F);
+    /// The note's edge: an answer that went through, one that did not.
+    pub const ok = rgb(0x7FBF8E);
+    pub const fail = rgb(0xE0786B);
+    /// Why a key does nothing now, in the `?` list.
+    pub const why = rgb(0xB89A66);
     /// A belt's running surface, and a lift's top edge.
     pub const belt_top = rgb(0x6E7580);
     pub const belt_edge = rgb(0xB4BAC3);
