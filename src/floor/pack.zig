@@ -78,6 +78,8 @@ pub fn lay(arena: Allocator, graph: Graph, options: Options) Allocator.Error!Flo
     const out: Side = @fromBackingInt(@backingInt(Side.west) +% options.in.turnsTo(options.out));
     try straighten.straighten(arena, graph, &laid, out);
     try compact.compact(arena, &laid);
+    try straighten.nudge(arena, graph, &laid, out);
+    try compact.compact(arena, &laid);
     try floor.setTerminals(arena, graph, &laid);
     try floor.measure(arena, &laid);
     laid.bends = straighten.bends(graph, laid, out);

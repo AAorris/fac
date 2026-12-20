@@ -299,7 +299,8 @@ pub const Plan = struct {
     steps: []const Step,
     /// By resource index.
     extraction: []const Extraction,
-    /// Items no recipe fac knows makes, by item index.
+    /// Items no recipe fac knows makes, and items the factory imports
+    /// (`--import`), by item index.
     taken_in: []const ItemRate,
     /// MW, at most: every step and extractor.
     power: Rational,
@@ -638,31 +639,9 @@ pub fn planWith(
         power = try power.add(step.power);
     }
 
-    const reach: ?Reach = if (s.origin != null and s.radius != null) .{
-        .origin = .{ .x = s.origin.?.x, .y = s.origin.?.y, .z = 0 },
-        .radius_cm = s.radius.?,
-    } else null;
-    const origin: ?catalog.Position = if (s.origin) |o| .{ .x = o.x, .y = o.y, .z = 0 } else null;
-    var extraction: std.ArrayList(Extraction) = .empty;
-    var taken_in: std.ArrayList(ItemRate) = .empty;
-    var limits: std.ArrayList(Limit) = .empty;
-    for (resolution.imports) |import| {
-        const choice = if (c.items[import.item].raw) try extractorFor(c, map, import.item) else null;
-        const how = choice orelse {
-            try taken_in.append(arena, import);
-            continue;
-        };
-        const e = try extract(arena, c, map, s, reach, origin, import, how, d.passes(import.item));
-        power = try power.add(e.power);
-        try extraction.append(arena, e);
-        if (e.available) |available| try limits.append(arena, .{
-            .kind = .supply,
-            .resource = e.resource,
-            .scope = e.scope,
-            .needed = e.per_minute,
-            .available = available,
-        });
-    }
+    const extracted = try extractAll(arena, c, d, map, s, resolution.imports, power);
+    power = extracted.power;
+    var limits = extracted.limits;
     if (s.power) |budget| {
         // The budget less what built lines draw; none left when they draw
         // it all, or more.
@@ -675,7 +654,7 @@ pub fn planWith(
         const used = try arena.alloc(bool, c.machines.len);
         @memset(used, false);
         for (steps) |step| used[c.recipes[step.recipe].machine] = true;
-        for (extraction.items) |e| used[e.machine] = true;
+        for (extracted.extraction) |e| used[e.machine] = true;
         for (used, c.unlocks, 0..) |is_used, unlock, index| {
             if (!is_used) continue;
             const u = unlock orelse continue; // a machine fac has no unlock for is not checked
@@ -692,8 +671,8 @@ pub fn planWith(
         .goals = goals,
         .resolution = resolution,
         .steps = steps,
-        .extraction = extraction.items,
-        .taken_in = taken_in.items,
+        .extraction = extracted.extraction,
+        .taken_in = extracted.taken_in,
         .power = power,
         .limits = limits.items,
         .belt = s.belt,
@@ -703,6 +682,66 @@ pub fn planWith(
         .feeds = factory.feeds,
         .fed = fed,
     };
+}
+
+/// A plan's extraction of `imports` under `s`: what the nodes in reach
+/// decide. `limits` holds a supply limit for each extraction that has
+/// one, and `power` is `steps_power` with the extractors' draw added.
+const Extracted = struct {
+    extraction: []const Extraction,
+    taken_in: []const ItemRate,
+    limits: std.ArrayList(Limit),
+    power: Rational,
+};
+
+fn extractAll(
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    imports: []const ItemRate,
+    steps_power: Rational,
+) Error!Extracted {
+    const reach: ?Reach = if (s.origin != null and s.radius != null) .{
+        .origin = .{ .x = s.origin.?.x, .y = s.origin.?.y, .z = 0 },
+        .radius_cm = s.radius.?,
+    } else null;
+    const origin: ?catalog.Position = if (s.origin) |o| .{ .x = o.x, .y = o.y, .z = 0 } else null;
+    var power = steps_power;
+    var extraction: std.ArrayList(Extraction) = .empty;
+    var taken_in: std.ArrayList(ItemRate) = .empty;
+    var limits: std.ArrayList(Limit) = .empty;
+    for (imports) |import| {
+        // An imported raw item is brought in, made elsewhere, like any
+        // other import: nothing extracts it here.
+        const choice = if (c.items[import.item].raw and !d.imports(import.item)) try extractorFor(c, map, import.item) else null;
+        const how = choice orelse {
+            try taken_in.append(arena, import);
+            continue;
+        };
+        const e = try extract(arena, c, map, s, reach, origin, import, how, d.passes(import.item));
+        power = try power.add(e.power);
+        try extraction.append(arena, e);
+        if (e.available) |available| try limits.append(arena, .{
+            .kind = .supply,
+            .resource = e.resource,
+            .scope = e.scope,
+            .needed = e.per_minute,
+            .available = available,
+        });
+    }
+    return .{ .extraction = extraction.items, .taken_in = taken_in.items, .limits = limits, .power = power };
+}
+
+/// The power `p` draws with its nodes in reach as `s` has them, as
+/// `planWith` would plan it under `s`: its steps draw the same whatever
+/// is in reach, so only its extraction is planned again. Overflow when
+/// that passes i64. For suggestions that put more nodes in reach.
+pub fn powerUnder(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map, s: state.State, p: Plan) Error!Rational {
+    var power = Rational.zero;
+    for (p.steps) |step| power = try power.add(step.power);
+    return (try extractAll(arena, c, d, map, s, p.resolution.imports, power)).power;
 }
 
 /// What a plan of `goals` takes of `factory.feeds`: only what it uses,

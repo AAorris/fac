@@ -158,15 +158,21 @@ pub const View = struct {
 
     /// Runs `fac scout <words> --events` and plays it back from the
     /// start: null when it did, else what fac said.
+    /// The last scout plays on until fac answers (`swap`).
     pub fn runScout(v: *View, words: []const []const u8, goals: []const u8) !?[]const u8 {
-        v.clearScout();
-        const a = v.scout_arena.allocator();
+        var next: std.heap.ArenaAllocator = .init(v.gpa);
+        errdefer next.deinit();
+        const a = next.allocator();
         const result = try v.runFac(a, words);
-        if (result.code != exit_ok) return messageOf(a, result.stderr);
-        v.scout = scout_scene.decode(a, try a.dupe(u8, goals), result.stdout) catch |err| switch (err) {
+        const why: ?[]const u8 = if (result.code != exit_ok) messageOf(a, result.stderr) else null;
+        const played: ?scout_scene.Scout = if (why != null) null else scout_scene.decode(a, try a.dupe(u8, goals), result.stdout) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Malformed => return "fac scout gave events the view cannot read",
+            error.Malformed => null,
         };
+        swap(&v.scout_arena, next);
+        v.scout = played;
+        if (why) |w| return w;
+        if (played == null) return "fac scout gave events the view cannot read";
         return null;
     }
 
@@ -216,23 +222,34 @@ pub const View = struct {
     }
 
     /// Reads every factory in the state from `fac world --json`.
+    /// The world read last stays until fac answers (`swap`).
     pub fn loadWorld(v: *View) !void {
-        _ = v.world_arena.reset(.retain_capacity);
-        v.world = null;
-        v.world_note = "";
-        const a = v.world_arena.allocator();
+        var next: std.heap.ArenaAllocator = .init(v.gpa);
+        errdefer next.deinit();
+        const a = next.allocator();
         const result = try v.runFac(a, &.{"world"});
-        const answer = world_scene.decode(a, v.data, result.code, result.stdout, result.stderr) catch |err| switch (err) {
+        var world: ?world_scene.World = null;
+        var note: []const u8 = "";
+        if (world_scene.decode(a, v.data, result.code, result.stdout, result.stderr)) |answer| switch (answer) {
+            .world => |w| world = w,
+            .failure => |failure| note = failure.message,
+        } else |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Malformed => {
-                v.world_note = "fac world gave JSON the view cannot read";
-                return;
-            },
-        };
-        switch (answer) {
-            .world => |w| v.world = w,
-            .failure => |failure| v.world_note = failure.message,
+            error.Malformed => note = "fac world gave JSON the view cannot read",
         }
+        swap(&v.world_arena, next);
+        v.world = world;
+        v.world_note = note;
+    }
+
+    /// Puts `next` in `arena`'s place and frees what `arena` held. What the
+    /// view draws is laid into new memory and swapped in only once fac has
+    /// answered, so a window that draws while fac runs on another thread
+    /// (`session.Background`) draws the last answer whole, never one half
+    /// gone; whatever pointed into the old memory is set again at once.
+    pub fn swap(arena: *std.heap.ArenaAllocator, next: std.heap.ArenaAllocator) void {
+        arena.deinit();
+        arena.* = next;
     }
 
     pub const Result = struct { code: u8, stdout: []const u8, stderr: []const u8 };
@@ -343,7 +360,7 @@ pub const View = struct {
                 try out.flush();
             },
             .quit => return .quit,
-            .goal, .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }
@@ -361,32 +378,33 @@ pub const View = struct {
 
     /// As `setScene`, but the camera stays: a design's floor laid out
     /// again after a decision.
+    /// The scene drawn last stays until fac answers (`swap`).
     pub fn layOut(v: *View, kind: Scene, args: []const []const u8) !void {
-        _ = v.scene_arena.reset(.retain_capacity);
-        v.message = "";
-        v.floor = null;
-        v.selected = null;
-        v.scene = kind;
+        var next: std.heap.ArenaAllocator = .init(v.gpa);
+        errdefer next.deinit();
+        const a = next.allocator();
+        var floor: ?Floor = null;
+        var message: []const u8 = "";
         if (kind == .floor and args.len == 0) {
-            v.message = "scene floor needs goals, such as 'scene floor rip 5'";
-            return;
-        }
-        if (kind == .floor) {
-            const a = v.scene_arena.allocator();
+            message = "scene floor needs goals, such as 'scene floor rip 5'";
+        } else if (kind == .floor) {
             var words: std.ArrayList([]const u8) = .empty;
             try words.appendSlice(a, &.{ "layout", "floor" });
             for (args) |arg| try words.append(a, try a.dupe(u8, arg));
             const result = try v.runFac(a, words.items);
-            const answer = floor_scene.decode(a, result.code, result.stdout, result.stderr) catch |err| switch (err) {
+            if (floor_scene.decode(a, result.code, result.stdout, result.stderr)) |answer| {
+                floor = .{ .args = words.items, .answer = answer };
+                if (answer == .failure) message = answer.failure.message;
+            } else |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.Malformed => {
-                    v.message = "fac layout floor gave JSON the view cannot read";
-                    return;
-                },
-            };
-            v.floor = .{ .args = words.items, .answer = answer };
-            if (answer == .failure) v.message = answer.failure.message;
+                error.Malformed => message = "fac layout floor gave JSON the view cannot read",
+            }
         }
+        swap(&v.scene_arena, next);
+        v.message = message;
+        v.floor = floor;
+        v.selected = null;
+        v.scene = kind;
     }
 
     /// Takes the factory off the map.
@@ -405,13 +423,13 @@ pub const View = struct {
     /// `factory_note`.
     /// With a transport line in the args (`--toward`), the box stands on
     /// it instead (`ghost.Ghost.standOnLine`): `stand` and `degrees` give way.
+    /// The factory laid out last stays until fac answers (`swap`).
     pub fn layFactory(v: *View, floor_args: []const []const u8, plan_args: []const []const u8, stand: ?map_point.MapPoint, degrees: u16) !void {
-        v.clearFactory("");
-        const origin = v.origin orelse {
-            v.factory_note = "no place yet: click the map to place the factory";
-            return;
-        };
-        const laid = try v.layGhost(v.factory_arena.allocator(), origin, floor_args, plan_args, stand, degrees);
+        const origin = v.origin orelse return v.clearFactory("no place yet: click the map to place the factory");
+        var next: std.heap.ArenaAllocator = .init(v.gpa);
+        errdefer next.deinit();
+        const laid = try v.layGhost(next.allocator(), origin, floor_args, plan_args, stand, degrees);
+        swap(&v.factory_arena, next);
         v.factory = laid.ghost;
         v.factory_note = laid.note;
     }
@@ -761,8 +779,8 @@ pub const View = struct {
         };
     }
 
-    const WorldDump = struct { note: []const u8, factories: []const Row = &.{} };
-    const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump };
+    const WorldDump = struct { note: []const u8, factories: []const Row = &.{}, balance: world_scene.Balance = .{} };
+    const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump, short: []const u8 = "", over: []const u8 = "" };
     const PlannedDump = struct { number: usize, goals: []const u8, box: ?MapBoxDump };
 
     /// The world as `dump` shows it: each factory, its status, goals, and
@@ -770,8 +788,8 @@ pub const View = struct {
     fn worldDump(v: *View, a: Allocator) !WorldDump {
         const w = v.world orelse return .{ .note = v.world_note };
         const rows = try a.alloc(Row, w.factories.len);
-        for (rows, w.factories) |*row, f| row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null };
-        return .{ .note = v.world_note, .factories = rows };
+        for (rows, w.factories) |*row, f| row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null, .short = f.short, .over = f.over };
+        return .{ .note = v.world_note, .factories = rows, .balance = w.balance };
     }
 
     /// The planned factories not selected, as `dump` shows them.
@@ -910,9 +928,10 @@ pub const View = struct {
             w.built_power_mw,
             if (w.power_mw) |mw| try arena.print(" of {d:.2} MW", .{mw}) else "",
         }));
+        for (try balanceLines(arena, w.balance)) |line| try lines.append(arena, line);
         const shown = @min(w.factories.len, max_hud_factories);
-        for (w.factories[w.factories.len - shown ..]) |f| try lines.append(arena, try arena.print("  {d} {s}: {s}{s}", .{
-            f.number, statusWord(f.status), f.goals, if (f.place == null) " (no place)" else "",
+        for (w.factories[w.factories.len - shown ..]) |f| try lines.append(arena, try arena.print("  {d} {s}: {s}{s}{s}", .{
+            f.number, statusWord(f.status), f.goals, if (f.place == null) " (no place)" else "", try balanceMark(arena, f),
         }));
         if (shown < w.factories.len) try lines.append(arena, try arena.print("  and {d} more before them: 'show' lists them all", .{w.factories.len - shown}));
         return lines.items;
@@ -920,6 +939,55 @@ pub const View = struct {
 
     /// The world's factories the HUD lists, the latest; the rest it counts.
     pub const max_hud_factories = 6;
+
+    /// The items a balance line names; the rest it counts.
+    pub const max_balance_items = 5;
+
+    /// The world's balance in a few lines: power against the budget, then
+    /// what is short (make it elsewhere), what nothing processes, and the
+    /// outputs no other factory takes.
+    pub fn balanceLines(arena: Allocator, b: world_scene.Balance) ![]const []const u8 {
+        var lines: std.ArrayList([]const u8) = .empty;
+        const p = b.power;
+        if (p.spare_mw) |spare| {
+            try lines.append(arena, try arena.print("Power: {d:.2} MW {s} of {d:.2} MW ({d:.2} built, {d:.2} committed).", .{
+                @abs(spare), if (spare < 0) "short" else "spare", p.budget_mw.?, p.built_mw, p.committed_mw,
+            }));
+        } else if (p.built_mw > 0 or p.committed_mw > 0) {
+            try lines.append(arena, try arena.print("Power: {d:.2} MW built, {d:.2} committed; no budget set.", .{ p.built_mw, p.committed_mw }));
+        }
+        const Kind = struct { status: world_scene.Balance.Mark, label: []const u8 };
+        for ([_]Kind{
+            .{ .status = .short, .label = "Short, make it elsewhere" },
+            .{ .status = .unprocessed, .label = "Over, nothing processes it" },
+            .{ .status = .unused, .label = "Outputs no other factory takes" },
+        }) |kind| {
+            var parts: std.ArrayList([]const u8) = .empty;
+            var more: usize = 0;
+            for (b.items) |row| {
+                if (row.status != kind.status) continue;
+                if (parts.items.len == max_balance_items) {
+                    more += 1;
+                    continue;
+                }
+                const fluid = std.mem.eql(u8, row.unit, "m3");
+                try parts.append(arena, try arena.print("{d} {s}{s}", .{ @abs(row.net_per_minute), if (fluid) "m3 of " else "", row.item.name }));
+            }
+            if (parts.items.len == 0) continue;
+            if (more > 0) try parts.append(arena, try arena.print("and {d} more", .{more}));
+            try lines.append(arena, try arena.print("{s}: {s} per minute.", .{ kind.label, try std.mem.join(arena, ", ", parts.items) }));
+        }
+        return lines.items;
+    }
+
+    /// ` · short Iron Plate · over Water`, or empty: a factory's part in
+    /// the world's balance, for its line and its label on the map.
+    pub fn balanceMark(arena: Allocator, f: world_scene.Factory) ![]const u8 {
+        var mark: std.ArrayList(u8) = .empty;
+        if (f.short.len > 0) try mark.print(arena, " \u{b7} short {s}", .{f.short});
+        if (f.over.len > 0) try mark.print(arena, " \u{b7} over {s}", .{f.over});
+        return mark.items;
+    }
 
     /// Frames a circle of the map, `half_m` meters around `center`, from
     /// above, north up.
@@ -1213,7 +1281,7 @@ pub const View = struct {
                 }
                 if (v.world) |w| for (w.factories) |f| {
                     const g = f.ghost orelse continue;
-                    try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("{d} {s}: {s}", .{ f.number, statusWord(f.status), f.goals }) });
+                    try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("{d} {s}: {s}{s}", .{ f.number, statusWord(f.status), f.goals, try balanceMark(arena, f) }) });
                 };
                 for (v.planned) |p| {
                     const g = p.ghost orelse continue;

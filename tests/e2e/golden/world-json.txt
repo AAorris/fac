@@ -48,6 +48,7 @@ exit: 0
       "choices": {
         "byproducts": [],
         "passed": [],
+        "imported": [],
         "in": null,
         "out": null,
         "toward": {
@@ -851,8 +852,8 @@ exit: 0
         "ramps": 0,
         "lifts": 0,
         "level_crossings": 0,
-        "ramp_rise_m": 2,
-        "ramp_run_m": 10,
+        "ramp_rise_m": 1,
+        "ramp_run_m": 8,
         "routes": [],
         "loops": 0,
         "fitness": 394,
@@ -914,6 +915,7 @@ exit: 0
       "choices": {
         "byproducts": [],
         "passed": [],
+        "imported": [],
         "in": null,
         "out": null,
         "toward": null
@@ -1131,8 +1133,8 @@ exit: 0
         "ramps": 0,
         "lifts": 0,
         "level_crossings": 0,
-        "ramp_rise_m": 2,
-        "ramp_run_m": 10,
+        "ramp_rise_m": 1,
+        "ramp_run_m": 8,
         "routes": [],
         "loops": 0,
         "fitness": 60,
@@ -1157,7 +1159,69 @@ exit: 0
         ]
       }
     }
-  ]
+  ],
+  "balance": {
+    "power": {
+      "budget_mw": 100,
+      "budget_mw_fraction": "100",
+      "built_mw": 41.5,
+      "built_mw_fraction": "83/2",
+      "committed_mw": 6.5,
+      "committed_mw_fraction": "13/2",
+      "spare_mw": 52,
+      "spare_mw_fraction": "52"
+    },
+    "items": [
+      {
+        "item": {
+          "key": "Desc_IronIngot_C",
+          "name": "Iron Ingot"
+        },
+        "unit": "items",
+        "status": "unused",
+        "made_per_minute": 30,
+        "made_per_minute_fraction": "30",
+        "left_per_minute": 0,
+        "left_per_minute_fraction": "0",
+        "taken_per_minute": 0,
+        "taken_per_minute_fraction": "0",
+        "stored_per_minute": 0,
+        "stored_per_minute_fraction": "0",
+        "sunk_per_minute": 0,
+        "sunk_per_minute_fraction": "0",
+        "net_per_minute": 30,
+        "net_per_minute_fraction": "30",
+        "makers": [
+          2
+        ],
+        "takers": []
+      },
+      {
+        "item": {
+          "key": "Desc_IronPlateReinforced_C",
+          "name": "Reinforced Iron Plate"
+        },
+        "unit": "items",
+        "status": "unused",
+        "made_per_minute": 5,
+        "made_per_minute_fraction": "5",
+        "left_per_minute": 0,
+        "left_per_minute_fraction": "0",
+        "taken_per_minute": 0,
+        "taken_per_minute_fraction": "0",
+        "stored_per_minute": 0,
+        "stored_per_minute_fraction": "0",
+        "sunk_per_minute": 0,
+        "sunk_per_minute_fraction": "0",
+        "net_per_minute": 5,
+        "net_per_minute_fraction": "5",
+        "makers": [
+          1
+        ],
+        "takers": []
+      }
+    ]
+  }
 }
 --- stderr
 --- file fac.state

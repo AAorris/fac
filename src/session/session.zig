@@ -26,6 +26,8 @@ const command = view_mod.command;
 const Command = command.Command;
 const camera = view_mod.camera;
 pub const design = @import("design.zig");
+/// A session's work on a thread of its own, for a window (`background.zig`).
+pub const Background = @import("background.zig").Background(Session);
 const Design = design.Design;
 
 pub const Kind = enum { map, design };
@@ -207,7 +209,7 @@ pub const Session = struct {
         switch (c) {
             // With none selected, goals start a planned factory.
             .goal => |words| if (s.selected == null) try s.startPlan(arena, c, words, out) else try s.decide(c, out),
-            .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
+            .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
             .plan => |words| try s.startPlan(arena, c, words, out),
             .select => |which| try s.select(arena, c, which, out),
             .drop => try s.drop(arena, c, out),
@@ -629,13 +631,24 @@ pub const Session = struct {
 
     /// Lays a planned factory not selected out on the map, at its place
     /// or the state's origin.
+    /// The view draws the box laid out last until fac answers: it goes
+    /// into new memory, and the view is told before the old is freed
+    /// (`View.swap`).
     fn layParked(s: *Session, slot: *Slot) !void {
-        _ = slot.arena.reset(.retain_capacity);
-        slot.ghost = null;
-        if (slot.design.goal.len == 0) return;
-        const origin = slot.design.place orelse s.view.state_origin orelse return;
-        const a = slot.arena.allocator();
-        slot.ghost = (try s.view.layGhost(a, origin, try slot.design.args(a), try slot.design.planArgs(a), slot.design.stand, slot.design.turn)).ghost;
+        const origin = if (slot.design.goal.len == 0) null else slot.design.place orelse s.view.state_origin;
+        var next: std.heap.ArenaAllocator = .init(s.gpa);
+        const ghost = laid: {
+            errdefer next.deinit();
+            const a = next.allocator();
+            const o = origin orelse break :laid null;
+            break :laid (try s.view.layGhost(a, o, try slot.design.args(a), try slot.design.planArgs(a), slot.design.stand, slot.design.turn)).ghost;
+        };
+        var old = slot.arena.*;
+        defer old.deinit();
+        slot.arena.* = next;
+        slot.ghost = ghost;
+        // The view's list points into the old memory until it is made again.
+        try s.syncPlanned();
     }
 
     /// Tells the view which planned factories to draw, and which is
@@ -1088,6 +1101,7 @@ pub const help_text =
     \\Decisions, kept in its design file when it has one:
     \\  goal <item> <rate> ...    what the factory makes, as 'fac plan' takes it
     \\  pass <raw item>           run its extractors at full clock; pass the rest out
+    \\  import <item>             take it in, made elsewhere: the world shows it short until a factory makes it
     \\  export <item>             let its byproducts leave the factory
     \\  byproduct <item>=<picks>  recycle, export, store, sink, joined by +
     \\  in <side> / out <side>    north, east, south, or west
@@ -1136,6 +1150,7 @@ fn dupeCommand(arena: Allocator, c: Command) Allocator.Error!Command {
     return switch (c) {
         .goal => |words| .{ .goal = try dupeWords(arena, words) },
         .pass => |item| .{ .pass = try arena.dupe(u8, item) },
+        .import => |item| .{ .import = try arena.dupe(u8, item) },
         .@"export" => |item| .{ .@"export" = try arena.dupe(u8, item) },
         .byproduct => |text| .{ .byproduct = try arena.dupe(u8, text) },
         .plan => |words| .{ .plan = try dupeWords(arena, words) },

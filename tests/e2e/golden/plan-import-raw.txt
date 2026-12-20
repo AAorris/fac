@@ -1,0 +1,30 @@
+$ fac plan 'iron ingot' 30 --import 'iron ore'
+exit: 0
+--- stdout
+Plan: 30 Iron Ingot per minute.
+State: fac.state does not exist yet, so only the map limits the plan.
+
+Fits, at any rate fac plans.
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item        Made by      Clock  Line
+30          Iron Ingot  1 x Smelter  100%   belt Mk 1
+30            Iron Ore  taken in            belt Mk 1
+
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Iron Ingot 30 --part <id>
+  planned  iron-ingot  1 x Smelter at 100%
+
+Totals:
+  Raw input per minute  none
+  Taken in per minute   Iron Ore 30
+  Surplus per minute    none
+  Machines              1, all whole
+                        1 x Smelter
+  Power                 up to 4 MW
+  Fastest line          belt Mk 1, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
+- What is imported (--import, or as kept in your log) is taken in, made elsewhere: 'fac world' shows it short until another factory makes it.
+--- stderr

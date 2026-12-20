@@ -18,6 +18,7 @@ const MapNumber = map_point.MapNumber;
 const cmToMeters = map_point.cmToMeters;
 const state = @import("../state/state.zig");
 const plan = @import("../plan/plan.zig");
+const balance = @import("../plan/balance.zig");
 const space = @import("../space/space.zig");
 const floor = @import("../floor/floor.zig");
 const ramp = @import("../floor/ramp.zig");
@@ -139,7 +140,9 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
 /// Runs a command other than help and version. Failures that know their
 /// shape go to `given` when it is set, and to `ctx.stderr` as text when not.
 fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
-    const data = try Catalog.init(ctx.arena, ctx.data.items, ctx.data.recipes, ctx.data.machines);
+    var data = try Catalog.init(ctx.arena, ctx.data.items, ctx.data.recipes, ctx.data.machines);
+    // The default recipe rule reads which purchases unlock a recipe.
+    data.schematics = ctx.data.schematics;
     const session: Session = .{ .ctx = ctx, .data = data, .map = ctx.data.map, .json = parsed.json, .given = given };
     return switch (parsed.command) {
         .help, .version => unreachable, // answered above
@@ -244,6 +247,7 @@ fn sessionOptions(arena: Allocator, parsed: Parsed) Allocator.Error!session_mod.
             try decisions.append(arena, .{ .goal = words.items });
         }
         for (parsed.passes) |item| try decisions.append(arena, .{ .pass = item });
+        for (parsed.imports) |item| try decisions.append(arena, .{ .import = item });
         for (parsed.byproducts) |pick| {
             var buffer: [32]u8 = undefined;
             const handling = pick.handling.text(&buffer);
@@ -437,6 +441,7 @@ const Flag = enum {
     @"export",
     byproduct,
     pass,
+    import,
     pack,
     fill,
     fold,
@@ -450,7 +455,7 @@ const Flag = enum {
 
     fn takesValue(flag: Flag) bool {
         return switch (flag) {
-            .machine, .produces, .consumes, .resource, .near, .within, .origin, .toward, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .pack, .fill, .fold, .use, .design, .script, .record => true,
+            .machine, .produces, .consumes, .resource, .near, .within, .origin, .toward, .state, .at, .part, .pitch, .yaw, .aisle, .floors, .in, .out, .@"export", .byproduct, .pass, .import, .pack, .fill, .fold, .use, .design, .script, .record => true,
             .json, .alternate, .ui, .events, .split => false,
         };
     }
@@ -480,6 +485,7 @@ const Flag = enum {
             .@"export" => "<item>",
             .byproduct => "<item>=<recycle|export|store|sink, joined by +>",
             .pass => "<raw item>",
+            .import => "<item>",
             .pack => "<columns|anneal|spring|spine>",
             .fill => "<percent>",
             .fold => "<machines|auto>",
@@ -514,6 +520,7 @@ const Flag = enum {
             .@"export" => "let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more",
             .byproduct => "where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more",
             .pass => "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
+            .import => "take this item in, made elsewhere, rather than make it here: what the plan uses of it comes in on the input side, and 'fac world' shows it short until another factory makes it; repeat for more",
             .pack => "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another",
             .fill => "with --pack anneal or spring, the fill to aim at: the percent of the floor blocks cover, from 10 to 90 (default: try 80 down to 30 and keep the lowest score)",
             .fold => "fold each block's machines into rows side by side, each row with its own manifolds: at most this many machines a row, or auto for the rows that make each block squarest (default: one row)",
@@ -542,7 +549,7 @@ const Spec = struct {
 };
 
 const specs = [_]Spec{
-    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .toward, .@"export", .byproduct, .pass }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
+    .{ .command = .plan, .usage = "plan <item> <rate|max> ...", .summary = "Plan making items, each at a rate per minute, under your state", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .toward, .@"export", .byproduct, .pass, .import }, .example = "fac plan heavy modular frame 1 --state example.state --json" },
     .{ .command = .items, .usage = "items", .summary = "List every item", .flags = &.{.json}, .example = "fac items --json" },
     .{ .command = .item, .usage = "item <name or key>", .summary = "Describe an item and the recipes that make and use it", .takes_query = true, .flags = &.{.json}, .example = "fac item heavy modular frame --json" },
     .{ .command = .recipes, .usage = "recipes", .summary = "List production recipes", .flags = &.{ .json, .machine, .produces, .consumes, .alternate }, .example = "fac recipes --produces computer --json" },
@@ -556,7 +563,7 @@ const specs = [_]Spec{
     .{ .command = .layout_row, .usage = "layout row <machine> <n>", .summary = "Lay out n machines in a row at their real size: the floor they take, and any overlaps", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout row constructor 8 --json" },
     .{ .command = .layout_grid, .usage = "layout grid <machine> <n> <rows>", .summary = "Lay out rows of n machines side by side, each row as 'layout row' sets it", .takes_query = true, .operand = layout_grid_operand, .flags = &.{ .json, .pitch, .yaw, .floors }, .example = "fac layout grid smelter 4 3 --json" },
     .{ .command = .layout_pair, .usage = "layout pair <machine> <n>", .summary = "Lay out two rows of n machines facing each other across an aisle", .takes_query = true, .operand = layout_operand, .flags = &.{ .json, .pitch, .yaw, .aisle, .floors }, .example = "fac layout pair assembler 6 --aisle 4 --json" },
-    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .toward, .in, .out, .@"export", .byproduct, .pass, .pack, .fill, .fold, .split, .use }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
+    .{ .command = .layout_floor, .usage = "layout floor <item> <rate|max> ...", .summary = "Lay out a plan as a floor plan: a block of machines a step, belts between them like a circuit's traces, inputs and outputs on the sides you pick", .takes_query = true, .operand = "an item and a rate per minute or max, such as 'heavy modular frame 1', or several items and rates, such as 'rip 5 rotor 4'", .flags = &.{ .json, .state, .origin, .toward, .in, .out, .@"export", .byproduct, .pass, .import, .pack, .fill, .fold, .split, .use }, .example = "fac layout floor heavy modular frame 1 --in south --out north --json" },
     .{ .command = .state_tier, .usage = "state tier <0-9>", .summary = "Log the highest milestone tier you have unlocked", .takes_query = true, .operand = state.expected(.tier), .flags = &.{ .json, .state }, .example = "fac state tier 3 --state example.state --json" },
     .{ .command = .state_power, .usage = "state power <MW>", .summary = "Log your power budget", .takes_query = true, .operand = state.expected(.power), .flags = &.{ .json, .state }, .example = "fac state power 300 --state example.state --json" },
     .{ .command = .state_belt, .usage = "state belt <Mk>", .summary = "Log the fastest conveyor belt you have unlocked", .takes_query = true, .operand = state.expected(.belt), .flags = &.{ .json, .state }, .example = "fac state belt 2 --state example.state --json" },
@@ -565,15 +572,15 @@ const specs = [_]Spec{
     .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --state example.state --json" },
     .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
     .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
-    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state, .toward, .@"export", .byproduct, .pass, .in, .out, .design }, .example = "fac state commit rip 5 --state example.state --json" },
-    .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .toward, .part, .@"export", .byproduct, .pass, .in, .out }, .example = "fac state built rip 5 --part screws --state example.state --json" },
+    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state, .toward, .@"export", .byproduct, .pass, .import, .in, .out, .design }, .example = "fac state commit rip 5 --state example.state --json" },
+    .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .toward, .part, .@"export", .byproduct, .pass, .import, .in, .out }, .example = "fac state built rip 5 --part screws --state example.state --json" },
     .{ .command = .state_free, .usage = "state free <item> <rate>", .summary = "Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first", .takes_query = true, .operand = state.expected(.free), .flags = &.{ .json, .state }, .example = "fac state free screws 60 --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
     .{ .command = .world, .usage = "world", .summary = "Show every factory in your state as fac lays it out: its place, its floor, its transport line, what it makes, and whether it is built or committed", .flags = &.{ .json, .state }, .example = "fac world --state example.state --json" },
     .{ .command = .map, .usage = "map", .summary = "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands", .flags = &.{ .json, .state, .ui, .script, .record }, .example = "fac map --state example.state --json" },
-    .{ .command = .design, .usage = "design <file> [<item> <rate> ...]", .summary = "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state", .takes_query = true, .operand = "a design file, then any goals, such as 'rip.design rip 5'", .flags = &.{ .json, .state, .ui, .script, .record, .@"export", .byproduct, .pass, .in, .out }, .example = "fac design example.design rip 5 --pass \"iron ore\" --state example.state --json" },
+    .{ .command = .design, .usage = "design <file> [<item> <rate> ...]", .summary = "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state", .takes_query = true, .operand = "a design file, then any goals, such as 'rip.design rip 5'", .flags = &.{ .json, .state, .ui, .script, .record, .@"export", .byproduct, .pass, .import, .in, .out }, .example = "fac design example.design rip 5 --pass \"iron ore\" --state example.state --json" },
     .{ .command = .help, .usage = "help", .summary = "Show this help", .flags = &.{.json}, .example = "fac help --json" },
     .{ .command = .version, .usage = "version", .summary = "Show fac's version", .flags = &.{.json}, .example = "fac version --json" },
 };
@@ -836,6 +843,8 @@ const Parsed = struct {
     byproducts: []const ByproductPick = &.{},
     /// `--pass`, each time it is given, in order.
     passes: []const []const u8 = &.{},
+    /// `--import`, each time it is given, in order.
+    imports: []const []const u8 = &.{},
     /// For `layout floor`: `in` and `out`, read.
     sides: floor.Options = .{},
     /// For `layout` commands: the arguments, read.
@@ -1048,6 +1057,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     var parts: std.ArrayList([]const u8) = .empty;
     var byproducts: std.ArrayList(ByproductPick) = .empty;
     var passes: std.ArrayList([]const u8) = .empty;
+    var imports: std.ArrayList([]const u8) = .empty;
     var uses: std.ArrayList([]const u8) = .empty;
     var index: usize = name_words;
     while (index < args.len) : (index += 1) {
@@ -1141,6 +1151,10 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
                 try passes.append(arena, value.?);
                 break :repeatable false;
             },
+            .import => repeatable: {
+                try imports.append(arena, value.?);
+                break :repeatable false;
+            },
             .design => setValue(&parsed.design_file, value.?),
             .ui => set(&parsed.ui),
             .script => setValue(&parsed.script_file, value.?),
@@ -1177,6 +1191,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     parsed.parts = parts.items;
     parsed.byproducts = byproducts.items;
     parsed.passes = passes.items;
+    parsed.imports = imports.items;
     parsed.uses = uses.items;
     if (spec.command == .plan or spec.command == .layout_floor or spec.command == .scout or (spec.command == .state_commit and !commit_design) or spec.command == .state_free or (spec.command == .state_built and words.items.len > 0) or (spec.command == .design and words.items.len > 0)) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
@@ -1311,6 +1326,11 @@ fn choicesText(arena: Allocator, c: Catalog, choices: state.Choices) Allocator.E
         var names: std.ArrayList([]const u8) = .empty;
         for (choices.passed) |item| try names.append(arena, c.items[item].name);
         try parts.append(arena, try arena.print("pass {s}", .{try std.mem.join(arena, ", ", names.items)}));
+    }
+    if (choices.imported.len > 0) {
+        var names: std.ArrayList([]const u8) = .empty;
+        for (choices.imported) |item| try names.append(arena, c.items[item].name);
+        try parts.append(arena, try arena.print("import {s}", .{try std.mem.join(arena, ", ", names.items)}));
     }
     if (choices.in) |side| try parts.append(arena, try arena.print("in {t}", .{side}));
     if (choices.out) |side| try parts.append(arena, try arena.print("out {t}", .{side}));
@@ -2431,6 +2451,8 @@ const StateSnapshot = struct {
     const ChoicesRow = struct {
         byproducts: []const PickRow = &.{},
         passed: []const Ref = &.{},
+        /// Items the factory takes in, made elsewhere (`--import`).
+        imported: []const Ref = &.{},
         in: ?state.Side = null,
         out: ?state.Side = null,
         /// Which way the factory's transport line runs from its origin.
@@ -2446,7 +2468,9 @@ const StateSnapshot = struct {
             }
             const passed = try arena.alloc(Ref, choices.passed.len);
             for (passed, choices.passed) |*ref, item| ref.* = .of(c.items[item]);
-            return .{ .byproducts = picks, .passed = passed, .in = choices.in, .out = choices.out, .toward = choices.toward };
+            const imported = try arena.alloc(Ref, choices.imported.len);
+            for (imported, choices.imported) |*ref, item| ref.* = .of(c.items[item]);
+            return .{ .byproducts = picks, .passed = passed, .imported = imported, .in = choices.in, .out = choices.out, .toward = choices.toward };
         }
 
         /// `Water recycle+sink; pass Iron Ore; in north`, or empty.
@@ -2457,6 +2481,11 @@ const StateSnapshot = struct {
                 const names = try out.arena.alloc([]const u8, row.passed.len);
                 for (names, row.passed) |*name, ref| name.* = ref.name;
                 try parts.append(out.arena, try out.arena.print("pass {s}", .{try std.mem.join(out.arena, ", ", names)}));
+            }
+            if (row.imported.len > 0) {
+                const names = try out.arena.alloc([]const u8, row.imported.len);
+                for (names, row.imported) |*name, ref| name.* = ref.name;
+                try parts.append(out.arena, try out.arena.print("import {s}", .{try std.mem.join(out.arena, ", ", names)}));
             }
             if (row.in) |side| try parts.append(out.arena, try out.arena.print("in {t}", .{side}));
             if (row.out) |side| try parts.append(out.arena, try out.arena.print("out {t}", .{side}));
@@ -2767,8 +2796,52 @@ const WorldSnapshot = struct {
     power_mw: ?Rational,
     built_power_mw: Rational,
     factories: []const Row,
+    /// Across every factory: power against the budget, and each item's
+    /// net once each factory's outputs meet the others' inputs.
+    balance: BalanceRow,
 
     const Status = enum { built, committed, part_built };
+
+    const BalanceRow = struct {
+        power: PowerRow,
+        /// Every item a factory makes, leaves, or takes in, in key order.
+        items: []const ItemRow,
+
+        const PowerRow = struct {
+            budget_mw: ?Rational,
+            /// What built lines draw at most, and the latest committed plan
+            /// of each factory.
+            built_mw: Rational,
+            committed_mw: Rational,
+            /// The budget less both; negative when they draw more. Null
+            /// with no budget.
+            spare_mw: ?Rational,
+        };
+
+        const ItemRow = struct {
+            item: Ref,
+            unit: []const u8,
+            /// `short`: taken in beyond what is made, so make it elsewhere;
+            /// `unprocessed`: made beyond what is taken, some of it a
+            /// byproduct or pass-through; `unused`: a goal no other factory
+            /// takes; `balanced`; `kept`: only stored or sunk.
+            status: balance.Status,
+            /// Made as goals; left on the world's belts (byproducts,
+            /// surplus, pass-through); taken in.
+            made_per_minute: Rational,
+            left_per_minute: Rational,
+            taken_per_minute: Rational,
+            /// Off the belts, into storage and the sink.
+            stored_per_minute: Rational,
+            sunk_per_minute: Rational,
+            /// Made plus left less taken.
+            net_per_minute: Rational,
+            /// The factories, by number, that make or leave it, and that take
+            /// it in.
+            makers: []const usize,
+            takers: []const usize,
+        };
+    };
 
     const Row = struct {
         /// From 1, in the order `state show` lists factories.
@@ -2831,6 +2904,67 @@ const WorldSnapshot = struct {
             if (f.built_lines > 0) try w.print("   Built: {f}, up to {f} MW, {f}.\n", .{ count(f.built_lines, "line"), f.built_power_mw, count(f.nodes.len, "node") });
             if (f.committed_power_mw) |mw| try w.print("   Committed: up to {f} MW, {f}.\n", .{ mw, count(f.committed_nodes.len, "node") });
         }
+        try s.balanceText(out);
+    }
+
+    fn balanceText(s: WorldSnapshot, out: *Output) Error!void {
+        const w = out.w;
+        const b = s.balance;
+        try w.writeAll("\nBalance across the world, per minute:\n");
+        try w.print("  Power: up to {f} MW built and {f} MW committed", .{ b.power.built_mw, b.power.committed_mw });
+        if (b.power.spare_mw) |spare| {
+            if (spare.order(.zero) == .lt) {
+                try w.print(" of {f} MW: {f} MW short.\n", .{ b.power.budget_mw.?, try spare.neg() });
+            } else try w.print(" of {f} MW: {f} MW spare.\n", .{ b.power.budget_mw.?, spare });
+        } else try w.writeAll("; your state sets no power budget ('fac state power').\n");
+        if (b.items.len == 0) return;
+        var table = try out.table(null);
+        for ([_]balance.Status{ .short, .unprocessed, .unused, .balanced, .kept }) |status| {
+            for (b.items) |row| {
+                if (row.status != status) continue;
+                try table.row(&.{ @tagName(status), row.item.name, try balanceWords(out, row) });
+            }
+        }
+        try table.finish();
+    }
+
+    /// `60 made by factory 1, 90 taken in by factory 2: 30 short, make it
+    /// elsewhere`, and the like.
+    fn balanceWords(out: *Output, row: BalanceRow.ItemRow) Error![]const u8 {
+        const a = out.arena;
+        const m3 = std.mem.eql(u8, row.unit, catalog.Form.liquid.unit());
+        const Amount = struct {
+            rate: Rational,
+            m3: bool,
+            pub fn format(x: @This(), w: *Writer) Writer.Error!void {
+                try w.print("{f}{s}", .{ x.rate, if (x.m3) " m3" else "" });
+            }
+        };
+        var parts: std.ArrayList([]const u8) = .empty;
+        if (row.made_per_minute.isPositive()) try parts.append(a, try a.print("{f} made by {s}", .{ Amount{ .rate = row.made_per_minute, .m3 = m3 }, try numbersText(a, row.makers) }));
+        if (row.left_per_minute.isPositive()) try parts.append(a, try a.print("{f} left over{s}", .{ Amount{ .rate = row.left_per_minute, .m3 = m3 }, if (row.made_per_minute.isPositive()) "" else try a.print(" by {s}", .{try numbersText(a, row.makers)}) }));
+        if (row.taken_per_minute.isPositive()) try parts.append(a, try a.print("{f} taken in by {s}", .{ Amount{ .rate = row.taken_per_minute, .m3 = m3 }, try numbersText(a, row.takers) }));
+        if (row.stored_per_minute.isPositive()) try parts.append(a, try a.print("{f} stored", .{Amount{ .rate = row.stored_per_minute, .m3 = m3 }}));
+        if (row.sunk_per_minute.isPositive()) try parts.append(a, try a.print("{f} sunk", .{Amount{ .rate = row.sunk_per_minute, .m3 = m3 }}));
+        const joined = try std.mem.join(a, ", ", parts.items);
+        return switch (row.status) {
+            .short => a.print("{s}: {f} short, make it elsewhere", .{ joined, Amount{ .rate = try row.net_per_minute.neg(), .m3 = m3 } }),
+            .unprocessed => a.print("{s}: {f} over, nothing takes it", .{ joined, Amount{ .rate = row.net_per_minute, .m3 = m3 } }),
+            .unused => a.print("{s}: no other factory takes it", .{joined}),
+            .balanced, .kept => joined,
+        };
+    }
+
+    /// `factory 2`, `factories 1 and 3`, `factories 1, 2, and 4`.
+    fn numbersText(a: Allocator, numbers: []const usize) Allocator.Error![]const u8 {
+        if (numbers.len == 1) return a.print("factory {d}", .{numbers[0]});
+        var words: std.ArrayList(u8) = .empty;
+        try words.appendSlice(a, "factories ");
+        for (numbers, 0..) |n, k| {
+            if (k > 0) try words.appendSlice(a, if (k == numbers.len - 1) (if (numbers.len == 2) " and " else ", and ") else ", ");
+            try words.print(a, "{d}", .{n});
+        }
+        return words.items;
     }
 };
 
@@ -4425,8 +4559,18 @@ const Session = struct {
             if (machine.kind != .extractor) continue;
             const extractor = machine.kind.extractor;
             if (std.mem.findScalar(catalog.ItemIndex, extractor.resources, index) == null) continue;
-            try extracted_by.append(session.ctx.arena, .{ .machine = .of(machine), .per_minute = try extractor.perMinute() });
+            const rate = extractor.perMinute() catch return session.failDataTooBig(query, try session.ctx.arena.print("{s}'s rate per minute", .{machine.name}), found.name);
+            try extracted_by.append(session.ctx.arena, .{ .machine = .of(machine), .per_minute = rate });
         }
+        const recipe_past = try session.ctx.arena.print("a rate per minute of a recipe that makes or takes {s}", .{found.name});
+        const produced_by = session.recipeRates(session.data.producers[index], index, .outputs) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return session.failDataTooBig(query, recipe_past, found.name),
+            else => |e| return e,
+        };
+        const consumed_by = session.recipeRates(session.data.consumers[index], index, .inputs) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return session.failDataTooBig(query, recipe_past, found.name),
+            else => |e| return e,
+        };
         return session.emit(ItemSnapshot{
             .key = found.key,
             .name = found.name,
@@ -4444,8 +4588,8 @@ const Session = struct {
                 else => null,
             },
             .extracted_by = extracted_by.items,
-            .produced_by = try session.recipeRates(session.data.producers[index], index, .outputs),
-            .consumed_by = try session.recipeRates(session.data.consumers[index], index, .inputs),
+            .produced_by = produced_by,
+            .consumed_by = consumed_by,
         });
     }
 
@@ -4506,6 +4650,15 @@ const Session = struct {
         const default_items = try defaults.defaultFor(session.ctx.arena, index);
         const default_for = try session.ctx.arena.alloc(Ref, default_items.len);
         for (default_items, default_for) |item, *ref| ref.* = .of(session.data.items[item]);
+        const past = try session.ctx.arena.print("{s}'s rate per minute", .{found.name});
+        const inputs = session.flows(found, found.inputs) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return session.failDataTooBig(query, past, found.name),
+            else => |e| return e,
+        };
+        const outputs = session.flows(found, found.outputs) catch |err| switch (err) {
+            error.Overflow, error.DivisionByZero => return session.failDataTooBig(query, past, found.name),
+            else => |e| return e,
+        };
         return session.emit(RecipeSnapshot{
             .key = found.key,
             .name = found.name,
@@ -4516,8 +4669,8 @@ const Session = struct {
             .cycle_seconds = found.duration,
             .power_mw = if (found.power) |range| try range.average() else machine.power,
             .power_range_mw = found.power,
-            .inputs = try session.flows(found, found.inputs),
-            .outputs = try session.flows(found, found.outputs),
+            .inputs = inputs,
+            .outputs = outputs,
         });
     }
 
@@ -4590,7 +4743,7 @@ const Session = struct {
                     .cycle_seconds = extractor.cycle,
                     .unit = if (fluid) catalog.Form.liquid.unit() else catalog.Form.solid.unit(),
                     .per_cycle = extractor.per_cycle,
-                    .per_minute = try extractor.perMinute(),
+                    .per_minute = extractor.perMinute() catch return session.failDataTooBig(query, try arena.print("{s}'s rate per minute", .{found.name}), found.name),
                     .resources = resources.items,
                     .site = extractor.site,
                 };
@@ -4617,7 +4770,7 @@ const Session = struct {
         for (try byName(catalog.Item, arena, session.data.items)) |index| {
             const it = session.data.items[index];
             if (!it.raw) continue;
-            const extraction = try session.extractionOf(map, index);
+            const extraction = try session.extractionOf(map, index, null, "the resources") orelse return exit_failed;
             const by = try arena.alloc(ExtractorRate, extraction.len);
             for (extraction, by) |e, *rate| rate.* = .{ .machine = e.machine, .per_minute = e.per_minute };
             try rows.append(arena, .{
@@ -4629,7 +4782,7 @@ const Session = struct {
                 .nodes = map.count(index, .node),
                 .well_satellites = map.count(index, .well),
                 .wells = map.wellCount(index),
-                .map_max_per_minute = try mapMaximum(extraction),
+                .map_max_per_minute = mapMaximum(extraction) catch return session.failDataTooBig(null, try arena.print("{s}'s map maximum", .{it.name}), "the resources"),
             });
         }
         return session.emit(ResourcesSnapshot{ .map_version = map.version, .resources = rows.items });
@@ -4649,7 +4802,8 @@ const Session = struct {
             return exit_failed;
         }
         const map = session.map;
-        const extraction = try session.extractionOf(map, index);
+        const extraction = try session.extractionOf(map, index, query, found.name) orelse return exit_failed;
+        const map_max = mapMaximum(extraction) catch return session.failDataTooBig(query, try session.ctx.arena.print("{s}'s map maximum", .{found.name}), found.name);
         return session.emit(ResourceSnapshot{
             .key = found.key,
             .name = found.name,
@@ -4660,7 +4814,7 @@ const Session = struct {
             .well_satellites = map.count(index, .well),
             .wells = map.wellCount(index),
             .extraction = extraction,
-            .map_max_per_minute = try mapMaximum(extraction),
+            .map_max_per_minute = map_max,
         });
     }
 
@@ -4690,11 +4844,10 @@ const Session = struct {
             goal.* = .{ .item = item, .per_minute = per_minute.? }; // parseGoals refuses max for scout
             rate.* = .{ .item = item, .per_minute = per_minute.? };
         }
-        const too_big = tooBig(parsed);
         // Committed plans of other goals hold their power and nodes.
         const seen = now.seenBy(arena, named) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return session.fail(too_big),
+            else => return session.failTooBig(parsed),
         };
         const area: ?plan.scout.Area = if (parsed.center) |p| .{ .near = .{ .x = p.x, .y = p.y }, .within_cm = parsed.radius_cm } else null;
         var reach = seen;
@@ -4703,7 +4856,7 @@ const Session = struct {
         const found = plan.scout.scout(arena, c, defaults, session.map, reach, goals, area) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.NotPositive => unreachable, // parseRate refuses it
-            error.Overflow, error.DivisionByZero => return session.fail(too_big),
+            error.Overflow, error.DivisionByZero => return session.failTooBig(parsed),
         };
         const rows = try arena.alloc(ScoutSnapshot.Row, found.candidates.len);
         for (rows, found.candidates, 1..) |*row, cand, rank| row.* = try session.scoutRow(cand, rank);
@@ -4934,8 +5087,10 @@ const Session = struct {
         return best;
     }
 
-    /// Every extractor of `resource`, in name order, with its rates on the map.
-    fn extractionOf(session: Session, map: catalog.Map, resource: catalog.ItemIndex) Error![]const ResourceSnapshot.Extraction {
+    /// Every extractor of `resource`, in name order, with its rates on the
+    /// map. Null, the failure written, when the game data's numbers pass
+    /// what fac computes exactly: `query` and `what` go in that failure.
+    fn extractionOf(session: Session, map: catalog.Map, resource: catalog.ItemIndex, query: ?[]const u8, what: []const u8) Error!?[]const ResourceSnapshot.Extraction {
         const arena = session.ctx.arena;
         var list: std.ArrayList(ResourceSnapshot.Extraction) = .empty;
         for (try byName(catalog.Machine, arena, session.data.machines)) |machine_index| {
@@ -4943,17 +5098,20 @@ const Session = struct {
             if (m.kind != .extractor) continue;
             const extractor = m.kind.extractor;
             if (std.mem.findScalar(catalog.ItemIndex, extractor.resources, resource) == null) continue;
-            const base = try extractor.perMinute();
+            const base = extractor.perMinute() catch {
+                _ = try session.failDataTooBig(query, try arena.print("{s}'s rate per minute", .{m.name}), what);
+                return null;
+            };
+            const rates = extractionRates(map, extractor, resource, base) catch {
+                _ = try session.failDataTooBig(query, try arena.print("{s}'s rate on the map", .{m.name}), what);
+                return null;
+            };
             try list.append(arena, .{
                 .machine = .of(m),
                 .site = extractor.site,
                 .per_minute = base,
-                .per_minute_by_purity = if (extractor.site == .water) null else .{
-                    .impure = try base.mul(catalog.Purity.impure.multiplier()),
-                    .normal = try base.mul(catalog.Purity.normal.multiplier()),
-                    .pure = try base.mul(catalog.Purity.pure.multiplier()),
-                },
-                .map_per_minute = try map.capacity(extractor, resource),
+                .per_minute_by_purity = rates.by_purity,
+                .map_per_minute = rates.map,
             });
         }
         return list.items;
@@ -5181,8 +5339,8 @@ const Session = struct {
         const arena = session.ctx.arena;
         const c = session.data;
         var now = try state.replay(arena, events);
-        const flagged = try session.picking(try session.defaultRule() orelse return null, parsed.byproducts, parsed.passes) orelse return null;
-        const pick_flag = parsed.byproducts.len > 0 or parsed.passes.len > 0;
+        const flagged = try session.picking(try session.defaultRule() orelse return null, parsed.byproducts, parsed.passes, parsed.imports) orelse return null;
+        const pick_flag = parsed.byproducts.len > 0 or parsed.passes.len > 0 or parsed.imports.len > 0;
         var query = typed;
         const rated: []resolve.ItemRate = if (given) |goals| rated: {
             const rated = try arena.alloc(resolve.ItemRate, goals.targets.len);
@@ -5820,7 +5978,9 @@ const Session = struct {
             if (target) |index| cancelled[index] = true;
         }
         const rows = try arena.alloc(WorldSnapshot.Row, factories.len);
-        for (factories, rows, 1..) |f, *row, number| {
+        const parts = try arena.alloc(balance.Factory, factories.len);
+        var committed_total: Rational = .zero;
+        for (factories, rows, parts, 1..) |f, *row, *part, number| {
             const latest = f.latest(now);
             var power: Rational = .zero;
             var nodes: std.ArrayList([]const u8) = .empty;
@@ -5845,17 +6005,26 @@ const Session = struct {
             }
             var floor_row: ?FloorSnapshot = null;
             var transport: ?PlanSnapshot.TransportRow = null;
+            var sub: Parsed = .{ .command = .layout_floor, .json = parsed.json, .state_file = parsed.state_file, .query = words[0].query, .goals = words };
+            sub.as_built = .{ .factory = f.ref(), .choices = latest.choices, .until = latestEvent(log.events, cancelled, f) };
             if (f.origin) |place| {
-                var sub: Parsed = .{ .command = .layout_floor, .json = parsed.json, .state_file = parsed.state_file, .query = words[0].query, .goals = words, .origin_point = place };
-                sub.as_built = .{ .factory = f.ref(), .choices = latest.choices, .until = latestEvent(log.events, cancelled, f) };
+                sub.origin_point = place;
                 switch (try session.layFloor(sub)) {
                     .laid => |laid| {
                         floor_row = laid.floor;
                         transport = laid.planned.snapshot.transport;
+                        part.* = try balance.of(arena, laid.planned.defaults, laid.planned.plan);
                     },
                     .exit => |code| return code,
                 }
+            } else {
+                sub.command = .plan;
+                switch (try session.planGoals(sub)) {
+                    .planned => |planned| part.* = try balance.of(arena, planned.defaults, planned.plan),
+                    .exit => |code| return code,
+                }
             }
+            if (committed_power) |mw| committed_total = try committed_total.add(mw);
             row.* = .{
                 .number = number,
                 .place = f.origin,
@@ -5872,12 +6041,46 @@ const Session = struct {
                 .floor = floor_row,
             };
         }
+        const built_power = try now.builtPower();
+        const power = try balance.Power.of(now.power, built_power, committed_total);
+        const items = try balance.world(arena, parts);
+        const item_rows = try arena.alloc(WorldSnapshot.BalanceRow.ItemRow, items.len);
+        for (items, item_rows) |b, *row| {
+            const item = session.data.items[b.item];
+            const makers = try arena.alloc(usize, b.makers.len);
+            for (makers, b.makers) |*n, k| n.* = k + 1;
+            const takers = try arena.alloc(usize, b.takers.len);
+            for (takers, b.takers) |*n, k| n.* = k + 1;
+            row.* = .{
+                .item = .of(item),
+                .unit = item.form.unit(),
+                .status = b.status,
+                .made_per_minute = b.made,
+                .left_per_minute = b.left,
+                .taken_per_minute = b.taken,
+                .stored_per_minute = b.stored,
+                .sunk_per_minute = b.sunk,
+                .net_per_minute = b.net,
+                .makers = makers,
+                .takers = takers,
+            };
+        }
+        // Key order, as every other item list in fac's answers.
+        std.mem.sort(WorldSnapshot.BalanceRow.ItemRow, item_rows, {}, struct {
+            fn less(_: void, x: WorldSnapshot.BalanceRow.ItemRow, y: WorldSnapshot.BalanceRow.ItemRow) bool {
+                return std.mem.order(u8, x.item.key, y.item.key) == .lt;
+            }
+        }.less);
         return session.emit(WorldSnapshot{
             .path = path,
             .exists = log.exists,
             .power_mw = now.power,
-            .built_power_mw = try now.builtPower(),
+            .built_power_mw = built_power,
             .factories = rows,
+            .balance = .{
+                .power = .{ .budget_mw = power.budget, .built_mw = power.built, .committed_mw = power.committed, .spare_mw = power.spare },
+                .items = item_rows,
+            },
         });
     }
 
@@ -6067,8 +6270,7 @@ const Session = struct {
         var now = if (parsed.as_built) |built| try state.replayExcept(arena, events, built.factory) else try state.replay(arena, events);
         // `--toward` runs the factory's line that way, for this plan only.
         if (parsed.toward_point) |point| now.toward = point;
-        const flagged = try session.picking(try session.defaultRule() orelse return .{ .exit = exit_failed }, parsed.byproducts, parsed.passes) orelse return .{ .exit = exit_failed };
-        const too_big = tooBig(parsed);
+        const flagged = try session.picking(try session.defaultRule() orelse return .{ .exit = exit_failed }, parsed.byproducts, parsed.passes, parsed.imports) orelse return .{ .exit = exit_failed };
         // Committed plans of other goals hold their power and nodes; with
         // max, every committed plan does, since a plan at its most is of
         // no rate yet.
@@ -6103,7 +6305,7 @@ const Session = struct {
         now.toward = chosen.choices.toward;
         var seen = now.seenBy(arena, named) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return .{ .exit = try session.fail(too_big) },
+            else => return .{ .exit = try session.failTooBig(parsed) },
         };
         // `--toward best`: fac picks the line, of those toward every node
         // the plan mines, that covers it with the least line and spurs.
@@ -6120,7 +6322,7 @@ const Session = struct {
             picked_line = plan.transport.best(arena, session.data, defaults, session.map, seen, goals) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.NotPositive => unreachable, // parseRate refuses it
-                error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
+                error.Overflow, error.DivisionByZero => return .{ .exit = try session.failTooBig(parsed) },
             };
             if (picked_line) |b| {
                 now.toward = b.toward;
@@ -6131,11 +6333,11 @@ const Session = struct {
         const planned = session.planAndSuggest(defaults, seen, targets, rates) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.NotPositive => unreachable, // parseRate refuses it, and maxRate gives none
-            error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
+            error.Overflow, error.DivisionByZero => return .{ .exit = try session.failTooBig(parsed) },
         };
         const snapshot = try arena.create(PlanSnapshot);
         snapshot.* = session.planSnapshot(planned.plan, planned.lift, defaults, now, seen, path, log) catch |err| switch (err) {
-            error.Overflow, error.DivisionByZero => return .{ .exit = try session.fail(too_big) },
+            error.Overflow, error.DivisionByZero => return .{ .exit = try session.failTooBig(parsed) },
             else => |e| return e,
         };
         if (snapshot.transport) |*line| {
@@ -6170,7 +6372,7 @@ const Session = struct {
         }
         if (chosen.from_log or !chosen.replaced.isEmpty()) {
             var notes: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(snapshot.notes));
-            if (chosen.from_log) try notes.append(arena, try arena.print("Kept with this factory in your log: {s}. Give --byproduct, --export, --pass, --in, --out, or --toward to change them.", .{try choicesText(arena, session.data, chosen.kept)}));
+            if (chosen.from_log) try notes.append(arena, try arena.print("Kept with this factory in your log: {s}. Give --byproduct, --export, --pass, --import, --in, --out, or --toward to change them.", .{try choicesText(arena, session.data, chosen.kept)}));
             if (!chosen.replaced.isEmpty()) try notes.append(arena, try arena.print("Your flags replace these kept with this factory in your log, in this plan only: {s}.", .{try choicesText(arena, session.data, chosen.replaced)}));
             snapshot.notes = notes.items;
             snapshot.choices_from_log = chosen.from_log;
@@ -6191,7 +6393,8 @@ const Session = struct {
     /// The choices a plan of `goals` at the state's origin is made with:
     /// the flags' (`picking`) over those of the latest line of the factory
     /// in the log, committed or built. A byproduct flag replaces its item's
-    /// picks, `--pass` all the passes, and a side flag its side.
+    /// picks, `--pass` all the passes, `--import` all the imports, and a
+    /// side flag its side.
     fn choose(session: Session, flagged: Flagged, parsed: Parsed, now: state.State, goals: []const state.Goal) Error!Chosen {
         const arena = session.ctx.arena;
         const n = session.data.items.len;
@@ -6235,6 +6438,21 @@ const Session = struct {
             with.passed = mask;
         }
 
+        // Imports, all at once, as passes are.
+        var imported: []const catalog.ItemIndex = stored.imported;
+        if (parsed.imports.len > 0) {
+            replaced.imported = stored.imported;
+            var list: std.ArrayList(catalog.ItemIndex) = .empty;
+            for (d.imported, 0..) |is_imported, item| if (is_imported) try list.append(arena, @intCast(item));
+            imported = list.items;
+        } else if (stored.imported.len > 0) {
+            kept.imported = stored.imported;
+            const mask = try arena.alloc(bool, n);
+            @memset(mask, false);
+            for (stored.imported) |item| mask[item] = true;
+            with.imported = mask;
+        }
+
         if (parsed.in == null) kept.in = stored.in;
         if (parsed.out == null) kept.out = stored.out;
         // The line: `--toward`'s, else the one logged with the factory.
@@ -6247,6 +6465,7 @@ const Session = struct {
         const choices: state.Choices = .{
             .picks = picks.items,
             .passed = passed,
+            .imported = imported,
             .in = if (parsed.in != null) sideOf(parsed.sides.in) else stored.in,
             .out = if (parsed.out != null) sideOf(parsed.sides.out) else stored.out,
             .toward = if (parsed.toward != null) parsed.toward_point else stored.toward,
@@ -6276,9 +6495,18 @@ const Session = struct {
     /// the byproduct flags name.
     const Flagged = struct { defaults: resolve.Defaults, named: []const bool = &.{} };
 
-    fn picking(session: Session, d: resolve.Defaults, picks: []const ByproductPick, passes: []const []const u8) Error!?Flagged {
-        if (picks.len == 0 and passes.len == 0) return .{ .defaults = d };
+    fn picking(session: Session, d: resolve.Defaults, picks: []const ByproductPick, passes: []const []const u8, imports: []const []const u8) Error!?Flagged {
+        if (picks.len == 0 and passes.len == 0 and imports.len == 0) return .{ .defaults = d };
         var with = d;
+        if (imports.len > 0) {
+            const imported = try session.ctx.arena.alloc(bool, session.data.items.len);
+            @memset(imported, false);
+            for (imports) |name| {
+                const item = try session.lookup(catalog.Item, "item", "items", session.data.items, name) orelse return null;
+                imported[item] = true;
+            }
+            with.imported = imported;
+        }
         if (passes.len > 0) {
             const passed = try session.ctx.arena.alloc(bool, session.data.items.len);
             @memset(passed, false);
@@ -6318,14 +6546,52 @@ const Session = struct {
 
     const Planned = struct { plan: plan.Plan, defaults: resolve.Defaults, snapshot: *PlanSnapshot, none_fits: bool, choices: state.Choices = .{} };
 
-    /// The failure when a plan's numbers pass what fac computes exactly.
-    fn tooBig(parsed: Parsed) Failure {
-        return .{
+    /// Fails as a plan whose numbers pass what fac computes exactly. When
+    /// a rate in the game data passes it too, a simpler rate may not help,
+    /// so the message names that rate instead of suggesting one.
+    fn failTooBig(session: Session, parsed: Parsed) Error!u8 {
+        const base = "the plan's numbers grow past what fac computes exactly";
+        return session.fail(.{
             .@"error" = .failed,
-            .message = "the plan's numbers grow past what fac computes exactly; try a simpler rate",
+            .message = if (try session.dataPastExact()) |whose|
+                try session.ctx.arena.print(base ++ ", and so does {s} in the game data itself; a simpler rate may not help", .{whose})
+            else
+                base ++ "; try a simpler rate",
             .exit_code = exit_failed,
             .query = parsed.query,
-        };
+        });
+    }
+
+    /// The first rate in the game data that passes what fac computes
+    /// exactly: an extractor's rate per minute, else a recipe's, by name.
+    /// Null when none does, as in the game's own data.
+    fn dataPastExact(session: Session) Error!?[]const u8 {
+        const arena = session.ctx.arena;
+        for (try byName(catalog.Machine, arena, session.data.machines)) |index| {
+            const m = session.data.machines[index];
+            if (m.kind != .extractor) continue;
+            _ = m.kind.extractor.perMinute() catch return try arena.print("{s}'s rate per minute", .{m.name});
+        }
+        for (try byName(catalog.Recipe, arena, session.data.recipes)) |index| {
+            const r = session.data.recipes[index];
+            for ([_][]const catalog.Amount{ r.inputs, r.outputs }) |amounts| {
+                for (amounts) |amount| {
+                    _ = r.perMinute(amount.amount) catch return try arena.print("the {s} recipe's rate per minute", .{r.name});
+                }
+            }
+        }
+        return null;
+    }
+
+    /// Fails as numbers from the game data that pass what fac computes
+    /// exactly: `whose` names them, `what` is what fac cannot show.
+    fn failDataTooBig(session: Session, query: ?[]const u8, whose: []const u8, what: []const u8) Error!u8 {
+        return session.fail(.{
+            .@"error" = .failed,
+            .message = try session.ctx.arena.print("{s} passes what fac computes exactly, in the game data itself, so fac cannot show {s}", .{ whose, what }),
+            .exit_code = exit_failed,
+            .query = query,
+        });
     }
 
     /// `fac plan <item> <rate> ...`: the plan of every goal at once under
@@ -6406,7 +6672,7 @@ const Session = struct {
     fn layFailure(session: Session, parsed: Parsed, err: floor_plan.Error) Error!u8 {
         return switch (err) {
             error.OutOfMemory => error.OutOfMemory,
-            error.Overflow, error.DivisionByZero => session.fail(tooBig(parsed)),
+            error.Overflow, error.DivisionByZero => session.failTooBig(parsed),
             error.NoSize => session.fail(.{
                 .@"error" = .failed,
                 .message = "a machine in the plan has no size in fac, so it cannot be laid out",
@@ -6442,7 +6708,7 @@ const Session = struct {
                 .machine = .of(c.machines[block.machine]),
                 .machines = block.machines,
                 .rows = block.rows,
-                .clock_percent = block.clock.mul(.int(100)) catch return .{ .exit = try session.fail(tooBig(parsed)) },
+                .clock_percent = block.clock.mul(.int(100)) catch return .{ .exit = try session.failTooBig(parsed) },
                 .at = block.at,
                 .inputs = try floorPorts(arena, c, block.inputs),
                 .outputs = try floorPorts(arena, c, block.outputs),
@@ -6450,8 +6716,8 @@ const Session = struct {
                     const placed = try floor_plan.placements(arena, laid, block);
                     const rows = try arena.alloc(FloorSnapshot.PlacementRow, placed.len);
                     for (rows, placed) |*placement, p| placement.* = .{
-                        .x_m = Rational.init(p.at.x, map_point.cm_per_meter) catch return .{ .exit = try session.fail(tooBig(parsed)) },
-                        .y_m = Rational.init(p.at.y, map_point.cm_per_meter) catch return .{ .exit = try session.fail(tooBig(parsed)) },
+                        .x_m = Rational.init(p.at.x, map_point.cm_per_meter) catch return .{ .exit = try session.failTooBig(parsed) },
+                        .y_m = Rational.init(p.at.y, map_point.cm_per_meter) catch return .{ .exit = try session.failTooBig(parsed) },
                         .yaw_degrees = @as(u16, @backingInt(p.yaw)) * 90,
                     };
                     break :placements rows;
@@ -6579,7 +6845,7 @@ const Session = struct {
         for (decompressing, done.decompressing) |*row, step| {
             row.* = .{
                 .recipe = .of(c.recipes[p.steps[step].recipe]),
-                .ratio = (floor_split.ratio(arena, c, p.steps[step]) catch return session.fail(tooBig(parsed))).?,
+                .ratio = (floor_split.ratio(arena, c, p.steps[step]) catch return session.failTooBig(parsed)).?,
             };
         }
         const links = try arena.alloc(SplitSnapshot.LinkRow, done.links.len);
@@ -6893,7 +7159,12 @@ const Session = struct {
             "'fac state origin' and 'fac state radius' plan on the real nodes near you.");
         if (wells) try notes.append(arena, "Resource Well Extractors draw 0 MW in the game data; " ++
             "the Resource Well Pressurizer each well needs is not counted in power yet.");
-        if (p.taken_in.len > 0) try notes.append(arena, "No recipe fac knows makes what is taken in: gather it, or bring it in.");
+        var imported_in: usize = 0;
+        for (p.taken_in) |t| {
+            if (d.imports(t.item)) imported_in += 1;
+        }
+        if (imported_in > 0) try notes.append(arena, "What is imported (--import, or as kept in your log) is taken in, made elsewhere: 'fac world' shows it short until another factory makes it.");
+        if (p.taken_in.len > imported_in) try notes.append(arena, "No recipe fac knows makes what is taken in: gather it, or bring it in.");
         for (d.passed, 0..) |is_passed, index| {
             if (!is_passed) continue;
             const extracted = for (p.extraction) |e| {
@@ -7284,6 +7555,19 @@ fn variablePower(machine: catalog.Machine) bool {
 /// The most a resource yields across the map at 100% clock: on each kind of
 /// site, the fastest extractor on every node there, summed over sites. Null
 /// when an extractor stands on water, which nothing limits.
+/// An extractor's rates for `fac resource` from `base`, its rate on a
+/// normal node: by purity, and on the whole map.
+fn extractionRates(map: catalog.Map, extractor: catalog.Extractor, resource: catalog.ItemIndex, base: Rational) Rational.Error!struct { by_purity: ?PurityRates, map: ?Rational } {
+    return .{
+        .by_purity = if (extractor.site == .water) null else .{
+            .impure = try base.mul(catalog.Purity.impure.multiplier()),
+            .normal = try base.mul(catalog.Purity.normal.multiplier()),
+            .pure = try base.mul(catalog.Purity.pure.multiplier()),
+        },
+        .map = try map.capacity(extractor, resource),
+    };
+}
+
 fn mapMaximum(extraction: []const ResourceSnapshot.Extraction) Rational.Error!?Rational {
     var best: std.EnumArray(catalog.Site, Rational) = .initFill(.zero);
     for (extraction) |e| {
@@ -8175,7 +8459,7 @@ test "with --json, numbers past what fac computes are one JSON failure too" {
     try testing.expectEqualStrings("", stdout.written());
     const parsed = try std.json.parseFromSliceLeaky(Failure, a, stderr.written(), .{});
     try testing.expectEqual(Failure.Reason.failed, parsed.@"error");
-    try testing.expectEqualStrings("internal error: Overflow", parsed.message);
+    try testing.expectEqualStrings("Iron Ingot's rate per minute passes what fac computes exactly, in the game data itself, so fac cannot show Iron Ingot", parsed.message);
     try testing.expectEqualStrings("iron ingot", parsed.query.?);
 }
 
@@ -8217,6 +8501,60 @@ test "a plan whose numbers pass what fac computes fails, and a simpler rate plan
     try testing.expectEqual(Failure.Reason.failed, failure.@"error");
     try testing.expectEqualStrings(message, failure.message);
     try testing.expectEqualStrings("iron ingot", failure.query.?);
+}
+
+test "an extractor whose own rate passes what fac computes fails clearly, and offers no simpler rate" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var docs_diagnostic: docs.Diagnostic = .{};
+    const fixture = try docs.decode(a, docs.minimal_docs, &docs_diagnostic);
+    var map_diagnostic: mapdata.Diagnostic = .{};
+    // The Miner mines so much a cycle that its rate per minute passes i64,
+    // and it is the only extractor of Iron Ore.
+    const machines = try a.dupe(catalog.Machine, fixture.machines);
+    for (machines) |*m| {
+        if (m.kind == .extractor and std.mem.eql(u8, m.name, "Miner Mk.1")) m.kind.extractor.per_cycle = .int(std.math.maxInt(i64) / 2);
+    }
+    const data: catalog.Dataset = .{
+        .items = fixture.items,
+        .recipes = fixture.recipes,
+        .machines = machines,
+        .map = try mapdata.decode(a, mapdata.minimal_mapdata, fixture.items, &map_diagnostic),
+    };
+    const past = " passes what fac computes exactly, in the game data itself, so fac cannot show ";
+
+    // A plan that mines the ore: no rate plans it, so none is offered.
+    const planned = try runOn(a, tmp.dir, &data, &.{ "plan", "iron ingot", "1" });
+    try testing.expectEqual(exit_failed, planned.code);
+    try testing.expectEqualStrings("", planned.stdout);
+    try testing.expectEqualStrings("fac: the plan's numbers grow past what fac computes exactly, and so does Miner Mk.1's rate per minute in the game data itself; a simpler rate may not help\n", planned.stderr);
+
+    // The commands that show the Miner's rate say why they cannot.
+    const cases = [_]struct { args: []const [:0]const u8, message: []const u8 }{
+        .{ .args = &.{ "item", "iron ore" }, .message = "Miner Mk.1's rate per minute" ++ past ++ "Iron Ore" },
+        .{ .args = &.{ "machine", "miner mk.1" }, .message = "Miner Mk.1's rate per minute" ++ past ++ "Miner Mk.1" },
+        .{ .args = &.{ "resource", "iron ore" }, .message = "Miner Mk.1's rate per minute" ++ past ++ "Iron Ore" },
+        .{ .args = &.{"resources"}, .message = "Miner Mk.1's rate per minute" ++ past ++ "the resources" },
+    };
+    for (cases) |case| {
+        const text = try runOn(a, tmp.dir, &data, case.args);
+        try testing.expectEqual(exit_failed, text.code);
+        try testing.expectEqualStrings("", text.stdout);
+        try testing.expectEqualStrings(try std.mem.concat(a, u8, &.{ "fac: ", case.message, "\n" }), text.stderr);
+        const json = try runOn(a, tmp.dir, &data, try std.mem.concat(a, [:0]const u8, &.{ case.args, &.{"--json"} }));
+        try testing.expectEqual(exit_failed, json.code);
+        const failure = try std.json.parseFromSliceLeaky(Failure, a, json.stderr, .{});
+        try testing.expectEqual(Failure.Reason.failed, failure.@"error");
+        try testing.expectEqualStrings(case.message, failure.message);
+    }
+
+    // Water, which the Miner does not mine, still shows.
+    const water = try runOn(a, tmp.dir, &data, &.{ "item", "water" });
+    try testing.expectEqual(exit_ok, water.code);
+    try testing.expectEqualStrings("", water.stderr);
 }
 
 test "a plan gives the same numbers as text and as JSON" {
