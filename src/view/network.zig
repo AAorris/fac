@@ -3,8 +3,10 @@
 //! the terrain as a block of foundations, its top 1 m over the lowest
 //! ground under it (higher ground inside its box stands through the
 //! floor, as it does in the game); a station beside its input
-//! side; and a train-ready line from each factory to the next by number,
-//! past the stations between on their bypass tracks.
+//! side; and the train-ready lines the operator chose, each through the
+//! stations of the factories they named in their order, past others on
+//! their bypass tracks. Factories are an unordered set: no line is laid
+//! until the operator draws one.
 //!
 //! The ground is read once per foundation, into whole meters; everything
 //! after is whole foundations and whole meters (ROADMAP.md Q1.1).
@@ -56,8 +58,11 @@ pub const Network = struct {
     floors: []const Floor,
     /// One a floor, in the floors' order (by factory number).
     stations: []const rail.Station,
-    /// From each station to the next.
+    /// The legs of every line, `rail.lines`; each says its line.
     legs: []const rail.Leg,
+    /// Each line's stops, as indexes into `floors` and `stations`; a
+    /// factory not on the map is left out.
+    orders: []const []const usize,
 
     /// The floor of the world's factory `number`, if it stands on the map.
     pub fn floorOf(n: Network, number: u32) ?Floor {
@@ -155,9 +160,10 @@ fn blockedOf(gpa: Allocator, floors: []const Floor, stations: []const rail.Stati
     return blocked;
 }
 
-/// Lays the world's floors, stations, and lines over `terrain`: memory
-/// from `arena`, scratch from `gpa`.
-pub fn build(arena: Allocator, gpa: Allocator, terrain: Terrain, w: world_scene.World) Allocator.Error!Network {
+/// Lays the world's floors, stations, and the operator's lines (each the
+/// factory numbers it stops at, in order) over `terrain`: memory from
+/// `arena`, scratch from `gpa`.
+pub fn build(arena: Allocator, gpa: Allocator, terrain: Terrain, w: world_scene.World, chosen: []const []const u32) Allocator.Error!Network {
     var floors: std.ArrayList(Floor) = .empty;
     var stations: std.ArrayList(rail.Station) = .empty;
     const order = try gpa.alloc(usize, w.factories.len);
@@ -180,8 +186,16 @@ pub fn build(arena: Allocator, gpa: Allocator, terrain: Terrain, w: world_scene.
     }
     const blocked = try blockedOf(gpa, floors.items, stations.items);
     defer gpa.free(blocked);
-    const legs = try rail.chain(arena, gpa, terrain, blocked, stations.items);
-    return .{ .floors = floors.items, .stations = stations.items, .legs = legs };
+    const orders = try arena.alloc([]const usize, chosen.len);
+    for (orders, chosen) |*o, numbers| {
+        var at: std.ArrayList(usize) = .empty;
+        for (numbers) |n| for (floors.items, 0..) |fl, k| {
+            if (fl.number == n) try at.append(arena, k);
+        };
+        o.* = at.items;
+    }
+    const legs = try rail.lines(arena, gpa, terrain, blocked, stations.items, orders);
+    return .{ .floors = floors.items, .stations = stations.items, .legs = legs, .orders = orders };
 }
 
 // ------------------------------------------------------------------- tests
@@ -264,7 +278,7 @@ test "a station stands beside the input side, outside the box, whichever way the
     }
 }
 
-test "the world's factories in number order, each with a station, joined by legs that keep every rule" {
+test "no line until the operator draws one; a line through three factories in their order, round and back, keeps every rule" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const terrain: Terrain = .{ .plates = null };
@@ -274,11 +288,14 @@ test "the world's factories in number order, each with a station, joined by legs
         factory(2, .{ 400, -500 }, 200),
     };
     const w: world_scene.World = .{ .factories = &fs, .power_mw = null, .built_power_mw = 0 };
-    const n = try build(arena.allocator(), testing.allocator, terrain, w);
-    try testing.expectEqual(@as(usize, 3), n.floors.len);
+    const none = try build(arena.allocator(), testing.allocator, terrain, w, &.{});
+    try testing.expectEqual(@as(usize, 3), none.floors.len);
+    try testing.expectEqual(@as(usize, 0), none.legs.len);
+    const n = try build(arena.allocator(), testing.allocator, terrain, w, &.{&.{ 3, 1, 2 }});
     try testing.expectEqual(@as(u32, 1), n.floors[0].number);
     try testing.expectEqual(@as(u32, 3), n.floors[2].number);
-    try testing.expectEqual(@as(usize, 2), n.legs.len);
+    try testing.expectEqual(@as(usize, 3), n.legs.len);
+    try testing.expectEqual(@as(usize, 2), n.legs[0].from);
     for (n.legs) |leg| try testing.expect(leg.routed and leg.level);
     try testing.expectEqual(null, try n.broken(terrain, testing.allocator));
 }
