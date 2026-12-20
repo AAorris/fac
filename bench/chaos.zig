@@ -2,15 +2,19 @@
 //! [--commit-every <n>] [--state <path>] [--csv <path>]`: fac-view's frame
 //! with no window as a world of factories grows (`fac.view.chaos`).
 //!
-//! A session watches a state log, as `fac map --ui` does. For each size in
-//! turn, factories are committed to the log all over the map, one every few
-//! frames, as a player or an agent commits them from fac while the window is
-//! open, and the camera flies. Then the camera flies on over the world as
-//! it stands. Every frame runs what fac-view's frame runs, but for the GPU:
-//! the camera's step, the session's watch on the log (every half second;
-//! when the log changed it reads the state and the world again), the
-//! drawing calls kept by a `draw.Recorder`, and the HUD's lines and labels.
-//! The committing itself is not timed: it runs in another process.
+//! A session watches a state log, as `fac map --ui` does, its work on a
+//! worker thread as the window runs it (`fac.session.Background`). For
+//! each size in turn, factories are committed to the log all over the map,
+//! one every few frames, as a player or an agent commits them from fac
+//! while the window is open, and the camera flies, the frames paced at 60
+//! a second. Then the camera flies on over the world as it stands. Every
+//! frame runs what fac-view's frame runs, but for the GPU: what the worker
+//! finished, a look at the log every half second handed to it (when the log
+//! changed it reads the state and the world again), the wait for the
+//! session's lock, the camera's step, the drawing calls kept by a
+//! `draw.Recorder`, and the HUD's lines and labels. The committing itself
+//! is not timed: it runs in another process. Each commit also reports how
+//! long until the world on screen shows it.
 //!
 //! Then what one design decision costs fac, by floor, and a floor scene
 //! orbited. Fails when a budget in the budgets file is broken or a frame
@@ -32,12 +36,10 @@ const Budgets = struct {
     fly_max_ms: f64,
     /// p99 of a frame orbiting a floor.
     floor_p99_ms: f64,
-    /// The slowest frame while factories are committed, the world read
-    /// again included.
+    /// The slowest frame while factories are committed and the worker
+    /// reads the world again, waiting for its hold on the session included.
     commit_max_ms: f64,
-    /// Whether `commit_max_ms` fails the run. fac's work runs on the frame
-    /// today, so reading a large world again stalls it; this is reported
-    /// until that work leaves the frame, then enforced.
+    /// Whether `commit_max_ms` fails the run.
     enforce_commit: bool,
 };
 
@@ -56,10 +58,14 @@ const usage = "usage: chaos <budgets.zon> [--seed <n>] [--sizes <n,n,...>] [--fr
 /// How often fac-view's session looks at the state log (`view/src/main.zig`).
 const poll_seconds = 0.5;
 
-/// fac-view's frame, as `view/src/main.zig` runs it, with no window.
+/// fac-view's frame, as `view/src/main.zig` runs it for a person, with no
+/// window: the session's work (its look at the state log) runs on the
+/// worker thread (`fac.session.Background`), and the frame takes the
+/// session's lock to step the camera and draw what it holds.
 const Sim = struct {
     io: std.Io,
     s: *fac.session.Session,
+    bg: *fac.session.Background,
     path: chaos.Path,
     places: std.ArrayList(chaos.MapPoint) = .empty,
     recorder: draw.Recorder,
@@ -67,23 +73,27 @@ const Sim = struct {
     since_poll: f64 = 0,
     /// Whether the camera follows `path`.
     fly: bool = true,
-    /// Where the session's answers go: nowhere.
-    discard: *Writer,
+    /// Whether a frame waits out the rest of its 1/60 s, as a window's
+    /// does at 60 frames a second, so the worker has the time a window
+    /// leaves it.
+    paced: bool = false,
 
     fn frame(sim: *Sim) !chaos.Sample {
         _ = sim.frame_arena.reset(.retain_capacity);
         const t = sim.frame_arena.allocator();
         const v = &sim.s.view;
         const start = std.Io.Timestamp.now(sim.io, .awake);
+        // What the worker finished, then a look at the files when due.
+        if (sim.bg.take()) |done| _ = try done;
+        sim.since_poll += fac.view.frame_dt;
+        if (sim.since_poll >= poll_seconds and sim.bg.idle()) {
+            sim.since_poll = 0;
+            try sim.bg.post(.poll);
+        }
+        sim.bg.lock.lockUncancelable(sim.io);
+        const locked = std.Io.Timestamp.now(sim.io, .awake);
         if (sim.fly) sim.path.step(v, sim.places.items);
         v.stepFrame(fac.view.frame_dt);
-        const stepped = std.Io.Timestamp.now(sim.io, .awake);
-        sim.since_poll += fac.view.frame_dt;
-        if (sim.since_poll >= poll_seconds) {
-            sim.since_poll = 0;
-            try sim.s.poll(sim.discard);
-        }
-        const polled = std.Io.Timestamp.now(sim.io, .awake);
         sim.recorder.reset();
         const pen: draw.Pen(*draw.Recorder) = .{ .gl = &sim.recorder };
         pen.scene(v, t);
@@ -94,20 +104,35 @@ const Sim = struct {
         const w: f64 = @floatFromInt(v.width);
         const h: f64 = @floatFromInt(v.height);
         for (v.labels(t) catch &.{}) |label| std.mem.doNotOptimizeAway(v.camera.project(label.at, w, h));
+        const factories = if (v.world) |world| world.factories.len else 0;
+        sim.bg.lock.unlock(sim.io);
         const drawn = std.Io.Timestamp.now(sim.io, .awake);
         var detailed: usize = 0;
         if (v.scene == .map) if (v.world) |world| for (world.factories) |wf| {
             if (wf.ghost) |g| detailed += @intFromBool(draw.detailed(v.camera, v.width, v.height, g));
         };
+        if (sim.paced) {
+            const spent = start.durationTo(drawn).nanoseconds;
+            const budget: i96 = @intFromFloat(fac.view.frame_dt * std.time.ns_per_s);
+            if (spent < budget) try sim.io.sleep(.fromNanoseconds(budget - spent), .awake);
+        }
         return .{
             .detailed = detailed,
-            .fac_ms = chaos.ms(stepped.durationTo(polled)),
-            .draw_ms = chaos.ms(start.durationTo(stepped)) + chaos.ms(polled.durationTo(drawn)),
+            .fac_ms = chaos.ms(start.durationTo(locked)),
+            .draw_ms = chaos.ms(locked.durationTo(drawn)),
             .vertices = sim.recorder.vertices.items.len,
             .commands = sim.recorder.commands,
             .fits = sim.recorder.fits(),
-            .factories = if (v.world) |world| world.factories.len else 0,
+            .factories = factories,
         };
+    }
+
+    /// Waits for the worker's job to end, so the window's thread may run
+    /// fac itself.
+    fn settle(sim: *Sim) !void {
+        while (!sim.bg.idle()) {
+            if (sim.bg.take()) |done| _ = try done else try sim.io.sleep(.fromMilliseconds(1), .awake);
+        }
     }
 };
 
@@ -165,22 +190,27 @@ pub fn main(init: std.process.Init) !u8 {
     };
     var discard_buffer: [4096]u8 = undefined;
     var discarding: Writer.Discarding = .init(&discard_buffer);
+    var bg: fac.session.Background = .init(gpa, io, in.fac());
+    defer bg.arena.deinit();
     var why: []const u8 = "";
-    var s = fac.session.Session.init(gpa, io, cwd, &dataset, in.fac(), session_options, &discarding.writer, arena, &why) catch |err| {
+    var s = fac.session.Session.init(gpa, io, cwd, &dataset, bg.fac(), session_options, &discarding.writer, arena, &why) catch |err| {
         try out.print("chaos: {s}\n", .{if (err == error.Refused) why else @errorName(err)});
         return 1;
     };
     defer s.deinit();
     s.view.width = 1280;
     s.view.height = 720;
+    // Stopped before the session goes.
+    try bg.start(&s, &discarding.writer);
+    defer bg.stop();
 
     var sim: Sim = .{
         .io = io,
         .s = &s,
+        .bg = &bg,
         .path = .init(options.seed),
         .recorder = .init(gpa),
         .frame_arena = .init(gpa),
-        .discard = &discarding.writer,
     };
     defer sim.recorder.deinit();
     defer sim.frame_arena.deinit();
@@ -196,41 +226,65 @@ pub fn main(init: std.process.Init) !u8 {
     for (options.sizes) |n| max_size = @max(max_size, n);
     const specs = try chaos.generate(arena, options.seed, max_size, dataset.map.nodes);
 
-    try out.print("chaos: seed {d}; a factory committed every {d} frames while flying, then {d} frames flying at each size; 1280 x 720, ReleaseSafe, no GPU\n\n", .{ options.seed, options.commit_every, options.frames });
-    try out.print("{s: >9} | {s: <33} | {s: >9} {s: >7} {s: >5} | {s}\n", .{ "", "flying: frame ms (camera + draw)", "", "", "", "committing: frame ms" });
-    try out.print("{s: >9} | {s: >7} {s: >7} {s: >7} {s: >7} | {s: >9} {s: >7} {s: >5} | {s: >7} {s: >7} {s: >7}\n", .{ "factories", "p50", "p95", "p99", "max", "vertices", "cmds", "near", "re-read", "max", "between" });
+    try out.print("chaos: seed {d}; a factory committed every {d} frames while flying, frames paced at 60 a second; then {d} frames flying at each size; 1280 x 720, ReleaseSafe, no GPU\n\n", .{ options.seed, options.commit_every, options.frames });
+    try out.print("{s: >9} | {s: <33} | {s: >9} {s: >7} {s: >5} | {s}\n", .{ "", "flying: frame ms (camera + draw)", "", "", "", "committing: frame ms, then shown after" });
+    try out.print("{s: >9} | {s: >7} {s: >7} {s: >7} {s: >7} | {s: >9} {s: >7} {s: >5} | {s: >7} {s: >7} {s: >7} {s: >7}\n", .{ "factories", "p50", "p95", "p99", "max", "vertices", "cmds", "near", "p99", "max", "waited", "shown" });
 
     var fly_last: chaos.Stats = .{};
     var commit_frames: std.ArrayList(f64) = .empty;
+    var shown_all: std.ArrayList(f64) = .empty;
     var overflow = false;
     var next: usize = 0;
     var refused: usize = 0;
     var last_refusal: []const u8 = "";
     var frame_number: u64 = 0;
+    // The commit the world has yet to show: when, and how many factories
+    // the world had then.
+    var pending: ?struct { at: std.Io.Timestamp, had: usize } = null;
+    var shown_factories: usize = 0;
 
     for (options.sizes) |size| {
-        // Committing up to `size`, one every few frames, while flying. The
-        // frames where the session reads the world again are the ones to
-        // watch.
-        var reread: std.ArrayList(f64) = .empty;
-        var between: std.ArrayList(f64) = .empty;
+        // Committing up to `size`, one every few frames, while flying, the
+        // frames paced as a window's are: the worker reads the world again
+        // while the frames go on.
+        var frames: std.ArrayList(f64) = .empty;
+        var waited: f64 = 0;
+        var shown: std.ArrayList(f64) = .empty;
+        sim.paced = true;
         var k: u64 = 0;
-        while (next < size or k % options.commit_every != 0) : (k += 1) {
+        while (next < size or k % options.commit_every != 0 or pending != null) : (k += 1) {
             if (k % options.commit_every == 0 and next < size) {
                 if (try commit(arena, in, options.state, specs[next])) |why_not| {
                     refused += 1;
                     last_refusal = why_not;
-                } else try sim.places.append(arena, specs[next].place);
+                } else {
+                    try sim.places.append(arena, specs[next].place);
+                    pending = .{ .at = std.Io.Timestamp.now(io, .awake), .had = shown_factories };
+                }
                 next += 1;
             }
             const sample = try sim.frame();
+            if (sample.factories != shown_factories) {
+                shown_factories = sample.factories;
+                if (pending) |p| if (shown_factories > p.had) {
+                    try shown.append(arena, chaos.ms(p.at.durationTo(std.Io.Timestamp.now(io, .awake))));
+                    pending = null;
+                };
+            }
+            // A commit fac refused shows no new factory: give up on it after
+            // a few seconds.
+            if (pending) |p| if (chaos.ms(p.at.durationTo(std.Io.Timestamp.now(io, .awake))) > 10_000) {
+                pending = null;
+            };
+            try frames.append(arena, sample.total());
             try commit_frames.append(arena, sample.total());
-            // A frame that read the state again did fac's work.
-            if (sample.fac_ms > 0.2) try reread.append(arena, sample.total()) else try between.append(arena, sample.total());
+            waited = @max(waited, sample.fac_ms);
             overflow = overflow or !sample.fits;
             try row(&csv_writer, "commit", size, frame_number, sample);
             frame_number += 1;
         }
+        sim.paced = false;
+        try shown_all.appendSlice(arena, shown.items);
         // Flying over the world as it stands.
         const fly_times = try arena.alloc(f64, options.frames);
         var vertices: usize = 0;
@@ -250,13 +304,15 @@ pub fn main(init: std.process.Init) !u8 {
         }
         const fly = chaos.Stats.of(fly_times);
         fly_last = fly;
-        const re = chaos.Stats.of(reread.items);
-        const gaps = chaos.Stats.of(between.items);
+        const fs = chaos.Stats.of(frames.items);
+        const sh = chaos.Stats.of(shown.items);
         try out.print("{d: >9} | {d: >7.2} {d: >7.2} {d: >7.2} {d: >7.2} | {d: >9} {d: >7} {d: >5} | ", .{ factories, fly.p50, fly.p95, fly.p99, fly.max, vertices, commands, near });
-        if (re.count == 0) try out.print("{s: >7}\n", .{"-"}) else try out.print("{d: >7.2} {d: >7.2} {d: >7.2}\n", .{ re.p50, re.max, gaps.max });
+        if (fs.count == 0) try out.print("{s: >7}\n", .{"-"}) else try out.print("{d: >7.2} {d: >7.2} {d: >7.2} {d: >7.0}\n", .{ fs.p99, fs.max, waited, sh.p50 });
     }
+    try sim.settle();
     if (refused > 0) try out.print("\nfac refused {d} of {d} commits, the last: {s}\n", .{ refused, next, last_refusal });
-    try out.writeAll("near: the most factories drawn as their floor in one frame, not a slab. re-read: median frame where the session read the state and the world again; max: the slowest; between: the slowest frame between them.\n");
+    try out.writeAll("near: the most factories drawn as their floor in one frame, not a slab.\n");
+    try out.writeAll("committing: p99 and slowest frame; waited: the longest a frame waited for the worker's hold on the session; shown: the median ms from a commit until the world on screen has it.\n");
 
     // The worst the map can ask of sokol_gl: every factory in the world
     // drawn as its floor in one frame, as if all were close at once.
@@ -282,7 +338,8 @@ pub fn main(init: std.process.Init) !u8 {
         try out.print("every factory's floor at once ({d}): {d:.2} ms, {d} vertices ({d} a factory), {d} commands{s}\n", .{ n, st.p50, sim.recorder.vertices.items.len, per, sim.recorder.commands, if (sim.recorder.fits()) "" else ", OVER sokol_gl's buffers" });
     }
 
-    // Of a re-read, how much is `fac world` laying every factory out again.
+    // Of the wait to show a commit, how much is `fac world` laying every
+    // factory out again.
     const v = &s.view;
     {
         var times: [5]f64 = undefined;
@@ -330,6 +387,7 @@ pub fn main(init: std.process.Init) !u8 {
         &.{ "heavy modular frame", "1", "--pack", "spring" },
         &.{ "computer", "2" },
     }) |words| {
+        try sim.settle();
         try v.setScene(.floor, words);
         v.camera.snap();
         const times = try arena.alloc(f64, options.frames);
@@ -351,6 +409,7 @@ pub fn main(init: std.process.Init) !u8 {
 
     // The budgets.
     const committing = chaos.Stats.of(commit_frames.items);
+    std.mem.doNotOptimizeAway(shown_all.items.len);
     const Check = struct { name: []const u8, value: f64, budget: f64, enforced: bool };
     const checks = [_]Check{
         .{ .name = "flying, largest world, p99", .value = fly_last.p99, .budget = budgets.fly_p99_ms, .enforced = true },
