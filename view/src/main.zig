@@ -90,7 +90,140 @@ const App = struct {
     /// Whether the worker's job is a typed line, so its effect paces the
     /// typed lines after it.
     bg_typed: bool = false,
+    /// The command bar: lines typed in the window itself.
+    bar: Bar = .{},
 };
+
+/// The command bar, along the bottom of the window: a line typed there
+/// runs as a line typed in the terminal does, and is answered the same.
+/// `/` opens it, and Enter when nothing else takes Enter; Enter runs the
+/// line, Esc closes it, Up and Down go through the lines run before, and
+/// Tab fills in the command the window's message names. While it is open,
+/// the keys are the bar's, so typing `plan` presses no P or L.
+const Bar = struct {
+    open: bool = false,
+    buffer: [max_len]u8 = undefined,
+    len: usize = 0,
+    cursor: usize = 0,
+    /// Lines run from the bar this run, oldest first, owned.
+    history: std.ArrayList([]u8) = .empty,
+    /// The line of `history` shown, while Up and Down go through it.
+    browsing: ?usize = null,
+    /// What was typed before Up, given back by Down past the newest line.
+    draft: [max_len]u8 = undefined,
+    draft_len: usize = 0,
+    /// The line last run, shown where the bar was with its answer for a
+    /// few seconds, so what it did is seen where it was typed.
+    ran: [max_len]u8 = undefined,
+    ran_len: usize = 0,
+    ran_seconds: f64 = 0,
+    /// The message when the line ran: a new one is its answer.
+    ran_message: []const u8 = "",
+
+    const max_len = 240;
+    const history_max = 100;
+    const ran_shown_seconds = 5.0;
+
+    fn text(bar: *const Bar) []const u8 {
+        return bar.buffer[0..bar.len];
+    }
+
+    fn set(bar: *Bar, given: []const u8) void {
+        const n = @min(given.len, max_len);
+        @memcpy(bar.buffer[0..n], given[0..n]);
+        bar.len = n;
+        bar.cursor = n;
+    }
+
+    fn insert(bar: *Bar, byte: u8) void {
+        if (bar.len >= max_len) return;
+        std.mem.copyBackwards(u8, bar.buffer[bar.cursor + 1 .. bar.len + 1], bar.buffer[bar.cursor..bar.len]);
+        bar.buffer[bar.cursor] = byte;
+        bar.len += 1;
+        bar.cursor += 1;
+        bar.browsing = null;
+    }
+
+    /// Takes out the bytes from `from` up to `to`, and leaves the cursor
+    /// where they were.
+    fn erase(bar: *Bar, from: usize, to: usize) void {
+        if (to <= from) return;
+        std.mem.copyForwards(u8, bar.buffer[from .. bar.len - (to - from)], bar.buffer[to..bar.len]);
+        bar.len -= to - from;
+        bar.cursor = from;
+        bar.browsing = null;
+    }
+
+    /// Where the word before the cursor starts.
+    fn wordStart(bar: *const Bar) usize {
+        var k = bar.cursor;
+        while (k > 0 and bar.buffer[k - 1] == ' ') k -= 1;
+        while (k > 0 and bar.buffer[k - 1] != ' ') k -= 1;
+        return k;
+    }
+
+    /// Up (`back`) shows the line run before the one shown; Down the one
+    /// after, and past the newest what was being typed.
+    fn browse(bar: *Bar, back: bool) void {
+        const lines = bar.history.items;
+        if (lines.len == 0) return;
+        if (back) {
+            const k = if (bar.browsing) |k| k -| 1 else blk: {
+                @memcpy(bar.draft[0..bar.len], bar.buffer[0..bar.len]);
+                bar.draft_len = bar.len;
+                break :blk lines.len - 1;
+            };
+            bar.set(lines[k]);
+            bar.browsing = k;
+            return;
+        }
+        const k = bar.browsing orelse return;
+        if (k + 1 < lines.len) {
+            bar.set(lines[k + 1]);
+            bar.browsing = k + 1;
+        } else {
+            bar.set(bar.draft[0..bar.draft_len]);
+            bar.browsing = null;
+        }
+    }
+
+    fn close(bar: *Bar) void {
+        bar.open = false;
+        bar.len = 0;
+        bar.cursor = 0;
+        bar.browsing = null;
+    }
+};
+
+/// The command the window's message names, for Tab: an example it gives
+/// (`such as 'goal rip 5'`), else the command it says to type, else the
+/// first it names with a blank to fill, up to the blank (`'plan <item>
+/// <rate>'` gives `plan `), else `help`. A whole command the message only
+/// mentions, like `'commit'` or `'drop'`, is never offered: Tab then
+/// Enter would run it.
+fn suggestion(message: []const u8) []const u8 {
+    var typed: ?[]const u8 = null;
+    var blank: ?[]const u8 = null;
+    var before: []const u8 = "";
+    var it = std.mem.splitScalar(u8, message, '\'');
+    var k: usize = 0;
+    while (it.next()) |part| : (k += 1) {
+        // Even parts are between quotes; odd parts quoted, when a quote
+        // closes them.
+        if (k % 2 == 0) {
+            before = part;
+            continue;
+        }
+        if (it.peek() == null) break;
+        if (part.len == 0 or part.len > Bar.max_len or std.mem.indexOfAny(u8, part, "\n\r") != null) continue;
+        const filled = if (std.mem.indexOfScalar(u8, part, '<')) |angle| part[0..angle] else part;
+        if (filled.len == 0) continue;
+        if (std.mem.endsWith(u8, before, "such as ") and filled.len == part.len) return part;
+        if (typed == null and std.mem.endsWith(u8, before, "type ")) typed = filled;
+        if (blank == null and filled.len < part.len) blank = filled;
+    }
+    return typed orelse blank orelse "help";
+}
 
 /// How often a session looks at the state log and design file.
 const poll_seconds = 0.5;
@@ -269,6 +402,8 @@ pub fn main(init: std.process.Init) !u8 {
     app.typed_mutex.unlock(init.io);
     for (app.input.items) |text| app.gpa.free(text);
     app.input.deinit(app.gpa);
+    for (app.bar.history.items) |text| app.gpa.free(text);
+    app.bar.history.deinit(app.gpa);
     app.stdout.interface.flush() catch {}; // stdout closed: the answers had nowhere to go
     app.stderr.interface.flush() catch {}; // the last resort
     return app.exit_code;
@@ -442,6 +577,8 @@ fn frame() !void {
         a.seconds_left -= dt;
         if (a.seconds_left <= 0) disarm();
     }
+    // The bar's last line shows its time once it is answered or done.
+    if (app.bar.ran_seconds > 0 and (barAnswer().len > 0 or app.bg.idle())) app.bar.ran_seconds = @max(0, app.bar.ran_seconds - dt);
     if (scripted) {
         if (app.since_poll >= poll_seconds) {
             app.since_poll = 0;
@@ -532,6 +669,8 @@ const palette = struct {
     const map_major = rgb(0x2A2F36);
     const map_minor = rgb(0x1E232A);
     const dimmed = rgb(0x353B44);
+    /// What Tab would fill in the command bar.
+    const ghost = rgb(0x5A636F);
     /// A belt's running surface, and a lift's top edge.
     const belt_top = rgb(0x6E7580);
     const belt_edge = rgb(0xB4BAC3);
@@ -1452,7 +1591,10 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     var hud_lines: std.ArrayList([]const u8) = .empty;
     for (lines) |l| {
         if (stats.len > 0 and std.mem.startsWith(u8, l, stats)) continue;
-        hud_lines.append(arena, l) catch {}; // a line short of memory is a line not shown
+        // What to type is typed in the window's bar; an answer of many
+        // lines, like help's, is as many lines.
+        var parts = std.mem.splitScalar(u8, barWords(arena, l), '\n');
+        while (parts.next()) |part| hud_lines.append(arena, part) catch {}; // a line short of memory is a line not shown
     }
 
     // A faint panel behind the HUD, so it reads over the map.
@@ -1491,9 +1633,110 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
         if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], app.shift) catch null) |hint| drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, w, h);
     }
 
-    c.sgl_draw();
-    c.sdtx_context_draw(c.sdtx_default_context());
-    c.sdtx_context_draw(app.big_text);
+    drawBar(arena, w, h);
+
+    // Layer 1, the bar, over everything else.
+    c.sgl_draw_layer(0);
+    c.sdtx_context_draw_layer(c.sdtx_default_context(), 0);
+    c.sdtx_context_draw_layer(app.big_text, 0);
+    c.sgl_draw_layer(1);
+    c.sdtx_context_draw_layer(c.sdtx_default_context(), 1);
+    c.sdtx_context_draw_layer(app.big_text, 1);
+}
+
+/// `text` as the window says it: what a message says to type is typed in
+/// the bar, which `/` opens.
+fn barWords(arena: std.mem.Allocator, text: []const u8) []const u8 {
+    return std.mem.replaceOwned(u8, arena, text, "type '", "press / and type '") catch text;
+}
+
+/// The line the bar last ran was answered by: the first line of the
+/// message, once the message is a new one.
+fn barAnswer() []const u8 {
+    const now = app.s.view.message;
+    const was = app.bar.ran_message;
+    if (now.len == 0 or (now.ptr == was.ptr and now.len == was.len)) return "";
+    return now[0 .. std.mem.indexOfScalar(u8, now, '\n') orelse now.len];
+}
+
+/// Along the bottom: the bar while it is open, else the line it last ran
+/// and its answer for a few seconds, else a quiet note that `/` opens it.
+/// Drawn in layer 1, over the labels and the HUD.
+fn drawBar(arena: std.mem.Allocator, w: f32, h: f32) void {
+    const bar = &app.bar;
+    c.sgl_layer(1);
+    c.sdtx_set_context(app.big_text);
+    c.sdtx_layer(1);
+    c.sdtx_set_context(c.sdtx_default_context());
+    c.sdtx_layer(1);
+    defer {
+        c.sgl_layer(0);
+        c.sdtx_set_context(app.big_text);
+        c.sdtx_layer(0);
+        c.sdtx_set_context(c.sdtx_default_context());
+        c.sdtx_layer(0);
+    }
+    const margin = 12.0;
+    const bar_h = 32.0;
+    const x0 = margin;
+    const y0 = @as(f64, h) - margin - bar_h;
+    const width = @as(f64, w) - margin * 2;
+    const big = title_scale * 8;
+    const text_y = y0 + (bar_h - big) / 2;
+
+    if (!bar.open) {
+        if (bar.ran_seconds > 0) {
+            // What ran, and what it said.
+            const answer = barWords(arena, barAnswer());
+            const ran = bar.ran[0..bar.ran_len];
+            const said = if (answer.len > 0) answer else if (app.bg.idle()) "" else "...";
+            const room = @max(0, (width - 16) / 8 - @as(f64, @floatFromInt(ran.len)) - 6);
+            const cut = said[0..@min(said.len, @as(usize, @intFromFloat(room)))];
+            const line_w = textWidth(ran, 1) + 24 + textWidth(cut, 1) + 16;
+            // Over the floor's caption, which it covers for these seconds.
+            pixelRect(x0, y0 + 6, @min(width, line_w), bar_h - 6, palette.background, 0.92, true);
+            textAt(arena, "/ ", x0 + 8, y0 + 15, 1, palette.accent);
+            textAt(arena, ran, x0 + 24, y0 + 15, 1, palette.text);
+            textAt(arena, cut, x0 + 24 + textWidth(ran, 1) + 16, y0 + 15, 1, palette.body);
+            return;
+        }
+        // On a floor the camera's caption is at the bottom left already.
+        const note = "/ to type a command";
+        textAt(arena, "/", @as(f64, w) - margin - textWidth(note, 1), @as(f64, h) - 22, 1, palette.accent);
+        textAt(arena, note[1..], @as(f64, w) - margin - textWidth(note[1..], 1), @as(f64, h) - 22, 1, palette.muted);
+        return;
+    }
+
+    pixelRect(x0, y0, width, bar_h, palette.background, 0.96, true);
+    pixelRect(x0, y0, width, bar_h, palette.accent_edge, 1, false);
+
+    const keys = "Enter runs  Esc closes  Up/Down earlier  Tab fills";
+    const keys_w = textWidth(keys, 1);
+    const show_keys = width > keys_w + 320;
+    if (show_keys) textAt(arena, keys, x0 + width - keys_w - 12, y0 + (bar_h - 8) / 2, 1, palette.muted);
+
+    c.sdtx_set_context(app.big_text);
+    defer c.sdtx_set_context(c.sdtx_default_context());
+    textAt(arena, "/", x0 + 10, text_y, title_scale, palette.accent);
+    const start_x = x0 + 10 + big * 2;
+    const room_px = width - (start_x - x0) - 12 - (if (show_keys) keys_w + 24 else 0);
+    const room: usize = @intFromFloat(@max(4, room_px / big));
+    // The part around the cursor, when the line is longer than the bar.
+    const first = if (bar.cursor >= room) bar.cursor + 1 - room else 0;
+    const shown = bar.text()[first..@min(bar.len, first + room)];
+    textAt(arena, shown, start_x, text_y, title_scale, palette.text);
+    // What Tab fills, after what is typed, dim.
+    const fill = suggestion(app.s.view.message);
+    if (bar.len < fill.len and std.mem.startsWith(u8, fill, bar.text()) and first == 0) {
+        const rest = fill[bar.len..@max(bar.len, @min(fill.len, room))];
+        textAt(arena, rest, start_x + big * @as(f64, @floatFromInt(shown.len)), text_y, title_scale, palette.ghost);
+        if (bar.len == 0 and fill.len + 6 < room) textAt(arena, "  Tab", start_x + big * @as(f64, @floatFromInt(fill.len)), text_y, title_scale, palette.muted);
+    }
+    // The cursor, a bar that blinks.
+    if (c.sapp_frame_count() / 30 % 2 == 0 or app.runner != null) {
+        const cx = start_x + big * @as(f64, @floatFromInt(bar.cursor - first));
+        pixelRect(cx, text_y - 2, 2, big + 4, palette.accent, 1, true);
+    }
 }
 
 /// What a left click will do, on a small panel below and right of the
@@ -1635,6 +1878,19 @@ fn handle(e: c.sapp_event) !void {
     if (app.runner != null and e.type != c.SAPP_EVENTTYPE_MOUSE_MOVE) {
         if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN or e.type == c.SAPP_EVENTTYPE_MOUSE_DOWN) app.runner = null else return;
     }
+    // The keyboard is the bar's while it is open; `/` opens it. A `/`
+    // comes as a character, so it opens on any keyboard layout.
+    if (app.bar.open) switch (e.type) {
+        c.SAPP_EVENTTYPE_KEY_DOWN => return barKey(e),
+        c.SAPP_EVENTTYPE_CHAR => return barChar(e),
+        c.SAPP_EVENTTYPE_KEY_UP => return,
+        else => {},
+    } else if (e.type == c.SAPP_EVENTTYPE_CHAR and e.char_code == '/') {
+        app.bar.open = true;
+        return;
+    }
+    // A held Esc that closed the bar does not go on to quit.
+    if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and e.key_repeat and e.key_code == c.SAPP_KEYCODE_ESCAPE) return;
     switch (e.type) {
         c.SAPP_EVENTTYPE_MOUSE_MOVE, c.SAPP_EVENTTYPE_MOUSE_DOWN, c.SAPP_EVENTTYPE_MOUSE_UP, c.SAPP_EVENTTYPE_MOUSE_SCROLL => {
             app.mouse = .{ e.mouse_x, e.mouse_y };
@@ -1730,7 +1986,11 @@ fn handle(e: c.sapp_event) !void {
         },
         else => null,
     };
-    const cmd = command orelse return;
+    const cmd = command orelse {
+        // Enter opens the bar when no key above takes it.
+        if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and !e.key_repeat and (e.key_code == c.SAPP_KEYCODE_ENTER or e.key_code == c.SAPP_KEYCODE_KP_ENTER)) app.bar.open = true;
+        return;
+    };
     // A key that commits, drops, or quits with a plan only this session
     // keeps asks to be pressed again first (`Session.askFirst`).
     if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and !e.key_repeat) {
@@ -1755,6 +2015,78 @@ fn run(arena: std.mem.Allocator, cmd: view.Command) !void {
     const owned = try text.toOwnedSlice();
     errdefer app.gpa.free(owned);
     try app.input.append(app.gpa, owned);
+}
+
+/// A key while the bar is open: editing, history, Tab, and Enter or Esc.
+fn barKey(e: c.sapp_event) !void {
+    const bar = &app.bar;
+    const word = e.modifiers & (c.SAPP_MODIFIER_CTRL | c.SAPP_MODIFIER_ALT | c.SAPP_MODIFIER_SUPER) != 0;
+    const ctrl = e.modifiers & c.SAPP_MODIFIER_CTRL != 0;
+    switch (e.key_code) {
+        c.SAPP_KEYCODE_ESCAPE => bar.close(),
+        c.SAPP_KEYCODE_ENTER, c.SAPP_KEYCODE_KP_ENTER => if (!e.key_repeat) try runBar(),
+        c.SAPP_KEYCODE_BACKSPACE => if (word) bar.erase(bar.wordStart(), bar.cursor) else if (bar.cursor > 0) bar.erase(bar.cursor - 1, bar.cursor),
+        c.SAPP_KEYCODE_DELETE => if (bar.cursor < bar.len) bar.erase(bar.cursor, bar.cursor + 1),
+        c.SAPP_KEYCODE_LEFT => bar.cursor = if (word) bar.wordStart() else bar.cursor -| 1,
+        c.SAPP_KEYCODE_RIGHT => bar.cursor = @min(bar.len, bar.cursor + 1),
+        c.SAPP_KEYCODE_HOME => bar.cursor = 0,
+        c.SAPP_KEYCODE_END => bar.cursor = bar.len,
+        c.SAPP_KEYCODE_UP => bar.browse(true),
+        c.SAPP_KEYCODE_DOWN => bar.browse(false),
+        c.SAPP_KEYCODE_TAB => {
+            const fill = suggestion(app.s.view.message);
+            if (std.mem.startsWith(u8, fill, bar.text())) {
+                bar.set(fill);
+                bar.browsing = null;
+            }
+        },
+        // As a terminal's line: Ctrl-A start, Ctrl-E end, Ctrl-U clear
+        // back to the start, Ctrl-W the word before.
+        c.SAPP_KEYCODE_A => if (ctrl) {
+            bar.cursor = 0;
+        },
+        c.SAPP_KEYCODE_E => if (ctrl) {
+            bar.cursor = bar.len;
+        },
+        c.SAPP_KEYCODE_U => if (ctrl) bar.erase(0, bar.cursor),
+        c.SAPP_KEYCODE_W => if (ctrl) bar.erase(bar.wordStart(), bar.cursor),
+        else => {},
+    }
+}
+
+/// A character typed into the bar. The font draws ASCII, as fac's names
+/// and numbers are.
+fn barChar(e: c.sapp_event) void {
+    if (e.modifiers & (c.SAPP_MODIFIER_CTRL | c.SAPP_MODIFIER_SUPER) != 0) return;
+    if (e.char_code < 0x20 or e.char_code > 0x7E) return;
+    app.bar.insert(@intCast(e.char_code));
+}
+
+/// Runs the bar's line as a line typed in the terminal: in its turn after
+/// the lines typed before it, answered in the terminal and the window.
+fn runBar() !void {
+    const bar = &app.bar;
+    defer bar.close();
+    const typed = std.mem.trim(u8, bar.text(), " \t");
+    if (typed.len == 0) return;
+    const lines = &bar.history;
+    if (lines.items.len == 0 or !std.mem.eql(u8, lines.items[lines.items.len - 1], typed)) {
+        if (lines.items.len >= Bar.history_max) app.gpa.free(lines.orderedRemove(0));
+        const kept = try app.gpa.dupe(u8, typed);
+        errdefer app.gpa.free(kept);
+        try lines.append(app.gpa, kept);
+    }
+    @memcpy(bar.ran[0..typed.len], typed);
+    bar.ran_len = typed.len;
+    bar.ran_seconds = Bar.ran_shown_seconds;
+    bar.ran_message = app.s.view.message;
+    const copy = try app.gpa.dupe(u8, typed);
+    app.typed_mutex.lockUncancelable(app.io);
+    defer app.typed_mutex.unlock(app.io);
+    app.typed.append(app.gpa, copy) catch |err| {
+        app.gpa.free(copy);
+        return err;
+    };
 }
 
 /// `turn toward` the map point under the mouse, on the map.
@@ -1783,4 +2115,42 @@ fn passSelected() ?view.Command {
         .output => |k| .{ .pass = laid.outputs[k].item.name },
         .block => null,
     };
+}
+
+test "suggestion: an example, else the command to type, else a blank's start, else help" {
+    try std.testing.expectEqualStrings("goal rip 5", suggestion("no goal yet: type 'goal <item> <rate>', such as 'goal rip 5'"));
+    try std.testing.expectEqualStrings("scene floor rip 5", suggestion("scene floor needs goals, such as 'scene floor rip 5'"));
+    try std.testing.expectEqualStrings("origin ", suggestion("no origin yet: click the map or type 'origin <x> / <y>'. Its decisions go to it: 'commit' logs it, 'drop' takes it out"));
+    try std.testing.expectEqualStrings("plan ", suggestion("no planned factory selected: 'plan <item> <rate>' starts one, 'select <n>' picks one"));
+    // A whole command only mentioned is not offered, nor a quote left open.
+    try std.testing.expectEqualStrings("help", suggestion("'commit' logs it, 'drop' takes it out"));
+    try std.testing.expectEqualStrings("help", suggestion("type 'origin"));
+    try std.testing.expectEqualStrings("help", suggestion(""));
+}
+
+test "bar: typing, erasing a word, and going through earlier lines" {
+    var bar: Bar = .{};
+    defer bar.history.deinit(std.testing.allocator);
+    for ("plan rip 5") |byte| bar.insert(byte);
+    try std.testing.expectEqualStrings("plan rip 5", bar.text());
+    bar.erase(bar.wordStart(), bar.cursor);
+    try std.testing.expectEqualStrings("plan rip ", bar.text());
+    bar.cursor = 0;
+    bar.insert('x');
+    try std.testing.expectEqualStrings("xplan rip ", bar.text());
+    bar.erase(0, 1);
+
+    var first = "scene floor".*;
+    var second = "show".*;
+    try bar.history.append(std.testing.allocator, &first);
+    try bar.history.append(std.testing.allocator, &second);
+    bar.browse(true);
+    try std.testing.expectEqualStrings("show", bar.text());
+    bar.browse(true);
+    bar.browse(true);
+    try std.testing.expectEqualStrings("scene floor", bar.text());
+    bar.browse(false);
+    bar.browse(false);
+    // Past the newest, what was being typed comes back.
+    try std.testing.expectEqualStrings("plan rip ", bar.text());
 }

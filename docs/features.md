@@ -552,7 +552,11 @@ an output). Keys that would lose work ask to be pressed again, with the
 question across the window: `C` before it commits, `Del` before it drops a
 planned factory only the session keeps, and `Esc` before it quits with
 such a factory; any other key, a click, or six seconds leaves everything as
-it was. In a design
+it was. `/` opens a command bar along the bottom, where any line the terminal
+takes can be typed in the window itself: Enter runs it, Up and Down
+bring back the lines run before, and Tab fills in the example the
+window's message gives. Play it: press `/`, type `scene floor`, press
+Enter, then `/`, Tab, and Enter again. In a design
 (below), the map also shows the factory as a ghost: a black box at its
 place, the size of fac's floor, with its input side in green and its
 output side in orange, a post at each input and output, and one trunk
