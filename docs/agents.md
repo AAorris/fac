@@ -1385,11 +1385,15 @@ design file that does not read fails the session, exit 1, naming the line.
 arguments; without it, fac fails, exit 1. `cd view && zig build` puts fac
 and fac-view side by side in `view/zig-out/bin`. In the window a click on
 a floor selects a block or an input, and keys make decisions: `P` passes
-the selected item, `I` and `O` turn the sides, `R` turns the factory on
+the selected item, `I` and `O` turn the sides clockwise (the HUD names
+the next), `R` turns the factory on
 the map, `L` runs its transport line toward the mouse (`Shift`-`L`: fac's
 line), `Shift`-`S` scouts places, `1` to `9` pick a candidate, `U` undoes,
 `M` switches map and floor, `C` commits. Each is answered in the terminal, after its
-line, as if typed.
+line, as if typed. `C`, `Del` with a planned factory only the session keeps,
+and `Esc` with one ask to be pressed again first; a typed or scripted
+`commit`, `drop`, or `quit` goes at once. A hint by the mouse says what a
+left click there will do.
 ## fac-view: the map and a floor in a window
 
 fac-view (`view/`, its own package) draws the map's nodes and a plan's

@@ -543,8 +543,16 @@ $ zig build run -- map
 ```
 
 Left drag orbits, right drag pans, the wheel zooms, a click sets the
-origin, `[` and `]` change the radius, `S` saves, `F` frames the scene,
-`T` looks straight down, `F12` writes a PNG, `Esc` quits. In a design
+origin, `[` and `]` change the radius, `S` logs the origin and radius to
+your state, `F` frames the scene, `T` looks straight down, `F12` writes a
+PNG, `Esc` quits. By the mouse a hint says what a left click there will
+do (set or move the origin, select a planned factory, move a factory's box
+or, with `Shift` held, its place; on a floor, select a block, an input, or
+an output). Keys that would lose work ask to be pressed again, with the
+question across the window: `C` before it commits, `Del` before it drops a
+planned factory only the session keeps, and `Esc` before it quits with
+such a factory; any other key, a click, or six seconds leaves everything as
+it was. In a design
 (below), the map also shows the factory as a ghost: a black box at its
 place, the size of fac's floor, with its input side in green and its
 output side in orange, a post at each input and output, and one trunk
@@ -621,8 +629,9 @@ undid in north: 84 x 30 m, 5 blocks, 8 belts, 0 crossings; fits your state
 Then type the lines yourself (`fac design rip.design`, then `help`), or
 open the window: build `view/` (`cd view`, `zig build`), and run
 `view/zig-out/bin/fac design rip.design --ui`. Click an input and press
-`P` to pass it, `I` and `O` to turn the sides, `U` to undo, `M` for the
-map (click to place, `R` to turn the factory there), `C` to commit; each
+`P` to pass it, `I` and `O` to turn the sides (clockwise; the HUD names
+the side each turns to next), `U` to undo, `M` for the map (click to place,
+`R` to turn the factory there), `C` twice to commit; each
 shows in the terminal as its line. A turn is a decision, `turn 90` (any
 whole degree below 360, clockwise from the floor as laid out; `turn toward
 <x> / <y>` turns the input to face a point, and is kept as the turn that

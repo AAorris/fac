@@ -62,6 +62,13 @@ const App = struct {
     moved: bool = false,
     /// Where the mouse last was, in pixels: R faces the factory at it.
     mouse: [2]f32 = .{ 0, 0 },
+    /// Whether the mouse is over the window, so its hint shows by it.
+    hovering: bool = false,
+    /// Whether Shift is held, so the hint says what a shift-click does.
+    shift: bool = false,
+    /// A key that asked to be pressed again before it acts (C, Del, Esc):
+    /// its command, its question, and how long it waits.
+    armed: ?Armed = null,
     /// A shot asked for by key or stdin, taken after the next frame draws.
     pending_shot: ?[]const u8 = null,
     pending_shot_buffer: [256]u8 = undefined,
@@ -87,6 +94,34 @@ const App = struct {
 
 /// How often a session looks at the state log and design file.
 const poll_seconds = 0.5;
+
+/// A key pressed once that acts only when pressed again: the question
+/// shows over the scene until then, and any other key, a click, or the
+/// time running out leaves everything as it was.
+const Armed = struct {
+    key: c.sapp_keycode,
+    command: view.Command,
+    /// Both texts in `gpa`, freed when the key is pressed again or not.
+    prompt: []const u8,
+    kept: []const u8,
+    seconds_left: f64 = armed_seconds,
+
+    fn deinit(a: Armed) void {
+        app.gpa.free(a.prompt);
+        app.gpa.free(a.kept);
+    }
+};
+
+/// How long a key waits to be pressed again.
+const armed_seconds = 6.0;
+
+/// Lets an armed key go without acting: its `kept` line shows in the HUD.
+fn disarm() void {
+    const a = app.armed orelse return;
+    app.armed = null;
+    app.s.view.message = app.s.view.keep(a.kept) catch ""; // a line short of memory is a line not shown
+    a.deinit();
+}
 
 var app: App = undefined;
 var stdout_buffer: [64 * 1024]u8 = undefined;
@@ -403,6 +438,10 @@ fn frame() !void {
     const dt = if (scripted) view.frame_dt else std.math.clamp(c.sapp_frame_duration(), 0, 0.1);
     v.stepFrame(dt);
     app.since_poll += dt;
+    if (app.armed) |*a| {
+        a.seconds_left -= dt;
+        if (a.seconds_left <= 0) disarm();
+    }
     if (scripted) {
         if (app.since_poll >= poll_seconds) {
             app.since_poll = 0;
@@ -1445,9 +1484,55 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
         drawLabel(arena, v.scene, label, p, w);
     }
 
+    if (app.armed) |a| {
+        drawAsk(arena, a, w, h);
+    } else if (app.hovering and app.button == null) {
+        // The hint picks at the mouse's pixels, and draws in points.
+        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], app.shift) catch null) |hint| drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, w, h);
+    }
+
     c.sgl_draw();
     c.sdtx_context_draw(c.sdtx_default_context());
     c.sdtx_context_draw(app.big_text);
+}
+
+/// What a left click will do, on a small panel below and right of the
+/// mouse (`mouse`, in points), kept on the screen.
+fn drawHint(arena: std.mem.Allocator, hint: []const u8, mouse: [2]f32, w: f32, h: f32) void {
+    const pad = 6.0;
+    const tw = textWidth(hint, 1) + pad * 2;
+    const th = 8 + pad * 2;
+    var x: f64 = mouse[0] + 16;
+    var y: f64 = mouse[1] + 20;
+    if (x + tw > w - 4) x = @max(4, mouse[0] - 8 - tw);
+    if (y + th > h - 4) y = @max(4, mouse[1] - 12 - th);
+    pixelRect(x, y, tw, th, palette.background, 0.9, true);
+    pixelRect(x, y, tw, th, palette.chip_edge, 1, false);
+    textAt(arena, hint, x + pad, y + pad, 1, palette.text);
+}
+
+/// An armed key's question, across the middle of the window in the
+/// accent, with the seconds it still waits, until the key is pressed
+/// again or not.
+fn drawAsk(arena: std.mem.Allocator, a: Armed, w: f32, h: f32) void {
+    // Two lines: the question, then which key does it, split at its "Press".
+    const cut = std.mem.indexOf(u8, a.prompt, " Press ") orelse a.prompt.len;
+    const first = a.prompt[0..cut];
+    const second = if (cut < a.prompt.len)
+        std.fmt.allocPrint(arena, "{s} ({d:.0} s)", .{ a.prompt[cut + 1 ..], @ceil(a.seconds_left) }) catch ""
+    else
+        "";
+    const pad = 14.0;
+    const line_h = 16.0;
+    const tw = @max(textWidth(first, 1), textWidth(second, 1)) + pad * 2;
+    const th: f64 = pad * 2 + 8 + @as(f64, if (second.len > 0) line_h else 0);
+    const x = @max(4, (@as(f64, w) - tw) / 2);
+    const y = @as(f64, h) * 0.62;
+    pixelRect(x, y, tw, th, palette.background, 0.94, true);
+    pixelRect(x, y, tw, th, palette.accent_edge, 1, false);
+    pixelRect(x + 1, y + 1, tw - 2, th - 2, palette.accent_edge, 1, false);
+    textAt(arena, first, x + pad, y + pad, 1, palette.accent);
+    if (second.len > 0) textAt(arena, second, x + pad, y + pad + line_h, 1, palette.body);
 }
 
 /// One label at pixel `p`: on the floor a block's letter in the accent and
@@ -1551,9 +1636,39 @@ fn handle(e: c.sapp_event) !void {
         if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN or e.type == c.SAPP_EVENTTYPE_MOUSE_DOWN) app.runner = null else return;
     }
     switch (e.type) {
-        c.SAPP_EVENTTYPE_MOUSE_MOVE, c.SAPP_EVENTTYPE_MOUSE_DOWN, c.SAPP_EVENTTYPE_MOUSE_UP, c.SAPP_EVENTTYPE_MOUSE_SCROLL => app.mouse = .{ e.mouse_x, e.mouse_y },
+        c.SAPP_EVENTTYPE_MOUSE_MOVE, c.SAPP_EVENTTYPE_MOUSE_DOWN, c.SAPP_EVENTTYPE_MOUSE_UP, c.SAPP_EVENTTYPE_MOUSE_SCROLL => {
+            app.mouse = .{ e.mouse_x, e.mouse_y };
+            app.hovering = true;
+            app.shift = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0;
+        },
+        c.SAPP_EVENTTYPE_MOUSE_ENTER => app.hovering = true,
+        c.SAPP_EVENTTYPE_MOUSE_LEAVE => app.hovering = false,
+        c.SAPP_EVENTTYPE_KEY_DOWN, c.SAPP_EVENTTYPE_KEY_UP => switch (e.key_code) {
+            // Shift's own key reports itself held only on the way down.
+            c.SAPP_KEYCODE_LEFT_SHIFT, c.SAPP_KEYCODE_RIGHT_SHIFT => app.shift = e.type == c.SAPP_EVENTTYPE_KEY_DOWN,
+            else => app.shift = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0,
+        },
         else => {},
     }
+    // A key that asked to be pressed again: pressed, it acts; another key
+    // or a click leaves everything as it was. Shift alone, F12, and a held
+    // key's repeats do neither.
+    if (app.armed) |a| switch (e.type) {
+        c.SAPP_EVENTTYPE_KEY_DOWN => {
+            if (e.key_repeat or e.key_code == c.SAPP_KEYCODE_LEFT_SHIFT or e.key_code == c.SAPP_KEYCODE_RIGHT_SHIFT) return;
+            // F12 takes a shot of the question and leaves it asked.
+            if (e.key_code == c.SAPP_KEYCODE_F12) {
+                app.pending_shot = try std.fmt.bufPrint(&app.pending_shot_buffer, "fac-view-{d}.png", .{app.s.view.frames});
+                return;
+            }
+            if (e.key_code != a.key) return disarm();
+            app.armed = null;
+            defer a.deinit();
+            return run(arena, a.command);
+        },
+        c.SAPP_EVENTTYPE_MOUSE_DOWN => disarm(),
+        else => {},
+    };
     const command: ?view.Command = switch (e.type) {
         c.SAPP_EVENTTYPE_MOUSE_DOWN => blk: {
             app.button = e.mouse_button;
@@ -1590,6 +1705,8 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_T => .camera_top,
             c.SAPP_KEYCODE_V => if (v.camera.goal.ortho) .camera_persp else .camera_iso,
             c.SAPP_KEYCODE_F12 => .{ .shot = try arena.print("fac-view-{d}.png", .{v.frames}) },
+            // Esc quits; with a planned factory only this session keeps, it
+            // asks first.
             c.SAPP_KEYCODE_ESCAPE => .quit,
             // The planned factories: Tab selects the next, Shift-Tab none,
             // Delete drops the selected one.
@@ -1597,8 +1714,9 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_DELETE => .drop,
             // A design's decisions, as their lines.
             c.SAPP_KEYCODE_P => passSelected(),
-            c.SAPP_KEYCODE_I => .{ .in = nextSide(app.s.design.in, .west) },
-            c.SAPP_KEYCODE_O => .{ .out = nextSide(app.s.design.out, .east) },
+            // The sides turn clockwise from where they are; the HUD names the next.
+            c.SAPP_KEYCODE_I => .{ .in = (app.s.design.in orelse view.command.Side.default_in).clockwise() },
+            c.SAPP_KEYCODE_O => .{ .out = (app.s.design.out orelse view.command.Side.default_out).clockwise() },
             // R faces the input at the mouse; Shift-R turns on to the next
             // multiple of 15 degrees clockwise.
             c.SAPP_KEYCODE_R => if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .{ .turn = (app.s.design.turn / 15 + 1) * 15 % 360 } else faceMouse(),
@@ -1613,8 +1731,23 @@ fn handle(e: c.sapp_event) !void {
         else => null,
     };
     const cmd = command orelse return;
-    // The camera moves at once, and a script's input runs as it did; the
-    // rest waits for the worker, in order.
+    // A key that commits, drops, or quits with a plan only this session
+    // keeps asks to be pressed again first (`Session.askFirst`).
+    if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and !e.key_repeat) {
+        if (try app.s.askFirst(arena, cmd)) |ask| {
+            const prompt = try app.gpa.dupe(u8, ask.prompt);
+            errdefer app.gpa.free(prompt);
+            app.armed = .{ .key = e.key_code, .command = cmd, .prompt = prompt, .kept = try app.gpa.dupe(u8, ask.kept) };
+            return;
+        }
+    }
+    return run(arena, cmd);
+}
+
+/// Runs a command from the window's input: the camera moves at once, and
+/// a script's input runs as it did; the rest waits for the worker, in
+/// order.
+fn run(arena: std.mem.Allocator, cmd: view.Command) !void {
     if (app.runner != null or cmd.movesCamera()) return effect(try app.s.apply(arena, cmd, &app.stdout.interface));
     var text: std.Io.Writer.Allocating = .init(app.gpa);
     errdefer text.deinit();
@@ -1650,10 +1783,4 @@ fn passSelected() ?view.Command {
         .output => |k| .{ .pass = laid.outputs[k].item.name },
         .block => null,
     };
-}
-
-/// The side after `side` going clockwise, or `first` with none set.
-fn nextSide(side: ?view.command.Side, first: view.command.Side) view.command.Side {
-    const now = side orelse return first;
-    return @fromBackingInt(@intCast(@backingInt(now) +% 1));
 }
