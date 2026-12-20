@@ -1694,7 +1694,7 @@ fn drawBar(arena: std.mem.Allocator, w: f32, h: f32) void {
             const cut = said[0..@min(said.len, @as(usize, @intFromFloat(room)))];
             const line_w = textWidth(ran, 1) + 24 + textWidth(cut, 1) + 16;
             // Over the floor's caption, which it covers for these seconds.
-            pixelRect(x0, y0 + 6, @min(width, line_w), bar_h - 6, palette.background, 0.92, true);
+            pixelRect(x0, y0 + 6, @min(width, line_w), bar_h - 6, palette.background, 1, true);
             textAt(arena, "/ ", x0 + 8, y0 + 15, 1, palette.accent);
             textAt(arena, ran, x0 + 24, y0 + 15, 1, palette.text);
             textAt(arena, cut, x0 + 24 + textWidth(ran, 1) + 16, y0 + 15, 1, palette.body);
