@@ -1394,6 +1394,17 @@ line, as if typed. `C`, `Del` with a planned factory only the session keeps,
 and `Esc` with one ask to be pressed again first; a typed or scripted
 `commit`, `drop`, or `quit` goes at once. A hint by the mouse says what a
 left click there will do.
+
+`/` opens a command bar along the bottom of the window, and so does Enter
+when no key above takes it. A line typed there runs as a line typed in the
+terminal does, in its turn after them, and is answered in the terminal and
+in the window, where the line and the first line of its answer show for a
+few seconds. Enter runs the line, `Esc` closes the bar, Up and Down go
+through the lines run from it, and Tab fills in the command the window's
+message gives as an example (`such as 'goal rip 5'`) or says to type, up
+to its first blank. While the bar is open, the keys are its own. In the
+window, a message that says to type a command says to press `/` and type
+it; the terminal's answers are unchanged.
 ## fac-view: the map and a floor in a window
 
 fac-view (`view/`, its own package) draws the map's nodes and a plan's

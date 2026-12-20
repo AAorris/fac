@@ -5,6 +5,7 @@ const std = @import("std");
 ///   zig build              build zig-out/bin/fac-view
 ///   zig build run -- ...   build and run it
 ///   zig build shots        run scripts/*.txt; PNGs land in zig-out/shots
+///   zig build test         its unit tests
 /// It is its own package so fac's build fetches nothing and needs no
 /// graphics libraries; this one depends on fac by path and on sokol.
 pub fn build(b: *std.Build) void {
@@ -48,6 +49,10 @@ pub fn build(b: *std.Build) void {
     run.setCwd(b.path(".."));
     run.addPassthruArgs();
     b.step("run", "Build and run fac-view").dependOn(&run.step);
+
+    // The window's own logic that needs no window, like the command bar.
+    const tests = b.addTest(.{ .root_module = module });
+    b.step("test", "Run fac-view's unit tests").dependOn(&b.addRunArtifact(tests).step);
 
     // fac beside fac-view, so `fac map --ui` in zig-out/bin finds it.
     b.installArtifact(fac_dep.artifact("fac"));
