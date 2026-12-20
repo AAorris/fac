@@ -1,6 +1,6 @@
 # A floor on a bus spine (`--pack spine`): blocks on one grid either side
 # of the spine's lanes, belts as solids with grey tops, and every belt that
-# would cross another ramped a level up over it, 2 m over 10 m, on poles.
+# would cross another ramped a level up over it, 1 m over 8 m, on poles.
 size 1280 720
 scene floor heavy modular frame 1 --pack spine
 camera iso
