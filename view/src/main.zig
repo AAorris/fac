@@ -1628,7 +1628,7 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
 
     if (app.armed) |a| {
         drawAsk(arena, a, w, h);
-    } else if (app.hovering and app.button == null) {
+    } else if (app.hovering and app.button == null and !app.bar.open) {
         // The hint picks at the mouse's pixels, and draws in points.
         if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], app.shift) catch null) |hint| drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, w, h);
     }
