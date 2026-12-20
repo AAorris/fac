@@ -9,6 +9,12 @@
     .{ .name = "version", .args = .{"version"} },
     .{ .name = "help-json", .args = .{ "help", "--json" } },
     .{ .name = "version-json", .args = .{ "version", "--json" } },
+    // One command's help, a group's, its JSON, and a topic that names none.
+    .{ .name = "help-map", .args = .{ "help", "map" } },
+    .{ .name = "help-design", .args = .{ "help", "design" } },
+    .{ .name = "help-group", .args = .{ "help", "state" } },
+    .{ .name = "help-topic-json", .args = .{ "help", "map", "--json" } },
+    .{ .name = "help-unknown-topic", .args = .{ "help", "desing" } },
 
     // Items.
     .{ .name = "items", .args = .{"items"} },

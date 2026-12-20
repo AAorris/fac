@@ -1,0 +1,120 @@
+$ fac help map --json
+exit: 0
+--- stdout
+{
+  "commands": [
+    {
+      "name": "map",
+      "usage": "map",
+      "summary": "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands, and --ui opens fac-view's window on it, the map in 3D",
+      "query": null,
+      "flags": [
+        "--json",
+        "--state",
+        "--ui",
+        "--script",
+        "--record"
+      ],
+      "example": "fac map --state example.state --json"
+    }
+  ],
+  "flags": [
+    {
+      "name": "--json",
+      "value": null,
+      "help": "Print JSON instead of text",
+      "commands": [
+        "plan",
+        "items",
+        "item",
+        "recipes",
+        "recipe",
+        "machines",
+        "machine",
+        "resources",
+        "resource",
+        "scout",
+        "nodes",
+        "layout row",
+        "layout grid",
+        "layout pair",
+        "layout floor",
+        "state tier",
+        "state power",
+        "state belt",
+        "state pipe",
+        "state origin",
+        "state radius",
+        "state claim",
+        "state unlock",
+        "state commit",
+        "state built",
+        "state free",
+        "state undo",
+        "state show",
+        "state log",
+        "world",
+        "map",
+        "design",
+        "help",
+        "version"
+      ]
+    },
+    {
+      "name": "--state",
+      "value": "<path>",
+      "help": "the log to use (default fac.state)",
+      "commands": [
+        "plan",
+        "scout",
+        "layout floor",
+        "state tier",
+        "state power",
+        "state belt",
+        "state pipe",
+        "state origin",
+        "state radius",
+        "state claim",
+        "state unlock",
+        "state commit",
+        "state built",
+        "state free",
+        "state undo",
+        "state show",
+        "state log",
+        "world",
+        "map",
+        "design"
+      ]
+    },
+    {
+      "name": "--ui",
+      "value": null,
+      "help": "open the session in fac-view's window too: what you do there is typed here as commands",
+      "commands": [
+        "map",
+        "design"
+      ]
+    },
+    {
+      "name": "--script",
+      "value": "<file>",
+      "help": "run these commands, one a line, then end (with --ui, the window stays open)",
+      "commands": [
+        "map",
+        "design"
+      ]
+    },
+    {
+      "name": "--record",
+      "value": "<file>",
+      "help": "write each command done to this file, the camera as where it ended: a script that replays the session",
+      "commands": [
+        "map",
+        "design"
+      ]
+    }
+  ],
+  "notes": "The window: 'fac map --ui' opens fac-view on the session, the map's nodes in 3D, and what you do there is typed here as commands. A click on the map sets your origin, [ and ] change the radius, and S logs them to your state. Left drag orbits, right drag pans, the wheel zooms, F frames the scene, T looks straight down, V turns to an isometric view, F12 writes a shot, and Esc closes the window; the window lists its other keys at its top left. Lines typed here run in the window too, and 'help' lists them. fac-view builds in fac's view/ folder: 'cd view' then 'zig build'."
+}
+--- stderr

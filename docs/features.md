@@ -45,7 +45,18 @@ $ fac help --json
 ...
 ```
 
-Cases: `help`, `help-no-args`, `help-flag`, `version`, `help-json`, `version-json`, `json-before-command`
+`fac help <command>` is one command's help: its usage, what it does, the
+flags it takes, and for `map` and `design` how fac-view's window works.
+A group, such as `state` or `layout`, lists its commands. fac-view's own
+`--help` points here.
+
+<!-- golden: help-map -->
+```text
+$ fac help map
+Usage: fac map [flags]
+```
+
+Cases: `help`, `help-no-args`, `help-flag`, `version`, `help-json`, `version-json`, `json-before-command`, `help-map`, `help-design`, `help-group`, `help-topic-json`, `help-unknown-topic`
 
 ## Items
 

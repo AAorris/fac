@@ -105,7 +105,7 @@ pub fn run(ctx: Context, args: []const [:0]const u8) Error!u8 {
         },
     };
     switch (parsed.command) {
-        .help => return render(ctx, parsed.json, HelpSnapshot.value),
+        .help => return if (parsed.help_topic.len > 0) render(ctx, parsed.json, try TopicHelp.of(ctx.arena, parsed.help_topic)) else render(ctx, parsed.json, HelpSnapshot.value),
         .version => return render(ctx, parsed.json, VersionSnapshot{}),
         else => {},
     }
@@ -579,9 +579,9 @@ const specs = [_]Spec{
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
     .{ .command = .world, .usage = "world", .summary = "Show every factory in your state as fac lays it out: its place, its floor, its transport line, what it makes, and whether it is built or committed", .flags = &.{ .json, .state }, .example = "fac world --state example.state --json" },
-    .{ .command = .map, .usage = "map", .summary = "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands", .flags = &.{ .json, .state, .ui, .script, .record }, .example = "fac map --state example.state --json" },
-    .{ .command = .design, .usage = "design <file> [<item> <rate> ...]", .summary = "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state", .takes_query = true, .operand = "a design file, then any goals, such as 'rip.design rip 5'", .flags = &.{ .json, .state, .ui, .script, .record, .@"export", .byproduct, .pass, .import, .in, .out }, .example = "fac design example.design rip 5 --pass \"iron ore\" --state example.state --json" },
-    .{ .command = .help, .usage = "help", .summary = "Show this help", .flags = &.{.json}, .example = "fac help --json" },
+    .{ .command = .map, .usage = "map", .summary = "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands, and --ui opens fac-view's window on it, the map in 3D", .flags = &.{ .json, .state, .ui, .script, .record }, .example = "fac map --state example.state --json" },
+    .{ .command = .design, .usage = "design <file> [<item> <rate> ...]", .summary = "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state; --ui opens fac-view's window on it, the map and its floor in 3D", .takes_query = true, .operand = "a design file, then any goals, such as 'rip.design rip 5'", .flags = &.{ .json, .state, .ui, .script, .record, .@"export", .byproduct, .pass, .import, .in, .out }, .example = "fac design example.design rip 5 --pass \"iron ore\" --state example.state --json" },
+    .{ .command = .help, .usage = "help [<command>]", .summary = "Show this help, or one command's or group's, such as 'fac help map' or 'fac help state'", .takes_query = true, .operand = "a command or group, such as 'map' or 'state'", .flags = &.{.json}, .example = "fac help map --json" },
     .{ .command = .version, .usage = "version", .summary = "Show fac's version", .flags = &.{.json}, .example = "fac version --json" },
 };
 
@@ -786,8 +786,113 @@ const HelpSnapshot = struct {
     };
 };
 
+/// `fac help <topic>`: one command, or a group's, with the flags they take
+/// and, for a session, how its window works. Its JSON entries are those
+/// of `fac help --json`.
+const TopicHelp = struct {
+    commands: []const HelpSnapshot.CommandHelp,
+    flags: []const HelpSnapshot.FlagHelp,
+    /// What more there is to know: for `map` and `design`, the window.
+    notes: ?[]const u8,
+
+    fn of(arena: Allocator, topic: []const Spec) Allocator.Error!TopicHelp {
+        var commands: std.ArrayList(HelpSnapshot.CommandHelp) = .empty;
+        var notes: std.ArrayList(u8) = .empty;
+        for (HelpSnapshot.value.commands) |entry| {
+            for (topic) |spec| {
+                if (!std.mem.eql(u8, entry.name, nameOf(spec.command))) continue;
+                try commands.append(arena, entry);
+                const note = window_notes.get(spec.command) orelse break;
+                if (notes.items.len > 0) try notes.append(arena, ' ');
+                try notes.appendSlice(arena, note);
+                break;
+            }
+        }
+        var flags: std.ArrayList(HelpSnapshot.FlagHelp) = .empty;
+        for (HelpSnapshot.value.flags) |flag| {
+            var taken = false;
+            for (flag.commands) |name| {
+                for (commands.items) |command| taken = taken or std.mem.eql(u8, name, command.name);
+            }
+            if (taken) try flags.append(arena, flag);
+        }
+        return .{ .commands = commands.items, .flags = flags.items, .notes = if (notes.items.len > 0) notes.items else null };
+    }
+
+    /// `commandName` for a command known only at run time.
+    fn nameOf(command: Command) []const u8 {
+        for (specs, topic_names) |spec, names| {
+            if (spec.command == command) return names[0];
+        }
+        return @tagName(command);
+    }
+
+    /// One line of a list: `label` after two spaces, then `help` at
+    /// `column`, or under it when `label` leaves less than two spaces.
+    fn listLine(w: *Writer, label: []const u8, column: usize, help: []const u8) Writer.Error!void {
+        if (label.len + 4 > column) return w.print("  {s}\n  {[2]s: <[3]}{[1]s}\n", .{ label, help, "", column - 2 });
+        try w.print("  {[0]s: <[1]}{[2]s}\n", .{ label, column - 2, help });
+    }
+
+    fn text(t: TopicHelp, out: *Output) Error!void {
+        const w = out.w;
+        var column: usize = 0;
+        for (t.commands) |command| column = @max(column, command.usage.len);
+        for (t.flags) |flag| column = @max(column, flag.name.len + if (flag.value) |value| value.len + 1 else 0);
+        // A label past 30 columns takes its own line, its help under it.
+        column = @as(usize, @min(column, 30)) + 4;
+        if (t.commands.len == 1) {
+            try w.print("Usage: fac {s}{s}\n\n{s}.\n", .{ t.commands[0].usage, if (t.flags.len > 0) " [flags]" else "", t.commands[0].summary });
+        } else {
+            try w.writeAll("Commands:\n");
+            for (t.commands) |command| try listLine(w, command.usage, column, command.summary);
+        }
+        if (t.flags.len > 0) {
+            try w.writeAll("\nFlags:\n");
+            for (t.flags) |flag| {
+                const label = if (flag.value) |value| try out.arena.print("{s} {s}", .{ flag.name, value }) else flag.name;
+                try listLine(w, label, column, flag.help);
+            }
+        }
+        if (t.notes) |notes| {
+            // Wrapped as the notes of 'fac help' are, at 78 columns.
+            try w.writeAll("\n");
+            var line: usize = 0;
+            var words = std.mem.tokenizeScalar(u8, notes, ' ');
+            while (words.next()) |word| {
+                if (line > 0 and line + 1 + word.len > 78) {
+                    try w.writeAll("\n");
+                    line = 0;
+                } else if (line > 0) {
+                    try w.writeAll(" ");
+                    line += 1;
+                }
+                try w.writeAll(word);
+                line += word.len;
+            }
+            try w.writeAll("\n");
+        }
+        try w.writeAll("\n'fac help' lists every command.\n");
+    }
+};
+
+/// What `fac help map` and `fac help design` say of fac-view's window.
+const window_notes: std.EnumArray(Command, ?[]const u8) = blk: {
+    var notes: std.EnumArray(Command, ?[]const u8) = .initFill(null);
+    const common = "Left drag orbits, right drag pans, the wheel zooms, F frames the scene, T looks straight down, V turns to an isometric view, " ++
+        "F12 writes a shot, and Esc closes the window; the window lists its other keys at its top left. " ++
+        "Lines typed here run in the window too, and 'help' lists them. fac-view builds in fac's view/ folder: 'cd view' then 'zig build'.";
+    notes.set(.map, "The window: 'fac map --ui' opens fac-view on the session, the map's nodes in 3D, and what you do there is typed here as commands. " ++
+        "A click on the map sets your origin, [ and ] change the radius, and S logs them to your state. " ++ common);
+    notes.set(.design, "The window: 'fac design <file> --ui' opens fac-view on the session, the factory on the map and its floor in 3D, and what you do there is typed here as commands. " ++
+        "A click on the map moves the factory and a shift-click sets its place, Shift-S scouts places and 1 to 9 pick one, M shows its floor or the map, U undoes, and C commits it to your state. " ++ common);
+    break :blk notes;
+};
+
 const Parsed = struct {
     command: Command,
+    /// `fac help <topic>`: the commands it names, one or a group's.
+    help_topic: []const Spec = &.{},
     /// The positional words joined by spaces, for commands that take a query.
     query: []const u8 = "",
     json: bool = false,
@@ -1173,7 +1278,14 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         usage_error.* = .{ .unexpected_argument = .{ .argument = words.items, .command = "state commit --design" } };
         return error.Usage;
     }
-    const goals_optional = spec.command == .state_built or commit_design or (spec.command == .design and parsed.design_file != null);
+    const goals_optional = spec.command == .help or spec.command == .state_built or commit_design or (spec.command == .design and parsed.design_file != null);
+    if (spec.command == .help and words.items.len > 0) {
+        parsed.help_topic = try helpTopic(arena, words.items);
+        if (parsed.help_topic.len == 0) {
+            usage_error.* = .{ .unknown_command = words.items };
+            return error.Usage;
+        }
+    }
     if (spec.takes_query and words.items.len == 0 and !goals_optional) {
         usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
         return error.Usage;
@@ -1481,6 +1593,26 @@ fn subcommandsOf(comptime group: []const u8) []const u8 {
         }
         return text;
     }
+}
+
+/// Each spec's name and its group's, if any, for `helpTopic`.
+const topic_names = blk: {
+    @setEvalBranchQuota(1_000_000);
+    var names: [specs.len]struct { []const u8, ?[]const u8 } = undefined;
+    for (specs, &names) |spec, *name| name.* = .{ commandName(spec.command), groupOf(spec.command) };
+    break :blk names;
+};
+
+/// The commands `fac help <topic>` describes: the one named, as typed
+/// (`state tier`), or every command of a group (`state`); empty when the
+/// topic names none. Case does not matter.
+fn helpTopic(arena: Allocator, topic: []const u8) Allocator.Error![]const Spec {
+    const wanted = std.mem.trim(u8, topic, " ");
+    var found: std.ArrayList(Spec) = .empty;
+    for (specs, topic_names) |spec, names| {
+        if (std.ascii.eqlIgnoreCase(wanted, names[0]) or (names[1] != null and std.ascii.eqlIgnoreCase(wanted, names[1].?))) try found.append(arena, spec);
+    }
+    return found.items;
 }
 
 /// Whether `word` names a group of commands, whose second word picks one:
@@ -8349,6 +8481,44 @@ test "help and version answer for every way of asking" {
     // `--version` is the version command, so it refuses what version refuses.
     const extra = try runForTest(a, &.{ "--version", "extra" });
     try testing.expectEqual(exit_usage, extra.code);
+}
+
+test "help names one command, a group, or neither" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Each command, as typed: its usage, and only it.
+    inline for (specs) |spec| {
+        const name = comptime commandName(spec.command);
+        var words: std.ArrayList([:0]const u8) = .empty;
+        try words.append(a, "help");
+        var it = std.mem.splitScalar(u8, name, ' ');
+        while (it.next()) |word| try words.append(a, try a.dupeSentinel(u8, word, 0));
+        const result = try runForTest(a, words.items);
+        try testing.expectEqual(exit_ok, result.code);
+        try testing.expect(std.mem.startsWith(u8, result.stdout, "Usage: fac " ++ spec.usage));
+        for (spec.flags) |flag| try testing.expect(std.mem.find(u8, result.stdout, flag.name()) != null);
+    }
+    // fac-view's --help sends people to these two; both say how its window works.
+    for ([_][]const u8{ "map", "design" }) |topic| {
+        const result = try runForTest(a, &.{ "help", try a.dupeSentinel(u8, topic, 0) });
+        try testing.expect(std.mem.find(u8, result.stdout, "The window:") != null);
+        const json = try runForTest(a, &.{ "help", try a.dupeSentinel(u8, topic, 0), "--json" });
+        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, json.stdout, .{});
+        try testing.expectEqual(@as(usize, 1), parsed.object.get("commands").?.array.items.len);
+        try testing.expect(parsed.object.get("notes").? == .string);
+    }
+    // A group lists each of its commands; case does not matter.
+    const group = try runForTest(a, &.{ "help", "STATE" });
+    try testing.expectEqual(exit_ok, group.code);
+    for (specs) |spec| {
+        if (std.mem.startsWith(u8, @tagName(spec.command), "state_")) try testing.expect(std.mem.find(u8, group.stdout, spec.usage) != null);
+    }
+    try testing.expect(std.mem.find(u8, group.stdout, "layout row") == null);
+    // A topic that names nothing is a usage error with the nearest command.
+    const unknown = try runForTest(a, &.{ "help", "desing" });
+    try testing.expectEqual(exit_usage, unknown.code);
+    try testing.expect(std.mem.find(u8, unknown.stderr, "design") != null);
 }
 
 test "a recipe renders the same numbers in text and JSON" {

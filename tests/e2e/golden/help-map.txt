@@ -1,0 +1,25 @@
+$ fac help map
+exit: 0
+--- stdout
+Usage: fac map [flags]
+
+Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands, and --ui opens fac-view's window on it, the map in 3D.
+
+Flags:
+  --json           Print JSON instead of text
+  --state <path>   the log to use (default fac.state)
+  --ui             open the session in fac-view's window too: what you do there is typed here as commands
+  --script <file>  run these commands, one a line, then end (with --ui, the window stays open)
+  --record <file>  write each command done to this file, the camera as where it ended: a script that replays the session
+
+The window: 'fac map --ui' opens fac-view on the session, the map's nodes in
+3D, and what you do there is typed here as commands. A click on the map sets
+your origin, [ and ] change the radius, and S logs them to your state. Left
+drag orbits, right drag pans, the wheel zooms, F frames the scene, T looks
+straight down, V turns to an isometric view, F12 writes a shot, and Esc closes
+the window; the window lists its other keys at its top left. Lines typed here
+run in the window too, and 'help' lists them. fac-view builds in fac's view/
+folder: 'cd view' then 'zig build'.
+
+'fac help' lists every command.
+--- stderr
