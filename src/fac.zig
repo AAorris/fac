@@ -60,6 +60,7 @@ test {
     _ = @import("view/world_scene.zig");
     _ = @import("view/rail.zig");
     _ = @import("view/network.zig");
+    _ = @import("view/traffic.zig");
     _ = @import("session/session.zig");
     _ = @import("session/design.zig");
     _ = @import("session/background.zig");

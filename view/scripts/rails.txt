@@ -1,43 +1,48 @@
-# The world's lines over the ground: each factory's floor on a block of
-# foundations, a station beside its input side (platform and bypass), and
-# a train-ready line from each factory to the next by number, on 8 m
-# foundations, turning only on 4 x 4 corners, climbing on 12.5% ramps
-# (yellow) and 25% where the ground leaves no room.
+# Lines are yours to draw: factories are an unordered set. Three factories
+# that feed each other: iron plate, reinforced iron plate (importing the
+# plate), and modular frames (importing the reinforced plate and rods). Each floor
+# stands on foundations with a station beside its input side; no line
+# until 'line' draws one, laid on 8 m foundations with 4 x 4 corners and
+# 12.5% ramps (yellow), and 'simulate' runs it.
 size 1280 720
 scene map
-origin -90,458 / -152,279
+origin -64,963 / -201,169
 radius 150
 save
-plan concrete 15
+plan 'iron plate' 30
 commit
 origin -58,996 / -224,575
 plan rip 5
-toward best
+import iron plate
 commit
-origin -64,963 / -201,169
-plan 'iron plate' 30
+origin -90,458 / -152,279
+plan 'modular frame' 2
+import reinforced iron plate
+import iron rod
 commit
 select none
 camera top
 camera look -72,000 / -190,000
 camera dist 1500
 settle
+shot shots/rails-none.png
+# A line through 1, 2, and 3, round and back: one item a car to start.
+line 1 2 3
+simulate
+settle
 shot shots/rails-top.png
 camera dist 1100
 camera orbit 35 40
 settle
 shot shots/rails-tilt.png
-# Factory 1's station up close: the station and its freight platforms on
-# the row beside the floor, and the bypass the line runs on.
 factory 1
 camera dist 260
 camera orbit 60 35
 settle
 shot shots/rails-station.png
-factory 3
-camera dist 320
-camera orbit 200 30
-settle
-shot shots/rails-station-3.png
+# Car 1 also takes reinforced plate at 2: two items in one car.
+car 1 1 at 2 load reinforced iron plate
+car 1 1 at 3 unload reinforced iron plate
+simulate
 dump
 quit

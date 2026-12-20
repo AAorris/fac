@@ -223,6 +223,8 @@ pub const Segment = struct { first: u32, cells: u32, between_turns: bool };
 pub const Leg = struct {
     from: usize,
     to: usize,
+    /// Which of the operator's lines it belongs to, from 0.
+    line: usize = 0,
     /// Empty, with `routed` false, when no way was found.
     steps: []const Step,
     segments: []const Segment,
@@ -231,6 +233,17 @@ pub const Leg = struct {
     level: bool,
 
     /// Its length in meters along the line, turns as curves.
+    /// Its length in whole meters, a turn's curve as 44 m (a quarter of a
+    /// 28 m circle, 43.98 m), for a train's time along it.
+    pub fn meters(l: Leg) u64 {
+        var m: u64 = 0;
+        for (l.steps) |s| m += switch (s) {
+            .straight => cell_m,
+            .corner => 44,
+        };
+        return m;
+    }
+
     pub fn lengthM(l: Leg) f64 {
         var m: f64 = 0;
         for (l.steps) |s| m += switch (s) {
@@ -545,28 +558,44 @@ pub fn stationTop(terrain: anytype, s: Station, floor_top: i32) i32 {
     return @max(floor_top, top(g));
 }
 
-/// Picks each station's way through, then lays a leg from each to the next
-/// in order: every leg routed around `blocked`, its heights laid, its
-/// straights cut into segments. `stations` is changed in place.
-pub fn chain(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []const Rect, stations: []Station) Allocator.Error![]const Leg {
-    if (stations.len < 2) return &.{};
-    // The first leaves by the end nearer the second; each after comes in by
-    // the end nearer where the leg before it leaves.
-    stations[0].in_at_start = true;
-    const toward = stations[1].middle2();
-    stations[0].in_at_start = nearer(stations[0].exit().at, stations[0].bypass(-1), toward);
-    for (stations[1..], stations[0 .. stations.len - 1]) |*s, prev| {
-        const from = prev.exit().at;
-        const a = s.bypass(0);
-        const b = s.bypass(station_cells - 1);
-        s.in_at_start = dist2(a, .{ .x = from.x * 2, .y = from.y * 2 }, true) <= dist2(b, .{ .x = from.x * 2, .y = from.y * 2 }, true);
+/// Lays the legs of the operator's lines: each line's stations in order,
+/// a leg from each to the next and, with three or more, from the last back
+/// to the first (with two, the train goes back along the one leg). Each
+/// station is set the way its first line passes it: a line's first station
+/// leaves by the end nearer its second; each after comes in by the end
+/// nearer where the leg before it leaves. Every leg is routed around
+/// `blocked`, its heights laid, its straights cut into segments.
+/// `stations` is changed in place.
+pub fn lines(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []const Rect, stations: []Station, orders: []const []const usize) Allocator.Error![]const Leg {
+    const set = try gpa.alloc(bool, stations.len);
+    defer gpa.free(set);
+    @memset(set, false);
+    var pairs: std.ArrayList([3]usize) = .empty;
+    for (orders, 0..) |order, line| {
+        if (order.len < 2) continue;
+        for (order, 0..) |at, k| {
+            if (set[at]) continue;
+            set[at] = true;
+            const s = &stations[at];
+            if (k == 0) {
+                const toward = stations[order[1]].middle2();
+                s.in_at_start = true;
+                s.in_at_start = nearer(s.exit().at, s.bypass(-1), toward);
+            } else {
+                const from = stations[order[k - 1]].exit().at;
+                const from2: Cell = .{ .x = from.x * 2, .y = from.y * 2 };
+                s.in_at_start = dist2(s.bypass(0), from2, true) <= dist2(s.bypass(station_cells - 1), from2, true);
+            }
+        }
+        for (order[0 .. order.len - 1], order[1..]) |x, y| try pairs.append(arena, .{ x, y, line });
+        if (order.len > 2) try pairs.append(arena, .{ order[order.len - 1], order[0], line });
     }
-    const legs = try arena.alloc(Leg, stations.len - 1);
+    const legs = try arena.alloc(Leg, pairs.items.len);
     const ways = try arena.alloc([]Step, legs.len);
-    for (legs, ways, 0..) |*leg, *way, k| {
-        leg.* = .{ .from = k, .to = k + 1, .steps = &.{}, .segments = &.{}, .routed = false, .level = false };
-        way.* = try route(arena, gpa, terrain, blocked, stations[k].exit(), stations[k + 1].entry()) orelse &.{};
-        leg.routed = way.len > 0 or stations[k].exit().at.eql(stations[k + 1].entry().at);
+    for (legs, ways, pairs.items) |*leg, *way, p| {
+        leg.* = .{ .from = p[0], .to = p[1], .line = p[2], .steps = &.{}, .segments = &.{}, .routed = false, .level = false };
+        way.* = try route(arena, gpa, terrain, blocked, stations[p[0]].exit(), stations[p[1]].entry()) orelse &.{};
+        leg.routed = way.len > 0 or stations[p[0]].exit().at.eql(stations[p[1]].entry().at);
     }
     // A station stands high enough that each leg can reach the ground it
     // crosses near it, climbing at most 2 m a foundation, and reach the
@@ -577,11 +606,11 @@ pub fn chain(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []cons
         changed = false;
         for (legs, ways) |leg, way| {
             if (!leg.routed) continue;
-            const b = bounds(terrain, way);
+            const bd = bounds(terrain, way);
             const a = &stations[leg.from];
             const z = &stations[leg.to];
-            const want_a = @max(b.from, z.height - b.reach);
-            const want_z = @max(b.to, a.height - b.reach);
+            const want_a = @max(bd.from, z.height - bd.reach);
+            const want_z = @max(bd.to, a.height - bd.reach);
             if (want_a > a.height) {
                 a.height = want_a;
                 changed = true;
@@ -599,6 +628,13 @@ pub fn chain(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []cons
         leg.segments = try segments(arena, way);
     }
     return legs;
+}
+
+/// One line through `stations` in their order: `lines` with that one.
+pub fn chain(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []const Rect, stations: []Station) Allocator.Error![]const Leg {
+    const order = try arena.alloc(usize, stations.len);
+    for (order, 0..) |*o, k| o.* = k;
+    return lines(arena, gpa, terrain, blocked, stations, &.{order});
 }
 
 /// The least heights a leg's two stations need: each high enough to reach,
