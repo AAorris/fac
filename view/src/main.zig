@@ -62,6 +62,10 @@ const App = struct {
     moved: bool = false,
     /// Where the mouse last was, in pixels: R faces the factory at it.
     mouse: [2]f32 = .{ 0, 0 },
+    /// The last left click, and the frame it came in: a second one soon
+    /// after and near it is a double-click.
+    last_click: [2]f32 = .{ 0, 0 },
+    last_click_frame: u64 = 0,
     /// Whether the mouse is over the window, so its hint shows by it.
     hovering: bool = false,
     /// Whether Shift is held, so the hint says what a shift-click does.
@@ -106,6 +110,9 @@ const App = struct {
     note_label_at: ?u64 = null,
 };
 
+/// A second click this many frames after the first, or sooner, is a
+/// double-click.
+const double_click_frames = 24;
 /// How long a new answer shows bright before it dims.
 const note_bright_seconds = 6.0;
 
@@ -376,6 +383,9 @@ pub fn main(init: std.process.Init) !u8 {
     };
     defer app.s.deinit();
     app.s.echo = true;
+    bakeTerrain(init.gpa);
+    defer terrain_arena.deinit();
+    if (terrain) |t| app.s.view.ground = t.ground;
     app.s.view.width = size[0];
     app.s.view.height = size[1];
     if (options.record_path) |path| {
@@ -592,6 +602,7 @@ fn frame() !void {
     const v = &app.s.view;
     v.width = @intCast(c.sapp_width());
     v.height = @intCast(c.sapp_height());
+    v.ui = uiScale(@floatFromInt(v.width), @floatFromInt(v.height));
     // A script's frames are fixed steps, so it gives the same frames every
     // run; a person's follow the clock.
     const scripted = app.runner != null;
@@ -701,7 +712,44 @@ const Sgl = struct {
     pub fn v3f(_: Sgl, x: f32, y: f32, z: f32) void {
         c.sgl_v3f(x, y, z);
     }
+    pub fn pushZ(_: Sgl, z: f32) void {
+        c.sgl_push_matrix();
+        c.sgl_translate(0, 0, z);
+    }
+    pub fn popZ(_: Sgl) void {
+        c.sgl_pop_matrix();
+    }
 };
+
+/// The map's terrain: its plates and walls cut from the heights
+/// `terrain/terrain.py` made, built in, when the window opens.
+var terrain: ?view.ground.Terrain = null;
+var terrain_arena: std.heap.ArenaAllocator = undefined;
+
+/// How many gray levels tall a plate is.
+const terrain_band = 10;
+
+fn bakeTerrain(gpa: std.mem.Allocator) void {
+    terrain_arena = .init(gpa);
+    terrain = view.ground.bake(terrain_arena.allocator(), @embedFile("terrain_heights"), terrain_band) catch null;
+}
+
+/// The terrain under the map: its plates and walls, the sea, and the rims.
+fn drawTerrain() void {
+    const t = terrain orelse return;
+    c.sgl_begin_quads();
+    for (t.quads) |q| {
+        c.sgl_c3f(q.rgb[0], q.rgb[1], q.rgb[2]);
+        for (q.corners) |p| c.sgl_v3f(p[0], p[1], p[2]);
+    }
+    c.sgl_end();
+    c.sgl_begin_lines();
+    for (t.lines) |l| {
+        c.sgl_c3f(l.rgb[0], l.rgb[1], l.rgb[2]);
+        for (l.ends) |p| c.sgl_v3f(p[0], p[1], p[2]);
+    }
+    c.sgl_end();
+}
 
 const pen: view.draw.Pen(Sgl) = .{ .gl = .{} };
 
@@ -729,6 +777,7 @@ fn draw(arena: std.mem.Allocator) void {
     c.sgl_matrix_mode_modelview();
     c.sgl_lookat(f(eye[0]), f(eye[1]), f(eye[2]), f(cam.now.target[0]), f(cam.now.target[1]), f(cam.now.target[2]), 0, 0, 1);
 
+    if (v.scene == .map and v.onGround() != null) drawTerrain();
     pen.scene(v, arena);
     // One sgl_draw a frame, in drawText: sokol_gl uploads its vertices at
     // the first draw of a frame, so a second would miss the overlay's.
@@ -887,6 +936,8 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
         drawLabel(arena, v.scene, label, p, w);
     }
 
+    drawButtons(v, arena);
+
     if (app.armed) |a| {
         drawAsk(arena, a, w, h);
     } else if (app.hovering and app.button == null and !app.bar.open) {
@@ -1022,6 +1073,10 @@ fn drawNote(arena: std.mem.Allocator, v: *view.View, w: f32, h: f32) void {
     // Over the floor's chips, and over the bar while it is open.
     if (v.scene == .floor and v.laidFloor() != null) bottom = @as(f64, h) - 22 - 30 - 8;
     if (app.bar.open) bottom = @min(bottom, @as(f64, h) - margin - 32 - 8);
+    // Over the buttons on the left: the map's chips and Enter.
+    for (v.buttons(arena) catch &.{}) |b| {
+        if (b.x < @as(f64, w) / 2 and b.y > @as(f64, h) / 2) bottom = @min(bottom, b.y - 8);
+    }
     const max_w = @min(@as(f64, w) - margin * 2, 760);
     const label_w = if (label.len > 0) @min(textWidth(label, 1), 200) + 12 else 0;
     const room: usize = @intFromFloat(@max(16, (max_w - pad * 2 - 4 - label_w) / 8));
@@ -1181,6 +1236,19 @@ fn drawAsk(arena: std.mem.Allocator, a: Armed, w: f32, h: f32) void {
     pixelRect(x + 1, y + 1, tw - 2, th - 2, palette.accent_edge, 1, false);
     textAt(arena, first, x + pad, y + pad, 1, palette.accent);
     if (second.len > 0) textAt(arena, second, x + pad, y + pad + line_h, 1, palette.body);
+}
+
+/// The view's buttons: a dark plate, an edge in the accent for the one to
+/// press, lighter under the mouse, and the label inside.
+fn drawButtons(v: *view.View, arena: std.mem.Allocator) void {
+    const list = v.buttons(arena) catch return;
+    for (list) |b| {
+        const m: [2]f64 = .{ app.mouse[0] / v.ui, app.mouse[1] / v.ui };
+        const hover = m[0] >= b.x and m[1] >= b.y and m[0] < b.x + b.w and m[1] < b.y + b.h;
+        pixelRect(b.x, b.y, b.w, b.h, if (b.primary) palette.accent_fill else palette.background, if (hover) 1 else 0.88, true);
+        pixelRect(b.x, b.y, b.w, b.h, if (b.primary) palette.accent else if (hover) palette.body else palette.chip_edge, 1, false);
+        textAt(arena, b.label, b.x + 10, b.y + (b.h - 8) / 2, 1, if (b.primary) palette.accent else if (hover) palette.text else palette.body);
+    }
 }
 
 /// One label at pixel `p`: on the floor a block's letter in the accent and
@@ -1361,7 +1429,21 @@ fn handle(e: c.sapp_event) !void {
         c.SAPP_EVENTTYPE_MOUSE_UP => blk: {
             const was = app.button;
             app.button = null;
-            if (was == c.SAPP_MOUSEBUTTON_LEFT and !app.moved) break :blk .{ .click = .{ .x = e.mouse_x, .y = e.mouse_y, .place = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0 } };
+            if (was == c.SAPP_MOUSEBUTTON_LEFT and !app.moved) {
+                // A second click on the map, soon and near the first, on
+                // the factory the first picked, goes inside it.
+                const again = v.frames -| app.last_click_frame <= double_click_frames and
+                    @abs(e.mouse_x - app.last_click[0]) + @abs(e.mouse_y - app.last_click[1]) < 8;
+                app.last_click_frame = v.frames;
+                app.last_click = .{ e.mouse_x, e.mouse_y };
+                if (again and v.scene == .map and v.picked != null and (try v.buttonAt(arena, e.mouse_x, e.mouse_y)) == null) {
+                    if (v.pickMap(e.mouse_x, e.mouse_y)) |point| if (v.factoryAt(point) == v.picked) {
+                        app.last_click_frame = 0;
+                        break :blk .{ .enter = v.picked };
+                    };
+                }
+                break :blk .{ .click = .{ .x = e.mouse_x, .y = e.mouse_y, .place = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0 } };
+            }
             break :blk null;
         },
         c.SAPP_EVENTTYPE_MOUSE_SCROLL => .{ .scroll = e.scroll_y },
@@ -1373,12 +1455,18 @@ fn handle(e: c.sapp_event) !void {
             // 1 to 9 pick that candidate of the scout.
             c.SAPP_KEYCODE_1, c.SAPP_KEYCODE_2, c.SAPP_KEYCODE_3, c.SAPP_KEYCODE_4, c.SAPP_KEYCODE_5, c.SAPP_KEYCODE_6, c.SAPP_KEYCODE_7, c.SAPP_KEYCODE_8, c.SAPP_KEYCODE_9 => .{ .pick = @intCast(e.key_code - c.SAPP_KEYCODE_0) },
             c.SAPP_KEYCODE_F => .camera_fit,
+            // G shows the ground, or the flat map.
+            c.SAPP_KEYCODE_G => .{ .terrain = !v.terrain },
             c.SAPP_KEYCODE_T => .camera_top,
             c.SAPP_KEYCODE_V => if (v.camera.goal.ortho) .camera_persp else .camera_iso,
             c.SAPP_KEYCODE_F12 => .{ .shot = try arena.print("fac-view-{d}.png", .{v.frames}) },
-            // Esc quits; with a planned factory only this session keeps, it
-            // asks first.
-            c.SAPP_KEYCODE_ESCAPE => .quit,
+            // Inside a factory, Esc and Backspace go back to the map;
+            // on the map Esc quits, and with a planned factory only this
+            // session keeps, it asks first.
+            c.SAPP_KEYCODE_ESCAPE => if (v.inside != null) .leave else .quit,
+            c.SAPP_KEYCODE_BACKSPACE => if (v.inside != null) .leave else null,
+            // Enter goes inside the picked factory.
+            c.SAPP_KEYCODE_ENTER, c.SAPP_KEYCODE_KP_ENTER => if (v.scene == .map and v.picked != null) .{ .enter = null } else null,
             // The planned factories: Tab selects the next, Shift-Tab none,
             // Delete drops the selected one.
             c.SAPP_KEYCODE_TAB => .{ .select = if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .none else .next },
@@ -1463,6 +1551,7 @@ fn keyLabel(arena: std.mem.Allocator, e: c.sapp_event) []const u8 {
         c.SAPP_KEYCODE_ESCAPE => "Esc",
         c.SAPP_KEYCODE_SPACE => "Space",
         c.SAPP_KEYCODE_BACKSPACE => "Backspace",
+        c.SAPP_KEYCODE_ENTER, c.SAPP_KEYCODE_KP_ENTER => "Enter",
         c.SAPP_KEYCODE_INSERT => "Insert",
         c.SAPP_KEYCODE_HOME => "Home",
         c.SAPP_KEYCODE_END => "End",

@@ -21,6 +21,11 @@
 // session to take fac's answer in, about 0.1 ms a factory: the slowest
 // commit frame 9.9 to 15.9 ms at 90. The budget is the frame, enforced: a
 // larger world, or a slower take-in, fails it.
+//
+// 2026-12-19, with the world's train-ready lines (`src/view/rail.zig`):
+// laying 89 legs across the map takes about 50 ms after the world is read
+// again; flying's p99 at 90 factories 0.91 ms on the same cloud Linux
+// machine.
 .{
     .fly_p99_ms = 1.1,
     .fly_max_ms = 4,

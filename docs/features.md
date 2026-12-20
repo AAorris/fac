@@ -435,7 +435,11 @@ commit another at another place, then `fac world`. `--json` gives each
 factory's `floor` as `fac layout floor --json` does, and its `transport`
 as `fac plan --json` does.
 
-Cases: `world`, `world-json`, `world-empty`, `error-world-args`
+`--pack <placer>` lays every factory's floor out with that placer, as
+`fac layout floor --pack` does: `fac world --pack spine` puts each on a
+bus spine, crossing belts lifted a level.
+
+Cases: `world`, `world-json`, `world-empty`, `error-world-args`, `world-pack-spine`, `error-world-pack`
 
 ## The world's balance: what is short, and what is over
 
@@ -517,6 +521,72 @@ factories not selected (`planned`), with `selected` naming the one that
 is.
 
 Cases: `map-world`
+
+
+## Going into a factory: factory, enter, leave
+
+A factory of the world is picked by a click on its box, by its chip along
+the bottom of the map, or `factory <n>`: the camera flies to it, close
+enough that its floor shows, and rings it in the accent. `enter` (Enter, a
+double-click on it, or the Enter button) goes inside: the floor scene shows
+the floor fac laid out for it, as `fac world` laid it. `leave` (Esc,
+Backspace, or the Back button) returns to the map, framed on it.
+`floors <placer>` lays the world's floors out with `fac world --pack`;
+the Floors button switches between spine and columns. In the window the
+map stands on the ground: a terrain cut from a heightmap of the whole map
+into flat plates (`src/view/ground.zig`, `view/terrain/`), each factory's
+floor on a block of foundations 1 m over the lowest ground under its box
+(see Train-ready lines); `terrain off` (G) shows the flat map. The
+terrain lines up with the map when bauxite stands high and a uranium node
+stands on the highest ground; `cd view && zig build test` checks that, and
+that the nodes on land stand near the ground's height there.
+
+<!-- golden: map-enter -->
+```text
+$ fac map --script e.txt
+> factory 2
+factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Enter (or double-click it) goes inside
+> enter
+inside factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Back (or Esc) leaves for the map
+```
+
+Play it: with a state that has a factory or two, `cd view && zig build run
+-- map`, press a factory's chip along the bottom, then Enter factory; Esc
+comes back. `zig build shots` takes `scripts/scene.txt`'s pictures.
+
+Cases: `map-enter`
+
+## Train-ready lines between factories
+
+On the map, fac-view lays out the lines you draw over the ground so they
+can become rails without moving (`src/view/rail.zig`,
+`src/view/network.zig`), and it runs them to show what fails
+(`src/view/traffic.zig`). `docs/lines.md` has the principles. Each
+factory's floor stands on a block of foundations 1 m over the lowest
+ground under it, with a station beside its input side: a platform row of
+6 foundations (the station, a freight platform in, one out) and a bypass
+track one row out.
+
+Factories are an unordered set, so no line is laid until you draw one.
+`line 1 3 2` runs a train through those stations in that order and back
+to the first. The track keeps to the 8 m foundation grid: 90 degree turns
+only, each a 28 m curve on 4 x 4 foundations, with straights in segments
+of 16 m to 96 m. It climbs on 12.5% ramps (yellow), and on 25% ramps only
+where the ground leaves no room. Turns and stations are level, and the
+track never cuts into the ground. A new line starts with one item a car.
+`car <line> <car> at <n> load|unload <item>` changes what a car does at a
+stop. `simulate` runs every line for 12 round trips with each factory at
+its planned rate, and reports cars that fill, crowd, or come in empty,
+makers that back up, takers that run dry, and unloading split with no
+rate. `dump` lists each leg (`world.lines`), each train and its problems
+(`world.trains`), and each floor's `floor_top_m`.
+
+Play it: commit a factory that makes an item and one that imports it,
+then `line 1 2` and `simulate`. In `view/`, `zig build shots` takes the
+pictures in `scripts/rails.txt`.
+
+No golden case: `zig build test` checks every leg it lays against the
+track rules (`rail.check`) and checks each problem the simulation names.
 
 ## The view: the map and a floor in 3D
 

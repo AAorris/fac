@@ -7,6 +7,9 @@ const map_point = @import("../core/map_point.zig");
 
 pub const Scene = enum { map, floor };
 
+/// How a floor's blocks are placed, as `fac layout floor --pack` takes it.
+pub const Placer = enum { columns, spine, anneal, spring };
+
 /// A side of a floor, as `fac layout floor --in` takes it.
 pub const Side = enum {
     north,
@@ -142,6 +145,37 @@ pub const Command = union(enum) {
     show,
     /// List the commands.
     help,
+    /// Pick a factory of the world by its number and fly to it, close
+    /// enough that its floor shows.
+    factory: u32,
+    /// Go into a factory of the world: its floor as fac laid it out, in
+    /// the floor scene. With no number, the one picked.
+    enter: ?u32,
+    /// Leave a factory's floor for the map, framed on the factory.
+    leave,
+    /// How fac lays out the world's floors: `fac world --pack <placer>`.
+    floors: Placer,
+    /// Draw the map's terrain, or not.
+    terrain: bool,
+    /// A train line through the stations of these factories, in this order,
+    /// round and back to the first; with none, every line taken off.
+    line: []const u32,
+    /// What a car of a line does at a stop: `car <line> <car> at <n>
+    /// load|unload <item>`, or `clear` to take its jobs there off.
+    car: Car,
+    /// Run every line with the factories at their planned rates, and say
+    /// what fails.
+    simulate,
+
+    /// `car <line> <car> at <factory> load|unload <item> | clear`.
+    pub const Car = struct {
+        line: u32,
+        car: u8,
+        at: u32,
+        job: enum { load, unload, clear },
+        /// The item, as typed: its name or key, words joined by spaces.
+        item: []const u8,
+    };
 
     /// Whether the line belongs in a design file.
     pub fn isDecision(command: Command) bool {
@@ -335,6 +369,53 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (rank == 0 or rank > 999) return error.Invalid;
         return .{ .pick = @intCast(rank) };
     }
+    if (eql(verb, "factory")) {
+        if (rest.len != 1) return error.Invalid;
+        const n = try uint(rest[0]);
+        if (n == 0) return error.Invalid;
+        return .{ .factory = n };
+    }
+    if (eql(verb, "floors")) {
+        if (rest.len != 1) return error.Invalid;
+        return .{ .floors = std.meta.stringToEnum(Placer, rest[0]) orelse return error.Invalid };
+    }
+    if (eql(verb, "line")) {
+        if (rest.len == 1 and eql(rest[0], "clear")) return .{ .line = &.{} };
+        if (rest.len < 2) return error.Invalid;
+        const stops = try arena.alloc(u32, rest.len);
+        for (stops, rest) |*n, w| {
+            n.* = try uint(w);
+            if (n.* == 0) return error.Invalid;
+        }
+        return .{ .line = stops };
+    }
+    if (eql(verb, "car")) {
+        if (rest.len < 5 or !eql(rest[2], "at")) return error.Invalid;
+        const line_n = try uint(rest[0]);
+        const car_n = try uint(rest[1]);
+        const at = try uint(rest[3]);
+        if (line_n == 0 or car_n == 0 or car_n > 64 or at == 0) return error.Invalid;
+        const job = std.meta.stringToEnum(@FieldType(Command.Car, "job"), rest[4]) orelse return error.Invalid;
+        if ((job == .clear) != (rest.len == 5)) return error.Invalid;
+        return .{ .car = .{ .line = line_n, .car = @intCast(car_n), .at = at, .job = job, .item = try std.mem.join(arena, " ", rest[5..]) } };
+    }
+    if (eql(verb, "simulate")) {
+        if (rest.len != 0) return error.Invalid;
+        return .simulate;
+    }
+    if (eql(verb, "terrain")) {
+        if (rest.len != 1) return error.Invalid;
+        if (eql(rest[0], "on")) return .{ .terrain = true };
+        if (eql(rest[0], "off")) return .{ .terrain = false };
+        return error.Invalid;
+    }
+    if (eql(verb, "enter")) {
+        if (rest.len == 0) return .{ .enter = null };
+        if (rest.len != 1) return error.Invalid;
+        const n = try uint(rest[0]);
+        if (n == 0) return error.Invalid;
+        return .{ .enter = n };
+    }
     if (eql(verb, "in") or eql(verb, "out")) {
         if (rest.len != 1) return error.Invalid;
         const side = parseSide(rest[0]) orelse return error.Invalid;
@@ -350,6 +431,7 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (eql(verb, "drop")) return .drop;
         if (eql(verb, "show")) return .show;
         if (eql(verb, "help")) return .help;
+        if (eql(verb, "leave")) return .leave;
     }
     return error.Unknown;
 }
@@ -429,6 +511,21 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .commit => try writer.writeAll("commit"),
         .show => try writer.writeAll("show"),
         .help => try writer.writeAll("help"),
+        .factory => |n| try writer.print("factory {d}", .{n}),
+        .enter => |n| if (n) |number| try writer.print("enter {d}", .{number}) else try writer.writeAll("enter"),
+        .leave => try writer.writeAll("leave"),
+        .floors => |placer| try writer.print("floors {t}", .{placer}),
+        .terrain => |on| try writer.writeAll(if (on) "terrain on" else "terrain off"),
+        .line => |stops| {
+            try writer.writeAll("line");
+            if (stops.len == 0) try writer.writeAll(" clear");
+            for (stops) |n| try writer.print(" {d}", .{n});
+        },
+        .car => |c| {
+            try writer.print("car {d} {d} at {d} {t}", .{ c.line, c.car, c.at, c.job });
+            if (c.item.len > 0) try writer.print(" {s}", .{c.item});
+        },
+        .simulate => try writer.writeAll("simulate"),
     }
 }
 
@@ -546,6 +643,20 @@ test "every command reads back as it writes" {
         "commit",
         "show",
         "help",
+        "factory 2",
+        "enter",
+        "enter 3",
+        "leave",
+        "floors spine",
+        "floors columns",
+        "terrain on",
+        "terrain off",
+        "line 1 3 2",
+        "line clear",
+        "car 1 2 at 3 load iron plate",
+        "car 1 1 at 2 unload Wire",
+        "car 2 1 at 3 clear",
+        "simulate",
     };
     for (lines) |line| {
         const command = try parse(a, line);

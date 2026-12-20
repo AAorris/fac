@@ -376,7 +376,8 @@ exit: 0
       "query": null,
       "flags": [
         "--json",
-        "--state"
+        "--state",
+        "--pack"
       ],
       "example": "fac world --state example.state --json"
     },
@@ -711,7 +712,8 @@ exit: 0
       "value": "<columns|anneal|spring|spine>",
       "help": "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another",
       "commands": [
-        "layout floor"
+        "layout floor",
+        "world"
       ]
     },
     {

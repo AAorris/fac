@@ -66,6 +66,7 @@ and needs no graphics libraries:
 ```sh
 cd view && zig build            # view/zig-out/bin/fac-view, and fac beside it
 cd view && zig build shots      # run view/scripts/*.txt; PNGs in view/zig-out/shots
+cd view && zig build test       # the terrain lines up with the map's nodes
 ```
 
 ## Layout

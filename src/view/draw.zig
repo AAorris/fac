@@ -23,6 +23,14 @@ pub const max_commands = 1 << 14;
 /// darker), color kept for belts and resources, and one accent.
 pub const palette = struct {
     pub const background = rgb(0x121519);
+    /// Foundations under floors, stations, and lines, and their tops.
+    pub const foundation = rgb(0x8a8c88);
+    pub const foundation_top = rgb(0xa9aba6);
+    /// A line's track: level, on a ramp, and on a leg whose heights the
+    /// ground left no way to keep.
+    pub const rail = rgb(0xece9dc);
+    pub const ramp = rgb(0xf2c14e);
+    pub const rail_broken = rgb(0xe0533d);
     pub const slab = rgb(0x15191E);
     pub const slab_edge = rgb(0x2A2F36);
     pub const grid = rgb(0x1F242B);
@@ -36,6 +44,8 @@ pub const palette = struct {
     pub const top_edge = rgb(0x5A636F);
     pub const side_edge = rgb(0x4A525E);
     pub const accent = rgb(0xE5B567);
+    /// Behind a button to press: the accent, dark.
+    pub const accent_fill = rgb(0x2B2416);
     pub const text = rgb(0xE5E8EC);
     pub const body = rgb(0xC9CED6);
     pub const detail = rgb(0x9AA1AB);
@@ -79,6 +89,252 @@ pub fn Pen(comptime Gl: type) type {
             }
         }
 
+        /// Draws what follows `z` meters up, until `drop`, where the gl
+        /// can (sokol_gl's matrix stack); a recorder draws it flat.
+        fn lift(pen: Self, z: f64) void {
+            if (@hasDecl(GlType, "pushZ")) pen.gl.pushZ(f(z));
+        }
+
+        fn drop(pen: Self) void {
+            if (@hasDecl(GlType, "popZ")) pen.gl.popZ();
+        }
+
+        /// The gl's own type, through a pointer to it (a recorder is passed
+        /// by pointer).
+        const GlType = switch (@typeInfo(Gl)) {
+            .pointer => |p| p.child,
+            else => Gl,
+        };
+
+        /// Lifts a factory onto the terrain: its floor on the highest
+        /// ground under its box.
+        fn liftOver(pen: Self, v: *view.View, g: view.ghost.Ghost) void {
+            pen.lift(floorHeight(v, g));
+        }
+
+        /// A factory's floor projected onto the ground: a block of
+        /// foundations from the lowest ground under its box up to its top.
+        fn foundation(pen: Self, v: *view.View, g: view.ghost.Ghost) void {
+            const plates = v.onGround() orelse return;
+            const t = view.network.floorTop(.{ .plates = plates }, g.corners());
+            const cs = g.corners();
+            const z0: f64 = @floatFromInt(t.low);
+            const z1: f64 = @floatFromInt(t.top);
+            pen.gl.beginQuads();
+            for (0..4) |k| {
+                const a = cs[k];
+                const b = cs[(k + 1) % 4];
+                pen.color(palette.foundation, sideShade(.{ b[1] - a[1], a[0] - b[0] }));
+                pen.quad(flat3(a, z0), flat3(b, z0), flat3(b, z1), flat3(a, z1));
+            }
+            pen.gl.end();
+            // A line each 4 m up its sides, as foundations stack.
+            pen.gl.beginLines();
+            pen.color(palette.foundation, 0.6);
+            var z = z1;
+            while (z > z0) : (z -= 4) for (0..4) |k| pen.line(flat(cs[k], z), flat(cs[(k + 1) % 4], z));
+            pen.gl.end();
+        }
+
+        /// The world's lines over the ground: each station's platform and
+        /// bypass, and each leg's foundations, ramps, and turns. Up close,
+        /// near where the camera looks, every foundation; farther, the track
+        /// alone, a quad for each run at one grade. All in one batch of
+        /// quads, so a world of many lines stays a few draw commands.
+        fn drawRails(pen: Self, v: *view.View) void {
+            const n = v.rails() orelse return;
+            const terrain: view.network.Terrain = .{ .plates = v.onGround() };
+            const unit = @max(1, v.camera.now.distance / 600);
+            const half = @max(1.6, unit * 1.6);
+            const near_view = v.camera.now.distance < 900;
+            const focus: [2]f64 = .{ v.camera.now.target[0], -v.camera.now.target[1] };
+            const detail = struct {
+                fn at(on: bool, fo: [2]f64, p: [2]f64) bool {
+                    if (!on) return false;
+                    const dx = p[0] - fo[0];
+                    const dy = p[1] - fo[1];
+                    return dx * dx + dy * dy < 900 * 900;
+                }
+            }.at;
+            const plates = v.onGround() != null;
+            pen.gl.beginQuads();
+            defer pen.gl.end();
+            for (n.stations) |s| pen.stationQuads(terrain, s, half, detail(near_view, focus, s.bypass(rail.station_cells / 2).middle()), plates);
+            for (n.legs) |leg| {
+                if (!leg.routed) continue;
+                const rgb = if (leg.level) palette.rail else palette.rail_broken;
+                // A run of straights at one grade: its track one strip, and
+                // on the ground, the foundations under it one block down to
+                // the lowest ground under it (a ramp's, a block a foundation).
+                const Run = struct { a: [2]f64, za: f64, b: [2]f64, zb: f64, rise: i32, lo: [2]f64, hi: [2]f64, ground: i32 };
+                var run: ?Run = null;
+                const flush = struct {
+                    fn of(p: Self, r: Run, h: f64, c: [3]f32, columns: bool) void {
+                        if (columns and r.rise == 0) p.boxQuads(.{ r.lo[0], -r.hi[1], @floatFromInt(r.ground) }, .{ r.hi[0], -r.lo[1], r.za }, palette.foundation);
+                        if (columns) p.slopeQuad(r.a, r.za, r.b, r.zb, 4, palette.foundation_top);
+                        p.slopeQuad(r.a, r.za + 0.1, r.b, r.zb + 0.1, h, if (r.rise == 0) c else palette.ramp);
+                    }
+                }.of;
+                for (leg.steps) |step| {
+                    switch (step) {
+                        .straight => |t| {
+                            const mid = t.at.middle();
+                            const d = t.dir.step();
+                            const back: [2]f64 = .{ mid[0] - 4 * @as(f64, @floatFromInt(d.x)), mid[1] - 4 * @as(f64, @floatFromInt(d.y)) };
+                            const front: [2]f64 = .{ mid[0] + 4 * @as(f64, @floatFromInt(d.x)), mid[1] + 4 * @as(f64, @floatFromInt(d.y)) };
+                            const za: f64 = @floatFromInt(t.from);
+                            const zb: f64 = @floatFromInt(t.to);
+                            const lo = cellLo(t.at);
+                            const hi = cellHi(t.at);
+                            const ground = if (plates) terrain.ground(t.at).lo else 0;
+                            const rise = t.to - t.from;
+                            // A ramp's foundation, stepped: a block each.
+                            if (plates and rise != 0) pen.boxQuads(.{ lo[0], -hi[1], @floatFromInt(ground) }, .{ hi[0], -lo[1], @min(za, zb) }, palette.foundation);
+                            if (run) |*r| {
+                                if (r.rise == rise) {
+                                    r.b = front;
+                                    r.zb = zb;
+                                    r.lo = .{ @min(r.lo[0], lo[0]), @min(r.lo[1], lo[1]) };
+                                    r.hi = .{ @max(r.hi[0], hi[0]), @max(r.hi[1], hi[1]) };
+                                    r.ground = @min(r.ground, ground);
+                                    continue;
+                                }
+                                flush(pen, r.*, half, rgb, plates);
+                            }
+                            run = .{ .a = back, .za = za, .b = front, .zb = zb, .rise = rise, .lo = lo, .hi = hi, .ground = ground };
+                        },
+                        .corner => |c| {
+                            if (run) |r| flush(pen, r, half, rgb, plates);
+                            run = null;
+                            const z: f64 = @floatFromInt(c.height);
+                            const close = detail(near_view, focus, c.at.middle());
+                            if (plates) {
+                                var lo = cellLo(c.at);
+                                var hi = cellHi(c.at);
+                                var g = terrain.ground(c.at);
+                                for (0..rail.corner_cells) |a| for (0..rail.corner_cells) |b| {
+                                    const cell = c.at.add(c.dir, @intCast(a)).add(c.turn, @intCast(b));
+                                    g = g.merge(terrain.ground(cell));
+                                    const l = cellLo(cell);
+                                    const h = cellHi(cell);
+                                    lo = .{ @min(lo[0], l[0]), @min(lo[1], l[1]) };
+                                    hi = .{ @max(hi[0], h[0]), @max(hi[1], h[1]) };
+                                };
+                                pen.boxQuads(.{ lo[0], -hi[1], @floatFromInt(g.lo) }, .{ hi[0], -lo[1], z }, palette.foundation);
+                            }
+                            // The 28 m curve, from the back of the block's
+                            // first foundation round to the far edge of its
+                            // last.
+                            const d = c.dir.step();
+                            const t = c.turn.step();
+                            const mid = c.at.middle();
+                            const p0: [2]f64 = .{ mid[0] - 4 * @as(f64, @floatFromInt(d.x)), mid[1] - 4 * @as(f64, @floatFromInt(d.y)) };
+                            const r: f64 = rail.curve_m;
+                            const center: [2]f64 = .{ p0[0] + r * @as(f64, @floatFromInt(t.x)), p0[1] + r * @as(f64, @floatFromInt(t.y)) };
+                            const pieces: usize = if (close) 8 else 3;
+                            var prev = p0;
+                            for (1..pieces + 1) |k| {
+                                const th = @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(pieces)) * std.math.pi / 2;
+                                const p: [2]f64 = .{
+                                    center[0] + r * (-@as(f64, @floatFromInt(t.x)) * @cos(th) + @as(f64, @floatFromInt(d.x)) * @sin(th)),
+                                    center[1] + r * (-@as(f64, @floatFromInt(t.y)) * @cos(th) + @as(f64, @floatFromInt(d.y)) * @sin(th)),
+                                };
+                                pen.slopeQuad(prev, z + 0.1, p, z + 0.1, half, rgb);
+                                prev = p;
+                            }
+                        },
+                    }
+                }
+                if (run) |r| flush(pen, r, half, rgb, plates);
+                // Up close, a post where one segment meets the next.
+                for (leg.segments) |seg| {
+                    const step = leg.steps[seg.first].straight;
+                    const mid = step.at.middle();
+                    if (!detail(near_view, focus, mid)) continue;
+                    const d = step.dir.step();
+                    const p: [2]f64 = .{ mid[0] - 4 * @as(f64, @floatFromInt(d.x)), mid[1] - 4 * @as(f64, @floatFromInt(d.y)) };
+                    const z: f64 = @floatFromInt(step.from);
+                    pen.boxQuads(.{ p[0] - unit, -p[1] - unit, z }, .{ p[0] + unit, -p[1] + unit, z + 3 * unit }, palette.rail);
+                }
+            }
+        }
+
+        /// A station, inside a `beginQuads`: foundations under both its rows,
+        /// its platform as the station and its two freight platforms (in,
+        /// then out), the bypass track beside it, and the switches at its
+        /// ends. From afar, the platform as one block and the bypass.
+        fn stationQuads(pen: Self, terrain: view.network.Terrain, s: rail.Station, half: f64, close: bool, plates: bool) void {
+            const z: f64 = @floatFromInt(s.height);
+            const a = s.bypass(0).middle();
+            const b = s.bypass(rail.station_cells - 1).middle();
+            pen.slopeQuad(a, z + 0.1, b, z + 0.1, half, palette.rail);
+            if (!close) {
+                const p0 = s.platform(0);
+                const p1 = s.platform(rail.platform_cells - 1);
+                const l = cellLo(.{ .x = @min(p0.x, p1.x), .y = @min(p0.y, p1.y) });
+                const h = cellHi(.{ .x = @max(p0.x, p1.x), .y = @max(p0.y, p1.y) });
+                pen.boxQuads(.{ l[0], -h[1], z }, .{ h[0], -l[1], z + 4 }, palette.accent);
+                return;
+            }
+            if (plates) {
+                const r = s.rect();
+                var g = terrain.ground(r.min);
+                var y = r.min.y;
+                while (y < r.max.y) : (y += 1) {
+                    var x = r.min.x;
+                    while (x < r.max.x) : (x += 1) g = g.merge(terrain.ground(.{ .x = x, .y = y }));
+                }
+                const lo = cellLo(r.min);
+                const hi = cellHi(.{ .x = r.max.x - 1, .y = r.max.y - 1 });
+                pen.boxQuads(.{ lo[0], -hi[1], @floatFromInt(g.lo) }, .{ hi[0], -lo[1], z }, palette.foundation);
+            }
+            // In at the end the line comes in, out at the other.
+            const parts = [_][3]f32{ palette.accent, palette.accent, .{ 0.35, 0.95, 0.45 }, .{ 0.35, 0.95, 0.45 }, .{ 1, 0.6, 0.2 }, .{ 1, 0.6, 0.2 } };
+            for (0..rail.platform_cells) |k| {
+                const at: i32 = if (s.in_at_start) @intCast(k) else @intCast(rail.platform_cells - 1 - k);
+                const cell = s.platform(at);
+                const l = cellLo(cell);
+                const h = cellHi(cell);
+                pen.boxQuads(.{ l[0] + 0.5, -h[1] + 0.5, z }, .{ h[0] - 0.5, -l[1] - 0.5, z + 4 }, parts[k]);
+            }
+            pen.slopeQuad(a, z + 0.12, s.platform(0).middle(), z + 0.12, half, palette.rail);
+            pen.slopeQuad(s.platform(rail.platform_cells - 1).middle(), z + 0.12, b, z + 0.12, half, palette.rail);
+        }
+
+        /// A box's top and four sides, inside a `beginQuads`, lit as `box`.
+        fn boxQuads(pen: Self, lo: view.Vec3, hi: view.Vec3, rgb: [3]f32) void {
+            if (hi[2] <= lo[2]) return;
+            const x0 = f(lo[0]);
+            const y0 = f(lo[1]);
+            const z0 = f(lo[2]);
+            const x1 = f(hi[0]);
+            const y1 = f(hi[1]);
+            const z1 = f(hi[2]);
+            pen.color(rgb, 1);
+            pen.quad(.{ x0, y0, z1 }, .{ x1, y0, z1 }, .{ x1, y1, z1 }, .{ x0, y1, z1 });
+            pen.color(rgb, 0.77);
+            pen.quad(.{ x0, y0, z0 }, .{ x1, y0, z0 }, .{ x1, y0, z1 }, .{ x0, y0, z1 });
+            pen.color(rgb, 0.85);
+            pen.quad(.{ x0, y1, z0 }, .{ x1, y1, z0 }, .{ x1, y1, z1 }, .{ x0, y1, z1 });
+            pen.color(rgb, 0.58);
+            pen.quad(.{ x1, y0, z0 }, .{ x1, y1, z0 }, .{ x1, y1, z1 }, .{ x1, y0, z1 });
+            pen.color(rgb, 0.66);
+            pen.quad(.{ x0, y0, z0 }, .{ x0, y1, z0 }, .{ x0, y1, z1 }, .{ x0, y0, z1 });
+        }
+
+        /// A flat or sloped strip from `a` at `za` to `b` at `zb`, `half`
+        /// meters to each side (map meters, y south), inside a `beginQuads`.
+        fn slopeQuad(pen: Self, a: [2]f64, za: f64, b: [2]f64, zb: f64, half: f64, rgb: [3]f32) void {
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const len = @sqrt(dx * dx + dy * dy);
+            if (len < 1e-6) return;
+            const nx = -dy / len * half;
+            const ny = dx / len * half;
+            pen.color(rgb, 1);
+            pen.quad(flat3(.{ a[0] + nx, a[1] + ny }, za), flat3(.{ b[0] + nx, b[1] + ny }, zb), flat3(.{ b[0] - nx, b[1] - ny }, zb), flat3(.{ a[0] - nx, a[1] - ny }, za));
+        }
+
         fn color(pen: Self, rgb: [3]f32, scale: f32) void {
             pen.gl.c3f(rgb[0] * scale, rgb[1] * scale, rgb[2] * scale);
         }
@@ -110,8 +366,8 @@ pub fn Pen(comptime Gl: type) type {
         }
 
         /// A run of belt from `a` at height `za` to `b` at `zb`, along x or y:
-        /// flat, or a straight ramp. Its top grey and its sides the item's color,
-        /// a little past each end so runs meet at turns.
+        /// flat, or a straight ramp. Its top grey and its sides the item's
+        /// color, a little past each end so runs meet at turns.
         fn beam(pen: Self, a: [2]f64, za: f64, b: [2]f64, zb: f64, side: [3]f32) void {
             const len = @sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]));
             if (len == 0) return;
@@ -244,12 +500,17 @@ pub fn Pen(comptime Gl: type) type {
                     hi[k] = @max(hi[k], p[k] + 500);
                 }
             }
-            pen.gl.beginQuads();
-            pen.color(palette.slab, 1);
-            pen.quad(.{ f(lo[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(hi[1]), -0.5 }, .{ f(lo[0]), f(hi[1]), -0.5 });
-            pen.gl.end();
-            if (v.camera.now.distance < 2500) pen.grid(lo, hi, 100, 0, palette.map_minor);
-            pen.grid(lo, hi, 1000, 0.1, palette.map_major);
+            // On the terrain, the ground is the window's to draw; with none,
+            // a flat slab with a grid.
+            const ground = v.onGround();
+            if (ground == null) {
+                pen.gl.beginQuads();
+                pen.color(palette.slab, 1);
+                pen.quad(.{ f(lo[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(lo[1]), -0.5 }, .{ f(hi[0]), f(hi[1]), -0.5 }, .{ f(lo[0]), f(hi[1]), -0.5 });
+                pen.gl.end();
+                if (v.camera.now.distance < 2500) pen.grid(lo, hi, 100, 0, palette.map_minor);
+                pen.grid(lo, hi, 1000, 0.1, palette.map_major);
+            }
 
             // Each node a column, its height by purity, its color by resource;
             // with an origin set, those out of reach grey.
@@ -263,11 +524,15 @@ pub fn Pen(comptime Gl: type) type {
                     .pure => 100,
                 }) * @max(1, v.camera.now.distance / 2500);
                 const rgb = if (!any_origin or in) view.colorOf(v.data.items[node.resource].key) else palette.dimmed;
-                pen.box(.{ p[0] - half, p[1] - half, 0 }, .{ p[0] + half, p[1] + half, tall }, rgb);
+                const z0 = if (ground) |g| g.at(p[0], -p[1]) else 0;
+                pen.box(.{ p[0] - half, p[1] - half, z0 }, .{ p[0] + half, p[1] + half, z0 + tall }, rgb);
             }
 
             if (v.origin) |o| {
-                const center = view.camera.toRender(o.x, o.y, 0);
+                const center0 = view.camera.toRender(o.x, o.y, 0);
+                const center: view.Vec3 = .{ center0[0], center0[1], if (ground) |g| g.at(center0[0], -center0[1]) else 0 };
+                pen.lift(center[2]);
+                defer pen.drop();
                 const r = @as(f64, @floatFromInt(v.radius_cm)) / 100;
                 // The reach, dashed as the mockup draws it.
                 pen.gl.beginLines();
@@ -283,7 +548,11 @@ pub fn Pen(comptime Gl: type) type {
                 pen.box(.{ center[0] - pin, center[1] - pin, 0 }, .{ center[0] + pin, center[1] + pin, pin * 12 }, palette.accent);
             }
             pen.drawWorld(v, arena);
-            if (v.factory) |g| pen.drawFactory(v, g, arena, .selected);
+            if (v.factory) |g| {
+                pen.liftOver(v, g);
+                defer pen.drop();
+                pen.drawFactory(v, g, arena, .selected);
+            }
             if (v.scout) |sc| pen.drawScout(v, sc);
         }
 
@@ -354,13 +623,44 @@ pub fn Pen(comptime Gl: type) type {
         pub fn drawWorld(pen: Self, v: *view.View, arena: std.mem.Allocator) void {
             if (v.world) |w| for (w.factories) |wf| {
                 const g = wf.ghost orelse continue;
+                pen.foundation(v, g);
+                pen.liftOver(v, g);
+                defer pen.drop();
                 pen.drawFactory(v, g, arena, switch (wf.status) {
                     .built => .built,
                     .part_built => .part_built,
                     .committed => .committed,
                 });
+                if (v.picked == wf.number) pen.pickedRing(v, g);
             };
-            for (v.planned) |p| if (p.ghost) |g| pen.drawFactory(v, g, arena, .planned);
+            pen.drawRails(v);
+            for (v.planned) |p| if (p.ghost) |g| {
+                pen.liftOver(v, g);
+                defer pen.drop();
+                pen.drawFactory(v, g, arena, .planned);
+            };
+        }
+
+        /// The picked factory: a band in the accent around its box, a little
+        /// out from it, and corner posts, so it reads from near or far.
+        fn pickedRing(pen: Self, v: *view.View, g: view.ghost.Ghost) void {
+            const unit = @max(1, v.camera.now.distance / 600);
+            const out = 3 * unit;
+            const cs = g.corners();
+            var mid: [2]f64 = .{ 0, 0 };
+            for (cs) |p| {
+                mid[0] += p[0] / 4;
+                mid[1] += p[1] / 4;
+            }
+            var grown: [4][2]f64 = undefined;
+            for (cs, 0..) |p, k| {
+                const dx = p[0] - mid[0];
+                const dy = p[1] - mid[1];
+                const len = @max(@sqrt(dx * dx + dy * dy), 1e-6);
+                grown[k] = .{ p[0] + dx / len * out, p[1] + dy / len * out };
+            }
+            for (0..4) |k| pen.ribbon(grown[k], grown[(k + 1) % 4], 1.4 * unit, 1.0, palette.accent);
+            for (grown) |p| pen.box(.{ p[0] - unit * 1.5, -p[1] - unit * 1.5, 0 }, .{ p[0] + unit * 1.5, -p[1] + unit * 1.5, unit * 12 }, palette.accent);
         }
 
         /// A slab over a turned box: its top at `height`, and its four sides.
@@ -431,7 +731,7 @@ pub fn Pen(comptime Gl: type) type {
                 pen.gl.end();
                 for (bus.spurs) |spur| pen.box(.{ spur.node[0] - half * 0.45, -spur.node[1] - half * 0.45, 0 }, .{ spur.node[0] + half * 0.45, -spur.node[1] + half * 0.45, tall }, .{ 1, 1, 0.7 });
             }
-            if (g.line) |l| pen.drawLine(g, l, unit, half, tall);
+            if (g.line) |l| pen.drawLine(v, g, l, unit, half, tall);
             for (g.floor.outputs) |t| {
                 const edge = g.port(out_side, t) orelse continue;
                 pen.box(.{ edge.at[0] - unit * 1.5, -edge.at[1] - unit * 1.5, 0 }, .{ edge.at[0] + unit * 1.5, -edge.at[1] + unit * 1.5, unit * 10 }, .{ 1, 0.6, 0.2 });
@@ -517,26 +817,51 @@ pub fn Pen(comptime Gl: type) type {
         /// fac's transport line: the line from the place to its farthest station,
         /// a post at each station, and each node's spur to the station it joins,
         /// in its resource's color.
-        fn drawLine(pen: Self, g: view.ghost.Ghost, l: view.ghost.Line, unit: f64, half: f64, tall: f64) void {
+        fn drawLine(pen: Self, v: *view.View, g: view.ghost.Ghost, l: view.ghost.Line, unit: f64, half: f64, tall: f64) void {
             const white = [3]f32{ 0.92, 0.92, 0.85 };
-            pen.ribbon(l.from, l.end(), 1.6 * unit, 1.8, white);
+            // Drawn lifted with the factory's floor: so each height is the
+            // ground's, less the floor's.
+            const base = floorHeight(v, g);
+            const ground = v.onGround();
+            const at = struct {
+                fn z(gr: ?view.ground.Ground, p: [2]f64, b: f64) f64 {
+                    return if (gr) |x| x.at(p[0], p[1]) - b else 0;
+                }
+            }.z;
+            pen.draped(ground, l.from, l.end(), base, 1.8, 1.6 * unit, white, 1);
             // Where it would run on, past the last station, dim.
-            pen.gl.beginLines();
-            pen.color(white, 0.35);
-            pen.line(flat(l.end(), 1.8), flat(l.toward, 1.8));
-            pen.gl.end();
+            pen.draped(ground, l.end(), l.toward, base, 1.8, 0.4 * unit, white, 0.35);
             for (l.stations) |station| {
-                pen.box(.{ station.at[0] - unit * 2.5, -station.at[1] - unit * 2.5, 0 }, .{ station.at[0] + unit * 2.5, -station.at[1] + unit * 2.5, unit * 12 }, white);
+                const z0 = at(ground, station.at, base);
+                pen.box(.{ station.at[0] - unit * 2.5, -station.at[1] - unit * 2.5, z0 }, .{ station.at[0] + unit * 2.5, -station.at[1] + unit * 2.5, z0 + unit * 12 }, white);
                 for (station.joins) |join| {
                     const node = g.siteOf(join.id) orelse continue;
-                    const base = view.colorOf(join.resource.key);
-                    const rgb = [3]f32{ 0.45 + base[0] * 0.55, 0.45 + base[1] * 0.55, 0.45 + base[2] * 0.55 };
-                    pen.gl.beginLines();
-                    pen.color(rgb, 1);
-                    pen.line(flat(node, 2), flat(station.at, 2));
-                    pen.gl.end();
-                    pen.box(.{ node[0] - half * 0.45, -node[1] - half * 0.45, 0 }, .{ node[0] + half * 0.45, -node[1] + half * 0.45, tall }, .{ 1, 1, 0.7 });
+                    const color_ = view.colorOf(join.resource.key);
+                    const rgb = [3]f32{ 0.45 + color_[0] * 0.55, 0.45 + color_[1] * 0.55, 0.45 + color_[2] * 0.55 };
+                    pen.draped(ground, node, station.at, base, 2, 0.4 * unit, rgb, 1);
+                    const zn = at(ground, node, base);
+                    pen.box(.{ node[0] - half * 0.45, -node[1] - half * 0.45, zn }, .{ node[0] + half * 0.45, -node[1] + half * 0.45, zn + tall }, .{ 1, 1, 0.7 });
                 }
+            }
+        }
+
+        /// A ribbon from `a` to `b` laid over the ground, `z` up from it, in
+        /// pieces about a foundation long, each height less `base`.
+        fn draped(pen: Self, ground: ?view.ground.Ground, a: [2]f64, b: [2]f64, base: f64, z: f64, half: f64, rgb: [3]f32, scale: f32) void {
+            const len = @sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]));
+            const pieces: usize = @intFromFloat(@min(400, @max(1, @ceil(len / 8))));
+            const tint = scaled(rgb, scale);
+            var prev = a;
+            var prev_z = if (ground) |gr| gr.at(a[0], a[1]) - base else 0;
+            pen.gl.beginQuads();
+            defer pen.gl.end();
+            for (1..pieces + 1) |k| {
+                const t = @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(pieces));
+                const p: [2]f64 = .{ a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t };
+                const pz = if (ground) |gr| gr.at(p[0], p[1]) - base else 0;
+                pen.slopeQuad(prev, prev_z + z, p, pz + z, half, tint);
+                prev = p;
+                prev_z = pz;
             }
         }
 
@@ -801,6 +1126,25 @@ fn cellCenter(at: view.floor_scene.Cell, cell: f64) [2]f64 {
     return .{ (@as(f64, @floatFromInt(at.x)) + 0.5) * cell, (@as(f64, @floatFromInt(at.y)) + 0.5) * cell };
 }
 
+/// The height a factory's floor stands at on the map: projected onto the
+/// ground as a block of foundations (`network.floorTop`), or 0 with none.
+fn floorHeight(v: *view.View, g: view.ghost.Ghost) f64 {
+    const plates = v.onGround() orelse return 0;
+    return @floatFromInt(view.network.floorTop(.{ .plates = plates }, g.corners()).top);
+}
+
+const rail = view.rail;
+
+/// A foundation's corners in map meters (y south): its north-west one,
+/// and its south-east one.
+fn cellLo(c: rail.Cell) [2]f64 {
+    return .{ @as(f64, @floatFromInt(c.x)) * rail.cell_m, @as(f64, @floatFromInt(c.y)) * rail.cell_m };
+}
+
+fn cellHi(c: rail.Cell) [2]f64 {
+    return .{ @as(f64, @floatFromInt(c.x + 1)) * rail.cell_m, @as(f64, @floatFromInt(c.y + 1)) * rail.cell_m };
+}
+
 pub fn f(x: f64) f32 {
     return @floatCast(x);
 }
@@ -953,10 +1297,9 @@ fn portV(laid: view.floor_scene.Floor, key: []const u8, block: anytype, flow: Fr
     return null;
 }
 
-/// Where two belts cross at right angles, away from either one's ends:
-/// the cells the floor's crossings are in, to mark.
-/// Where belts cross on one level: a belt a level over another is no
-/// crossing.
+/// Where two belts cross at right angles, away from either one's ends,
+/// on one level: a run lifted over another is no crossing. The cells the
+/// floor's crossings are in, to mark.
 pub fn crossings(arena: std.mem.Allocator, laid: view.floor_scene.Floor) ![]const view.floor_scene.Cell {
     const belts = laid.belts;
     var out: std.ArrayList(view.floor_scene.Cell) = .empty;
