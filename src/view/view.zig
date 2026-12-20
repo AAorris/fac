@@ -115,6 +115,16 @@ pub const View = struct {
     /// The number of the planned factory `factory` shows, when a session
     /// has one selected.
     selected_planned: ?usize = null,
+    /// The number of the world's factory picked on the map, by a click on
+    /// it, Tab, or `factory <n>`: Enter and M go inside it.
+    picked: ?u32 = null,
+    /// The number of the world's factory whose floor the floor scene
+    /// shows, after `enter`; null for a floor laid out by `scene floor`.
+    inside: ?u32 = null,
+    /// What the window's HUD panel covers, in pixels from the top left, as
+    /// last drawn: framing keeps what it frames clear of it. None with no
+    /// window.
+    covered: [2]f64 = .{ 0, 0 },
 
     /// A planned factory not selected, as the map shows it.
     pub const Planned = struct {
@@ -240,6 +250,150 @@ pub const View = struct {
         swap(&v.world_arena, next);
         v.world = world;
         v.world_note = note;
+        // The floor of a factory gone into lived in the world just read
+        // anew: it points at the new one's, or, with the factory gone, the
+        // map comes back.
+        if (v.inside) |n| {
+            if (v.worldFloor(n)) |laid| {
+                if (v.floor) |*fl| fl.answer = .{ .floor = laid };
+            } else {
+                try v.layOut(.map, &.{});
+                v.fit();
+                v.message = try v.keep(try std.fmt.allocPrint(v.scene_arena.allocator(), "factory {d} has no floor in the world now: back on the map", .{n}));
+            }
+        }
+        if (v.picked) |n| if (v.worldFactory(n) == null) {
+            v.picked = null;
+        };
+    }
+
+    /// `factory`, `enter` and `leave`: the world's factories, picked, gone
+    /// into, and left.
+    pub fn worldCommand(v: *View, c: Command) !void {
+        switch (c) {
+            .factory => |n| try v.pickFactory(n),
+            .enter => |n| try v.enter(n),
+            .leave => try v.leave(),
+            else => unreachable,
+        }
+    }
+
+    /// The world's factory numbered `n`, when the world has one.
+    pub fn worldFactory(v: View, n: u32) ?world_scene.Factory {
+        const w = v.world orelse return null;
+        for (w.factories) |wf| if (wf.number == n) return wf;
+        return null;
+    }
+
+    /// The floor fac laid out for the world's factory `n`, when it has one.
+    pub fn worldFloor(v: View, n: u32) ?floor_scene.Floor {
+        const wf = v.worldFactory(n) orelse return null;
+        const g = wf.ghost orelse return null;
+        return g.floor;
+    }
+
+    /// The factory of the world after `n` (before it with `back`), round
+    /// the world in number order: what Tab picks with no planned factory.
+    pub fn nextFactory(v: View, back: bool) ?u32 {
+        const w = v.world orelse return null;
+        if (w.factories.len == 0) return null;
+        const now = v.picked orelse return if (back) w.factories[w.factories.len - 1].number else w.factories[0].number;
+        const k = for (w.factories, 0..) |wf, k| {
+            if (wf.number == now) break k;
+        } else 0;
+        const n = w.factories.len;
+        return w.factories[if (back) (k + n - 1) % n else (k + 1) % n].number;
+    }
+
+    /// Why a factory of the world is not drawn on the map, or not as a
+    /// box: null when it is.
+    pub fn whyUndrawn(f: world_scene.Factory) ?[]const u8 {
+        if (f.place == null) return "no place, so not on the map: it was committed with no origin";
+        if (f.ghost == null) return "no floor, so a post marks its place: fac laid none out for it";
+        return null;
+    }
+
+    /// A factory of the world in words, as a click on it says.
+    pub fn factoryText(arena: Allocator, f: world_scene.Factory) Allocator.Error![]const u8 {
+        return arena.print("factory {d}, {s}: {s}{s}", .{
+            f.number,
+            statusWord(f.status),
+            f.goals,
+            if (f.place) |p| try arena.print(" at {f}", .{map_point.MapPoint{ .x = @intFromFloat(@round(p[0] * 100)), .y = @intFromFloat(@round(p[1] * 100)) }}) else " (no place)",
+        });
+    }
+
+    /// Picks the world's factory `n` and frames it on the map, top down.
+    /// Says what it is, and how to go in.
+    pub fn pickFactory(v: *View, n: u32) !void {
+        const wf = v.worldFactory(n) orelse {
+            v.message = try v.keep(try std.fmt.allocPrint(v.scene_arena.allocator(), "no factory {d} in the world{s}", .{ n, try v.numbersText(v.scene_arena.allocator()) }));
+            return;
+        };
+        if (v.scene == .floor) try v.layOut(.map, &.{});
+        v.picked = n;
+        if (wf.ghost) |g| {
+            var lo: Vec3 = .{ std.math.inf(f64), std.math.inf(f64), 0 };
+            var hi: Vec3 = .{ -std.math.inf(f64), -std.math.inf(f64), 0 };
+            for (g.corners()) |corner| grow(&lo, &hi, .{ corner[0], -corner[1], 0 });
+            v.frameBox(.{ lo, hi }, 2.5, 60);
+        } else if (wf.place) |p| {
+            v.frameBox(.{ .{ p[0] - 60, -p[1] - 60, 0 }, .{ p[0] + 60, -p[1] + 60, 0 } }, 1.3, 60);
+        }
+        const a = v.scene_arena.allocator();
+        const text = try factoryText(a, wf);
+        v.message = try v.keep(if (whyUndrawn(wf)) |why|
+            try std.fmt.allocPrint(a, "picked {s}; {s}", .{ text, why })
+        else
+            try std.fmt.allocPrint(a, "picked {s}. Enter, M, or a click on it again goes inside", .{text}));
+    }
+
+    /// Goes into the world's factory `number`, or the one picked: the
+    /// floor scene shows the floor fac laid out for it, framed.
+    pub fn enter(v: *View, number: ?u32) !void {
+        const n = number orelse v.picked orelse {
+            v.message = no_floor;
+            return;
+        };
+        const wf = v.worldFactory(n) orelse {
+            v.message = try v.keep(try std.fmt.allocPrint(v.scene_arena.allocator(), "no factory {d} in the world{s}", .{ n, try v.numbersText(v.scene_arena.allocator()) }));
+            return;
+        };
+        const laid = v.worldFloor(n) orelse {
+            v.picked = n;
+            v.message = try v.keep(try std.fmt.allocPrint(v.scene_arena.allocator(), "factory {d} has no floor to go into: {s}", .{ n, whyUndrawn(wf) orelse "fac laid none out for it" }));
+            return;
+        };
+        // A floor scene with no words runs no fac: the world's floor goes in.
+        try v.layOut(.floor, &.{});
+        const a = v.scene_arena.allocator();
+        v.floor = .{ .args = try a.dupe([]const u8, &.{ "world", try std.fmt.allocPrint(a, "factory {d}", .{n}) }), .answer = .{ .floor = laid } };
+        v.message = "";
+        v.inside = n;
+        v.picked = n;
+        v.fit();
+    }
+
+    /// Leaves a floor for the map: from inside a factory of the world,
+    /// framed on it, still picked.
+    pub fn leave(v: *View) !void {
+        if (v.scene == .map) {
+            v.message = "on the map already: Esc here quits";
+            return;
+        }
+        const was = v.inside;
+        try v.layOut(.map, &.{});
+        if (was) |n| return v.pickFactory(n);
+        v.fit();
+    }
+
+    /// `: it has 1, 2, 3`, or empty with no world.
+    fn numbersText(v: View, arena: Allocator) Allocator.Error![]const u8 {
+        const w = v.world orelse return "";
+        if (w.factories.len == 0) return ": it has none yet";
+        var parts: std.ArrayList([]const u8) = .empty;
+        for (w.factories) |wf| try parts.append(arena, try arena.print("{d}", .{wf.number}));
+        return arena.print(": it has {s}", .{try std.mem.join(arena, ", ", parts.items)});
     }
 
     /// Puts `next` in `arena`'s place and frees what `arena` held. What the
@@ -314,7 +468,10 @@ pub const View = struct {
                 v.width = s.width;
                 v.height = s.height;
             },
-            .scene => |s| try v.setScene(s.kind, s.args),
+            // `scene floor` alone goes inside the picked factory of the
+            // world; with none picked the map stays, and says how to get a
+            // floor.
+            .scene => |s| if (s.kind == .floor and s.args.len == 0) try v.enter(null) else try v.setScene(s.kind, s.args),
             .camera_top => {
                 v.camera.goal.yaw = 0;
                 v.camera.goal.pitch = camera.max_pitch;
@@ -360,6 +517,7 @@ pub const View = struct {
                 try out.flush();
             },
             .quit => return .quit,
+            .factory, .enter, .leave => try v.worldCommand(c),
             .goal, .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
@@ -404,6 +562,7 @@ pub const View = struct {
         v.message = message;
         v.floor = floor;
         v.selected = null;
+        v.inside = null;
         v.scene = kind;
     }
 
@@ -481,23 +640,30 @@ pub const View = struct {
         return .{ .ghost = if (answer_plan.line) |l| laid_out.standOnLine(l.from, l.toward) else laid_out, .note = note };
     }
 
-    /// Frames the whole scene from above, north up.
+    /// Frames the whole scene from above, north up: on the map, every
+    /// factory and the origin's reach, else the whole map.
     pub fn fit(v: *View) void {
+        if (v.scene == .map) return v.frameBox(v.mapBounds() orelse v.sceneBounds(), 1.3, 200);
         const box = v.sceneBounds();
         const center: Vec3 = .{ (box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2, 0 };
         const w = box[1][0] - box[0][0];
         const h = box[1][1] - box[0][1];
         const aspect = @as(f64, @floatFromInt(v.width)) / @as(f64, @floatFromInt(v.height));
-        const half = @max(h / 2, w / 2 / aspect) * 1.3;
+        // Clear of the HUD's panel: the floor's middle at the middle of
+        // what the panel leaves. With no panel, the meters a pixel are
+        // 1.3 times what the floor needs of the window.
+        const free = v.freeRect();
+        const per_pixel = 1.3 * @max(w / free.w, h / free.h);
+        const half = per_pixel * @as(f64, @floatFromInt(v.height)) / 2;
         const ortho = v.camera.goal.ortho;
         v.camera.goal = .{
-            .target = center,
+            .target = if (ortho) center else .{ center[0] - free.dx * per_pixel, center[1] + free.dy * per_pixel / @sin(camera.radians(55)), 0 },
             .yaw = 0,
-            .pitch = if (v.scene == .floor) 55 else camera.max_pitch,
+            .pitch = 55,
             .distance = @max(half / @tan(camera.radians(v.camera.fov_y) / 2), 10),
             .ortho = ortho,
         };
-        if (ortho and v.scene == .floor) {
+        if (ortho) {
             // Isometric: frame the floor's corners as the view will turn
             // them, with room above it for the machines.
             v.camera.goal.yaw = camera.iso_yaw;
@@ -517,12 +683,62 @@ pub const View = struct {
             };
             v.camera.goal.distance = @max(@max(ex / aspect, ey) * 1.1, 10);
         }
-        if (v.scene == .map) {
-            if (v.origin) |o| {
-                v.camera.goal.target = camera.toRender(o.x, o.y, 0);
-                v.camera.goal.distance = @max(@as(f64, @floatFromInt(v.radius_cm)) / 100 * 3, 200);
-            }
+    }
+
+    /// What the HUD's panel leaves of the window, in pixels: the wider of
+    /// the strip right of it and the band below it, as its size and how far
+    /// its middle is right of and below the window's.
+    pub fn freeRect(v: View) struct { w: f64, h: f64, dx: f64, dy: f64 } {
+        const w: f64 = @floatFromInt(v.width);
+        const h: f64 = @floatFromInt(v.height);
+        const cw = std.math.clamp(v.covered[0], 0, w * 0.8);
+        const ch = std.math.clamp(v.covered[1], 0, h * 0.8);
+        if (cw == 0 or ch == 0) return .{ .w = w, .h = h, .dx = 0, .dy = 0 };
+        if ((w - cw) * h >= w * (h - ch)) return .{ .w = w - cw, .h = h, .dx = cw / 2, .dy = 0 };
+        return .{ .w = w, .h = h - ch, .dx = 0, .dy = ch / 2 };
+    }
+
+    /// Frames a box of the drawing frame from above, north up, `margin`
+    /// times its size and at least `least` meters across, in what the HUD's
+    /// panel leaves of the window.
+    pub fn frameBox(v: *View, box: [2]Vec3, margin: f64, least: f64) void {
+        const free = v.freeRect();
+        const bw = @max(box[1][0] - box[0][0], least);
+        const bh = @max(box[1][1] - box[0][1], least);
+        const per_pixel = margin * @max(bw / free.w, bh / free.h);
+        const half = per_pixel * @as(f64, @floatFromInt(v.height)) / 2;
+        const center: Vec3 = .{ (box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2, 0 };
+        v.camera.goal = .{
+            // The box's middle at the free rect's: the target is as far
+            // the other way.
+            .target = .{ center[0] - free.dx * per_pixel, center[1] + free.dy * per_pixel, 0 },
+            .yaw = 0,
+            .pitch = camera.max_pitch,
+            .distance = @max(half / @tan(camera.radians(v.camera.fov_y) / 2), 10),
+            .ortho = v.camera.goal.ortho,
+        };
+    }
+
+    /// The map's things in the drawing frame: every factory, built,
+    /// committed or planned, and the origin's reach; null with none.
+    fn mapBounds(v: *View) ?[2]Vec3 {
+        var lo: Vec3 = .{ std.math.inf(f64), std.math.inf(f64), 0 };
+        var hi: Vec3 = .{ -std.math.inf(f64), -std.math.inf(f64), 0 };
+        if (v.origin) |o| {
+            const r = @as(f64, @floatFromInt(v.radius_cm)) / 100;
+            const p = camera.toRender(o.x, o.y, 0);
+            grow(&lo, &hi, .{ p[0] - r, p[1] - r, 0 });
+            grow(&lo, &hi, .{ p[0] + r, p[1] + r, 0 });
         }
+        if (v.world) |w| for (w.factories) |wf| {
+            if (wf.ghost) |g| {
+                for (g.corners()) |corner| grow(&lo, &hi, .{ corner[0], -corner[1], 0 });
+            } else if (wf.place) |p| grow(&lo, &hi, .{ p[0], -p[1], 0 });
+        };
+        for (v.planned) |p| if (p.ghost) |g| for (g.corners()) |corner| grow(&lo, &hi, .{ corner[0], -corner[1], 0 });
+        if (v.factory) |g| for (g.corners()) |corner| grow(&lo, &hi, .{ corner[0], -corner[1], 0 });
+        if (lo[0] > hi[0]) return null;
+        return .{ lo, hi };
     }
 
     /// The scene's corners in the drawing frame: lowest, then highest.
@@ -778,6 +994,8 @@ pub const View = struct {
             .radius_m = @as(f64, @floatFromInt(v.radius_cm)) / 100,
             .in_reach = reach.items,
             .floor = floor_dump,
+            .picked = v.picked,
+            .inside = v.inside,
             .factory = try v.factoryDump(a),
             .selected = v.selected_planned,
             .planned = try v.plannedDump(a),
@@ -953,9 +1171,12 @@ pub const View = struct {
         }));
         for (try balanceLines(arena, w.balance)) |line| try lines.append(arena, line);
         const shown = @min(w.factories.len, max_hud_factories);
-        for (w.factories[w.factories.len - shown ..]) |f| try lines.append(arena, try arena.print("  {d} {s}: {s}{s}{s}", .{
-            f.number, statusWord(f.status), f.goals, if (f.place == null) " (no place)" else "", try balanceMark(arena, f),
+        for (w.factories[w.factories.len - shown ..]) |f| try lines.append(arena, try arena.print("  {s}{d} {s}: {s}{s}{s}", .{
+            if (v.picked == f.number) "> " else "",                             f.number,                  statusWord(f.status), f.goals,
+            if (whyUndrawn(f)) |why| try arena.print(" ({s})", .{why}) else "", try balanceMark(arena, f),
         }));
+        // A factory the map can't draw is named even when older than the six.
+        for (w.factories[0 .. w.factories.len - shown]) |f| if (whyUndrawn(f)) |why| try lines.append(arena, try arena.print("  {d} {s}: {s} ({s})", .{ f.number, statusWord(f.status), f.goals, why }));
         if (shown < w.factories.len) try lines.append(arena, try arena.print("  and {d} more before them: 'show' lists them all", .{w.factories.len - shown}));
         return lines.items;
     }
@@ -1195,10 +1416,17 @@ pub const View = struct {
                 for (try v.worldLines(arena)) |line| try lines.append(arena, line);
                 for (try v.factoryLines(arena)) |line| try lines.append(arena, line);
                 for (try v.scoutLines(arena)) |line| try lines.append(arena, line);
+                const has_world = if (v.world) |w| w.factories.len > 0 else false;
+                if (has_world) try lines.append(arena, if (v.planned.len == 0 and v.selected_planned == null)
+                    "Click a factory to pick it, again (or Enter, M) to go inside; Tab the next factory."
+                else
+                    "Click a factory to pick it, again (or Enter, M) to go inside.");
                 try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, [ ] radius, S log to state. ? lists every key, / types a command.");
             },
             .floor => {
-                if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
+                if (v.inside) |n| {
+                    if (v.worldFactory(n)) |wf| try lines.append(arena, try arena.print("Inside {s}", .{try factoryText(arena, wf)}));
+                } else if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
                 if (v.laidFloor()) |laid| {
                     const lifted = if (laid.ramps + laid.lifts > 0) try arena.print(", over {d} ramps and {d} lifts", .{ laid.ramps, laid.lifts }) else "";
                     try lines.append(arena, try arena.print("{d} x {d} m, {d} foundations, {d} blocks, {d} belts, {d} crossing{s}{s}{s}.", .{
@@ -1209,7 +1437,7 @@ pub const View = struct {
                     try lines.append(arena, try arena.print("In ({s}): {s}", .{ laid.in, try flowText(arena, laid.inputs) }));
                     try lines.append(arena, try arena.print("Out ({s}): {s}", .{ laid.out, try flowText(arena, laid.outputs) }));
                 }
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, M map. ? lists every key, / types a command.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, Esc or M map. ? lists every key, / types a command.");
             },
         }
         if (v.message.len > 0) try lines.append(arena, v.message);
@@ -1307,8 +1535,14 @@ pub const View = struct {
                     _ = in_side;
                 }
                 if (v.world) |w| for (w.factories) |f| {
-                    const g = f.ghost orelse continue;
-                    try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("{d} {s}: {s}{s}", .{ f.number, statusWord(f.status), f.goals, try balanceMark(arena, f) }) });
+                    // A box's label at its middle; with no floor, at the
+                    // post on its place, saying why.
+                    const at: [2]f64 = if (f.ghost) |g| g.center else f.place orelse continue;
+                    try out.append(arena, .{
+                        .at = .{ at[0], -at[1], 14 },
+                        .lead = if (v.picked == f.number) "> " else "",
+                        .text = try arena.print("{d} {s}: {s}{s}{s}", .{ f.number, statusWord(f.status), f.goals, try balanceMark(arena, f), if (f.ghost == null) " (no floor)" else "" }),
+                    });
                 };
                 for (v.planned) |p| {
                     const g = p.ghost orelse continue;
@@ -1381,6 +1615,17 @@ pub const View = struct {
         return out.items;
     }
 };
+
+/// What M, Enter, and `scene floor` alone say with no factory to go into.
+pub const no_floor = "no factory picked to go inside: click one on the map, or Tab to the next, then M or Enter; or start one with 'plan <item> <rate>'";
+
+/// Widens the box `lo`, `hi` to hold `p`.
+fn grow(lo: *Vec3, hi: *Vec3, p: Vec3) void {
+    for (0..2) |i| {
+        lo[i] = @min(lo[i], p[i]);
+        hi[i] = @max(hi[i], p[i]);
+    }
+}
 
 fn round1(x: f64) f64 {
     return @round(x * 10) / 10;

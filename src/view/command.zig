@@ -143,6 +143,17 @@ pub const Command = union(enum) {
     /// List the commands.
     help,
 
+    // The world's factories: built or committed, as `fac world` lays them out.
+
+    /// Pick a factory of the world by its number and fly to it: Enter or M
+    /// then goes inside.
+    factory: u32,
+    /// Go inside a factory of the world: the floor scene shows the floor
+    /// fac laid out for it. With no number, the one picked.
+    enter: ?u32,
+    /// Leave a factory's floor for the map, framed on the factory.
+    leave,
+
     /// Whether the line belongs in a design file.
     pub fn isDecision(command: Command) bool {
         return switch (command) {
@@ -335,6 +346,19 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (rank == 0 or rank > 999) return error.Invalid;
         return .{ .pick = @intCast(rank) };
     }
+    if (eql(verb, "factory")) {
+        if (rest.len != 1) return error.Invalid;
+        const n = try uint(rest[0]);
+        if (n == 0) return error.Invalid;
+        return .{ .factory = n };
+    }
+    if (eql(verb, "enter")) {
+        if (rest.len == 0) return .{ .enter = null };
+        if (rest.len != 1) return error.Invalid;
+        const n = try uint(rest[0]);
+        if (n == 0) return error.Invalid;
+        return .{ .enter = n };
+    }
     if (eql(verb, "in") or eql(verb, "out")) {
         if (rest.len != 1) return error.Invalid;
         const side = parseSide(rest[0]) orelse return error.Invalid;
@@ -350,6 +374,7 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (eql(verb, "drop")) return .drop;
         if (eql(verb, "show")) return .show;
         if (eql(verb, "help")) return .help;
+        if (eql(verb, "leave")) return .leave;
     }
     return error.Unknown;
 }
@@ -429,6 +454,9 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .commit => try writer.writeAll("commit"),
         .show => try writer.writeAll("show"),
         .help => try writer.writeAll("help"),
+        .factory => |n| try writer.print("factory {d}", .{n}),
+        .enter => |n| if (n) |number| try writer.print("enter {d}", .{number}) else try writer.writeAll("enter"),
+        .leave => try writer.writeAll("leave"),
     }
 }
 
@@ -546,6 +574,10 @@ test "every command reads back as it writes" {
         "commit",
         "show",
         "help",
+        "factory 2",
+        "enter",
+        "enter 3",
+        "leave",
     };
     for (lines) |line| {
         const command = try parse(a, line);

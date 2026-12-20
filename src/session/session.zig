@@ -234,14 +234,21 @@ pub const Session = struct {
                             try s.recordLine(meant);
                             return .none;
                         },
-                        .describe => |k| {
-                            try s.say(out, c, true, try s.factoryText(arena, s.view.world.?.factories[k]));
-                            return .none;
+                        // A factory of the world: picked, or with it picked
+                        // already, gone into. The recording keeps which.
+                        .pick, .enter => |k| {
+                            const n = s.view.world.?.factories[k].number;
+                            const meant: Command = if (s.view.picked == n) .{ .enter = n } else .{ .factory = n };
+                            try s.recordCamera();
+                            const effect = try s.applyNow(arena, meant, out);
+                            try s.recordLine(meant);
+                            return effect;
                         },
                         .origin => .{ .origin = point },
                         .place => .{ .place = point },
                         .stand => .{ .stand = point },
                     };
+                    s.view.picked = null;
                     try s.recordCamera();
                     try s.setOrigin(arena, meant, point, out);
                     try s.recordLine(meant);
@@ -284,7 +291,26 @@ pub const Session = struct {
                 } else {
                     _ = try s.view.apply(c, out);
                 }
-                try s.say(out, c, s.view.scene == .map or s.view.laidFloor() != null, try s.sceneText(arena));
+                // A floor asked for and none to show: the map stays, and
+                // says how to get one.
+                if (scene.kind == .floor and s.view.scene == .map) {
+                    try s.say(out, c, false, s.view.message);
+                    return .none;
+                }
+                try s.say(out, c, s.view.scene == .map or s.view.laidFloor() != null, if (s.view.inside != null) try s.insideText(arena) else try s.sceneText(arena));
+            },
+            .factory => |n| {
+                _ = try s.view.apply(c, out);
+                try s.say(out, c, s.view.picked == n, s.view.message);
+            },
+            .enter => {
+                _ = try s.view.apply(c, out);
+                try s.say(out, c, s.view.inside != null, if (s.view.inside != null) try s.insideText(arena) else s.view.message);
+            },
+            .leave => {
+                const was = s.view.scene;
+                _ = try s.view.apply(c, out);
+                try s.say(out, c, was == .floor, if (was == .floor and s.view.message.len == 0) try s.sceneText(arena) else s.view.message);
             },
             .commit => try s.commit(arena, c, out),
             .scout => |area| try s.scout(arena, c, area, out),
@@ -311,9 +337,12 @@ pub const Session = struct {
         /// Select this planned factory, by its index: a click on its box,
         /// when it is not the selected one.
         select: usize,
-        /// Say what this factory of the world is, by its index, with no
-        /// planned factory selected.
-        describe: usize,
+        /// Pick this factory of the world, by its index, with no planned
+        /// factory selected: it says what it is.
+        pick: usize,
+        /// Go inside this factory of the world, by its index: it is the
+        /// one picked.
+        enter: usize,
         /// Set the map's origin (`fac map`, none selected).
         origin,
         /// Move the selected factory's place: the origin its nodes are
@@ -334,7 +363,7 @@ pub const Session = struct {
         }
         // With none selected, a factory of the world says what it is.
         if (s.selected == null) {
-            if (s.view.world) |w| if (w.at(meters)) |k| return .{ .describe = k };
+            if (s.view.world) |w| if (w.at(meters)) |k| return if (s.view.picked == w.factories[k].number) .{ .enter = k } else .{ .pick = k };
             return .origin;
         }
         // In a design a click moves the factory's box and leaves the origin
@@ -357,7 +386,8 @@ pub const Session = struct {
                 const n = if (s.selected) |k| k + 1 else 0;
                 return switch (s.mapClick(point, place)) {
                     .select => |k| try arena.print("click: select planned factory {d}, {s}", .{ k + 1, try std.mem.join(arena, " ", s.planned.items[k].design.goal) }),
-                    .describe => |k| try arena.print("click: show what factory {d} is", .{s.view.world.?.factories[k].number}),
+                    .pick => |k| try arena.print("click: pick factory {d}, {s}", .{ s.view.world.?.factories[k].number, s.view.world.?.factories[k].goals }),
+                    .enter => |k| try arena.print("click: go inside factory {d}", .{s.view.world.?.factories[k].number}),
                     .origin => if (s.view.origin == null) "click: set the origin here" else "click: move the origin here",
                     .place => try arena.print("click: move planned factory {d}'s place here; fac picks its nodes around it", .{n}),
                     .stand => try arena.print("click: move planned factory {d}'s box here; shift-click: its place", .{n}),
@@ -416,6 +446,8 @@ pub const Session = struct {
         const not_picked = s.notPickedText();
         const on_floor_only: []const u8 = "on the floor: M shows it";
         const on_map_only: []const u8 = "on the map: M shows it";
+        const world_n = if (v.world) |w| w.factories.len else 0;
+        const no_world_pick: []const u8 = if (world_n > 0) "no factory picked: click one on the map, or Tab to the next" else "no factories in your state yet: 'commit' a planned one";
 
         var groups: std.ArrayList(KeyGroup) = .empty;
         try groups.append(arena, .{ .title = "Look around", .keys = try arena.dupe(Key, &.{
@@ -427,14 +459,14 @@ pub const Session = struct {
             .{ .key = "V", .does = if (v.camera.goal.ortho) "back to perspective" else "isometric view" },
             .{
                 .key = "M",
-                .does = if (on_map) "show the floor" else "show the map",
-                .why = if (on_map and !picked) "needs a planned factory, or type 'scene floor <item> <rate>'" else null,
+                .does = if (!on_map) "back to the map" else if (picked) "show the planned factory's floor" else if (v.picked) |n| try arena.print("go inside factory {d}", .{n}) else "go inside the picked factory",
+                .why = if (on_map and !picked and v.picked == null) no_world_pick else null,
             },
         }) });
 
         const n_scout = if (v.scout) |sc| sc.candidates.len else 0;
         try groups.append(arena, .{ .title = "The map", .why = if (on_map) null else on_map_only, .keys = try arena.dupe(Key, &.{
-            .{ .key = "Click", .does = if (picked) "move the planned factory's box; a click on another's box selects it" else if (s.kind == .map) "set the origin" else "move the factory" },
+            .{ .key = "Click", .does = if (picked) "move the planned factory's box; a click on another's box selects it" else if (s.kind == .map) (if (world_n > 0) "pick a factory; elsewhere, set the origin" else "set the origin") else "move the factory" },
             .{ .key = "Shift-click", .does = "move the planned factory's place: fac picks its nodes around it", .why = if (picked) null else needs_plan },
             .{ .key = "[ ]", .does = try arena.print("radius smaller, larger (now {d} m)", .{@divTrunc(v.radius_cm, 100)}) },
             .{ .key = "S", .does = "log the origin and radius to your state", .why = if (v.origin == null) "no origin yet: click the map first" else null },
@@ -446,13 +478,20 @@ pub const Session = struct {
             },
         }) });
 
-        try groups.append(arena, .{ .title = "The floor", .why = if (on_map) on_floor_only else null, .keys = try arena.dupe(Key, &.{
-            .{ .key = "Click", .does = "select a block, an input, or an output" },
+        try groups.append(arena, .{ .title = "The world's factories", .why = if (!on_map) on_map_only else if (world_n == 0) no_world_pick else null, .keys = try arena.dupe(Key, &.{
+            .{ .key = "Click", .does = "pick a factory; click it again to go inside", .why = if (picked) "a planned factory is selected: Shift-Tab selects none" else null },
+            .{ .key = "Enter", .does = if (v.picked) |n| try arena.print("go inside factory {d}", .{n}) else "go inside the picked factory", .why = if (v.picked == null) no_world_pick else null },
         }) });
 
+        try groups.append(arena, .{ .title = "The floor", .why = if (on_map) on_floor_only else null, .keys = try arena.dupe(Key, &.{
+            .{ .key = "Click", .does = "select a block, an input, or an output" },
+            .{ .key = "Backspace", .does = "back to the map" },
+        }) });
+
+        const tab_world = s.planned.items.len == 0 and world_n > 0;
         try groups.append(arena, .{ .title = "Planned factories", .keys = try arena.dupe(Key, &.{
-            .{ .key = "Tab", .does = "select the next", .why = if (s.planned.items.len > 0) null else needs_plan },
-            .{ .key = "Shift-Tab", .does = "select none", .why = if (picked) null else "none selected" },
+            .{ .key = "Tab", .does = if (tab_world) "pick the world's next factory" else "select the next", .why = if (s.planned.items.len > 0 or tab_world) null else needs_plan },
+            .{ .key = "Shift-Tab", .does = if (tab_world) "pick the world's factory before" else "select none", .why = if (picked or tab_world) null else "none selected" },
             .{ .key = "Del", .does = "drop the selected one (asks first when only this session keeps it)", .why = if (picked) null else "none selected" },
         }) });
 
@@ -483,7 +522,7 @@ pub const Session = struct {
             .{ .key = "/", .does = "type a command, as in the terminal" },
             .{ .key = "?", .does = "this list; ? or Esc closes it" },
             .{ .key = "F12", .does = "save a shot of the window" },
-            .{ .key = "Esc", .does = "quit (asks first when a plan would be lost)" },
+            .{ .key = "Esc", .does = if (on_map) "quit (asks first when a plan would be lost)" else "back to the map" },
         }) });
         return groups.items;
     }
@@ -692,7 +731,8 @@ pub const Session = struct {
     fn refreshScene(s: *Session) !void {
         s.showOrigin();
         try s.refreshFactory();
-        if (s.view.scene != .floor) return;
+        // Inside a factory of the world, reading the world again lays it.
+        if (s.view.scene != .floor or s.view.inside != null) return;
         // The view's own floor words are in the scene's memory, which laying
         // out again resets: copy them first.
         const a = s.arena.allocator();
@@ -1195,12 +1235,14 @@ pub const Session = struct {
     /// A factory of the world in a line.
     fn factoryText(s: *Session, arena: Allocator, f: view_mod.world_scene.Factory) ![]const u8 {
         _ = s;
-        return arena.print("factory {d}, {s}: {s}{s}", .{
-            f.number,
-            view_mod.statusWord(f.status),
-            f.goals,
-            if (f.place) |p| try arena.print(" at {f}", .{map_point.MapPoint{ .x = @intFromFloat(@round(p[0] * 100)), .y = @intFromFloat(@round(p[1] * 100)) }}) else " (no place)",
-        });
+        return View.factoryText(arena, f);
+    }
+
+    /// Inside a factory of the world: which, and its floor in a line.
+    fn insideText(s: *Session, arena: Allocator) ![]const u8 {
+        const n = s.view.inside orelse return s.sceneText(arena);
+        const wf = s.view.worldFactory(n) orelse return s.sceneText(arena);
+        return arena.print("inside factory {d}, {s}: {s}. Esc or M goes back to the map", .{ wf.number, view_mod.statusWord(wf.status), try s.floorText(arena) });
     }
 
     fn stateText(s: *Session, arena: Allocator) ![]const u8 {
@@ -1241,6 +1283,7 @@ pub const Session = struct {
             if (s.selected == k) continue;
             try lines.append(arena, try arena.print("planned factory {d}{s}: {s}", .{ k + 1, if (slot.path) |p| try arena.print(" (in {s})", .{p}) else "", try slot.design.summary(arena) }));
         }
+        if (s.view.inside != null) try lines.append(arena, try s.insideText(arena));
         try lines.append(arena, try arena.print("state: {s}", .{try s.stateText(arena)}));
         try lines.append(arena, try arena.print("world: {s}", .{try s.worldText(arena)}));
         if (s.view.world) |w| for (w.factories) |f| try lines.append(arena, try arena.print("  {s}", .{try s.factoryText(arena, f)}));
@@ -1356,6 +1399,9 @@ const no_window = "no window here, so no shot: open the session with --ui to wri
 pub const help_text =
     \\A session takes one command a line; the window's mouse and keys send the same.
     \\The world: every factory in your state, built (solid) or committed (outlined), as 'fac world' lays it out.
+    \\  factory <n>               pick factory n and frame it; a click on it; Tab the next, with no planned factory
+    \\  enter [<n>]               go inside the picked factory, or n: its floor; Enter, M, or a click on it again
+    \\  leave                     back to the map, framed on the factory; Esc or M
     \\Planned factories, each a design; decisions go to the selected one:
     \\  plan <item> <rate> ...    start one at the map's origin, and select it; 'goal' with none selected does too
     \\  select <n> | next | none  pick one, by its number; a click on its box; Tab next, Shift-Tab none
@@ -1386,7 +1432,7 @@ pub const help_text =
     \\  save                      log the origin and radius
     \\  commit                    log the selected one: its place as your origin, then 'state commit'; it joins the world
     \\The view:
-    \\  scene map | scene floor [<goals>]   show the map, or the floor
+    \\  scene map | scene floor [<goals>]   show the map, or a floor: alone, the selected design's or the picked factory's
     \\  camera top | fit | iso | persp | orbit <yaw> <pitch> | dist <m> | look <x> / <y>
     \\  click <px> <py> [place]   the map: set the origin (fac map); in a design move the factory, or with place its origin; a floor: select
     \\  settle | wait <n> | shot <file.png> | dump | size <w> <h>

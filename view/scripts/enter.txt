@@ -1,0 +1,34 @@
+# Into a factory of the world and out again. Two factories are committed;
+# the map frames both clear of the HUD's panel, and their labels keep
+# apart. 'scene floor' alone, with none picked, stays on the map and says
+# how to get a floor. 'factory 2' picks one (a click on it, or Tab, does
+# too); 'enter' (Enter, M, or a click on it again) goes inside its floor,
+# framed; 'leave' (Esc or M) comes back, framed on it.
+size 1280 720
+scene map
+origin -90,458 / -152,279
+radius 150
+save
+plan concrete 15
+commit
+origin -58,996 / -224,575
+plan rip 5
+toward best
+commit
+origin -64,963 / -201,169
+plan 'iron ingot' 15
+commit
+scene floor
+camera fit
+settle
+shot shots/enter-map.png
+factory 2
+settle
+shot shots/enter-picked.png
+enter
+settle
+shot shots/enter-floor.png
+leave
+settle
+shot shots/enter-back.png
+quit

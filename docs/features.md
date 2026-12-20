@@ -515,6 +515,41 @@ is.
 
 Cases: `map-world`
 
+## Into a factory and out: factory, enter, leave
+
+Every factory in your state can be opened from the map. A click on one
+picks it (with no planned factory selected), and so do `factory <n>` and,
+with no planned factory, Tab and Shift-Tab; the map frames it, an
+accent ring marks it, and its line in the HUD is marked `>`. A second
+click on it, Enter, or `M` goes inside: the floor `fac world` laid out
+for it, framed (`enter`, `enter <n>`). `Esc`, `Backspace`, or `M` comes
+back out (`leave`), framed on it. `M` or `scene floor` with nothing to
+open leaves the map as it is and says how to pick a factory. A factory
+with no floor stands as a post at its place, and one with no place is
+named in the HUD with why the map can't draw it. `F` frames every factory
+and the origin's reach, clear of the HUD's panel; the panel wraps long
+lines, and labels that would overlap move a line or two apart.
+
+<!-- golden: map-enter -->
+```text
+$ fac map --script e.txt
+> scene floor
+no factory picked to go inside: click one on the map, or Tab to the next, then M or Enter; or start one with 'plan <item> <rate>'
+> factory 1
+picked factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000. Enter, M, or a click on it again goes inside
+> enter
+inside factory 1, built: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state. Esc or M goes back to the map
+> factory 9
+no factory 9 in the world: it has 1, 2
+```
+
+Play it: with a state that has two factories, run `fac map --ui`, click
+one, then press Enter; `Esc` comes back. Or press Tab to step through
+them. `cd view && zig build shots` saves `enter-map.png`,
+`enter-picked.png`, `enter-floor.png`, and `enter-back.png`.
+
+Cases: `map-enter`
+
 ## The view: the map and a floor in 3D
 
 fac-view is a window on fac: the map's nodes as columns (color by resource,
@@ -545,7 +580,7 @@ $ zig build run -- map
 Left drag orbits, right drag pans, the wheel zooms, a click sets the
 origin, `[` and `]` change the radius, `S` logs the origin and radius to
 your state, `F` frames the scene, `T` looks straight down, `F12` writes a
-PNG, `Esc` quits. By the mouse a hint says what a left click there will
+PNG, `Esc` goes back to the map from a floor and quits from the map. By the mouse a hint says what a left click there will
 do (set or move the origin, select a planned factory, move a factory's box
 or, with `Shift` held, its place; on a floor, select a block, an input, or
 an output). Keys that would lose work ask to be pressed again, with the

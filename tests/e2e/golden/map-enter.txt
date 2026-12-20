@@ -1,0 +1,75 @@
+--- file e.txt
+scene floor
+enter
+factory 1
+enter
+show
+leave
+leave
+factory 9
+enter 2
+scene floor
+leave
+scene map
+# setup: fac state power 100
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+# setup: fac state built
+# setup: fac state origin '-58,996 / -224,575'
+# setup: fac state commit 'iron ingot' 30
+$ fac map --script e.txt
+exit: 0
+--- stdout
+map: 577 nodes and well satellites; origin -58,996 / -224,575, radius 100 m; 2 factories, 1 built in full, up to 41.50 MW built; 'help' lists the commands
+> scene floor
+no factory picked to go inside: click one on the map, or Tab to the next, then M or Enter; or start one with 'plan <item> <rate>'
+> enter
+no factory picked to go inside: click one on the map, or Tab to the next, then M or Enter; or start one with 'plan <item> <rate>'
+> factory 1
+picked factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000. Enter, M, or a click on it again goes inside
+> enter
+inside factory 1, built: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state. Esc or M goes back to the map
+> show
+inside factory 1, built: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state. Esc or M goes back to the map
+state: origin -58,996 / -224,575, radius 100 m
+world: 2 factories, 1 built in full, up to 41.50 MW built
+  factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000
+  factory 2, committed: 30 Iron Ingot at -58,996 / -224,575
+map: 1 node in reach within 100 m
+> leave
+picked factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000. Enter, M, or a click on it again goes inside
+> leave
+on the map already: Esc here quits
+> factory 9
+no factory 9 in the world: it has 1, 2
+> enter 2
+inside factory 2, committed: 22 x 16 m, 1 block, 2 belts, 0 crossings; fits your state. Esc or M goes back to the map
+> scene floor
+inside factory 2, committed: 22 x 16 m, 1 block, 2 belts, 0 crossings; fits your state. Esc or M goes back to the map
+> leave
+picked factory 2, committed: 30 Iron Ingot at -58,996 / -224,575. Enter, M, or a click on it again goes inside
+> scene map
+map: 1 node in reach within 100 m
+--- stderr
+--- file e.txt
+scene floor
+enter
+factory 1
+enter
+show
+leave
+leave
+factory 9
+enter 2
+scene floor
+leave
+scene map
+--- file fac.state
+power 100
+origin -104,000 / -203,000
+radius 100
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+origin -58,996 / -224,575
+commit Desc_IronIngot_C 30; steps Recipe_IngotIron_C 1 at 100%; power 6.5; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -58,996 / -224,575
