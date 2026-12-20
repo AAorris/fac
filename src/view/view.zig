@@ -79,6 +79,9 @@ pub const View = struct {
     state_path: ?[]const u8,
     width: u32 = 1280,
     height: u32 = 720,
+    /// Pixels to a point of the window's overlay, where its buttons and
+    /// text draw: 2 on a Retina display, more in a large window.
+    ui: f64 = 1,
     scene: Scene = .map,
     camera: Camera,
     /// The factory's origin on the map, in whole centimeters.
@@ -589,13 +592,18 @@ pub const View = struct {
     /// Factory chips the map lists at most; the rest are a click away.
     const max_chips = 8;
 
-    /// The buttons the window shows now. On the map: a chip for each
-    /// factory of the world along the bottom, which picks it, and with one
-    /// picked, a button to go inside. On a factory's floor: back to the map.
+    /// Room under the bottom row of buttons, for the window's line on `?`
+    /// and `/`.
+    const bottom_room = 34;
+
+    /// The buttons the window shows now, in the overlay's points. On the
+    /// map: a chip for each factory of the world along the bottom, which
+    /// picks it, and with one picked, a button to go inside. On a factory's
+    /// floor: back to the map.
     pub fn buttons(v: *View, arena: Allocator) Allocator.Error![]const Button {
         var out: std.ArrayList(Button) = .empty;
-        const w: f64 = @floatFromInt(v.width);
-        const h: f64 = @floatFromInt(v.height);
+        const w: f64 = @as(f64, @floatFromInt(v.width)) / v.ui;
+        const h: f64 = @as(f64, @floatFromInt(v.height)) / v.ui;
         switch (v.scene) {
             .floor => if (v.inside) |n| {
                 const label = try std.fmt.allocPrint(arena, "< Back to the map (factory {d})", .{n});
@@ -609,11 +617,11 @@ pub const View = struct {
                     const next: command.Placer = if (v.floors == .spine) .columns else .spine;
                     const label = try std.fmt.allocPrint(arena, "Floors: {t} (switch to {t})", .{ v.floors, next });
                     const bw = textW(label) + button_pad * 2;
-                    try out.append(arena, .{ .x = w - bw - 12, .y = h - button_h - 12, .w = bw, .h = button_h, .label = label, .command = .{ .floors = next } });
+                    try out.append(arena, .{ .x = w - bw - 12, .y = h - button_h - bottom_room, .w = bw, .h = button_h, .label = label, .command = .{ .floors = next } });
                     right = w - bw - 24;
                 }
                 var x: f64 = 12;
-                const y = h - button_h - 12;
+                const y = h - button_h - bottom_room;
                 var shown: usize = 0;
                 for (world.factories) |wf| {
                     if (wf.ghost == null) continue;
@@ -638,13 +646,15 @@ pub const View = struct {
 
     /// The button under a pixel, when one is there.
     pub fn buttonAt(v: *View, arena: Allocator, px: f64, py: f64) Allocator.Error!?Button {
+        const x = px / v.ui;
+        const y = py / v.ui;
         for (try v.buttons(arena)) |b| {
-            if (px >= b.x and py >= b.y and px < b.x + b.w and py < b.y + b.h) return b;
+            if (x >= b.x and y >= b.y and x < b.x + b.w and y < b.y + b.h) return b;
         }
         return null;
     }
 
-    /// How wide a button's label draws: the font is 8 pixels a sign.
+    /// How wide a button's label draws: the font is 8 points a sign.
     fn textW(text: []const u8) f64 {
         const n = std.unicode.utf8CountCodepoints(text) catch text.len;
         return @as(f64, @floatFromInt(n)) * 8;

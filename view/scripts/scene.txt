@@ -41,7 +41,7 @@ factory 2
 settle
 shot shots/scene-picked.png
 # The Enter button, bottom left, goes inside.
-click 60 660
+click 60 640
 settle
 shot shots/scene-inside.png
 camera iso

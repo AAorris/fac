@@ -602,6 +602,7 @@ fn frame() !void {
     const v = &app.s.view;
     v.width = @intCast(c.sapp_width());
     v.height = @intCast(c.sapp_height());
+    v.ui = uiScale(@floatFromInt(v.width), @floatFromInt(v.height));
     // A script's frames are fixed steps, so it gives the same frames every
     // run; a person's follow the clock.
     const scripted = app.runner != null;
@@ -1072,6 +1073,10 @@ fn drawNote(arena: std.mem.Allocator, v: *view.View, w: f32, h: f32) void {
     // Over the floor's chips, and over the bar while it is open.
     if (v.scene == .floor and v.laidFloor() != null) bottom = @as(f64, h) - 22 - 30 - 8;
     if (app.bar.open) bottom = @min(bottom, @as(f64, h) - margin - 32 - 8);
+    // Over the buttons on the left: the map's chips and Enter.
+    for (v.buttons(arena) catch &.{}) |b| {
+        if (b.x < @as(f64, w) / 2 and b.y > @as(f64, h) / 2) bottom = @min(bottom, b.y - 8);
+    }
     const max_w = @min(@as(f64, w) - margin * 2, 760);
     const label_w = if (label.len > 0) @min(textWidth(label, 1), 200) + 12 else 0;
     const room: usize = @intFromFloat(@max(16, (max_w - pad * 2 - 4 - label_w) / 8));
@@ -1238,7 +1243,8 @@ fn drawAsk(arena: std.mem.Allocator, a: Armed, w: f32, h: f32) void {
 fn drawButtons(v: *view.View, arena: std.mem.Allocator) void {
     const list = v.buttons(arena) catch return;
     for (list) |b| {
-        const hover = app.mouse[0] >= b.x and app.mouse[1] >= b.y and app.mouse[0] < b.x + b.w and app.mouse[1] < b.y + b.h;
+        const m: [2]f64 = .{ app.mouse[0] / v.ui, app.mouse[1] / v.ui };
+        const hover = m[0] >= b.x and m[1] >= b.y and m[0] < b.x + b.w and m[1] < b.y + b.h;
         pixelRect(b.x, b.y, b.w, b.h, if (b.primary) palette.accent_fill else palette.background, if (hover) 1 else 0.88, true);
         pixelRect(b.x, b.y, b.w, b.h, if (b.primary) palette.accent else if (hover) palette.body else palette.chip_edge, 1, false);
         textAt(arena, b.label, b.x + 10, b.y + (b.h - 8) / 2, 1, if (b.primary) palette.accent else if (hover) palette.text else palette.body);
