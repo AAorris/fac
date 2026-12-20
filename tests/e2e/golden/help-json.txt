@@ -383,7 +383,7 @@ exit: 0
     {
       "name": "map",
       "usage": "map",
-      "summary": "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands",
+      "summary": "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands, and --ui opens fac-view's window on it, the map in 3D",
       "query": null,
       "flags": [
         "--json",
@@ -397,7 +397,7 @@ exit: 0
     {
       "name": "design",
       "usage": "design <file> [<item> <rate> ...]",
-      "summary": "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state",
+      "summary": "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state; --ui opens fac-view's window on it, the map and its floor in 3D",
       "query": "<file> [<item> <rate> ...]",
       "flags": [
         "--json",
@@ -416,13 +416,13 @@ exit: 0
     },
     {
       "name": "help",
-      "usage": "help",
-      "summary": "Show this help",
-      "query": null,
+      "usage": "help [<command>]",
+      "summary": "Show this help, or one command's or group's, such as 'fac help map' or 'fac help state'",
+      "query": "[<command>]",
       "flags": [
         "--json"
       ],
-      "example": "fac help --json"
+      "example": "fac help map --json"
     },
     {
       "name": "version",

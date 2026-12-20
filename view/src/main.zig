@@ -221,7 +221,9 @@ pub fn main(init: std.process.Init) !u8 {
         .width = @intCast(size[0]),
         .height = @intCast(size[1]),
         .sample_count = 4,
-        .high_dpi = false,
+        // The framebuffer at the screen's own pixels; `uiScale` grows the
+        // overlay to match, so text reads at its size on any screen.
+        .high_dpi = true,
         .window_title = "fac-view",
         .logger = .{ .func = c.slog_func },
     });
@@ -1303,8 +1305,19 @@ fn cm(x: i64) f64 {
 
 // Text. sokol_debugtext works in character cells of 8 pixels, scaled by
 // its canvas: the default context draws at 8 pixels, `app.big_text` at
-// `title_scale` times that, for names.
+// `title_scale` times that, for names. Both, and everything else on the
+// overlay, are laid out in points: `uiScale` pixels each.
 const title_scale = 1.5;
+
+/// Pixels to a point of the overlay: the screen's scale (2 on a Retina or
+/// 200% display), times a half step more for each half again a 1280 x 720
+/// window is in both ways, so the 8-point font grows with the window: 1
+/// at 1280 x 720, 1.5 at 1920 x 1080, 2 at 2560 x 1440.
+fn uiScale(width: f32, height: f32) f32 {
+    const dpi = @max(1, c.sapp_dpi_scale());
+    const fit = @min(width / dpi / 1280, height / dpi / 720);
+    return dpi * @max(1, @floor(fit * 2) / 2);
+}
 
 /// The font: the CPC's, with the few signs fac-view writes that it lacks
 /// put where Latin-1 has them, so `printText` can map them.
@@ -1376,8 +1389,12 @@ fn pixelRect(x: f64, y: f64, w: f64, h: f64, rgb: [3]f32, alpha: f32, filled: bo
 /// chips along the bottom and the camera under them, as the mockup has.
 /// Labels sit beside what they name.
 fn drawText(v: *view.View, arena: std.mem.Allocator) void {
-    const w: f32 = @floatFromInt(v.width);
-    const h: f32 = @floatFromInt(v.height);
+    // The window in points; labels project in pixels, then scale down.
+    const pixels_w: f32 = @floatFromInt(v.width);
+    const pixels_h: f32 = @floatFromInt(v.height);
+    const ui = uiScale(pixels_w, pixels_h);
+    const w = pixels_w / ui;
+    const h = pixels_h / ui;
     const lines = app.s.hud(arena) catch &.{};
     const laid = if (v.scene == .floor) v.laidFloor() else null;
 
@@ -1422,7 +1439,8 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     // Labels: a block's on its top, a port's beside it.
     const labels = v.labels(arena) catch &.{};
     for (labels) |label| {
-        const p = v.camera.project(label.at, w, h) orelse continue;
+        const at = v.camera.project(label.at, pixels_w, pixels_h) orelse continue;
+        const p: [2]f64 = .{ at[0] / ui, at[1] / ui };
         if (p[0] < 0 or p[1] < 0 or p[0] > w or p[1] > h) continue;
         drawLabel(arena, v.scene, label, p, w);
     }
@@ -1545,10 +1563,14 @@ fn handle(e: c.sapp_event) !void {
         },
         c.SAPP_EVENTTYPE_MOUSE_MOVE => blk: {
             const button = app.button orelse break :blk null;
-            if (@abs(e.mouse_x - app.down_at[0]) + @abs(e.mouse_y - app.down_at[1]) > 4) app.moved = true;
+            // Mouse positions are in the framebuffer's pixels: on a 200%
+            // screen, twice a hand's move. The click's slack and the orbit
+            // go by the hand's; a pan by pixels keeps the ground under it.
+            const dpi = @max(1, c.sapp_dpi_scale());
+            if (@abs(e.mouse_x - app.down_at[0]) + @abs(e.mouse_y - app.down_at[1]) > 4 * dpi) app.moved = true;
             if (!app.moved) break :blk null;
             const d: [2]f64 = .{ e.mouse_dx, e.mouse_dy };
-            break :blk if (button == c.SAPP_MOUSEBUTTON_LEFT) .{ .drag = .{ .dx = d[0], .dy = d[1] } } else .{ .pan = .{ .dx = d[0], .dy = d[1] } };
+            break :blk if (button == c.SAPP_MOUSEBUTTON_LEFT) .{ .drag = .{ .dx = d[0] / dpi, .dy = d[1] / dpi } } else .{ .pan = .{ .dx = d[0], .dy = d[1] } };
         },
         c.SAPP_EVENTTYPE_MOUSE_UP => blk: {
             const was = app.button;

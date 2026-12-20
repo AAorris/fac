@@ -1,0 +1,8 @@
+$ fac help desing
+exit: 2
+--- stdout
+--- stderr
+fac: unknown command 'desing'
+Did you mean:
+  design
+Run 'fac help' for usage.
