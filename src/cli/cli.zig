@@ -880,7 +880,7 @@ const TopicHelp = struct {
 const window_notes: std.EnumArray(Command, ?[]const u8) = blk: {
     var notes: std.EnumArray(Command, ?[]const u8) = .initFill(null);
     const common = "Left drag orbits, right drag pans, the wheel zooms, F frames the scene, T looks straight down, V turns to an isometric view, " ++
-        "F12 writes a shot, and Esc closes the window; the window lists its other keys at its top left. " ++
+        "F12 writes a shot, and Esc closes the window; ? in the window lists every key, and / types a command there. " ++
         "Lines typed here run in the window too, and 'help' lists them. fac-view builds in fac's view/ folder: 'cd view' then 'zig build'.";
     notes.set(.map, "The window: 'fac map --ui' opens fac-view on the session, the map's nodes in 3D, and what you do there is typed here as commands. " ++
         "A click on the map sets your origin, [ and ] change the radius, and S logs them to your state. " ++ common);

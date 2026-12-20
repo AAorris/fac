@@ -92,7 +92,40 @@ const App = struct {
     bg_typed: bool = false,
     /// The command bar: lines typed in the window itself.
     bar: Bar = .{},
+    /// The `?` list of every key, over the scene, until ? or Esc.
+    keys_open: bool = false,
+    /// The note, bottom left: the session's latest answer, bright for a
+    /// few seconds when it is new, then dim. `note_seen` is the count of
+    /// answers it last showed (`Session.said`).
+    note_seen: u64 = 0,
+    note_seconds: f64 = 0,
+    /// What the next answer answers, shown before it: the key pressed, the
+    /// click, or the bar's line; `note_label_at` the count it waits after.
+    note_label: [Bar.max_len + 2]u8 = undefined,
+    note_label_len: usize = 0,
+    note_label_at: ?u64 = null,
 };
+
+/// How long a new answer shows bright before it dims.
+const note_bright_seconds = 6.0;
+
+/// The next answer the session gives answers `label`.
+fn labelNext(label: []const u8) void {
+    const n = @min(label.len, app.note_label.len);
+    @memcpy(app.note_label[0..n], label[0..n]);
+    app.note_label_len = n;
+    app.note_label_at = app.s.said;
+}
+
+/// Answers in the window alone, as the note: a key with nothing to do, a
+/// shot written. The terminal's answers are the session's commands'.
+fn sayHere(label: []const u8, text: []const u8, ok: bool) void {
+    const s = &app.s;
+    s.view.message = s.view.keep(text) catch return; // a note short of memory is a note not shown
+    labelNext(label);
+    s.said += 1;
+    s.said_ok = ok;
+}
 
 /// The command bar, along the bottom of the window: a line typed there
 /// runs as a line typed in the terminal does, and is answered the same.
@@ -112,17 +145,9 @@ const Bar = struct {
     /// What was typed before Up, given back by Down past the newest line.
     draft: [max_len]u8 = undefined,
     draft_len: usize = 0,
-    /// The line last run, shown where the bar was with its answer for a
-    /// few seconds, so what it did is seen where it was typed.
-    ran: [max_len]u8 = undefined,
-    ran_len: usize = 0,
-    ran_seconds: f64 = 0,
-    /// The message when the line ran: a new one is its answer.
-    ran_message: []const u8 = "",
 
     const max_len = 240;
     const history_max = 100;
-    const ran_shown_seconds = 5.0;
 
     fn text(bar: *const Bar) []const u8 {
         return bar.buffer[0..bar.len];
@@ -577,8 +602,11 @@ fn frame() !void {
         a.seconds_left -= dt;
         if (a.seconds_left <= 0) disarm();
     }
-    // The bar's last line shows its time once it is answered or done.
-    if (app.bar.ran_seconds > 0 and (barAnswer().len > 0 or app.bg.idle())) app.bar.ran_seconds = @max(0, app.bar.ran_seconds - dt);
+    // A new answer shows bright for a few seconds, then dims.
+    if (app.s.said != app.note_seen) {
+        app.note_seen = app.s.said;
+        app.note_seconds = note_bright_seconds;
+    } else app.note_seconds = @max(0, app.note_seconds - dt);
     if (scripted) {
         if (app.since_poll >= poll_seconds) {
             app.since_poll = 0;
@@ -610,6 +638,11 @@ fn frame() !void {
         if (app.pending_shot) |path| {
             app.pending_shot = null;
             try shoot(arena, path);
+            // Where it went, in the window too: a person's shot, not a script's.
+            if (app.runner == null) {
+                const full = std.Io.Dir.cwd().realPathFileAlloc(app.io, path, arena) catch path;
+                sayHere("Shot", std.fmt.allocPrint(arena, "saved the window: {s}", .{full}) catch path, true);
+            }
         }
     }
     if (step == .quit) c.sapp_request_quit();
@@ -671,6 +704,11 @@ const palette = struct {
     const dimmed = rgb(0x353B44);
     /// What Tab would fill in the command bar.
     const ghost = rgb(0x5A636F);
+    /// The note's edge: an answer that went through, one that did not.
+    const ok = rgb(0x7FBF8E);
+    const fail = rgb(0xE0786B);
+    /// Why a key does nothing now, in the `?` list.
+    const why = rgb(0xB89A66);
     /// A belt's running surface, and a lift's top edge.
     const belt_top = rgb(0x6E7580);
     const belt_edge = rgb(0xB4BAC3);
@@ -1573,7 +1611,9 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     const ui = uiScale(pixels_w, pixels_h);
     const w = pixels_w / ui;
     const h = pixels_h / ui;
-    const lines = app.s.hud(arena) catch &.{};
+    var lines = app.s.hud(arena) catch &.{};
+    // The latest answer is the note's, at the bottom, not the HUD's last line.
+    if (lines.len > 0 and lines[lines.len - 1].ptr == v.message.ptr) lines = lines[0 .. lines.len - 1];
     const laid = if (v.scene == .floor) v.laidFloor() else null;
 
     c.sgl_defaults();
@@ -1593,8 +1633,13 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
         if (stats.len > 0 and std.mem.startsWith(u8, l, stats)) continue;
         // What to type is typed in the window's bar; an answer of many
         // lines, like help's, is as many lines.
-        var parts = std.mem.splitScalar(u8, barWords(arena, l), '\n');
-        while (parts.next()) |part| hud_lines.append(arena, part) catch {}; // a line short of memory is a line not shown
+        // A line wider than the window goes on under itself, indented.
+        const room: usize = @intFromFloat(@max(24, (w - 24) / 8));
+        const indent = std.mem.indexOfNone(u8, l, " ") orelse 0;
+        for (wrap(arena, barWords(arena, l), room - indent - 2), 0..) |part, i| {
+            const shown = if (i == 0) part else std.fmt.allocPrint(arena, "{s}  {s}", .{ l[0..indent], part }) catch part;
+            hud_lines.append(arena, shown) catch {}; // a line short of memory is a line not shown
+        }
     }
 
     // A faint panel behind the HUD, so it reads over the map.
@@ -1611,7 +1656,7 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
             textAt(arena, l, pad, pad, 1, palette.accent);
             continue;
         }
-        const keys = std.mem.indexOf(u8, l, "drag ") != null or std.mem.startsWith(u8, l, "Click a block");
+        const keys = std.mem.indexOf(u8, l, "drag ") != null or std.mem.startsWith(u8, l, "Keys:");
         textAt(arena, l, pad, pad + title_h + @as(f64, @floatFromInt(k - 1)) * line_h, 1, if (keys) palette.muted else palette.body);
     }
 
@@ -1634,8 +1679,10 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     }
 
     drawBar(arena, w, h);
+    drawNote(arena, v, w, h);
+    if (app.keys_open) drawKeys(arena, w, h);
 
-    // Layer 1, the bar, over everything else.
+    // Layer 1, the bar, the note, and the keys, over everything else.
     c.sgl_draw_layer(0);
     c.sdtx_context_draw_layer(c.sdtx_default_context(), 0);
     c.sdtx_context_draw_layer(app.big_text, 0);
@@ -1650,32 +1697,13 @@ fn barWords(arena: std.mem.Allocator, text: []const u8) []const u8 {
     return std.mem.replaceOwned(u8, arena, text, "type '", "press / and type '") catch text;
 }
 
-/// The line the bar last ran was answered by: the first line of the
-/// message, once the message is a new one.
-fn barAnswer() []const u8 {
-    const now = app.s.view.message;
-    const was = app.bar.ran_message;
-    if (now.len == 0 or (now.ptr == was.ptr and now.len == was.len)) return "";
-    return now[0 .. std.mem.indexOfScalar(u8, now, '\n') orelse now.len];
-}
-
-/// Along the bottom: the bar while it is open, else the line it last ran
-/// and its answer for a few seconds, else a quiet note that `/` opens it.
-/// Drawn in layer 1, over the labels and the HUD.
+/// Along the bottom: the bar while it is open, else a quiet note that `?`
+/// lists the keys and `/` opens the bar. Drawn in layer 1, over the labels
+/// and the HUD.
 fn drawBar(arena: std.mem.Allocator, w: f32, h: f32) void {
     const bar = &app.bar;
-    c.sgl_layer(1);
-    c.sdtx_set_context(app.big_text);
-    c.sdtx_layer(1);
-    c.sdtx_set_context(c.sdtx_default_context());
-    c.sdtx_layer(1);
-    defer {
-        c.sgl_layer(0);
-        c.sdtx_set_context(app.big_text);
-        c.sdtx_layer(0);
-        c.sdtx_set_context(c.sdtx_default_context());
-        c.sdtx_layer(0);
-    }
+    onLayer(1);
+    defer onLayer(0);
     const margin = 12.0;
     const bar_h = 32.0;
     const x0 = margin;
@@ -1685,25 +1713,12 @@ fn drawBar(arena: std.mem.Allocator, w: f32, h: f32) void {
     const text_y = y0 + (bar_h - big) / 2;
 
     if (!bar.open) {
-        if (bar.ran_seconds > 0) {
-            // What ran, and what it said.
-            const answer = barWords(arena, barAnswer());
-            const ran = bar.ran[0..bar.ran_len];
-            const said = if (answer.len > 0) answer else if (app.bg.idle()) "" else "...";
-            const room = @max(0, (width - 16) / 8 - @as(f64, @floatFromInt(ran.len)) - 6);
-            const cut = said[0..@min(said.len, @as(usize, @intFromFloat(room)))];
-            const line_w = textWidth(ran, 1) + 24 + textWidth(cut, 1) + 16;
-            // Over the floor's caption, which it covers for these seconds.
-            pixelRect(x0, y0 + 6, @min(width, line_w), bar_h - 6, palette.background, 1, true);
-            textAt(arena, "/ ", x0 + 8, y0 + 15, 1, palette.accent);
-            textAt(arena, ran, x0 + 24, y0 + 15, 1, palette.text);
-            textAt(arena, cut, x0 + 24 + textWidth(ran, 1) + 16, y0 + 15, 1, palette.body);
-            return;
-        }
-        // On a floor the camera's caption is at the bottom left already.
-        const note = "/ to type a command";
-        textAt(arena, "/", @as(f64, w) - margin - textWidth(note, 1), @as(f64, h) - 22, 1, palette.accent);
-        textAt(arena, note[1..], @as(f64, w) - margin - textWidth(note[1..], 1), @as(f64, h) - 22, 1, palette.muted);
+        // A quiet reminder of the two keys that open the rest.
+        const note = "? every key   / a command";
+        const x = @as(f64, w) - margin - textWidth(note, 1);
+        textAt(arena, note, x, @as(f64, h) - 22, 1, palette.muted);
+        textAt(arena, "?", x, @as(f64, h) - 22, 1, palette.accent);
+        textAt(arena, "/", x + textWidth("? every key   ", 1), @as(f64, h) - 22, 1, palette.accent);
         return;
     }
 
@@ -1736,6 +1751,180 @@ fn drawBar(arena: std.mem.Allocator, w: f32, h: f32) void {
     if (c.sapp_frame_count() / 30 % 2 == 0 or app.runner != null) {
         const cx = start_x + big * @as(f64, @floatFromInt(bar.cursor - first));
         pixelRect(cx, text_y - 2, 2, big + 4, palette.accent, 1, true);
+    }
+}
+
+/// Draws what comes after in layer `n`: 1 is over the labels and the HUD.
+fn onLayer(n: i32) void {
+    c.sgl_layer(n);
+    c.sdtx_set_context(app.big_text);
+    c.sdtx_layer(n);
+    c.sdtx_set_context(c.sdtx_default_context());
+    c.sdtx_layer(n);
+}
+
+/// `text`'s lines, each cut at spaces to at most `room` letters; a word
+/// longer than that is cut where it must be.
+fn wrap(arena: std.mem.Allocator, text: []const u8, room: usize) []const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    const width = @max(room, 8);
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |whole| {
+        var rest = std.mem.trimEnd(u8, whole, " ");
+        if (rest.len == 0) out.append(arena, "") catch return out.items;
+        while (rest.len > 0) {
+            if (rest.len <= width) {
+                out.append(arena, rest) catch return out.items;
+                break;
+            }
+            const cut = if (std.mem.lastIndexOfScalar(u8, rest[0 .. width + 1], ' ')) |at| (if (at > width / 3) at else width) else width;
+            out.append(arena, std.mem.trimEnd(u8, rest[0..cut], " ")) catch return out.items;
+            rest = std.mem.trimStart(u8, rest[cut..], " ");
+        }
+    }
+    return out.items;
+}
+
+/// The note, bottom left, over the floor's chips and the bar: the
+/// session's latest answer, after what it answers (a key, a click, the
+/// bar's line). New, it shows whole and bright for a few seconds, edged
+/// green when it went through, red when it did not, and in the accent
+/// when the plan does not fit; then it dims to its first line.
+fn drawNote(arena: std.mem.Allocator, v: *view.View, w: f32, h: f32) void {
+    const message = v.message;
+    if (message.len == 0) return;
+    onLayer(1);
+    defer onLayer(0);
+    const bright = app.note_seconds > 0;
+    const tone = if (!app.s.said_ok) palette.fail else if (std.mem.indexOf(u8, message, "does not fit") != null) palette.accent else palette.ok;
+    const label = if (app.note_label_at) |at| (if (app.s.said == at + 1) app.note_label[0..app.note_label_len] else "") else "";
+
+    const margin: f64 = 12.0;
+    const pad: f64 = 8.0;
+    const line_h: f64 = 12.0;
+    var bottom: f64 = @as(f64, h) - margin - 20;
+    // Over the floor's chips, and over the bar while it is open.
+    if (v.scene == .floor and v.laidFloor() != null) bottom = @as(f64, h) - 22 - 30 - 8;
+    if (app.bar.open) bottom = @min(bottom, @as(f64, h) - margin - 32 - 8);
+    const max_w = @min(@as(f64, w) - margin * 2, 760);
+    const label_w = if (label.len > 0) @min(textWidth(label, 1), 200) + 12 else 0;
+    const room: usize = @intFromFloat(@max(16, (max_w - pad * 2 - 4 - label_w) / 8));
+    var lines = wrap(arena, barWords(arena, message), room);
+    // Bright, as many lines as there is room for; dim, or under the
+    // keys' list, the first.
+    const fit: usize = @intFromFloat(@max(1, @min(14, (bottom - @as(f64, h) * 0.3) / line_h)));
+    const most: usize = if (bright and !app.keys_open) fit else 1;
+    var more: []const u8 = "";
+    if (lines.len > most) {
+        if (most > 1) {
+            more = std.fmt.allocPrint(arena, "... {d} more lines in the terminal", .{lines.len - most + 1}) catch "";
+            lines = lines[0 .. most - 1];
+        } else lines = lines[0..1];
+    }
+    var widest: f64 = textWidth(more, 1);
+    for (lines) |l| widest = @max(widest, textWidth(l, 1));
+    const n_lines = lines.len + @intFromBool(more.len > 0);
+    const box_w = 4 + pad * 2 + label_w + widest;
+    const box_h = pad * 2 + 8 + @as(f64, @floatFromInt(n_lines - 1)) * line_h;
+    const x0 = margin;
+    const y0 = bottom - box_h;
+    pixelRect(x0, y0, box_w, box_h, palette.background, if (bright) 0.95 else 0.7, true);
+    pixelRect(x0, y0, 3, box_h, tone, if (bright) 1 else 0.5, true);
+    if (bright) pixelRect(x0, y0, box_w, box_h, palette.chip_edge, 1, false);
+    const tx = x0 + 4 + pad;
+    if (label.len > 0) {
+        const shown = label[0..@min(label.len, 25)];
+        textAt(arena, shown, tx, y0 + pad, 1, if (bright) palette.accent else palette.muted);
+    }
+    for (lines, 0..) |l, k| textAt(arena, l, tx + label_w, y0 + pad + @as(f64, @floatFromInt(k)) * line_h, 1, if (bright) palette.text else palette.muted);
+    if (more.len > 0) textAt(arena, more, tx + label_w, y0 + pad + @as(f64, @floatFromInt(lines.len)) * line_h, 1, palette.muted);
+}
+
+/// The `?` list: every key of the window, grouped, over the scene. A key
+/// that acts now is in the accent with what it does; one that does
+/// nothing now is dim, with why under it (or under its group's title).
+fn drawKeys(arena: std.mem.Allocator, w: f32, h: f32) void {
+    const groups = app.s.keyGroups(arena) catch return;
+    onLayer(1);
+    defer onLayer(0);
+    const pad: f64 = 16.0;
+    const line_h: f64 = 12.0;
+    const title_gap: f64 = 18.0;
+    const group_gap: f64 = 12.0;
+    const key_w: f64 = 13 * 8.0;
+    const panel_w = @min(@as(f64, w) - 48, 1040);
+    const columns: usize = if (panel_w >= 760) 2 else 1;
+    const col_w = (panel_w - pad * @as(f64, @floatFromInt(columns + 1))) / @as(f64, @floatFromInt(columns));
+    const room: usize = @intFromFloat(@max(16, (col_w - key_w) / 8));
+    const why_room: usize = @intFromFloat(@max(16, col_w / 8 - 2));
+
+    // Each group's lines, to lay the groups out in columns by height.
+    const Line = struct { key: []const u8 = "", text: []const u8, rgb: [3]f32, key_rgb: [3]f32 = palette.accent, title: bool = false, under_key: bool = true };
+    var laid: std.ArrayList([]const Line) = .empty;
+    var heights: std.ArrayList(f64) = .empty;
+    var total: f64 = 0;
+    for (groups) |g| {
+        var rows: std.ArrayList(Line) = .empty;
+        rows.append(arena, .{ .text = g.title, .rgb = if (g.why == null) palette.text else palette.muted, .title = true }) catch return;
+        if (g.why) |why| for (wrap(arena, barWords(arena, why), why_room)) |l| rows.append(arena, .{ .text = l, .rgb = palette.why, .under_key = false }) catch return;
+        for (g.keys) |k| {
+            const acts = g.why == null and k.why == null;
+            for (wrap(arena, k.does, room), 0..) |l, i| rows.append(arena, .{
+                .key = if (i == 0) k.key else "",
+                .text = l,
+                .rgb = if (acts) palette.body else palette.muted,
+                .key_rgb = if (acts) palette.accent else palette.muted,
+            }) catch return;
+            if (g.why == null) if (k.why) |why| for (wrap(arena, barWords(arena, why), room)) |l| rows.append(arena, .{ .text = l, .rgb = palette.why }) catch return;
+        }
+        var height: f64 = title_gap + group_gap;
+        height += @as(f64, @floatFromInt(rows.items.len - 1)) * line_h;
+        laid.append(arena, rows.items) catch return;
+        heights.append(arena, height) catch return;
+        total += height;
+    }
+    // Groups fill the first column to about half, then the next.
+    var split: usize = groups.len;
+    var col_h: [2]f64 = .{ 0, 0 };
+    if (columns == 2) {
+        var sum: f64 = 0;
+        for (heights.items, 0..) |hh, i| {
+            if (sum > 0 and sum + hh / 2 > total / 2) {
+                split = i;
+                break;
+            }
+            sum += hh;
+        }
+        col_h = .{ sum, total - sum };
+    } else col_h = .{ total, 0 };
+
+    const header_h: f64 = 36.0;
+    const panel_h = @min(@as(f64, h) - 72, header_h + @max(col_h[0], col_h[1]) + pad);
+    const x0 = (@as(f64, w) - panel_w) / 2;
+    const y0 = @max(24, (@as(f64, h) - 60 - panel_h) / 2);
+    pixelRect(x0, y0, panel_w, panel_h, palette.background, 0.96, true);
+    pixelRect(x0, y0, panel_w, panel_h, palette.accent_edge, 1, false);
+    const scene = if (app.s.view.scene == .map) "Every key, on the map" else "Every key, on the floor";
+    textAt(arena, scene, x0 + pad, y0 + pad, 1, palette.accent);
+    const closes = "? or Esc closes; keys still work while it shows";
+    textAt(arena, closes, x0 + panel_w - pad - textWidth(closes, 1), y0 + pad, 1, palette.muted);
+
+    for (laid.items, 0..) |rows, gi| {
+        const col: usize = if (gi < split) 0 else 1;
+        var y = y0 + header_h;
+        for (laid.items[if (col == 0) 0 else split..gi], 0..) |_, j| y += heights.items[(if (col == 0) 0 else split) + j];
+        const x = x0 + pad + @as(f64, @floatFromInt(col)) * (col_w + pad);
+        for (rows, 0..) |r, k| {
+            const ry = if (k == 0) y else y + title_gap + @as(f64, @floatFromInt(k - 1)) * line_h;
+            if (ry + 8 > y0 + panel_h - 4) break;
+            if (r.title) {
+                textAt(arena, r.text, x, ry, 1, r.rgb);
+                pixelRect(x, ry + 11, @min(col_w, textWidth(r.text, 1)), 1, palette.chip_edge, 1, true);
+                continue;
+            }
+            if (r.key.len > 0) textAt(arena, r.key, x, ry, 1, r.key_rgb);
+            textAt(arena, r.text, x + (if (r.under_key) key_w else 0), ry, 1, r.rgb);
+        }
     }
 }
 
@@ -1888,6 +2077,15 @@ fn handle(e: c.sapp_event) !void {
     } else if (e.type == c.SAPP_EVENTTYPE_CHAR and e.char_code == '/') {
         app.bar.open = true;
         return;
+    } else if (e.type == c.SAPP_EVENTTYPE_CHAR and e.char_code == '?') {
+        // `?` comes as a character too, whichever key types it.
+        app.keys_open = !app.keys_open;
+        return;
+    }
+    // Esc closes the keys' list before it would quit.
+    if (app.keys_open and e.type == c.SAPP_EVENTTYPE_KEY_DOWN and e.key_code == c.SAPP_KEYCODE_ESCAPE and !e.key_repeat) {
+        app.keys_open = false;
+        return;
     }
     // A held Esc that closed the bar does not go on to quit.
     if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and e.key_repeat and e.key_code == c.SAPP_KEYCODE_ESCAPE) return;
@@ -1920,6 +2118,7 @@ fn handle(e: c.sapp_event) !void {
             if (e.key_code != a.key) return disarm();
             app.armed = null;
             defer a.deinit();
+            labelNext(keyLabel(arena, e));
             return run(arena, a.command);
         },
         c.SAPP_EVENTTYPE_MOUSE_DOWN => disarm(),
@@ -1987,10 +2186,22 @@ fn handle(e: c.sapp_event) !void {
         else => null,
     };
     const cmd = command orelse {
+        if (e.type != c.SAPP_EVENTTYPE_KEY_DOWN or e.key_repeat) return;
         // Enter opens the bar when no key above takes it.
-        if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and !e.key_repeat and (e.key_code == c.SAPP_KEYCODE_ENTER or e.key_code == c.SAPP_KEYCODE_KP_ENTER)) app.bar.open = true;
+        if (e.key_code == c.SAPP_KEYCODE_ENTER or e.key_code == c.SAPP_KEYCODE_KP_ENTER) {
+            app.bar.open = true;
+            return;
+        }
+        // Any other key answers, though it has nothing to do.
+        if (quietKey(arena, e)) |answer| sayHere(answer.label, answer.text, false);
         return;
     };
+    // What the command's answer answers, shown with it.
+    switch (e.type) {
+        c.SAPP_EVENTTYPE_KEY_DOWN => if (!cmd.movesCamera() and cmd != .shot) labelNext(keyLabel(arena, e)),
+        c.SAPP_EVENTTYPE_MOUSE_UP => if (cmd == .click) labelNext(if (cmd.click.place) "Shift-click" else "Click"),
+        else => {},
+    }
     // A key that commits, drops, or quits with a plan only this session
     // keeps asks to be pressed again first (`Session.askFirst`).
     if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and !e.key_repeat) {
@@ -2015,6 +2226,59 @@ fn run(arena: std.mem.Allocator, cmd: view.Command) !void {
     const owned = try text.toOwnedSlice();
     errdefer app.gpa.free(owned);
     try app.input.append(app.gpa, owned);
+}
+
+/// A key as the `?` list names it (`Session.Key.key`): "S", "Shift-S",
+/// "1-9", "[ ]", "Del"; "" for a key it has no name for.
+fn keyLabel(arena: std.mem.Allocator, e: c.sapp_event) []const u8 {
+    const k = e.key_code;
+    const shift = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0;
+    const name: []const u8 = if (k >= c.SAPP_KEYCODE_A and k <= c.SAPP_KEYCODE_Z)
+        arena.dupe(u8, &.{@intCast(k)}) catch return ""
+    else if (k >= c.SAPP_KEYCODE_1 and k <= c.SAPP_KEYCODE_9)
+        "1-9"
+    else if (k >= c.SAPP_KEYCODE_F1 and k <= c.SAPP_KEYCODE_F12)
+        std.fmt.allocPrint(arena, "F{d}", .{k - c.SAPP_KEYCODE_F1 + 1}) catch return ""
+    else switch (k) {
+        c.SAPP_KEYCODE_0 => "0",
+        c.SAPP_KEYCODE_LEFT_BRACKET, c.SAPP_KEYCODE_RIGHT_BRACKET => "[ ]",
+        c.SAPP_KEYCODE_TAB => "Tab",
+        c.SAPP_KEYCODE_DELETE => "Del",
+        c.SAPP_KEYCODE_ESCAPE => "Esc",
+        c.SAPP_KEYCODE_SPACE => "Space",
+        c.SAPP_KEYCODE_BACKSPACE => "Backspace",
+        c.SAPP_KEYCODE_INSERT => "Insert",
+        c.SAPP_KEYCODE_HOME => "Home",
+        c.SAPP_KEYCODE_END => "End",
+        c.SAPP_KEYCODE_PAGE_UP => "Page Up",
+        c.SAPP_KEYCODE_PAGE_DOWN => "Page Down",
+        c.SAPP_KEYCODE_UP => "Up",
+        c.SAPP_KEYCODE_DOWN => "Down",
+        c.SAPP_KEYCODE_LEFT => "Left",
+        c.SAPP_KEYCODE_RIGHT => "Right",
+        else => return "",
+    };
+    // Shift changes what a letter, Tab, or F12 does; the rest are the same.
+    const shifted = shift and ((k >= c.SAPP_KEYCODE_A and k <= c.SAPP_KEYCODE_Z) or k == c.SAPP_KEYCODE_TAB);
+    return if (shifted) std.fmt.allocPrint(arena, "Shift-{s}", .{name}) catch name else name;
+}
+
+/// The answer to a key that sent no command: why the `?` list says it
+/// does nothing now, else what it needs, else that it does nothing here.
+/// Null for keys that only change others (Shift, Ctrl) or type signs.
+fn quietKey(arena: std.mem.Allocator, e: c.sapp_event) ?struct { label: []const u8, text: []const u8 } {
+    // A shortcut with Ctrl, Alt, or Super is the system's.
+    if (e.modifiers & (c.SAPP_MODIFIER_CTRL | c.SAPP_MODIFIER_ALT | c.SAPP_MODIFIER_SUPER) != 0) return null;
+    const label = keyLabel(arena, e);
+    if (label.len == 0) return null;
+    if (app.s.keyWhy(arena, label) catch null) |why| return .{ .label = label, .text = why };
+    const text: []const u8 = switch (e.key_code) {
+        // R and L act on the map at the mouse.
+        c.SAPP_KEYCODE_R, c.SAPP_KEYCODE_L => "point the mouse at the ground on the map first",
+        c.SAPP_KEYCODE_P => "click an input or an output on the floor first",
+        else => "does nothing here: ? lists every key",
+    };
+    return .{ .label = label, .text = text };
 }
 
 /// A key while the bar is open: editing, history, Tab, and Enter or Esc.
@@ -2076,10 +2340,11 @@ fn runBar() !void {
         errdefer app.gpa.free(kept);
         try lines.append(app.gpa, kept);
     }
-    @memcpy(bar.ran[0..typed.len], typed);
-    bar.ran_len = typed.len;
-    bar.ran_seconds = Bar.ran_shown_seconds;
-    bar.ran_message = app.s.view.message;
+    // Its answer shows as the note, after the line.
+    var label: [Bar.max_len + 2]u8 = undefined;
+    label[0..2].* = "/ ".*;
+    @memcpy(label[2..][0..typed.len], typed);
+    labelNext(label[0 .. typed.len + 2]);
     const copy = try app.gpa.dupe(u8, typed);
     app.typed_mutex.lockUncancelable(app.io);
     defer app.typed_mutex.unlock(app.io);
@@ -2153,4 +2418,14 @@ test "bar: typing, erasing a word, and going through earlier lines" {
     bar.browse(false);
     // Past the newest, what was being typed comes back.
     try std.testing.expectEqualStrings("plan rip ", bar.text());
+}
+
+test "wrap: lines cut at spaces to the room, a long word where it must be, a blank line kept" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const lines = wrap(a, "one two three four\n\nabcdefghijklmnop", 9);
+    const want = [_][]const u8{ "one two", "three", "four", "", "abcdefghi", "jklmnop" };
+    try std.testing.expectEqual(want.len, lines.len);
+    for (want, lines) |w, got| try std.testing.expectEqualStrings(w, got);
 }
