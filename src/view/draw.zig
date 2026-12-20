@@ -386,8 +386,13 @@ pub fn Pen(comptime Gl: type) type {
             // Meters a pixel or so across, so lines stay seen from far away.
             const unit = @max(1, v.camera.now.distance / 600);
             const corners = g.corners();
-            const top: f64 = if (look.fill()) |fill| fill.height else 0;
-            if (look.fill()) |fill| pen.slab(corners, fill.height, fill.rgb);
+            // Up close, the floor fac laid out stands in the box; from afar,
+            // a slab does.
+            const near = detailed(v.camera, v.width, v.height, g);
+            const top: f64 = if (near) 0 else if (look.fill()) |fill| fill.height else 0;
+            if (near) {
+                pen.floorOnMap(g, arena, look);
+            } else if (look.fill()) |fill| pen.slab(corners, fill.height, fill.rgb);
             // An outline a little wider than a line, so a committed factory reads
             // from afar.
             for (0..4) |k| pen.ribbon(corners[k], corners[(k + 1) % 4], if (look == .selected) 0.3 * unit else 0.8 * unit, top + 0.4, look.edge());
@@ -430,6 +435,82 @@ pub fn Pen(comptime Gl: type) type {
             for (g.floor.outputs) |t| {
                 const edge = g.port(out_side, t) orelse continue;
                 pen.box(.{ edge.at[0] - unit * 1.5, -edge.at[1] - unit * 1.5, 0 }, .{ edge.at[0] + unit * 1.5, -edge.at[1] + unit * 1.5, unit * 10 }, .{ 1, 0.6, 0.2 });
+            }
+        }
+
+        /// A factory's floor where it stands on the map, as fac laid it out:
+        /// a plate, each block's footprint, the belts in their items' colors,
+        /// and each machine a box its size. Built ones (and the selected
+        /// design) solid, part-built ones tan, committed and planned ones
+        /// the machines' outlines only. Turned with the box, any degree.
+        pub fn floorOnMap(pen: Self, g: view.ghost.Ghost, arena: std.mem.Allocator, look: Look) void {
+            const laid = g.floor;
+            const cell: f64 = @floatFromInt(laid.cell_m);
+            const shade = look.detail();
+            pen.gl.beginQuads();
+            pen.color(shade.plate, 1);
+            pen.turnedQuad(g, .{ 0, 0 }, .{ g.widthM(), g.heightM() }, 0.05);
+            pen.color(palette.footprint, 1.4);
+            for (laid.blocks) |b| {
+                const x0 = @as(f64, @floatFromInt(b.at.x)) * cell;
+                const y0 = @as(f64, @floatFromInt(b.at.y)) * cell;
+                const x1 = x0 + @as(f64, @floatFromInt(b.at.width)) * cell;
+                const y1 = y0 + @as(f64, @floatFromInt(b.at.height)) * cell;
+                pen.turnedQuad(g, .{ x0, y0 }, .{ x1, y1 }, 0.1);
+            }
+            // As the floor scene draws them: a ribbon 0.8 m wide through the
+            // cells where each turns, loops and byproducts a little higher.
+            for (laid.belts) |belt| {
+                if (belt.path.len < 2) continue;
+                const z: f64 = if (belt.loop) 1.2 else if (belt.byproduct) 0.8 else 0.2;
+                pen.color(view.colorOf(belt.item.key), if (belt.overflow) shade.belt * 0.55 else shade.belt);
+                for (belt.path[0 .. belt.path.len - 1], belt.path[1..]) |a, b| {
+                    const pa = cellCenter(a, cell);
+                    const pb = cellCenter(b, cell);
+                    pen.turnedQuad(g, .{ @min(pa[0], pb[0]) - 0.4, @min(pa[1], pb[1]) - 0.4 }, .{ @max(pa[0], pb[0]) + 0.4, @max(pa[1], pb[1]) + 0.4 }, z);
+                }
+            }
+            pen.gl.end();
+
+            const machines = view.View.machineBoxesOf(laid, arena) catch &.{};
+            if (shade.machine) |rgb| {
+                pen.gl.beginQuads();
+                for (machines) |m| pen.turnedBox(g, .{ cm(m.box.min.x), cm(m.box.min.y) }, .{ cm(m.box.max.x), cm(m.box.max.y) }, cm(m.box.max.z), rgb);
+                pen.gl.end();
+            }
+            // Each machine's top edge: on a solid one it parts it from its
+            // neighbours; on a committed or planned floor it is the machine.
+            pen.gl.beginLines();
+            pen.color(shade.edge, 1);
+            for (machines) |m| {
+                const c = turned(g, .{ cm(m.box.min.x), cm(m.box.min.y) }, .{ cm(m.box.max.x), cm(m.box.max.y) });
+                const z = cm(m.box.max.z) + 0.03;
+                for (0..4) |k| pen.line(flat(c[k], z), flat(c[(k + 1) % 4], z));
+            }
+            pen.gl.end();
+        }
+
+        /// A floor's rectangle, `lo` to `hi` in meters from its north-west
+        /// corner (y south), flat at height `z` where the box stands on the
+        /// map, inside a `beginQuads`.
+        fn turnedQuad(pen: Self, g: view.ghost.Ghost, lo: [2]f64, hi: [2]f64, z: f64) void {
+            const c = turned(g, lo, hi);
+            pen.quad(flat3(c[0], z), flat3(c[1], z), flat3(c[2], z), flat3(c[3], z));
+        }
+
+        /// A box on a floor, `lo` to `hi` in meters from its north-west
+        /// corner and `height` tall, where the box stands on the map: its
+        /// top lit, its sides shaded by the way each faces now, inside a
+        /// `beginQuads`.
+        fn turnedBox(pen: Self, g: view.ghost.Ghost, lo: [2]f64, hi: [2]f64, height: f64, rgb: [3]f32) void {
+            const c = turned(g, lo, hi);
+            pen.color(rgb, 1);
+            pen.quad(flat3(c[0], height), flat3(c[1], height), flat3(c[2], height), flat3(c[3], height));
+            for (0..4) |k| {
+                const a = c[k];
+                const b = c[(k + 1) % 4];
+                pen.color(rgb, sideShade(.{ b[1] - a[1], a[0] - b[0] }));
+                pen.quad(flat3(a, 0), flat3(b, 0), flat3(b, height), flat3(a, height));
             }
         }
 
@@ -671,6 +752,55 @@ pub fn Pen(comptime Gl: type) type {
     };
 }
 
+/// How wide, in pixels, a factory's box must look before the map draws the
+/// floor inside it rather than a slab: about where its blocks and belts
+/// start to read apart.
+pub const detail_px = 96;
+
+/// Whether the map draws a factory's floor: its box is at least
+/// `detail_px` across on screen and some of it is in the window. A box
+/// partly behind the eye is close, so it is drawn whole.
+pub fn detailed(cam: view.camera.Camera, width: u32, height: u32, g: view.ghost.Ghost) bool {
+    const w: f64 = @floatFromInt(width);
+    const h: f64 = @floatFromInt(height);
+    var lo: [2]f64 = .{ std.math.inf(f64), std.math.inf(f64) };
+    var hi: [2]f64 = .{ -std.math.inf(f64), -std.math.inf(f64) };
+    var behind: usize = 0;
+    for (g.corners()) |c| {
+        const p = cam.project(flat(c, 0), w, h) orelse {
+            behind += 1;
+            continue;
+        };
+        for (0..2) |k| {
+            lo[k] = @min(lo[k], p[k]);
+            hi[k] = @max(hi[k], p[k]);
+        }
+    }
+    if (behind == 4) return false;
+    if (behind > 0) return true;
+    if (hi[0] < 0 or hi[1] < 0 or lo[0] > w or lo[1] > h) return false;
+    return @max(hi[0] - lo[0], hi[1] - lo[1]) >= detail_px;
+}
+
+/// A floor's rectangle, `lo` to `hi` in meters from its north-west corner,
+/// as its four corners on the map, clockwise from the north-west one.
+fn turned(g: view.ghost.Ghost, lo: [2]f64, hi: [2]f64) [4][2]f64 {
+    return .{ g.toMap(lo), g.toMap(.{ hi[0], lo[1] }), g.toMap(hi), g.toMap(.{ lo[0], hi[1] }) };
+}
+
+/// A side's shade by the way it faces (`out`, on the map, y south), as
+/// `box` shades a box's sides: south and north lighter, east darkest.
+fn sideShade(out: [2]f64) f32 {
+    if (@abs(out[0]) > @abs(out[1])) return if (out[0] > 0) 0.58 else 0.66;
+    return if (out[1] > 0) 0.77 else 0.85;
+}
+
+/// A floor cell's middle in meters from the floor's north-west corner, y
+/// south: the floor's own frame.
+fn cellCenter(at: view.floor_scene.Cell, cell: f64) [2]f64 {
+    return .{ (@as(f64, @floatFromInt(at.x)) + 0.5) * cell, (@as(f64, @floatFromInt(at.y)) + 0.5) * cell };
+}
+
 pub fn f(x: f64) f32 {
     return @floatCast(x);
 }
@@ -712,6 +842,19 @@ pub const Look = enum {
             .built => .{ .rgb = .{ 0.30, 0.36, 0.44 }, .height = 4 },
             .part_built => .{ .rgb = .{ 0.44, 0.38, 0.26 }, .height = 2 },
             .committed, .planned => null,
+        };
+    }
+
+    /// How the map draws a factory's floor up close: the plate under it,
+    /// its machines' fill (none: outlines only), their top edges, and how
+    /// bright its belts are.
+    fn detail(look: Look) struct { plate: [3]f32, machine: ?[3]f32, edge: [3]f32, belt: f32 } {
+        return switch (look) {
+            .selected => .{ .plate = .{ 0.08, 0.20, 0.24 }, .machine = .{ 0.30, 0.62, 0.70 }, .edge = .{ 0.55, 0.95, 1 }, .belt = 1 },
+            .built => .{ .plate = .{ 0.11, 0.13, 0.16 }, .machine = .{ 0.58, 0.63, 0.70 }, .edge = .{ 0.82, 0.87, 0.93 }, .belt = 1 },
+            .part_built => .{ .plate = .{ 0.14, 0.12, 0.09 }, .machine = .{ 0.62, 0.54, 0.38 }, .edge = .{ 0.95, 0.8, 0.5 }, .belt = 0.8 },
+            .committed => .{ .plate = .{ 0.09, 0.10, 0.12 }, .machine = null, .edge = .{ 0.95, 0.95, 0.95 }, .belt = 0.55 },
+            .planned => .{ .plate = .{ 0.10, 0.08, 0.14 }, .machine = null, .edge = .{ 0.75, 0.55, 1 }, .belt = 0.55 },
         };
     }
 
@@ -992,4 +1135,69 @@ test "a quad's second triangle reuses its first and third vertices" {
     r.v3f(0, 0, 0);
     r.end();
     try std.testing.expectEqual(3, r.commands);
+}
+
+/// A floor 40 m by 30 m, input on the west: one block of two constructors
+/// and a belt with a turn.
+fn testGhost(arena: Allocator, degrees: u16) !view.ghost.Ghost {
+    const text =
+        \\{"goals":[],"fits":true,"in":"west","out":"east","cell_m":2,"width":20,"height":15,
+        \\"foundations":0,"crossings":0,"loops":0,"inputs":[],"outputs":[],
+        \\"blocks":[{"label":"A","recipe":{"key":"R","name":"Iron Plate"},"machine":{"key":"Build_ConstructorMk1_C","name":"Constructor"},
+        \\ "machines":2,"clock_percent":100,"clock_percent_fraction":"100","at":{"x":4,"y":2,"width":8,"height":10},
+        \\ "inputs":[],"outputs":[],"placements":[{"x_m":14,"y_m":10,"yaw_degrees":0},{"x_m":14,"y_m":20,"yaw_degrees":90}]}],
+        \\"belts":[{"item":{"key":"Desc_IronPlate_C","name":"Iron Plate"},"per_minute":20,"line":{"carrier":"belt","mk":1,"count":1},
+        \\ "loop":false,"byproduct":false,"path":[{"x":0,"y":7},{"x":3,"y":7},{"x":3,"y":12},{"x":19,"y":12}]}]}
+    ;
+    const floor = (try view.floor_scene.decode(arena, 0, text, "")).floor;
+    return .{ .floor = floor, .sites = &.{}, .center = .{ 1000, -2000 }, .degrees = degrees };
+}
+
+fn testCamera(at: [2]f64, distance: f64) view.camera.Camera {
+    return .init(.{ .target = flat(at, 0), .yaw = 30, .pitch = 50, .distance = distance });
+}
+
+test "a factory shows its floor up close and on screen, a slab far away or out of sight" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const g = try testGhost(arena.allocator(), 0);
+    // 40 m across at 100 m fills much of a 1280 x 720 window.
+    try std.testing.expect(detailed(testCamera(g.center, 100), 1280, 720, g));
+    // At 10 km it is a few pixels.
+    try std.testing.expect(!detailed(testCamera(g.center, 10_000), 1280, 720, g));
+    // Close, but looking at a place 3 km off.
+    try std.testing.expect(!detailed(testCamera(.{ g.center[0] + 3000, g.center[1] }, 100), 1280, 720, g));
+    // The eye inside the box: some corners behind it, so it is close.
+    var inside = testCamera(g.center, 5);
+    inside.now.pitch = 10;
+    try std.testing.expect(detailed(inside, 1280, 720, g));
+}
+
+test "a floor on the map stays inside its box at any turn, and keeps its count of vertices" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    var r: Recorder = .init(std.testing.allocator);
+    defer r.deinit();
+    const pen: Pen(*Recorder) = .{ .gl = &r };
+    var count: ?usize = null;
+    for ([_]u16{ 0, 37, 90, 181, 359 }) |degrees| {
+        const g = try testGhost(arena.allocator(), degrees);
+        r.reset();
+        pen.floorOnMap(g, arena.allocator(), .built);
+        if (count) |n| try std.testing.expectEqual(n, r.vertices.items.len) else count = r.vertices.items.len;
+        // A plate, a block, three belt runs, and two machines of five quads,
+        // six vertices a quad; and two machines' top edges, eight a machine.
+        try std.testing.expectEqual(@as(usize, (1 + 1 + 3 + 2 * 5) * 6 + 2 * 8), r.vertices.items.len);
+        for (r.vertices.items) |vertex| {
+            const local = g.toFloor(.{ vertex.pos[0], -vertex.pos[1] });
+            try std.testing.expect(local[0] > -0.05 and local[0] < g.widthM() + 0.05);
+            try std.testing.expect(local[1] > -0.05 and local[1] < g.heightM() + 0.05);
+        }
+        // Quads, then lines: two commands, whatever the floor holds.
+        try std.testing.expectEqual(@as(usize, 2), r.commands);
+    }
+    // A committed floor draws its machines as outlines only.
+    r.reset();
+    pen.floorOnMap(try testGhost(arena.allocator(), 0), arena.allocator(), .committed);
+    try std.testing.expectEqual(@as(usize, (1 + 1 + 3) * 6 + 2 * 8), r.vertices.items.len);
 }
