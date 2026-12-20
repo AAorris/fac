@@ -25,10 +25,10 @@ commands. A click on the map moves the factory and a shift-click sets its
 place, Shift-S scouts places and 1 to 9 pick one, M shows its floor or the
 map, U undoes, and C commits it to your state. Left drag orbits, right drag
 pans, the wheel zooms, F frames the scene, T looks straight down, V turns to
-an isometric view, F12 writes a shot, and Esc closes the window; the window
-lists its other keys at its top left. Lines typed here run in the window too,
-and 'help' lists them. fac-view builds in fac's view/ folder: 'cd view' then
-'zig build'.
+an isometric view, F12 writes a shot, and Esc closes the window; ? in the
+window lists every key, and / types a command there. Lines typed here run in
+the window too, and 'help' lists them. fac-view builds in fac's view/ folder:
+'cd view' then 'zig build'.
 
 'fac help' lists every command.
 --- stderr

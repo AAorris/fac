@@ -473,6 +473,7 @@ pub const View = struct {
         const laid_out: ghost.Ghost = .{
             .floor = floor,
             .sites = sites,
+            .misfit = if (floor.fits) "" else answer_plan.misfit,
             .center = .{ @as(f64, @floatFromInt((stand orelse origin).x)) / 100, @as(f64, @floatFromInt((stand orelse origin).y)) / 100 },
             .degrees = degrees % 360,
             .line = answer_plan.line,
@@ -1194,7 +1195,7 @@ pub const View = struct {
                 for (try v.worldLines(arena)) |line| try lines.append(arena, line);
                 for (try v.factoryLines(arena)) |line| try lines.append(arena, line);
                 for (try v.scoutLines(arena)) |line| try lines.append(arena, line);
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, click origin, [ ] radius, S log origin and radius to state, Shift-S scout, 1-9 pick, F fit, T top, V iso, F12 shot.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, [ ] radius, S log to state. ? lists every key, / types a command.");
             },
             .floor => {
                 if (v.floor) |f| try lines.append(arena, try arena.print("fac {s}", .{try std.mem.join(arena, " ", f.args)}));
@@ -1203,10 +1204,12 @@ pub const View = struct {
                     try lines.append(arena, try arena.print("{d} x {d} m, {d} foundations, {d} blocks, {d} belts, {d} crossing{s}{s}{s}.", .{
                         laid.width * laid.cell_m, laid.height * laid.cell_m, laid.foundations, laid.blocks.len, laid.belts.len, laid.crossings, if (laid.crossings == 1) "" else "s", lifted, if (laid.fits) "" else ", does not fit",
                     }));
+                    // The design's factory on the map says why, when it is this floor's.
+                    if (!laid.fits) if (v.factory) |g| if (g.misfit.len > 0) try lines.append(arena, try arena.print("It {s}.", .{g.misfit}));
                     try lines.append(arena, try arena.print("In ({s}): {s}", .{ laid.in, try flowText(arena, laid.inputs) }));
                     try lines.append(arena, try arena.print("Out ({s}): {s}", .{ laid.out, try flowText(arena, laid.outputs) }));
                 }
-                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, T top, V iso, F12 shot.");
+                try lines.append(arena, "Left drag orbit, right drag pan, wheel zoom, F fit, M map. ? lists every key, / types a command.");
             },
         }
         if (v.message.len > 0) try lines.append(arena, v.message);
@@ -1223,8 +1226,10 @@ pub const View = struct {
         const in_side = command.parseSide(g.floor.in) orelse .west;
         const out_side = command.parseSide(g.floor.out) orelse .east;
         try lines.append(arena, try arena.print("Factory {d:.0} x {d:.0} m, turned {d} degrees: the input faces {d}, the output {d} (degrees clockwise from north){s}.", .{
-            g.widthM(), g.heightM(), g.degrees, g.bearing(in_side), g.bearing(out_side), if (g.floor.fits) "" else "; does not fit your state",
+            g.widthM(), g.heightM(), g.degrees, g.bearing(in_side), g.bearing(out_side), if (g.floor.fits or g.misfit.len > 0) "" else "; does not fit your state",
         }));
+        // Why it does not fit, and fac's ways to make it fit.
+        if (g.misfit.len > 0) try lines.append(arena, try arena.print("  It {s}.", .{g.misfit}));
         if (g.line) |l| {
             const toward: map_point.MapPoint = .{ .x = @intFromFloat(@round(l.toward[0] * 100)), .y = @intFromFloat(@round(l.toward[1] * 100)) };
             try lines.append(arena, try arena.print("  Line toward {f}{s}: {d:.2} m of line, {d:.2} m of spurs, {d} station{s}; the box stands on it, its input at the place.", .{

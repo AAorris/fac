@@ -556,7 +556,22 @@ it was. `/` opens a command bar along the bottom, where any line the terminal
 takes can be typed in the window itself: Enter runs it, Up and Down
 bring back the lines run before, and Tab fills in the example the
 window's message gives. Play it: press `/`, type `scene floor`, press
-Enter, then `/`, Tab, and Enter again. In a design
+Enter, then `/`, Tab, and Enter again. `?` lists every key, grouped,
+over the scene: what each does now, or, dim, why it does nothing yet
+(no planned factory, no scout, on the floor rather than the map), and
+the keys go on working while it shows; `?` or `Esc` closes it. Every key
+answers: the session's answer, a key's reason for doing nothing, or where
+`F12` saved its shot shows as a note at the bottom left, after the key,
+click, or bar line it answers, edged green when it went through, red when
+it did not, and in the accent when the plan does not fit; bright and
+whole for six seconds, then dim, as its first line. A plan too big for
+your state says why, and fac's ways to make it fit (`fac plan`'s To fit:
+goals that fit together, as a `goal` line to type, a radius, a power
+budget, a tier), in the answer to the decision, in the HUD, and on the
+floor. Play it: `fac state power 50`, then `fac map --ui`, press `/` and
+type `plan rip 5 rotor 4`; the note says it does not fit and gives the
+`goal` that does; press `P` on the map, `R` on the floor, or `Z`, and
+each says why it does nothing. In a design
 (below), the map also shows the factory as a ghost: a black box at its
 place, the size of fac's floor, with its input side in green and its
 output side in orange, a post at each input and output, and one trunk

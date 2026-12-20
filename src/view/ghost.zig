@@ -133,6 +133,9 @@ pub const Ghost = struct {
     degrees: u16,
     /// The transport line fac planned, when the design runs one.
     line: ?Line = null,
+    /// Why the plan does not fit the state, and fac's ways to make it fit,
+    /// as a sentence (`Planned.misfit`); empty when it fits.
+    misfit: []const u8 = "",
 
     pub fn widthM(g: Ghost) f64 {
         return @floatFromInt(g.floor.width * g.floor.cell_m);
@@ -464,10 +467,56 @@ pub const TransportJson = struct {
 
 pub const Cm = struct { x: i64, y: i64 };
 
-/// What the view takes of a plan: the nodes it picked, and its line.
-pub const Planned = struct { sites: []const Site, line: ?Line };
+/// What the view takes of a plan: the nodes it picked, its line, and,
+/// when it does not fit, why and how it would (`misfitText`).
+pub const Planned = struct { sites: []const Site, line: ?Line, misfit: []const u8 = "" };
 
-const PlanFailure = struct { plan: ?PlanJson = null };
+const PlanFailure = struct {
+    @"error": []const u8 = "",
+    message: []const u8 = "",
+    suggestions: ?Suggestions = null,
+    plan: ?PlanJson = null,
+};
+
+/// What `fac plan` suggests when a plan does not fit (`infeasible`): the
+/// most of each goal, a radius, a power budget, a tier.
+pub const Suggestions = struct {
+    radius_m: ?f64 = null,
+    power_mw: ?f64 = null,
+    tier: ?u32 = null,
+    goals: []const struct { item: floor_scene.Ref, max_per_minute: ?f64 = null } = &.{},
+};
+
+/// Why a plan does not fit and fac's ways to make it fit, in a sentence
+/// a person reads in the window: what binds, from fac's message, then the
+/// goals that fit together (rounded down, so they still fit), the radius
+/// (rounded up), the power budget, and the tier. The session's own
+/// commands are quoted as typed; the state's power and tier are fac's.
+pub fn misfitText(arena: Allocator, message: []const u8, suggestions: ?Suggestions) Allocator.Error![]const u8 {
+    const prefix = "the plan does not fit: ";
+    const why = if (std.mem.startsWith(u8, message, prefix)) message[prefix.len..] else message;
+    var ways: std.ArrayList([]const u8) = .empty;
+    if (suggestions) |s| {
+        var goal: std.ArrayList(u8) = .empty;
+        var every = s.goals.len > 0;
+        for (s.goals) |g| {
+            const most = g.max_per_minute orelse 0;
+            // Two places, rounded down: a rate past the most does not fit.
+            const shown = @floor(most * 100) / 100;
+            if (!(shown > 0)) {
+                every = false;
+                break;
+            }
+            try goal.print(arena, " {s} {d}", .{ g.item.name, shown });
+        }
+        if (every) try ways.append(arena, try arena.print("lower the goals to 'goal{s}'", .{goal.items}));
+        if (s.radius_m) |r| if (r > 0) try ways.append(arena, try arena.print("reach further: 'radius {d}', then 'save'", .{@ceil(r)}));
+        if (s.power_mw) |mw| if (mw > 0) try ways.append(arena, try arena.print("raise your power budget to {d} MW ('fac state power {d}')", .{ mw, mw }));
+        if (s.tier) |t| try ways.append(arena, try arena.print("reach tier {d} ('fac state tier {d}')", .{ t, t }));
+    }
+    if (ways.items.len == 0) return arena.print("does not fit: {s}", .{why});
+    return arena.print("does not fit: {s}. To fit, {s}", .{ why, try std.mem.join(arena, "; or ", ways.items) });
+}
 
 const max_bytes = 64 * 1024 * 1024;
 /// A position's centimeters fit an i32, as every map position does.
@@ -491,10 +540,14 @@ pub fn decodePlan(arena: Allocator, code: u8, stdout: []const u8, stderr: []cons
     const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true, .max_value_len = max_bytes };
     const text = if (code == 0) stdout else stderr;
     if (text.len > max_bytes) return error.Malformed;
+    var misfit: []const u8 = "";
     const plan: PlanJson = if (code == 0)
         std.json.parseFromSliceLeaky(PlanJson, arena, text, options) catch |err| return mapError(err)
-    else
-        (std.json.parseFromSliceLeaky(PlanFailure, arena, text, options) catch |err| return mapError(err)).plan orelse return .{ .sites = &.{}, .line = null };
+    else blk: {
+        const failure = std.json.parseFromSliceLeaky(PlanFailure, arena, text, options) catch |err| return mapError(err);
+        if (std.mem.eql(u8, failure.@"error", "infeasible")) misfit = try misfitText(arena, failure.message, failure.suggestions);
+        break :blk failure.plan orelse return .{ .sites = &.{}, .line = null, .misfit = misfit };
+    };
     var sites: std.ArrayList(Site) = .empty;
     for (plan.extraction) |row| {
         for (row.nodes) |node| {
@@ -506,8 +559,8 @@ pub fn decodePlan(arena: Allocator, code: u8, stdout: []const u8, stderr: []cons
             });
         }
     }
-    const t = plan.transport orelse return .{ .sites = sites.items, .line = null };
-    return .{ .sites = sites.items, .line = try lineOf(arena, t) };
+    const t = plan.transport orelse return .{ .sites = sites.items, .line = null, .misfit = misfit };
+    return .{ .sites = sites.items, .line = try lineOf(arena, t), .misfit = misfit };
 }
 
 /// The view's line from fac's JSON of it.
@@ -772,6 +825,32 @@ test "the plan's nodes read from its answer, and a failure's plan too" {
     const bare = try decodeSites(a, 1, "", "{\"error\":\"not_found\",\"message\":\"no\"}");
     try testing.expectEqual(@as(usize, 0), bare.len);
     try testing.expectError(error.Malformed, decodeSites(a, 0, "{" ++ "\"extraction\":[{\"resource\":{\"key\":\"I\",\"name\":\"I\"},\"nodes\":[{\"id\":\"N\",\"position\":{\"x\":9000000000000,\"y\":0}}]}]}", ""));
+}
+
+test "a plan that does not fit says why, and fac's ways to make it fit" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Power binds: the goals that fit together, rounded down, or the budget.
+    const power = try decodePlan(a, 1, "",
+        \\{"error":"infeasible","message":"the plan does not fit: power: needs up to 86.375 MW, budget 50 MW",
+        \\"suggestions":{"radius_m":null,"power_mw":86.375,"tier":null,"supply":[],
+        \\"goals":[{"item":{"key":"R","name":"Reinforced Iron Plate"},"max_per_minute":2.894356},{"item":{"key":"T","name":"Rotor"},"max_per_minute":2.315485}]},
+        \\"plan":{"extraction":[]}}
+    );
+    try testing.expectEqualStrings("does not fit: power: needs up to 86.375 MW, budget 50 MW. To fit, lower the goals to 'goal Reinforced Iron Plate 2.89 Rotor 2.31'; or raise your power budget to 86.375 MW ('fac state power 86.375')", power.misfit);
+    // Supply binds with no rate that fits: only the radius, rounded up.
+    const supply = try decodePlan(a, 1, "",
+        \\{"error":"infeasible","message":"the plan does not fit: Iron Ore: needs 105 items per minute, 0 in reach with Miner Mk.1",
+        \\"suggestions":{"radius_m":511.38,"power_mw":null,"tier":null,"goals":[{"item":{"key":"R","name":"Rotor"},"max_per_minute":null}]}}
+    );
+    try testing.expectEqualStrings("does not fit: Iron Ore: needs 105 items per minute, 0 in reach with Miner Mk.1. To fit, reach further: 'radius 512', then 'save'", supply.misfit);
+    try testing.expectEqual(@as(usize, 0), supply.sites.len);
+    // A tier binds; and a plan that fits, or another failure, says nothing.
+    const tier = try decodePlan(a, 1, "", "{\"error\":\"infeasible\",\"message\":\"the plan does not fit: Assembler: needs tier 2\",\"suggestions\":{\"tier\":2}}");
+    try testing.expectEqualStrings("does not fit: Assembler: needs tier 2. To fit, reach tier 2 ('fac state tier 2')", tier.misfit);
+    try testing.expectEqualStrings("", (try decodePlan(a, 0, "{\"extraction\":[]}", "")).misfit);
+    try testing.expectEqualStrings("", (try decodePlan(a, 1, "", "{\"error\":\"not_found\",\"message\":\"no\"}")).misfit);
 }
 
 test "random bytes decode to an error, never a crash" {

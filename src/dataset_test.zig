@@ -2432,6 +2432,83 @@ test "the window's hint says what a click will do, and keys that would lose work
     try testing.expect(try s.askFirst(a, .commit) != null);
 }
 
+test "the window's ? list says what each key does now, or why it does nothing" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    s.view.width = 1280;
+    s.view.height = 720;
+
+    // Nothing planned: the factory's keys say how to start one; the
+    // camera's always act; a key with no reason to give gives none.
+    try testing.expectEqualStrings("no planned factory yet: type 'plan <item> <rate>' to start one, such as 'plan rip 5'", (try s.keyWhy(a, "P")).?);
+    try testing.expect(std.mem.indexOf(u8, (try s.keyWhy(a, "C")).?, "type 'plan <item> <rate>'") != null);
+    try testing.expectEqualStrings("no origin yet: click the map first", (try s.keyWhy(a, "S")).?);
+    try testing.expect(try s.keyWhy(a, "F") == null);
+    try testing.expect(try s.keyWhy(a, "Q") == null);
+    // Every key is listed once, and each that does nothing says why.
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for (try s.keyGroups(a)) |group| for (group.keys) |k| {
+        if (!std.mem.eql(u8, k.key, "Click")) try testing.expect(!(try seen.fetchPut(a, k.key, {}) != null));
+        try testing.expect(k.does.len > 0);
+    };
+
+    // A planned factory: its keys act, 1-9 waits on a scout, and the
+    // sides name the next.
+    _ = try s.applyLine(a, "origin -60,000 / -212,000", &out.writer);
+    _ = try s.applyLine(a, "plan rip 5", &out.writer);
+    try testing.expect(try s.keyWhy(a, "C") == null);
+    try testing.expect(try s.keyWhy(a, "S") == null);
+    try testing.expectEqualStrings("on the floor: M shows it", (try s.keyWhy(a, "P")).?);
+    try testing.expectEqualStrings("no scout yet: Shift-S scouts first", (try s.keyWhy(a, "1-9")).?);
+    var sides = false;
+    for (try s.keyGroups(a)) |group| for (group.keys) |k| {
+        if (std.mem.eql(u8, k.key, "I")) sides = std.mem.eql(u8, k.does, "turn the input side: west now, north next");
+    };
+    try testing.expect(sides);
+
+    // On the floor, P waits on a selected input, and R and L are the map's.
+    _ = try s.applyLine(a, "scene floor", &out.writer);
+    try testing.expectEqualStrings("nothing to pass: click an input or an output on the floor first", (try s.keyWhy(a, "P")).?);
+    try testing.expectEqualStrings("on the map: M shows it", (try s.keyWhy(a, "R")).?);
+    try testing.expectEqualStrings("on the map: M shows it", (try s.keyWhy(a, "[ ]")).?);
+
+    // The HUD's key lines fit a 1280-pixel window at 8 pixels a letter,
+    // with its margins.
+    for (try s.hud(a)) |line| {
+        if (std.mem.indexOf(u8, line, "?") == null and !std.mem.startsWith(u8, line, "Keys:")) continue;
+        try testing.expect(line.len * 8 + 24 <= 1280);
+    }
+}
+
+test "a decision that makes the plan too big for the state says why, and how it would fit" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    _ = try runFacIn(a, tmp.dir, &.{ "state", "power", "50" });
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    _ = try s.applyLine(a, "origin -60,000 / -212,000", &out.writer);
+    _ = try s.applyLine(a, "plan rip 5 rotor 4", &out.writer);
+    _ = try s.applyLine(a, "turn 15", &out.writer);
+    try testing.expect(std.mem.indexOf(u8, s.view.message, "does not fit: power: needs up to 86.375 MW, budget 50 MW. To fit, lower the goals to 'goal Reinforced Iron Plate 2.89 Rotor 2.31'") != null);
+    var said = false;
+    for (try s.hud(a)) |line| said = said or std.mem.startsWith(u8, line, "  It does not fit: power");
+    try testing.expect(said);
+}
+
 test "a map session opens on the state's origin" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

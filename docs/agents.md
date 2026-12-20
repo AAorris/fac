@@ -1393,13 +1393,21 @@ line), `Shift`-`S` scouts places, `1` to `9` pick a candidate, `U` undoes,
 line, as if typed. `C`, `Del` with a planned factory only the session keeps,
 and `Esc` with one ask to be pressed again first; a typed or scripted
 `commit`, `drop`, or `quit` goes at once. A hint by the mouse says what a
-left click there will do.
+left click there will do. `?` lists every key, what it does now, and why
+one does nothing yet; a key that does nothing says why in the window, not
+the terminal. When a design's plan does not fit the state, a decision's
+answer ends with `; it does not fit: <what binds>. To fit, <ways>`, from
+`fac plan`'s infeasible failure: `lower the goals to 'goal <item> <rate>
+...'` (each the most that fits together, rounded down to two places),
+`reach further: 'radius <m>', then 'save'`, `raise your power budget to
+<MW> MW ('fac state power <MW>')`, `reach tier <n> ('fac state tier
+<n>')`, joined by `; or `.
 
 `/` opens a command bar along the bottom of the window, and so does Enter
 when no key above takes it. A line typed there runs as a line typed in the
 terminal does, in its turn after them, and is answered in the terminal and
-in the window, where the line and the first line of its answer show for a
-few seconds. Enter runs the line, `Esc` closes the bar, Up and Down go
+in the window, where its answer shows as the note at the bottom left,
+after the line. Enter runs the line, `Esc` closes the bar, Up and Down go
 through the lines run from it, and Tab fills in the command the window's
 message gives as an example (`such as 'goal rip 5'`) or says to type, up
 to its first blank. While the bar is open, the keys are its own. In the

@@ -115,6 +115,6 @@ exit: 0
       ]
     }
   ],
-  "notes": "The window: 'fac map --ui' opens fac-view on the session, the map's nodes in 3D, and what you do there is typed here as commands. A click on the map sets your origin, [ and ] change the radius, and S logs them to your state. Left drag orbits, right drag pans, the wheel zooms, F frames the scene, T looks straight down, V turns to an isometric view, F12 writes a shot, and Esc closes the window; the window lists its other keys at its top left. Lines typed here run in the window too, and 'help' lists them. fac-view builds in fac's view/ folder: 'cd view' then 'zig build'."
+  "notes": "The window: 'fac map --ui' opens fac-view on the session, the map's nodes in 3D, and what you do there is typed here as commands. A click on the map sets your origin, [ and ] change the radius, and S logs them to your state. Left drag orbits, right drag pans, the wheel zooms, F frames the scene, T looks straight down, V turns to an isometric view, F12 writes a shot, and Esc closes the window; ? in the window lists every key, and / types a command there. Lines typed here run in the window too, and 'help' lists them. fac-view builds in fac's view/ folder: 'cd view' then 'zig build'."
 }
 --- stderr
