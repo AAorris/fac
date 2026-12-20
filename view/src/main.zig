@@ -76,6 +76,10 @@ const App = struct {
     /// A shot asked for by key or stdin, taken after the next frame draws.
     pending_shot: ?[]const u8 = null,
     pending_shot_buffer: [256]u8 = undefined,
+    /// The camera's goal as the session opened, framed before the HUD's
+    /// panel was drawn: the first frame frames it again clear of the panel,
+    /// unless something moved it first.
+    opening_goal: ?view.camera.Pose = null,
     /// Seconds since the files were last checked for changes.
     since_poll: f64 = 0,
     /// Lines typed on stdin, queued by the reader thread for the next frame.
@@ -576,6 +580,7 @@ fn onInit() callconv(.c) void {
         .dst_factor_rgb = c.SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
     };
     app.overlay_pipeline = c.sgl_make_pipeline(&overlay);
+    app.opening_goal = app.s.view.camera.goal;
 }
 
 fn onCleanup() callconv(.c) void {
@@ -638,6 +643,13 @@ fn frame() !void {
     }
 
     draw(arena);
+    if (app.opening_goal) |goal| {
+        app.opening_goal = null;
+        if (std.meta.eql(goal, v.camera.goal)) {
+            v.fit();
+            v.camera.snap();
+        }
+    }
     {
         // The pass ends even when a shot fails, so the next frame can
         // begin one.
@@ -893,48 +905,78 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
 
     // The lines the chips say again are left out of the HUD.
     const stats = if (laid) |l| std.fmt.allocPrint(arena, "{d} x {d} m, ", .{ l.width * l.cell_m, l.height * l.cell_m }) catch "" else "";
-    var hud_lines: std.ArrayList([]const u8) = .empty;
+    // The panel stays narrow, so the scene shows beside it: a long line
+    // wraps at a space, its rest indented.
+    const pad = 12.0;
+    const wrap_w = @max(480, @min(@as(f64, w) * 0.5, @as(f64, w) - pad * 2));
+    const HudLine = struct { text: []const u8, keys: bool };
+    var hud_lines: std.ArrayList(HudLine) = .empty;
     for (lines) |l| {
         if (stats.len > 0 and std.mem.startsWith(u8, l, stats)) continue;
+        const keys = std.mem.indexOf(u8, l, "drag ") != null or std.mem.startsWith(u8, l, "Keys:") or std.mem.startsWith(u8, l, "Click a ");
         // What to type is typed in the window's bar; an answer of many
         // lines, like help's, is as many lines.
-        // A line wider than the window goes on under itself, indented.
-        const room: usize = @intFromFloat(@max(24, (w - 24) / 8));
+        // A line wider than the panel goes on under itself, indented.
+        const room: usize = @intFromFloat(@max(24, wrap_w / 8));
         const indent = std.mem.indexOfNone(u8, l, " ") orelse 0;
-        for (wrap(arena, barWords(arena, l), room - indent - 2), 0..) |part, i| {
+        for (wrap(arena, barWords(arena, l), room -| (indent + 2)), 0..) |part, i| {
             const shown = if (i == 0) part else std.fmt.allocPrint(arena, "{s}  {s}", .{ l[0..indent], part }) catch part;
-            hud_lines.append(arena, shown) catch {}; // a line short of memory is a line not shown
+            hud_lines.append(arena, .{ .text = shown, .keys = keys }) catch {}; // a line short of memory is a line not shown
         }
     }
 
     // A faint panel behind the HUD, so it reads over the map.
     var widest: f64 = 0;
-    for (hud_lines.items) |l| widest = @max(widest, textWidth(l, 1));
-    const pad = 12.0;
+    for (hud_lines.items) |l| widest = @max(widest, textWidth(l.text, 1));
     const title_h = 15.0;
     const line_h = 13.0;
+    const panel_w = widest + pad * 2;
     const panel_h = pad * 2 + title_h + @as(f64, @floatFromInt(hud_lines.items.len -| 1)) * line_h;
-    if (hud_lines.items.len > 0) pixelRect(0, 0, widest + pad * 2, panel_h, palette.background, 0.82, true);
+    if (hud_lines.items.len > 0) pixelRect(0, 0, panel_w, panel_h, palette.background, 0.82, true);
+    // Framing keeps what it frames clear of the panel, in the window's pixels.
+    v.covered = if (hud_lines.items.len > 0) .{ panel_w * ui, panel_h * ui } else .{ 0, 0 };
 
     for (hud_lines.items, 0..) |l, k| {
         if (k == 0) {
-            textAt(arena, l, pad, pad, 1, palette.accent);
+            textAt(arena, l.text, pad, pad, 1, palette.accent);
             continue;
         }
-        const keys = std.mem.indexOf(u8, l, "drag ") != null or std.mem.startsWith(u8, l, "Keys:");
-        textAt(arena, l, pad, pad + title_h + @as(f64, @floatFromInt(k - 1)) * line_h, 1, if (keys) palette.muted else palette.body);
+        textAt(arena, l.text, pad, pad + title_h + @as(f64, @floatFromInt(k - 1)) * line_h, 1, if (l.keys) palette.muted else palette.body);
     }
 
     if (laid) |l| drawChips(v, arena, l, w, h);
 
-    // Labels: a block's on its top, a port's beside it.
+    // Labels: a block's on its top, a port's beside it. Each keeps clear of
+    // the panel and of those drawn before it, moved down or up a line or
+    // two; one with no room is left off on the map, where the HUD lists
+    // it. The picked factory's goes first.
     const labels = v.labels(arena) catch &.{};
-    for (labels) |label| {
+    var taken: std.ArrayList([4]f64) = .empty;
+    if (hud_lines.items.len > 0) taken.append(arena, .{ 0, 0, panel_w, panel_h }) catch {}; // no room to note it: labels may cross the panel
+    for ([_]bool{ true, false }) |leads| for (labels) |label| {
+        if ((v.scene == .map and label.lead.len > 0) != leads) continue;
         const at = v.camera.project(label.at, pixels_w, pixels_h) orelse continue;
         const p: [2]f64 = .{ at[0] / ui, at[1] / ui };
         if (p[0] < 0 or p[1] < 0 or p[0] > w or p[1] > h) continue;
-        drawLabel(arena, v.scene, label, p, w);
-    }
+        const r = labelRect(v.scene, label, p, w);
+        // A port's swatch stays on its port: its label is not moved.
+        if (v.scene == .floor and label.lead.len == 0) {
+            taken.append(arena, r) catch {}; // no room to note it: a later label may cross it
+            drawLabel(arena, v.scene, label, p, w);
+            continue;
+        }
+        const step = r[3] + 3;
+        const moved = for ([_]f64{ 0, step, -step, 2 * step, -2 * step }) |dy| {
+            const tried: [4]f64 = .{ r[0], r[1] + dy, r[2], r[3] };
+            const clear = for (taken.items) |t| {
+                if (overlaps(t, tried)) break false;
+            } else true;
+            if (clear) break dy;
+        } else null;
+        const dy = moved orelse if (v.scene == .map) continue else 0;
+        taken.append(arena, .{ r[0], r[1] + dy, r[2], r[3] }) catch {}; // no room to note it: a later label may cross it
+        drawLabel(arena, v.scene, label, .{ p[0], p[1] + dy }, w);
+    };
 
     drawButtons(v, arena);
 
@@ -1251,14 +1293,52 @@ fn drawButtons(v: *view.View, arena: std.mem.Allocator) void {
     }
 }
 
+/// Whether two rects, as x, y, width, height, overlap.
+fn overlaps(a: [4]f64, b: [4]f64) bool {
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3];
+}
+
+/// The rect a label covers when drawn at `p`, as `drawLabel` lays it out:
+/// x, y, width, height in points.
+fn labelRect(scene: view.Scene, label: view.View.Label, p: [2]f64, w: f32) [4]f64 {
+    if (scene == .map) {
+        const wide = textWidth(label.lead, 1) + textWidth(label.text, 1);
+        const x = @max(0, @min(p[0], @as(f64, w) - wide));
+        return .{ x - 2, p[1] - 2, wide + 4, 12 };
+    }
+    if (label.lead.len > 0) {
+        const title_w = textWidth(label.lead, title_scale) + textWidth(label.text, title_scale);
+        const wide = @max(title_w, textWidth(label.detail, 1));
+        const top = p[1] - 8 * title_scale - 2;
+        return .{ p[0] - wide / 2 - 2, top - 2, wide + 4, (p[1] + 3 + 8) - top + 4 };
+    }
+    const swatch = 10.0;
+    const gap = 10.0;
+    const wide = @max(textWidth(label.heading, 1), textWidth(label.text, 1));
+    const beside = switch (label.anchor) {
+        .start => p[0] + swatch / 2 + gap,
+        .end => p[0] - swatch / 2 - gap - wide,
+        .center => p[0] - wide / 2,
+    };
+    const x = std.math.clamp(beside, 4, @max(4, @as(f64, w) - wide - 4));
+    const y = if (label.anchor == .center) p[1] + swatch else p[1] - 11;
+    const lo_x = @min(x, p[0] - swatch / 2);
+    const hi_x = @max(x + wide, p[0] + swatch / 2);
+    const lo_y = @min(y, p[1] - swatch / 2);
+    return .{ lo_x - 2, lo_y - 2, hi_x - lo_x + 4, y + 12 + 8 - lo_y + 4 };
+}
+
 /// One label at pixel `p`: on the floor a block's letter in the accent and
 /// its name at twice the size over what makes it, or a port's swatch with
 /// its way and its flow beside it; on the map one line.
 fn drawLabel(arena: std.mem.Allocator, scene: view.Scene, label: view.View.Label, p: [2]f64, w: f32) void {
     if (scene == .map) {
-        // Pulled back left when it would run off the right edge.
-        const x = @max(0, @min(p[0], @as(f64, w) - textWidth(label.text, 1)));
-        textAt(arena, label.text, x, p[1], 1, palette.body);
+        // Pulled back left when it would run off the right edge; a lead,
+        // the picked factory's mark, in the accent before it.
+        const lead_w = textWidth(label.lead, 1);
+        const x = @max(0, @min(p[0], @as(f64, w) - textWidth(label.text, 1) - lead_w));
+        textAt(arena, label.lead, x, p[1], 1, palette.accent);
+        textAt(arena, label.text, x + lead_w, p[1], 1, if (label.lead.len > 0) palette.text else palette.body);
         return;
     }
     if (label.lead.len > 0) {
@@ -1463,13 +1543,17 @@ fn handle(e: c.sapp_event) !void {
             // Inside a factory, Esc and Backspace go back to the map;
             // on the map Esc quits, and with a planned factory only this
             // session keeps, it asks first.
-            c.SAPP_KEYCODE_ESCAPE => if (v.inside != null) .leave else .quit,
-            c.SAPP_KEYCODE_BACKSPACE => if (v.inside != null) .leave else null,
+            c.SAPP_KEYCODE_ESCAPE => if (v.scene == .floor) .leave else .quit,
+            c.SAPP_KEYCODE_BACKSPACE => if (v.scene == .floor) .leave else null,
             // Enter goes inside the picked factory.
-            c.SAPP_KEYCODE_ENTER, c.SAPP_KEYCODE_KP_ENTER => if (v.scene == .map and v.picked != null) .{ .enter = null } else null,
+            c.SAPP_KEYCODE_ENTER, c.SAPP_KEYCODE_KP_ENTER => if (v.scene == .map and v.picked != null and !e.key_repeat) .{ .enter = null } else null,
             // The planned factories: Tab selects the next, Shift-Tab none,
-            // Delete drops the selected one.
-            c.SAPP_KEYCODE_TAB => .{ .select = if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .none else .next },
+            // Delete drops the selected one. With none planned, Tab picks
+            // the world's next factory, Shift-Tab the one before.
+            c.SAPP_KEYCODE_TAB => if (app.s.planned.items.len == 0 and v.nextFactory(false) != null)
+                .{ .factory = v.nextFactory(e.modifiers & c.SAPP_MODIFIER_SHIFT != 0).? }
+            else
+                .{ .select = if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .none else .next },
             c.SAPP_KEYCODE_DELETE => .drop,
             // A design's decisions, as their lines.
             c.SAPP_KEYCODE_P => passSelected(),
@@ -1484,7 +1568,9 @@ fn handle(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_L => if (e.modifiers & c.SAPP_MODIFIER_SHIFT != 0) .{ .toward = .best } else towardMouse(),
             c.SAPP_KEYCODE_U => .undo,
             c.SAPP_KEYCODE_C => .commit,
-            c.SAPP_KEYCODE_M => .{ .scene = .{ .kind = if (v.scene == .map) .floor else .map, .args = &.{} } },
+            // M goes inside the selected design's floor or the picked
+            // factory, and back out.
+            c.SAPP_KEYCODE_M => if (v.scene == .map) .{ .scene = .{ .kind = .floor, .args = &.{} } } else .leave,
             else => null,
         },
         else => null,
@@ -1733,4 +1819,9 @@ test "wrap: lines cut at spaces to the room, a long word where it must be, a bla
     const want = [_][]const u8{ "one two", "three", "four", "", "abcdefghi", "jklmnop" };
     try std.testing.expectEqual(want.len, lines.len);
     for (want, lines) |w, got| try std.testing.expectEqualStrings(w, got);
+}
+
+test "labels that touch overlap; labels side by side do not" {
+    try std.testing.expect(overlaps(.{ 0, 0, 10, 10 }, .{ 5, 5, 10, 10 }));
+    try std.testing.expect(!overlaps(.{ 0, 0, 10, 10 }, .{ 10, 0, 10, 10 }));
 }

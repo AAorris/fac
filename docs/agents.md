@@ -1308,12 +1308,19 @@ then), dropped, or when the session ends unless saved to a file.
 |---|---|
 | `plan <item> <rate> ...` | Starts a planned factory with these goals, placed at the map's origin, and selects it; goals fac does not lay out start nothing (`not logged: ...`) |
 | `select <n>`, `select next`, `select none` | Selects planned factory n (from 1), the next, or none; the one before stays where it stands. A click on a planned factory's box selects it; Tab is `select next`, Shift-Tab `select none` |
+| `factory <n>` | Picks factory n of the world and flies to it, close enough that its floor shows, ringed in the accent (`picked factory 2, committed: 30 Iron Ingot at ...`). A click on its box or its chip along the bottom does too, with no planned factory selected; with no planned factory at all, Tab picks the next factory and Shift-Tab the one before. A factory with no floor or no place is picked too, and its answer says why the map draws a post or nothing for it. A number not in the world fails, naming those that are (`no factory 9 in the world: it has 1, 2`) |
+| `enter [<n>]` | Goes inside the picked factory, or factory n: the floor scene shows the floor `fac world` laid out for it, framed (`inside factory 1, built: 92 x 28 m, ...`). Enter, `M`, or a second click on the picked factory sends it. With none picked it fails and says how to pick one; so does `scene floor` alone, outside a design, which goes inside the picked factory and otherwise leaves the map as it is |
+| `leave` | Back to the map from a floor; from inside a factory, framed on it, still picked. `Esc`, `Backspace`, or `M` on a floor |
+| `floors columns\|spine\|anneal\|spring` | Lays the world's floors out with `fac world --pack <placer>` and reads the world again (`the world's floors laid out on a bus spine, crossing belts lifted`); the window's Floors button switches spine and columns |
+| `terrain on\|off` | The map's ground under the factories, or the flat map (`G`); with no window there is no terrain (`this window has no terrain to draw`) |
 | `drop` | Takes the selected planned factory out of the session (Delete); a design file it was kept in stays as it is. The numbers after it move down one |
 | `save <file>` | Keeps the selected planned factory in a new design file, its decisions so far written there: later decisions are appended to it, and `fac design <file>` opens it. An existing file is not overwritten (`not saved: ... is there already`) |
 
-With none selected, a map click on a factory of the world answers what it
-is (`factory 2, committed: 30 Iron Ingot at ...`); elsewhere it sets the
-origin, as in `fac map`. `dump` adds `selected` (the number of the planned
+With none selected, a map click on a factory of the world picks it
+(`factory <n>`), and a click on the picked one goes inside (`enter <n>`);
+the recording keeps which. Elsewhere a click sets the origin, as in `fac
+map`, and the pick goes. `dump` adds `picked` and `inside` (factory
+numbers, or null), `selected` (the number of the planned
 factory `factory` shows, or null), `planned` (the others: `[{number,
 goals, box}]`), and `world` (`{note, factories: [{number, status, goals,
 box, short, over}], balance}`: `balance` as `fac world --json` gives it,
@@ -1396,7 +1403,9 @@ the selected item, `I` and `O` turn the sides clockwise (the HUD names
 the next), `R` turns the factory on
 the map, `L` runs its transport line toward the mouse (`Shift`-`L`: fac's
 line), `Shift`-`S` scouts places, `1` to `9` pick a candidate, `U` undoes,
-`M` switches map and floor, `C` commits. Each is answered in the terminal, after its
+`M` goes into the floor (the selected design's, else the picked
+factory's) and back out, Enter goes inside the picked factory, `Esc` on
+a floor goes back to the map, `C` commits. Each is answered in the terminal, after its
 line, as if typed. `C`, `Del` with a planned factory only the session keeps,
 and `Esc` with one ask to be pressed again first; a typed or scripted
 `commit`, `drop`, or `quit` goes at once. A hint by the mouse says what a
@@ -1448,7 +1457,7 @@ answer.
 | `size <w> <h>` | The window's size in pixels: the window opens at it, so it is the script's first command or not there; a later one stops the script (`SizeNotFirst`) |
 | `scene map` | The map's nodes and wells |
 | `scene floor <args>` | The floor of `fac layout floor <args>`, any of its goals and flags; a failure shows fac's own message. In a design, `scene floor` alone is the design's floor |
-| `camera top` / `camera fit` | Look straight down, north up / frame the whole scene |
+| `camera top` / `camera fit` | Look straight down, north up / frame the whole scene: on the map every factory, built, committed, or planned, and the origin's reach (with none, the whole map); in the window, clear of the HUD's panel |
 | `camera iso` / `camera persp` | An orthographic view from the isometric angles (yaw -45, pitch 35.26: east runs down and right), framed by `camera fit` from then on / back to perspective, the camera where it is; `V` in the window switches between them |
 | `camera orbit <yaw> <pitch>` | Degrees; yaw 0 looks north, 90 east; pitch 5 to 89.5 |
 | `camera dist <m>` | Distance from the target |

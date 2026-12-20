@@ -1,15 +1,21 @@
 --- file e.txt
+scene floor
 enter
-factory 2
+factory 1
 enter
 show
 leave
 leave
-enter 1
+factory 9
 enter 7
+factory 2
+enter
+scene floor
+leave
 floors spine
 enter 2
 terrain off
+scene map
 # setup: fac state power 100
 # setup: fac state origin '-104,000 / -203,000'
 # setup: fac state radius 100
@@ -21,45 +27,64 @@ $ fac map --script e.txt
 exit: 0
 --- stdout
 map: 577 nodes and well satellites; origin -58,996 / -224,575, radius 100 m; 2 factories, 1 built in full, up to 41.50 MW built; 'help' lists the commands
+> scene floor
+no factory picked to go inside: click one on the map, its chip, or Tab to the next, then M or Enter; or start one with 'plan <item> <rate>'
 > enter
-no factory picked: click one on the map or its chip, or type 'enter <number>'
-> factory 2
-factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Enter (or double-click it) goes inside
+no factory picked to go inside: click one on the map, its chip, or Tab to the next, then M or Enter; or start one with 'plan <item> <rate>'
+> factory 1
+picked factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000. Enter, M, or a click on it again (or a double-click) goes inside
 > enter
-inside factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Back (or Esc) leaves for the map
+inside factory 1, built: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state. Esc, M, or the Back button goes back to the map
 > show
+inside factory 1, built: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state. Esc, M, or the Back button goes back to the map
 state: origin -58,996 / -224,575, radius 100 m
 world: 2 factories, 1 built in full, up to 41.50 MW built
   factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000
   factory 2, committed: 30 Iron Ingot at -58,996 / -224,575
 map: 1 node in reach within 100 m
 > leave
-factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Enter (or double-click it) goes inside
+picked factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000. Enter, M, or a click on it again (or a double-click) goes inside
 > leave
 already on the map
-> enter 1
-inside factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000; Back (or Esc) leaves for the map
+> factory 9
+no factory 9 in the world: it has 1, 2
 > enter 7
-no factory 7 in the world
+no factory 7 in the world: it has 1, 2
+> factory 2
+picked factory 2, committed: 30 Iron Ingot at -58,996 / -224,575. Enter, M, or a click on it again (or a double-click) goes inside
+> enter
+inside factory 2, committed: 22 x 16 m, 1 block, 2 belts, 0 crossings; fits your state. Esc, M, or the Back button goes back to the map
+> scene floor
+inside factory 2, committed: 22 x 16 m, 1 block, 2 belts, 0 crossings; fits your state. Esc, M, or the Back button goes back to the map
+> leave
+picked factory 2, committed: 30 Iron Ingot at -58,996 / -224,575. Enter, M, or a click on it again (or a double-click) goes inside
 > floors spine
 the world's floors laid out on a bus spine, crossing belts lifted
 > enter 2
-inside factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Back (or Esc) leaves for the map
+inside factory 2, committed: 30 x 18 m, 1 block, 2 belts, 0 crossings; fits your state. Esc, M, or the Back button goes back to the map
 > terrain off
 this window has no terrain to draw
+> scene map
+map: 1 node in reach within 100 m
 --- stderr
 --- file e.txt
+scene floor
 enter
-factory 2
+factory 1
 enter
 show
 leave
 leave
-enter 1
+factory 9
 enter 7
+factory 2
+enter
+scene floor
+leave
 floors spine
 enter 2
 terrain off
+scene map
 --- file fac.state
 power 100
 origin -104,000 / -203,000

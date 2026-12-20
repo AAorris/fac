@@ -90,6 +90,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "terrain", .args = &.{"map"} },
         .{ .name = "balance", .args = &.{"map"} },
         .{ .name = "rails", .args = &.{"map"} },
+        .{ .name = "enter", .args = &.{"map"} },
     }) |script| {
         const shot = b.addRunArtifact(exe);
         shot.setCwd(.{ .relative = .{ .base = .install_prefix } });

@@ -2509,6 +2509,73 @@ test "a decision that makes the plan too big for the state says why, and how it 
     try testing.expect(said);
 }
 
+test "a click picks a factory of the world, a second goes inside, and the map frames them all" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    for ([_][]const [:0]const u8{
+        &.{ "state", "origin", "-104,000 / -203,000" },
+        &.{ "state", "radius", "100" },
+        &.{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" },
+        &.{ "state", "origin", "-58,996 / -224,575" },
+        &.{ "state", "commit", "iron ingot", "30" },
+    }) |args| try testing.expectEqual(@as(u8, 0), try in.fac().run(a, args, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    s.view.width = 1280;
+    s.view.height = 720;
+
+    // Framed, every factory's middle is on the screen, and none is under
+    // a panel that covers the window's top left.
+    s.view.covered = .{ 640, 250 };
+    _ = try s.applyLine(a, "camera fit", &out.writer);
+    s.view.camera.snap();
+    for (s.view.world.?.factories) |wf| {
+        const g = wf.ghost.?;
+        const p = s.view.camera.project(.{ g.center[0], -g.center[1], 0 }, 1280, 720).?;
+        try testing.expect(p[0] > 0 and p[0] < 1280 and p[1] > 0 and p[1] < 720);
+        try testing.expect(!(p[0] < 640 and p[1] < 250));
+    }
+
+    // M with nothing picked: the map stays, and says how to pick one.
+    _ = try s.applyLine(a, "scene floor", &out.writer);
+    try testing.expectEqual(fac.view.Scene.map, s.view.scene);
+    try testing.expectEqualStrings(fac.view.no_floor, s.view.message);
+
+    // A click on factory 2 picks it; the next goes inside its floor.
+    _ = try s.applyLine(a, "factory 2", &out.writer);
+    s.view.camera.snap();
+    const g = s.view.world.?.factories[1].ghost.?;
+    const p = s.view.camera.project(.{ g.center[0], -g.center[1], 0 }, 1280, 720).?;
+    _ = try s.applyLine(a, "factory 1", &out.writer);
+    try testing.expectEqual(@as(?u32, 1), s.view.picked);
+    s.view.camera.goal = s.view.camera.now;
+    try testing.expectEqualStrings("click: pick factory 2, 30 Iron Ingot; Enter goes inside", (try s.clickHint(a, p[0], p[1], false)).?);
+    _ = try s.applyLine(a, try std.fmt.allocPrint(a, "click {d} {d}", .{ p[0], p[1] }), &out.writer);
+    try testing.expectEqual(@as(?u32, 2), s.view.picked);
+    s.view.camera.snap();
+    const q = s.view.camera.project(.{ g.center[0], -g.center[1], 0 }, 1280, 720).?;
+    try testing.expectEqualStrings("click: go inside factory 2", (try s.clickHint(a, q[0], q[1], false)).?);
+    _ = try s.applyLine(a, try std.fmt.allocPrint(a, "click {d} {d}", .{ q[0], q[1] }), &out.writer);
+    try testing.expectEqual(fac.view.Scene.floor, s.view.scene);
+    try testing.expectEqual(@as(?u32, 2), s.view.inside);
+    try testing.expect(s.view.laidFloor() != null);
+
+    // Leaving comes back to the map, the factory still picked; Tab's
+    // order goes round the world.
+    _ = try s.applyLine(a, "leave", &out.writer);
+    try testing.expectEqual(fac.view.Scene.map, s.view.scene);
+    try testing.expectEqual(@as(?u32, 2), s.view.picked);
+    try testing.expectEqual(@as(?u32, 1), s.view.nextFactory(false));
+    try testing.expectEqual(@as(?u32, 1), s.view.nextFactory(true));
+}
+
 test "a map session opens on the state's origin" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

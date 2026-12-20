@@ -525,12 +525,22 @@ Cases: `map-world`
 
 ## Going into a factory: factory, enter, leave
 
-A factory of the world is picked by a click on its box, by its chip along
-the bottom of the map, or `factory <n>`: the camera flies to it, close
-enough that its floor shows, and rings it in the accent. `enter` (Enter, a
-double-click on it, or the Enter button) goes inside: the floor scene shows
-the floor fac laid out for it, as `fac world` laid it. `leave` (Esc,
-Backspace, or the Back button) returns to the map, framed on it.
+Every factory in your state can be opened from the map. A click on its
+box picks it (with no planned factory selected), and so do its chip along
+the bottom of the map, `factory <n>`, and, with no planned factory, Tab
+and Shift-Tab: the camera flies to it, close enough that its floor shows,
+an accent ring marks it, and its label and HUD line are marked `>`. A
+second click on it, a double-click, Enter, `M`, or the Enter button goes
+inside (`enter`, `enter <n>`): the floor scene shows the floor fac laid
+out for it, as `fac world` laid it, framed. `leave` (Esc, Backspace, `M`,
+or the Back button) returns to the map, framed on it. `M` or `scene
+floor` with nothing to open leaves the map as it is and says how to pick a
+factory. A factory with no floor stands as a post at its place, and one
+with no place is named in the HUD with why the map can't draw it. `F`
+frames every factory and the origin's reach, clear of the HUD's panel; the
+panel wraps long lines, and labels that would overlap move a line or two
+apart.
+
 `floors <placer>` lays the world's floors out with `fac world --pack`;
 the Floors button switches between spine and columns. In the window the
 map stands on the ground: a terrain cut from a heightmap of the whole map
@@ -544,15 +554,20 @@ that the nodes on land stand near the ground's height there.
 <!-- golden: map-enter -->
 ```text
 $ fac map --script e.txt
-> factory 2
-factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Enter (or double-click it) goes inside
+> scene floor
+no factory picked to go inside: click one on the map, its chip, or Tab to the next, then M or Enter; or start one with 'plan <item> <rate>'
+> factory 1
+picked factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000. Enter, M, or a click on it again (or a double-click) goes inside
 > enter
-inside factory 2, committed: 30 Iron Ingot at -58,996 / -224,575; Back (or Esc) leaves for the map
+inside factory 1, built: 92 x 28 m, 5 blocks, 7 belts, 0 crossings; fits your state. Esc, M, or the Back button goes back to the map
+> factory 9
+no factory 9 in the world: it has 1, 2
 ```
 
 Play it: with a state that has a factory or two, `cd view && zig build run
--- map`, press a factory's chip along the bottom, then Enter factory; Esc
-comes back. `zig build shots` takes `scripts/scene.txt`'s pictures.
+-- map`, click a factory or its chip along the bottom (or press Tab), then
+Enter; Esc comes back. `zig build shots` takes `scripts/scene.txt`'s and
+`scripts/enter.txt`'s pictures.
 
 Cases: `map-enter`
 

@@ -622,7 +622,20 @@ pub fn Pen(comptime Gl: type) type {
         /// planned factories not selected, a violet outline.
         pub fn drawWorld(pen: Self, v: *view.View, arena: std.mem.Allocator) void {
             if (v.world) |w| for (w.factories) |wf| {
-                const g = wf.ghost orelse continue;
+                const g = wf.ghost orelse {
+                    // No floor to draw: a post marks its place, so it is still seen.
+                    const p = wf.place orelse continue;
+                    const unit = @max(1, v.camera.now.distance / 600);
+                    const r = 3 * unit;
+                    const z = if (v.onGround()) |ground| ground.at(p[0], p[1]) else 0;
+                    const look: Look = switch (wf.status) {
+                        .built => .built,
+                        .part_built => .part_built,
+                        .committed => .committed,
+                    };
+                    pen.box(.{ p[0] - r, -p[1] - r, z }, .{ p[0] + r, -p[1] + r, z + 40 * unit }, if (v.picked == wf.number) palette.accent else look.edge());
+                    continue;
+                };
                 pen.foundation(v, g);
                 pen.liftOver(v, g);
                 defer pen.drop();
