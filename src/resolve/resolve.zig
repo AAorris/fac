@@ -18,6 +18,9 @@
 //!       byproduct sources);
 //!    c. alternates whose first output is the item;
 //!    d. alternates that make the item as a later output.
+//!    A recipe is standard when the data does not mark it alternate, or
+//!    when MAM research unlocks it: research needs no hard drive, so the
+//!    player can have it as surely as a milestone's recipes (`standard`).
 //!    Two or more candidates in that tier, with no preference, is an error:
 //!    a game update that adds a choice fails a test instead of being decided
 //!    silently.
@@ -128,15 +131,25 @@ pub const preferred = [_]Preference{
     .{ .item = "Desc_CartridgeChaos_C", .recipe = "Recipe_CartridgeChaos_C" },
     // A byproduct of Plastic and of Rubber; Rubber leaves twice as much.
     .{ .item = "Desc_HeavyOilResidue_C", .recipe = "Recipe_Rubber_C" },
-    // Only recipes the data marks alternate make it. Turbofuel (Fuel and
-    // Compacted Coal in a Refinery) is the one MAM research unlocks, with no
-    // hard drive; Turbo Heavy Fuel and Turbo Blend Fuel take hard drives.
-    .{ .item = "Desc_LiquidTurboFuel_C", .recipe = "Recipe_Alternate_Turbofuel_C" },
-    // A byproduct of Rocket Fuel and Ionized Fuel, which need Turbofuel,
-    // which needs it: making it on purpose takes the Compacted Coal
-    // recipe, which MAM research unlocks, with no hard drive.
-    .{ .item = "Desc_CompactedCoal_C", .recipe = "Recipe_Alternate_EnrichedCoal_C" },
+    // Both come from Mycelia research. Fabric takes Mycelia and Biomass in
+    // an Assembler, no fluid; Polyester Fabric takes Polymer Resin, from
+    // oil, and Water in a Refinery.
+    .{ .item = "Desc_Fabric_C", .recipe = "Recipe_Fabric_C" },
 };
+
+/// Whether the default rule counts `recipe` as standard: the data does not
+/// mark it alternate, or MAM research unlocks it, itself or through the
+/// purchase that grants it, which needs no hard drive (Turbofuel and
+/// Compacted Coal, say, which only such recipes make).
+pub fn standard(c: Catalog, recipe: catalog.Recipe) bool {
+    if (!recipe.alternate) return true;
+    for (recipe.unlocked_by) |index| {
+        const schematic = c.schematics[index];
+        if (schematic.kind == .mam) return true;
+        for (schematic.granted_by) |by| if (c.schematics[by].kind == .mam) return true;
+    }
+    return false;
+}
 
 pub const Preference = struct { item: []const u8, recipe: []const u8 };
 
@@ -171,6 +184,10 @@ pub const Defaults = struct {
     /// By item index, or empty: raw items whose extractors run at 100%
     /// clock, the extra passing through the factory (`--pass`).
     passed: []const bool = &.{},
+    /// By item index, or empty: items the factory takes in rather than
+    /// makes (`--import`): its default recipe does not run for them, so
+    /// what the plan uses of them is imported, made elsewhere.
+    imported: []const bool = &.{},
 
     /// What the factory does with `item`'s byproducts and surplus.
     pub fn handlingOf(d: Defaults, item: ItemIndex) Handling {
@@ -187,6 +204,12 @@ pub const Defaults = struct {
     /// through.
     pub fn passes(d: Defaults, item: ItemIndex) bool {
         return item < d.passed.len and d.passed[item];
+    }
+
+    /// Whether the factory takes `item` in, made elsewhere, rather than
+    /// making it.
+    pub fn imports(d: Defaults, item: ItemIndex) bool {
+        return item < d.imported.len and d.imported[item];
     }
 
     pub const Error = Allocator.Error || Rational.Error || error{
@@ -246,7 +269,7 @@ pub const Defaults = struct {
             var found: ?RecipeIndex = null;
             for (c.producers[item]) |recipe_index| {
                 const recipe = c.recipes[recipe_index];
-                if (recipe.alternate != tier.alternate) continue;
+                if (standard(c, recipe) == tier.alternate) continue;
                 if ((recipe.outputs[0].item == item) != tier.first_output) continue;
                 switch (recipe_roles[recipe_index]) {
                     .unpackaging, .byproduct_recovery => continue,
@@ -475,6 +498,8 @@ pub fn goalsWith(
         for (recipe.outputs, 0..) |output, position| {
             const source = d.sources[output.item];
             if (source != .recipe or source.recipe != recipe_index) continue;
+            // An imported item is taken in, never made here.
+            if (d.imports(output.item)) continue;
             // An item listed twice counts once, with both amounts.
             if (listedBefore(recipe.outputs, position, output.item)) continue;
             // What runs make is never negative, so with nothing used
@@ -520,8 +545,9 @@ pub fn goalsWith(
         switch (net.order(.zero)) {
             .eq => {},
             .gt => try surplus.append(arena, .{ .item = @intCast(item), .per_minute = net }),
-            // A shortfall left after every recipe ran is only ever a raw or
-            // unmade item: every other item's default recipe covered it.
+            // A shortfall left after every recipe ran is only ever a raw,
+            // unmade, or imported item: every other item's default recipe
+            // covered it.
             .lt => try imports.append(arena, .{ .item = @intCast(item), .per_minute = try net.neg() }),
         }
     }
@@ -753,6 +779,35 @@ test "an exported byproduct leaves, and its default recipe makes what is used" {
     try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(3) }}, out.surplus);
     try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(3) }}, out.exported);
     try testing.expectEqualSlices(ItemRate, &.{}, recycled.exported);
+}
+
+test "an imported item is taken in, not made, and its byproducts elsewhere still count" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    const c = try F.catalogWith(a, &.{
+        F.recipe("Recipe_Ingot_C", 0, &.{F.amount(F.ore, 1)}, &.{F.amount(F.ingot, 1)}),
+        F.recipe("Recipe_Ornament_C", 0, &.{F.amount(F.gift, 1)}, &.{ F.amount(F.ornament, 1), F.amount(F.ingot, 1) }),
+        F.recipe("Recipe_Plate_C", 0, &.{F.amount(F.ingot, 3)}, &.{F.amount(F.plate, 2)}),
+    });
+    var diagnostic: Defaults.Diagnostic = .{};
+    var d = try Defaults.init(a, c, &diagnostic);
+    const imported = try a.alloc(bool, c.items.len);
+    @memset(imported, false);
+    imported[F.ingot] = true;
+    d.imported = imported;
+
+    // 2 plates take 3 ingots, all imported: no smelter runs, no ore.
+    const plates = try resolve(a, c, d, F.plate, .int(2));
+    try testing.expectEqual(@as(usize, 1), plates.runs.len);
+    try testing.expectEqualSlices(ItemRate, &.{.{ .item = F.ingot, .per_minute = .int(3) }}, plates.imports);
+
+    // With ornaments, their ingots on the side still feed the plates, and
+    // only the rest is imported.
+    const both = try goals(a, c, d, &.{ .{ .item = F.ornament, .per_minute = .int(1) }, .{ .item = F.plate, .per_minute = .int(2) } });
+    try testing.expectEqualSlices(ItemRate, &.{ .{ .item = F.gift, .per_minute = .int(1) }, .{ .item = F.ingot, .per_minute = .int(2) } }, both.imports);
+    for (both.runs) |run| try testing.expect(!std.mem.eql(u8, recipeKey(c, run.recipe), "Recipe_Ingot_C"));
 }
 
 test "an unsettled choice and a loop are errors that name the item" {

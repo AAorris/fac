@@ -31,7 +31,7 @@ world: 1 factory, 1 built in full, up to 41.50 MW built
   factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000
 map: 0 nodes in reach within 100 m
 > plan rotor 4
-planned factory 1: rotor 4; place -104,000 / -203,000; 0 nodes in reach within 100 m. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
+planned factory 1: rotor 4; place -104,000 / -203,000; 0 nodes in reach within 100 m; it does not fit: Iron Ore: needs 45 items per minute, 0 in reach with Miner Mk.1. To fit, reach further: 'radius 500', then 'save'. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
 > select none
 none selected: a map click sets the origin; 'plan <item> <rate>' starts a planned factory
 > origin -58,996 / -224,575
@@ -39,7 +39,7 @@ origin -58,996 / -224,575: 1 node in reach within 100 m; 'save' logs it to your 
 > plan 'iron ingot' 30
 planned factory 2: iron ingot 30; place -58,996 / -224,575; 1 node in reach within 100 m. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
 > select 1
-selected planned factory 1: rotor 4; place -104,000 / -203,000; 0 nodes in reach within 100 m
+selected planned factory 1: rotor 4; place -104,000 / -203,000; 0 nodes in reach within 100 m; it does not fit: Iron Ore: needs 45 items per minute, 0 in reach with Miner Mk.1. To fit, reach further: 'radius 500', then 'save'
 > select next
 selected planned factory 2: iron ingot 30; place -58,996 / -224,575; 1 node in reach within 100 m
 > select 3
@@ -51,7 +51,7 @@ none selected: a map click sets the origin; 'plan <item> <rate>' starts a planne
 > commit
 no planned factory selected: 'plan <item> <rate>' starts one, 'select <n>' picks one
 > select 1
-selected planned factory 1: rotor 4; place -104,000 / -203,000; 0 nodes in reach within 100 m
+selected planned factory 1: rotor 4; place -104,000 / -203,000; 0 nodes in reach within 100 m; it does not fit: Iron Ore: needs 45 items per minute, 0 in reach with Miner Mk.1. To fit, reach further: 'radius 500', then 'save'
 > drop
 dropped planned factory 1: rotor 4; place -104,000 / -203,000
 > show

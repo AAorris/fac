@@ -9,6 +9,12 @@
     .{ .name = "version", .args = .{"version"} },
     .{ .name = "help-json", .args = .{ "help", "--json" } },
     .{ .name = "version-json", .args = .{ "version", "--json" } },
+    // One command's help, a group's, its JSON, and a topic that names none.
+    .{ .name = "help-map", .args = .{ "help", "map" } },
+    .{ .name = "help-design", .args = .{ "help", "design" } },
+    .{ .name = "help-group", .args = .{ "help", "state" } },
+    .{ .name = "help-topic-json", .args = .{ "help", "map", "--json" } },
+    .{ .name = "help-unknown-topic", .args = .{ "help", "desing" } },
 
     // Items.
     .{ .name = "items", .args = .{"items"} },
@@ -19,6 +25,7 @@
     .{ .name = "item-not-found", .args = .{ "item", "plate" } },
     .{ .name = "item-typo", .args = .{ "item", "heavy", "modlar", "frame" } },
     .{ .name = "item-default-byproduct", .args = .{ "item", "heavy oil residue" } },
+    .{ .name = "item-default-mam-research", .args = .{ "item", "compacted", "coal" } },
     .{ .name = "item-default-unmade", .args = .{ "item", "FICSMAS Gift" } },
 
     // Recipes.
@@ -125,6 +132,11 @@
     .{ .name = "world", .setup = .{ .{ "state", "power", "100" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" }, .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" }, .{ "state", "built" }, .{ "state", "belt", "3" }, .{ "state", "origin", "-58,996 / -224,575" }, .{ "state", "commit", "iron ingot", "30" } }, .args = .{"world"} },
     .{ .name = "world-json", .setup = .{ .{ "state", "power", "100" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" }, .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" }, .{ "state", "built" }, .{ "state", "belt", "3" }, .{ "state", "origin", "-58,996 / -224,575" }, .{ "state", "commit", "iron ingot", "30" } }, .args = .{ "world", "--json" } },
     .{ .name = "world-empty", .args = .{"world"} },
+    .{ .name = "world-balance", .setup = .{ .{ "state", "power", "200" }, .{ "state", "radius", "1500" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "commit", "iron plate", "60", "--pass", "iron ore" }, .{ "state", "built" }, .{ "state", "origin", "-58,996 / -224,575" }, .{ "state", "commit", "rip", "10", "--import", "iron plate", "--import", "screws" } }, .args = .{"world"} },
+    .{ .name = "world-balance-made", .setup = .{ .{ "state", "power", "200" }, .{ "state", "radius", "1500" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "commit", "iron plate", "60", "--pass", "iron ore" }, .{ "state", "built" }, .{ "state", "origin", "-58,996 / -224,575" }, .{ "state", "commit", "rip", "10", "--import", "iron plate", "--import", "screws" }, .{ "state", "origin", "-80,000 / -210,000" }, .{ "state", "commit", "screws", "120" } }, .args = .{"world"} },
+    .{ .name = "plan-import", .args = .{ "plan", "rip", "10", "--import", "iron plate", "--import", "screws" } },
+    .{ .name = "plan-import-raw", .args = .{ "plan", "iron ingot", "30", "--import", "iron ore" } },
+    .{ .name = "error-plan-import-unknown", .args = .{ "plan", "rip", "10", "--import", "scrws" } },
     .{ .name = "error-world-args", .args = .{ "world", "rip" } },
     .{ .name = "state-places-toward", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" }, .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" } }, .args = .{ "plan", "rip", "5" } },
     .{ .name = "state-places-toward-show-json", .setup = .{ .{ "state", "power", "60" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "100" }, .{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" }, .{ "state", "built" } }, .args = .{ "state", "show", "--json" } },

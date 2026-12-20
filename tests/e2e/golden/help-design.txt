@@ -1,0 +1,34 @@
+$ fac help design
+exit: 0
+--- stdout
+Usage: fac design <file> [<item> <rate> ...] [flags]
+
+Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state; --ui opens fac-view's window on it, the map and its floor in 3D.
+
+Flags:
+  --json                          Print JSON instead of text
+  --state <path>                  the log to use (default fac.state)
+  --in <north|east|south|west>    the side where what the floor needs comes in (default west)
+  --out <north|east|south|west>   the side where what the floor makes leaves (default east)
+  --export <item>                 let this item's byproducts leave the factory, and make what the plan uses of it fresh; the same as --byproduct <item>=export; repeat for more
+  --byproduct <item>=<recycle|export|store|sink, joined by +>
+                                  where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more
+  --pass <raw item>               run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more
+  --import <item>                 take this item in, made elsewhere, rather than make it here: what the plan uses of it comes in on the input side, and 'fac world' shows it short until another factory makes it; repeat for more
+  --ui                            open the session in fac-view's window too: what you do there is typed here as commands
+  --script <file>                 run these commands, one a line, then end (with --ui, the window stays open)
+  --record <file>                 write each command done to this file, the camera as where it ended: a script that replays the session
+
+The window: 'fac design <file> --ui' opens fac-view on the session, the
+factory on the map and its floor in 3D, and what you do there is typed here as
+commands. A click on the map moves the factory and a shift-click sets its
+place, Shift-S scouts places and 1 to 9 pick one, M shows its floor or the
+map, U undoes, and C commits it to your state. Left drag orbits, right drag
+pans, the wheel zooms, F frames the scene, T looks straight down, V turns to
+an isometric view, F12 writes a shot, and Esc closes the window; ? in the
+window lists every key, and / types a command there. Lines typed here run in
+the window too, and 'help' lists them. fac-view builds in fac's view/ folder:
+'cd view' then 'zig build'.
+
+'fac help' lists every command.
+--- stderr

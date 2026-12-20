@@ -110,6 +110,11 @@ pub const Session = struct {
     selected: ?usize = null,
     /// Holds the list of planned factories the view draws.
     planned_arena: std.heap.ArenaAllocator,
+    /// How many answers with words the session has given (`view.message`
+    /// holds the latest), and whether the latest was ok: the window shows
+    /// a new one as a note, colored by it.
+    said: u64 = 0,
+    said_ok: bool = true,
 
     pub const Error = error{Refused};
 
@@ -209,7 +214,7 @@ pub const Session = struct {
         switch (c) {
             // With none selected, goals start a planned factory.
             .goal => |words| if (s.selected == null) try s.startPlan(arena, c, words, out) else try s.decide(c, out),
-            .pass, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
+            .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
             .plan => |words| try s.startPlan(arena, c, words, out),
             .select => |which| try s.select(arena, c, which, out),
             .drop => try s.drop(arena, c, out),
@@ -220,31 +225,23 @@ pub const Session = struct {
                         try s.say(out, c, false, s.view.message);
                         return .none;
                     };
-                    const meters: view_mod.ghost.Point = .{ @as(f64, @floatFromInt(point.x)) / 100, @as(f64, @floatFromInt(point.y)) / 100 };
-                    // A planned factory's box, not the selected one's,
-                    // selects it.
-                    for (s.planned.items, 0..) |slot, k| {
-                        if (s.selected == k) continue;
-                        const g = slot.ghost orelse continue;
-                        if (!view_mod.world_scene.holds(g, meters)) continue;
-                        const meant: Command = .{ .select = .{ .number = @intCast(k + 1) } };
-                        try s.recordCamera();
-                        try s.select(arena, meant, meant.select, out);
-                        try s.recordLine(meant);
-                        return .none;
-                    }
-                    // With none selected, a factory of the world says what
-                    // it is.
-                    if (s.selected == null) if (s.view.world) |w| if (w.at(meters)) |k| {
-                        try s.say(out, c, true, try s.factoryText(arena, w.factories[k]));
-                        return .none;
+                    // What a click means, as a line: the recording keeps it.
+                    const meant: Command = switch (s.mapClick(point, p.place)) {
+                        .select => |k| {
+                            const meant: Command = .{ .select = .{ .number = @intCast(k + 1) } };
+                            try s.recordCamera();
+                            try s.select(arena, meant, meant.select, out);
+                            try s.recordLine(meant);
+                            return .none;
+                        },
+                        .describe => |k| {
+                            try s.say(out, c, true, try s.factoryText(arena, s.view.world.?.factories[k]));
+                            return .none;
+                        },
+                        .origin => .{ .origin = point },
+                        .place => .{ .place = point },
+                        .stand => .{ .stand = point },
                     };
-                    // What a click means, as a line: the recording keeps it. In
-                    // a design it moves the factory's box and leaves the origin
-                    // its nodes are picked around, unless there is no origin yet
-                    // or the click asks to place it.
-                    // With a line the box stands on it, so a click moves the place.
-                    const meant: Command = if (s.selected == null) .{ .origin = point } else if (p.place or s.view.origin == null or s.design.toward != null) .{ .place = point } else .{ .stand = point };
                     try s.recordCamera();
                     try s.setOrigin(arena, meant, point, out);
                     try s.recordLine(meant);
@@ -306,6 +303,254 @@ pub const Session = struct {
             },
         }
         return .none;
+    }
+
+    /// What a left click on the map at `point` does: the window's hint says
+    /// it before the click, and `click` does it, so the two never differ.
+    pub const MapClick = union(enum) {
+        /// Select this planned factory, by its index: a click on its box,
+        /// when it is not the selected one.
+        select: usize,
+        /// Say what this factory of the world is, by its index, with no
+        /// planned factory selected.
+        describe: usize,
+        /// Set the map's origin (`fac map`, none selected).
+        origin,
+        /// Move the selected factory's place: the origin its nodes are
+        /// picked around.
+        place,
+        /// Move the selected factory's box, leaving its place.
+        stand,
+    };
+
+    /// What a click on the map at `point` does; `place` for a shift-click.
+    pub fn mapClick(s: *const Session, point: map_point.MapPoint, place: bool) MapClick {
+        const meters: view_mod.ghost.Point = .{ @as(f64, @floatFromInt(point.x)) / 100, @as(f64, @floatFromInt(point.y)) / 100 };
+        // A planned factory's box, not the selected one's, selects it.
+        for (s.planned.items, 0..) |slot, k| {
+            if (s.selected == k) continue;
+            const g = slot.ghost orelse continue;
+            if (view_mod.world_scene.holds(g, meters)) return .{ .select = k };
+        }
+        // With none selected, a factory of the world says what it is.
+        if (s.selected == null) {
+            if (s.view.world) |w| if (w.at(meters)) |k| return .{ .describe = k };
+            return .origin;
+        }
+        // In a design a click moves the factory's box and leaves the origin
+        // its nodes are picked around, unless there is no origin yet or the
+        // click asks to place it. With a line the box stands on it, so a
+        // click moves the place.
+        return if (place or s.view.origin == null or s.design.toward != null) .place else .stand;
+    }
+
+    /// What a left click at pixel `px`, `py` will do, in a line for the
+    /// window to show by the mouse; null where a click does nothing. Changes
+    /// nothing, so the window asks it every frame.
+    pub fn clickHint(s: *const Session, arena: Allocator, px: f64, py: f64, place: bool) Allocator.Error!?[]const u8 {
+        switch (s.view.scene) {
+            .map => {
+                const point = switch (s.view.mapAt(px, py)) {
+                    .point => |p| p,
+                    .no_ground, .off_map => return null,
+                };
+                const n = if (s.selected) |k| k + 1 else 0;
+                return switch (s.mapClick(point, place)) {
+                    .select => |k| try arena.print("click: select planned factory {d}, {s}", .{ k + 1, try std.mem.join(arena, " ", s.planned.items[k].design.goal) }),
+                    .describe => |k| try arena.print("click: show what factory {d} is", .{s.view.world.?.factories[k].number}),
+                    .origin => if (s.view.origin == null) "click: set the origin here" else "click: move the origin here",
+                    .place => try arena.print("click: move planned factory {d}'s place here; fac picks its nodes around it", .{n}),
+                    .stand => try arena.print("click: move planned factory {d}'s box here; shift-click: its place", .{n}),
+                };
+            },
+            .floor => {
+                const f = s.view.laidFloor() orelse return null;
+                const at = s.view.floorAt(px, py) orelse
+                    return if (s.view.selected != null) "click: clear the selection" else null;
+                if (s.view.selected) |now| if (std.meta.eql(at, now)) return null;
+                return switch (at) {
+                    .block => |i| try arena.print("click: select block {s}, {s}", .{ f.blocks[i].label, f.blocks[i].machine.name }),
+                    .input => |i| try arena.print("click: select input {s}", .{f.inputs[i].item.name}),
+                    .output => |i| try arena.print("click: select output {s}", .{f.outputs[i].item.name}),
+                };
+            },
+        }
+    }
+
+    /// A key's question before it does what cannot be taken back: the
+    /// window asks for the same key again. Null when the command can go at
+    /// once: it changes nothing that would be lost, or it fails and says why.
+    pub const Ask = struct {
+        /// What the key will do, and how to go on or stop.
+        prompt: []const u8,
+        /// What another key leaves as it was, in a line.
+        kept: []const u8,
+    };
+
+    /// A key of the window, as its `?` list shows it.
+    pub const Key = struct {
+        /// The key as a person presses it: "S", "Shift-S", "[ ]", "Left drag".
+        key: []const u8,
+        /// What it does, in a few words.
+        does: []const u8,
+        /// Why it does nothing now, when it does nothing; null when it acts.
+        why: ?[]const u8 = null,
+    };
+
+    /// Keys that go together, under a title; `why` when none of them act
+    /// now, said once for the group.
+    pub const KeyGroup = struct {
+        title: []const u8,
+        why: ?[]const u8 = null,
+        keys: []const Key,
+    };
+
+    /// Every key of the window, grouped, each saying what it does now or
+    /// why it does nothing: the window's `?` list, and the answer to a key
+    /// pressed when it has nothing to do (`keyWhy`), so the two agree.
+    pub fn keyGroups(s: *const Session, arena: Allocator) Allocator.Error![]const KeyGroup {
+        const v = &s.view;
+        const on_map = v.scene == .map;
+        const picked = s.selected != null;
+        const goals = picked and s.design.goal.len > 0;
+        const not_picked = s.notPickedText();
+        const on_floor_only: []const u8 = "on the floor: M shows it";
+        const on_map_only: []const u8 = "on the map: M shows it";
+
+        var groups: std.ArrayList(KeyGroup) = .empty;
+        try groups.append(arena, .{ .title = "Look around", .keys = try arena.dupe(Key, &.{
+            .{ .key = "Left drag", .does = "orbit the camera" },
+            .{ .key = "Right drag", .does = "pan" },
+            .{ .key = "Wheel", .does = "zoom" },
+            .{ .key = "F", .does = "frame the whole scene" },
+            .{ .key = "T", .does = "look straight down" },
+            .{ .key = "V", .does = if (v.camera.goal.ortho) "back to perspective" else "isometric view" },
+            .{
+                .key = "M",
+                .does = if (on_map) "show the floor" else "show the map",
+                .why = if (on_map and !picked) "needs a planned factory, or type 'scene floor <item> <rate>'" else null,
+            },
+        }) });
+
+        const n_scout = if (v.scout) |sc| sc.candidates.len else 0;
+        try groups.append(arena, .{ .title = "The map", .why = if (on_map) null else on_map_only, .keys = try arena.dupe(Key, &.{
+            .{ .key = "Click", .does = if (picked) "move the planned factory's box; a click on another's box selects it" else if (s.kind == .map) "set the origin" else "move the factory" },
+            .{ .key = "Shift-click", .does = "move the planned factory's place: fac picks its nodes around it", .why = if (picked) null else needs_plan },
+            .{ .key = "[ ]", .does = try arena.print("radius smaller, larger (now {d} m)", .{@divTrunc(v.radius_cm, 100)}) },
+            .{ .key = "S", .does = "log the origin and radius to your state", .why = if (v.origin == null) "no origin yet: click the map first" else null },
+            .{ .key = "Shift-S", .does = "scout places for the goals", .why = if (goals) null else if (picked) no_goal else needs_plan },
+            .{
+                .key = "1-9",
+                .does = "take that place of the scout",
+                .why = if (n_scout > 0) null else if (goals) "no scout yet: Shift-S scouts first" else if (picked) no_goal else needs_plan,
+            },
+        }) });
+
+        try groups.append(arena, .{ .title = "The floor", .why = if (on_map) on_floor_only else null, .keys = try arena.dupe(Key, &.{
+            .{ .key = "Click", .does = "select a block, an input, or an output" },
+        }) });
+
+        try groups.append(arena, .{ .title = "Planned factories", .keys = try arena.dupe(Key, &.{
+            .{ .key = "Tab", .does = "select the next", .why = if (s.planned.items.len > 0) null else needs_plan },
+            .{ .key = "Shift-Tab", .does = "select none", .why = if (picked) null else "none selected" },
+            .{ .key = "Del", .does = "drop the selected one (asks first when only this session keeps it)", .why = if (picked) null else "none selected" },
+        }) });
+
+        const in = s.design.in orelse command.Side.default_in;
+        const out_side = s.design.out orelse command.Side.default_out;
+        const selected_input = if (v.selected) |sel| sel != .block else false;
+        try groups.append(arena, .{
+            .title = if (s.selected) |k| try arena.print("Planned factory {d}", .{k + 1}) else "The selected factory",
+            .why = if (picked) null else not_picked,
+            .keys = try arena.dupe(Key, &.{
+                .{
+                    .key = "P",
+                    .does = "pass the selected input or output: its extractors run at full clock",
+                    .why = if (on_map) on_floor_only else if (!selected_input) "nothing to pass: click an input or an output on the floor first" else null,
+                },
+                .{ .key = "I", .does = try arena.print("turn the input side: {t} now, {t} next", .{ in, in.clockwise() }) },
+                .{ .key = "O", .does = try arena.print("turn the output side: {t} now, {t} next", .{ out_side, out_side.clockwise() }) },
+                .{ .key = "R", .does = "face its input toward the mouse", .why = if (on_map) null else on_map_only },
+                .{ .key = "Shift-R", .does = try arena.print("turn 15 degrees clockwise (now {d})", .{s.design.turn}) },
+                .{ .key = "L", .does = "run its transport line toward the mouse", .why = if (on_map) null else on_map_only },
+                .{ .key = "Shift-L", .does = "let fac pick its line" },
+                .{ .key = "U", .does = "undo this session's last decision", .why = if (s.undoable.items.len > 0) null else "nothing of this session's to undo yet" },
+                .{ .key = "C", .does = "commit it to your state log (asks first)", .why = if (goals) null else no_goal },
+            }),
+        });
+
+        try groups.append(arena, .{ .title = "The window", .keys = try arena.dupe(Key, &.{
+            .{ .key = "/", .does = "type a command, as in the terminal" },
+            .{ .key = "?", .does = "this list; ? or Esc closes it" },
+            .{ .key = "F12", .does = "save a shot of the window" },
+            .{ .key = "Esc", .does = "quit (asks first when a plan would be lost)" },
+        }) });
+        return groups.items;
+    }
+
+    /// What to do when a key needs a planned factory and none is selected.
+    fn notPickedText(s: *const Session) []const u8 {
+        return if (s.planned.items.len > 0)
+            "no planned factory selected: Tab selects one, or type 'plan <item> <rate>' to start another"
+        else
+            "no planned factory yet: type 'plan <item> <rate>' to start one, such as 'plan rip 5'";
+    }
+
+    /// Why `key` (as `Key.key` names it) does nothing now, which the window
+    /// shows when it is pressed: its own reason, else its group's.
+    /// Null when the key acts now, or the list has no such key.
+    pub fn keyWhy(s: *const Session, arena: Allocator, key: []const u8) Allocator.Error!?[]const u8 {
+        for (try s.keyGroups(arena)) |group| for (group.keys) |k| {
+            if (!std.mem.eql(u8, k.key, key)) continue;
+            // The group's reason comes first: it is why the key's own
+            // would not even come up.
+            const why = group.why orelse k.why orelse continue;
+            // The list says it short under each key; pressed, it says how.
+            return if (why.ptr == needs_plan.ptr) s.notPickedText() else why;
+        };
+        return null;
+    }
+
+    /// The question to ask before `c`, when a key sent it: commit logs to
+    /// the state, drop loses a planned factory kept only in the session, and
+    /// quit loses every one kept only in the session.
+    pub fn askFirst(s: *const Session, arena: Allocator, c: Command) Allocator.Error!?Ask {
+        switch (c) {
+            .commit => {
+                const k = s.selected orelse return null;
+                if (s.design.goal.len == 0) return null;
+                return .{
+                    .prompt = try arena.print("Commit planned factory {d}, {s}, to your state log? Press C again to commit; any other key keeps it planned.", .{ k + 1, try std.mem.join(arena, " ", s.design.goal) }),
+                    .kept = try arena.print("not committed: planned factory {d} stays planned", .{k + 1}),
+                };
+            },
+            .drop => {
+                const k = s.selected orelse return null;
+                if (s.design_path != null) return null;
+                return .{
+                    .prompt = try arena.print("Drop planned factory {d}, {s}? Only this session keeps it, so its decisions go. Press Del again to drop it; any other key keeps it.", .{ k + 1, try std.mem.join(arena, " ", s.design.goal) }),
+                    .kept = try arena.print("not dropped: planned factory {d} stays", .{k + 1}),
+                };
+            },
+            .quit => {
+                var unsaved: std.ArrayList([]const u8) = .empty;
+                for (s.planned.items, 0..) |slot, k| {
+                    const path = if (s.selected == k) s.design_path else slot.path;
+                    if (path == null) try unsaved.append(arena, try arena.print("{d}", .{k + 1}));
+                }
+                if (unsaved.items.len == 0) return null;
+                const many = unsaved.items.len > 1;
+                return .{
+                    .prompt = try arena.print("Quit and lose planned factor{s} {s}? Only this session keeps {s}: C commits, 'save <file>' keeps one in a file. Press Esc again to quit; any other key stays.", .{
+                        if (many) "ies" else "y",
+                        try std.mem.join(arena, ", ", unsaved.items),
+                        if (many) "them" else "it",
+                    }),
+                    .kept = "still open: nothing lost",
+                };
+            },
+            else => return null,
+        }
     }
 
     /// `origin`, a map click in `fac map`: the origin to save; in a design,
@@ -401,7 +646,15 @@ pub const Session = struct {
 
     /// What a decision leaves: the floor, or on the map what is in reach.
     fn nowText(s: *Session, t: Allocator) ![]const u8 {
-        return if (s.view.scene == .floor) s.floorText(t) else s.reachText(t);
+        const now = if (s.view.scene == .floor) try s.floorText(t) else try s.reachText(t);
+        // A decision that leaves the plan too big for the state says so,
+        // with fac's ways to make it fit.
+        if (s.view.factory) |g| if (g.misfit.len > 0) {
+            const bare = "; does not fit your state";
+            const head = if (std.mem.endsWith(u8, now, bare)) now[0 .. now.len - bare.len] else now;
+            return t.print("{s}; it {s}", .{ head, g.misfit });
+        };
+        return now;
     }
 
     /// Reads the state's origin, radius, and world again; a design's place
@@ -891,7 +1144,11 @@ pub const Session = struct {
     }
 
     fn sayLine(s: *Session, out: *Writer, line: []const u8, ok: bool, message: []const u8) !void {
-        if (message.len > 0) s.view.message = try s.view.keep(message);
+        if (message.len > 0) {
+            s.view.message = try s.view.keep(message);
+            s.said += 1;
+            s.said_ok = ok;
+        }
         if (s.json) {
             try std.json.Stringify.value(.{ .command = line, .ok = ok, .message = message }, .{}, out);
             try out.writeByte('\n');
@@ -905,6 +1162,8 @@ pub const Session = struct {
     /// What changed outside the session.
     fn note(s: *Session, out: *Writer, event: []const u8, message: []const u8) !void {
         s.view.message = try s.view.keep(message);
+        s.said += 1;
+        s.said_ok = true;
         if (s.json) {
             try std.json.Stringify.value(.{ .event = event, .message = message }, .{}, out);
             try out.writeByte('\n');
@@ -1002,7 +1261,9 @@ pub const Session = struct {
         }
         if (s.selected) |k| {
             try lines.append(arena, try arena.print("Planned {d}{s}: {s}", .{ k + 1, try s.keptText(arena), try s.design.summary(arena) }));
-            try lines.append(arena, "Click a block or an input; P pass it, I/O turn the sides, R input toward the mouse, Shift-R 15 degrees, L line toward the mouse, Shift-L fac's line, U undo, M map/floor (a map click moves the factory, shift-click the origin), C commit.");
+            const in = s.design.in orelse command.Side.default_in;
+            const out_side = s.design.out orelse command.Side.default_out;
+            try lines.append(arena, try arena.print("Keys: P pass, I in {t}>{t}, O out {t}>{t}, R L face and line, U undo, M map/floor, C commit.", .{ in, in.clockwise(), out_side, out_side.clockwise() }));
         }
         try lines.appendSlice(arena, try s.view.hud(arena));
         return lines.items;
@@ -1086,6 +1347,8 @@ pub const Session = struct {
     }
 };
 
+/// A key's reason in the `?` list when it needs a planned factory.
+const needs_plan = "needs a planned factory";
 const no_goal = "no goal yet: type 'goal <item> <rate>', such as 'goal rip 5'";
 const no_planned = "no planned factory selected: 'plan <item> <rate>' starts one, 'select <n>' picks one";
 const no_window = "no window here, so no shot: open the session with --ui to write one";
@@ -1101,6 +1364,7 @@ pub const help_text =
     \\Decisions, kept in its design file when it has one:
     \\  goal <item> <rate> ...    what the factory makes, as 'fac plan' takes it
     \\  pass <raw item>           run its extractors at full clock; pass the rest out
+    \\  import <item>             take it in, made elsewhere: the world shows it short until a factory makes it
     \\  export <item>             let its byproducts leave the factory
     \\  byproduct <item>=<picks>  recycle, export, store, sink, joined by +
     \\  in <side> / out <side>    north, east, south, or west
@@ -1149,6 +1413,7 @@ fn dupeCommand(arena: Allocator, c: Command) Allocator.Error!Command {
     return switch (c) {
         .goal => |words| .{ .goal = try dupeWords(arena, words) },
         .pass => |item| .{ .pass = try arena.dupe(u8, item) },
+        .import => |item| .{ .import = try arena.dupe(u8, item) },
         .@"export" => |item| .{ .@"export" = try arena.dupe(u8, item) },
         .byproduct => |text| .{ .byproduct = try arena.dupe(u8, text) },
         .plan => |words| .{ .plan = try dupeWords(arena, words) },

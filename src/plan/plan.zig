@@ -299,7 +299,8 @@ pub const Plan = struct {
     steps: []const Step,
     /// By resource index.
     extraction: []const Extraction,
-    /// Items no recipe fac knows makes, by item index.
+    /// Items no recipe fac knows makes, and items the factory imports
+    /// (`--import`), by item index.
     taken_in: []const ItemRate,
     /// MW, at most: every step and extractor.
     power: Rational,
@@ -712,7 +713,9 @@ fn extractAll(
     var taken_in: std.ArrayList(ItemRate) = .empty;
     var limits: std.ArrayList(Limit) = .empty;
     for (imports) |import| {
-        const choice = if (c.items[import.item].raw) try extractorFor(c, map, import.item) else null;
+        // An imported raw item is brought in, made elsewhere, like any
+        // other import: nothing extracts it here.
+        const choice = if (c.items[import.item].raw and !d.imports(import.item)) try extractorFor(c, map, import.item) else null;
         const how = choice orelse {
             try taken_in.append(arena, import);
             continue;
