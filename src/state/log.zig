@@ -2,7 +2,9 @@
 //! its value, such as `tier 3`, `power 300`, `origin -249,899 / -190,381`,
 //! `claim BP_ResourceNode555`, `unlock Recipe_Alternate_PureIronIngot_C`,
 //! `built Desc_IronPlateReinforced_C 5; power 44; nodes BP_ResourceNode462`,
-//! `commit`, which reads as `built` does, or `undo`. Blank lines and lines
+//! `commit`, which reads as `built` does,
+//! `pack anneal; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000`,
+//! or `undo`. Blank lines and lines
 //! starting with `#` are skipped, so the file is easy to read and edit by
 //! hand. Claims and unlocks name exact ids
 //! and keys, which fac writes after resolving the player's loose names, so
@@ -202,6 +204,7 @@ fn decodeLine(arena: Allocator, line: []const u8, text_name: []const u8, world: 
             return .{ .commit = commit };
         },
         .free => return .{ .free = try decodeFree(arena, value, world, detail) },
+        .pack => return .{ .pack = try decodeRepack(arena, value, world, detail) },
         .unlock => {
             const recipe = world.recipeByKey(value) orelse
                 return refuse(arena, detail, "unlock '{f}' is not the key of a recipe", .{shown(value)});
@@ -332,7 +335,11 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
             if (side.* != null) return refuse(arena, detail, "{s}: {s} is given twice", .{ label, name });
             side.* = std.meta.stringToEnum(state.Side, rest) orelse
                 return refuse(arena, detail, "{s}: {s} '{f}' is not north, east, south, or west", .{ label, name, shown(rest) });
-        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'import <items>', 'in <side>', or 'out <side>': {s}", .{ label, shown(part), built_example });
+        } else if (std.mem.eql(u8, name, "pack")) {
+            if (choices.pack != null) return refuse(arena, detail, "{s}: pack is given twice", .{label});
+            choices.pack = std.meta.stringToEnum(state.Packing, rest) orelse
+                return refuse(arena, detail, "{s}: pack '{f}' is not columns, spine, anneal, or spring", .{ label, shown(rest) });
+        } else return refuse(arena, detail, "{s}: '{f}' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'import <items>', 'in <side>', 'out <side>', or 'pack <packing>': {s}", .{ label, shown(part), built_example });
     }
     if ((ids == null) != (makes == null)) return refuse(arena, detail, "{s}: part and makes go together: the parts, and what they make", .{label});
     if (ids != null and steps == null) return refuse(arena, detail, "{s}: part needs the steps built", .{label});
@@ -349,6 +356,34 @@ fn decodeBuilt(arena: Allocator, value: []const u8, world: World, detail: *[]con
         .takes = takes.items,
         .choices = choices,
     };
+}
+
+/// A pack's value: the packing; then `of` and the goals of the factory it
+/// lays out; then, when that factory was planned at a place, `origin` and
+/// the place.
+fn decodeRepack(arena: Allocator, value: []const u8, world: World, detail: *[]const u8) DecodeError!state.Repack {
+    var sections = std.mem.splitScalar(u8, value, ';');
+    const first = std.mem.trim(u8, sections.first(), " \t");
+    const packing = std.meta.stringToEnum(state.Packing, first) orelse
+        return refuse(arena, detail, "pack '{f}' is not columns, spine, anneal, or spring: {s}", .{ shown(first), pack_example });
+    var of: ?[]const state.Goal = null;
+    var at: ?map_point.MapPoint = null;
+    while (sections.next()) |raw| {
+        const section = std.mem.trim(u8, raw, " \t");
+        const space = std.mem.findAny(u8, section, " \t") orelse section.len;
+        const name = section[0..space];
+        const rest = std.mem.trim(u8, section[space..], " \t");
+        if (std.mem.eql(u8, name, "of")) {
+            if (of != null) return refuse(arena, detail, "pack: of is given twice", .{});
+            of = try decodeGoals(arena, rest, world, detail, "pack: of", .rate);
+            if (of.?.len == 0) return refuse(arena, detail, "pack: of needs the goals of a factory: {s}", .{pack_example});
+        } else if (std.mem.eql(u8, name, "origin")) {
+            if (at != null) return refuse(arena, detail, "pack: origin is given twice", .{});
+            at = map_point.MapPoint.parse(rest) orelse
+                return refuse(arena, detail, "pack: origin '{f}' is not a map position as the map shows it, such as -249,899 / -190,381", .{shown(rest)});
+        } else return refuse(arena, detail, "pack: '{f}' is not 'of <goals>' or 'origin <x> / <y>': {s}", .{ shown(section), pack_example });
+    }
+    return .{ .packing = packing, .of = of orelse return refuse(arena, detail, "pack needs the factory it lays out: {s}", .{pack_example}), .at = at };
 }
 
 /// A free's value: what is freed, each an item key and its amount per
@@ -456,6 +491,7 @@ fn parseMachines(text: []const u8) ?u32 {
 }
 
 const built_example = "'built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2'";
+const pack_example = "'pack anneal; of Desc_IronPlate_C 5; origin -104,000 / -203,000'";
 const free_example = "'free Desc_IronPlate_C 5; from Desc_IronPlate_C 5; origin -104,000 / -203,000'";
 const takes_example = "'takes Desc_IronPlate_C 2 from Desc_IronPlate_C 5 at -104,000 / -203,000'";
 const draw_expected = std.fmt.comptimePrint("a power in MW from 0 to {d}, as a decimal or a fraction such as 80/3", .{state.max_power_mw});
@@ -564,6 +600,15 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
             for (line.choices.imported) |item| try writer.print(" {s}", .{world.items[item].key});
             if (line.choices.in) |side| try writer.print("; in {t}", .{side});
             if (line.choices.out) |side| try writer.print("; out {t}", .{side});
+            if (line.choices.pack) |packing| try writer.print("; pack {t}", .{packing});
+        },
+        .pack => |repack| {
+            try writer.print(" {t}; of", .{repack.packing});
+            for (repack.of) |goal| {
+                try writer.print(" {s} ", .{world.items[goal.item].key});
+                try writeRate(writer, goal.per_minute);
+            }
+            if (repack.at) |point| try writer.print("; origin {f}", .{point});
         },
         .free => |freed| {
             for (freed.items) |goal| {
@@ -675,7 +720,7 @@ test "UTF-16 a log cannot decode is refused with its line" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     // A UTF-16 file that decodes is still a log: a bad event keeps its line.
-    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, and undo");
+    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, and undo");
     // A comment may hold a lone surrogate, as a UTF-8 comment may hold bad bytes.
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "\xFF\xFE#\x00\x00\xD8\n\x00t\x00i\x00e\x00r\x00 \x003\x00"));
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "#\xff\ntier 3"));
@@ -761,7 +806,7 @@ test "a built line that does not read is refused with why" {
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode9", 1, "built: node 'BP_ResourceNode9' is not the id of a map node");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes", 1, "built: nodes needs at least one node id");
     try expectRefused("built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2; nodes BP_ResourceNode3", 1, "built: nodes are given twice");
-    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'import <items>', 'in <side>', or 'out <side>': " ++ example);
+    try expectRefused("built Desc_IronPlate_C 5; power 4; claim BP_ResourceNode2", 1, "built: 'claim BP_ResourceNode2' is not 'power <MW>', 'nodes <ids>', 'steps <steps>', 'part <ids>', 'makes <items>', 'origin <x> / <y>', 'toward <x> / <y>', 'takes <items>', 'byproduct <items>', 'pass <items>', 'import <items>', 'in <side>', 'out <side>', or 'pack <packing>': " ++ example);
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 12", 1, "built: origin '12' is not a map position as the map shows it, such as -249,899 / -190,381");
     try expectRefused("built Desc_IronPlate_C 5; power 4; origin 0 / 0; origin 1 / 1", 1, "built: origin is given twice");
     // Steps, parts, and what they make.
@@ -866,7 +911,7 @@ test "a line logged before parts reads as it did: no steps, no parts" {
 }
 
 test "a bad line is refused with its number and why" {
-    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, and undo");
+    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, and undo");
     try expectRefused("tier 12", 1, "tier '12' is not a tier from 0 to 9");
     try expectRefused("tier", 1, "tier '' is not a tier from 0 to 9");
     try expectRefused("\n\nbelt mk2", 3, "belt 'mk2' is not a belt Mk from 1 to 6");
@@ -1036,6 +1081,35 @@ test "a line keeps its byproduct picks, passes, imports, and sides, and reads th
     try expectRefused("built Desc_IronPlate_C 5; power 4; import Desc_IronPlate_C; import Desc_IronIngot_C", 1, "built: import is given twice");
     try expectRefused("built Desc_IronPlate_C 5; power 4; in up", 1, "built: in 'up' is not north, east, south, or west");
     try expectRefused("built Desc_IronPlate_C 5; power 4; out east; out west", 1, "built: out is given twice");
+}
+
+test "a line keeps its packing last, a pack names its factory, and both read back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var text: std.Io.Writer.Allocating = .init(a);
+    try writeEvent(&text.writer, .{ .commit = state.test_built[12] }, test_world);
+    try testing.expectEqualStrings("commit Desc_IronPlate_C 5; steps Recipe_IronPlate_C 2 at 250/3%; power 44; nodes BP_ResourceNode2; origin -104,000 / -203,000; out north; pack anneal", text.written());
+    try expectEvents(&.{.{ .commit = state.test_built[12] }}, try decodeForTest(a, text.written()));
+    for (state.test_repack) |repack| {
+        text.clearRetainingCapacity();
+        try writeEvent(&text.writer, .{ .pack = repack }, test_world);
+        try expectEvents(&.{.{ .pack = repack }}, try decodeForTest(a, text.written()));
+    }
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, .{ .pack = state.test_repack[2] }, test_world);
+    try testing.expectEqualStrings("pack spring; of Desc_IronPlate_C 5; origin -104,000 / -203,000", text.written());
+    // In any order, with the place first.
+    try expectEvents(&.{.{ .pack = state.test_repack[2] }}, try decodeForTest(a, "pack spring; origin -104000 / -203000; of Desc_IronPlate_C 5"));
+
+    try expectRefused("built Desc_IronPlate_C 5; power 4; pack rows", 1, "built: pack 'rows' is not columns, spine, anneal, or spring");
+    try expectRefused("built Desc_IronPlate_C 5; power 4; pack spine; pack anneal", 1, "built: pack is given twice");
+    try expectRefused("pack rows; of Desc_IronPlate_C 5", 1, "pack 'rows' is not columns, spine, anneal, or spring: " ++ pack_example);
+    try expectRefused("pack spine", 1, "pack needs the factory it lays out: " ++ pack_example);
+    try expectRefused("pack spine; of", 1, "pack: of needs the goals of a factory: " ++ pack_example);
+    try expectRefused("pack spine; of Desc_IronPlate_C 5; of Desc_IronPlate_C 5", 1, "pack: of is given twice");
+    try expectRefused("pack spine; of Desc_IronPlate_C 5; origin up", 1, "pack: origin 'up' is not a map position as the map shows it, such as -249,899 / -190,381");
+    try expectRefused("pack spine; of Desc_IronPlate_C 5; near 0 / 0", 1, "pack: 'near 0 / 0' is not 'of <goals>' or 'origin <x> / <y>': " ++ pack_example);
 }
 
 test "a line keeps its transport line after its origin, and reads it back" {

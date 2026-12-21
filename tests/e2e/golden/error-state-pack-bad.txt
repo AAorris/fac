@@ -1,0 +1,6 @@
+$ fac state pack rows rip 5
+exit: 2
+--- stdout
+--- stderr
+fac: state pack 'rows' is not a packing: columns, spine, anneal, or spring, then the goals of a factory
+Run 'fac help' for usage.

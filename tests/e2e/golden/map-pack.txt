@@ -1,0 +1,73 @@
+--- file p.txt
+pack anneal
+factory 1
+pack anneal
+pack anneal
+enter
+pack spring
+leave
+factory 2
+pack columns
+floors spine
+show
+# setup: fac state power 100
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+# setup: fac state built
+# setup: fac state origin '-58,996 / -224,575'
+# setup: fac state commit 'iron ingot' 30
+$ fac map --script p.txt
+exit: 0
+--- stdout
+map: 577 nodes and well satellites; origin -58,996 / -224,575, radius 100 m; 2 factories, 1 built in full, up to 41.50 MW built; 'help' lists the commands
+> pack anneal
+no factory to pack: pick one on the map (a click on it, or its chip), or select a planned one; 'floors' lays out every factory that keeps no packing
+> factory 1
+picked factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000. Enter, M, or a click on it again (or a double-click) goes inside
+> pack anneal
+factory 1 is laid out packed by annealing, as it keeps it: logged pack anneal; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000
+> pack anneal
+factory 1 is laid out packed by annealing, as it keeps it: unchanged: pack anneal; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000
+> enter
+inside factory 1, built: 104 x 20 m, 5 blocks, 7 belts, 1 crossing; fits your state. Esc, M, or the Back button goes back to the map
+> pack spring
+factory 1 is laid out pulled together by springs, as it keeps it: logged pack spring; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000
+> leave
+picked factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000. Enter, M, or a click on it again (or a double-click) goes inside
+> factory 2
+picked factory 2, committed: 30 Iron Ingot at -58,996 / -224,575. Enter, M, or a click on it again (or a double-click) goes inside
+> pack columns
+factory 2 is laid out in columns, as it keeps it: logged pack columns; of Desc_IronIngot_C 30; origin -58,996 / -224,575
+> floors spine
+the world's floors laid out on a bus spine, crossing belts lifted
+> show
+state: origin -58,996 / -224,575, radius 100 m
+world: 2 factories, 1 built in full, up to 41.50 MW built
+  factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000
+  factory 2, committed: 30 Iron Ingot at -58,996 / -224,575
+map: 1 node in reach within 100 m
+--- stderr
+--- file fac.state
+power 100
+origin -104,000 / -203,000
+radius 100
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+origin -58,996 / -224,575
+commit Desc_IronIngot_C 30; steps Recipe_IngotIron_C 1 at 100%; power 6.5; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -58,996 / -224,575
+pack anneal; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000
+pack spring; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000
+pack columns; of Desc_IronIngot_C 30; origin -58,996 / -224,575
+--- file p.txt
+pack anneal
+factory 1
+pack anneal
+pack anneal
+enter
+pack spring
+leave
+factory 2
+pack columns
+floors spine
+show

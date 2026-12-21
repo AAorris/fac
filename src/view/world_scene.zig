@@ -9,6 +9,8 @@ const Allocator = std.mem.Allocator;
 const catalog = @import("../catalog/catalog.zig");
 const floor_scene = @import("floor_scene.zig");
 const ghost = @import("ghost.zig");
+const command = @import("command.zig");
+const map_point = @import("../core/map_point.zig");
 
 pub const Status = enum { built, part_built, committed };
 
@@ -20,6 +22,15 @@ pub const Factory = struct {
     /// Its place on the map, in meters (x east, y south); null for a
     /// factory logged with none.
     place: ?ghost.Point,
+    /// Its place exactly, as the log keeps it: what names it to fac, with
+    /// `goal_words` (`fac state pack ... --origin`).
+    at: ?map_point.MapPoint = null,
+    /// Its goals as fac takes them back exactly: each item's key, then its
+    /// rate as a fraction (`Desc_IronPlate_C 10/3`).
+    goal_words: []const []const u8 = &.{},
+    /// How its floor is laid out, as the factory keeps it (`fac state
+    /// pack`); null when it keeps none, and the world's packing lays it.
+    pack: ?command.Placer = null,
     /// Its box on the map, its floor, and its line; null when it has no
     /// place, or fac laid no floor out for it.
     ghost: ?ghost.Ghost,
@@ -97,8 +108,9 @@ const Json = struct {
     factories: []const struct {
         number: u32,
         place: ?ghost.Cm = null,
-        goals: []const struct { item: floor_scene.Ref, per_minute: f64 } = &.{},
+        goals: []const struct { item: floor_scene.Ref, per_minute: f64, per_minute_fraction: []const u8 = "" } = &.{},
         status: Status,
+        choices: struct { pack: ?command.Placer = null } = .{},
         nodes: []const []const u8 = &.{},
         committed_nodes: []const []const u8 = &.{},
         transport: ?ghost.TransportJson = null,
@@ -124,13 +136,21 @@ pub fn decode(arena: Allocator, data: *const catalog.Dataset, code: u8, stdout: 
     const factories = try arena.alloc(Factory, json.factories.len);
     for (factories, json.factories) |*f, row| {
         var goals: std.ArrayList([]const u8) = .empty;
-        for (row.goals) |goal| try goals.append(arena, try std.fmt.allocPrint(arena, "{d} {s}", .{ goal.per_minute, goal.item.name }));
+        var words: std.ArrayList([]const u8) = .empty;
+        for (row.goals) |goal| {
+            try goals.append(arena, try std.fmt.allocPrint(arena, "{d} {s}", .{ goal.per_minute, goal.item.name }));
+            try words.appendSlice(arena, &.{ goal.item.key, if (goal.per_minute_fraction.len > 0) goal.per_minute_fraction else try std.fmt.allocPrint(arena, "{d}", .{goal.per_minute}) });
+        }
         const place = if (row.place) |p| try ghost.meters(p) else null;
         f.* = .{
             .number = row.number,
             .status = row.status,
             .goals = try std.mem.join(arena, ", ", goals.items),
             .place = place,
+            // `meters` checked it is in range.
+            .at = if (row.place) |p| .{ .x = @intCast(p.x), .y = @intCast(p.y) } else null,
+            .goal_words = words.items,
+            .pack = row.choices.pack,
             .ghost = null,
         };
         const center = place orelse continue;

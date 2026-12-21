@@ -2756,6 +2756,85 @@ test "a planned factory on the map is laid out the way the world's floors are" {
     try testing.expectEqual(fac.view.command.Placer.columns, fac.view.command.Placer.spring.next());
 }
 
+test "a factory keeps its packing past fac-view: packed when picked, carried into commit, laid out so when opened again" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    for ([_][]const [:0]const u8{
+        &.{ "state", "power", "100" },
+        &.{ "state", "origin", "-104,000 / -203,000" },
+        &.{ "state", "radius", "100" },
+        &.{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" },
+        &.{ "state", "built" },
+    }) |args| try testing.expectEqual(@as(u8, 0), try in.fac().run(a, args, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    {
+        var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+        defer s.deinit();
+        // With nothing picked, there is no factory to pack.
+        _ = try s.applyLine(a, "pack anneal", &out.writer);
+        try testing.expect(std.mem.endsWith(u8, out.written(), "no factory to pack: pick one on the map (a click on it, or its chip), or select a planned one; 'floors' lays out every factory that keeps no packing\n"));
+        // Picked, the built factory takes the packing, and fac logs it.
+        _ = try s.applyLine(a, "factory 1", &out.writer);
+        _ = try s.applyLine(a, "pack anneal", &out.writer);
+        try testing.expect(std.mem.find(u8, out.written(), "factory 1 is laid out packed by annealing, as it keeps it: logged pack anneal; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000") != null);
+        try testing.expectEqual(fac.view.command.Placer.anneal, s.view.worldFactory(1).?.pack.?);
+        // A planned factory's packing is a decision its commit keeps.
+        _ = try s.applyLine(a, "origin -58,996 / -224,575", &out.writer);
+        _ = try s.applyLine(a, "save", &out.writer);
+        _ = try s.applyLine(a, "plan iron ingot 30", &out.writer);
+        _ = try s.applyLine(a, "pack spring", &out.writer);
+        try testing.expectEqualStrings("spring", s.view.factory.?.floor.placed_by);
+        _ = try s.applyLine(a, "commit", &out.writer);
+        try testing.expect(std.mem.find(u8, out.written(), "; pack spring; planned factory 1 is in the world now, committed") != null);
+    }
+    // The log keeps both, so a run of fac knows them.
+    const log = try tmp.dir.readFileAlloc(testing.io, "fac.state", a, .limited(1 << 20));
+    try testing.expect(std.mem.find(u8, log, "\npack anneal; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000\n") != null);
+    // fac-view opened again, the world's floors set to columns: each
+    // factory is laid out as it keeps it, on the map and inside.
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    try testing.expectEqual(fac.view.command.Placer.columns, s.view.floors);
+    // fac world, asked for every floor in columns, lays them the same.
+    const world = try runFacIn(a, tmp.dir, &.{ "world", "--json", "--pack", "columns" });
+    const wanted = (try fac.view.world_scene.decode(a, &dataset, world.code, world.stdout, world.stderr)).world;
+    for ([_]fac.view.command.Placer{ .anneal, .spring }, wanted.factories, 1..) |pack, want_f, number| {
+        const f = s.view.worldFactory(@intCast(number)).?;
+        try testing.expectEqual(pack, f.pack.?);
+        try testing.expectEqual(pack, want_f.pack.?);
+        const shown = f.ghost.?.floor;
+        try testing.expectEqualStrings(@tagName(pack), shown.placed_by);
+        const want = want_f.ghost.?.floor;
+        try testing.expectEqualStrings(@tagName(pack), want.placed_by);
+        try testing.expectEqual(want.width, shown.width);
+        try testing.expectEqual(want.height, shown.height);
+        for (want.blocks, shown.blocks) |w, g| try testing.expectEqual(w.at, g.at);
+    }
+    // Without its packing, factory 2 would stand in columns.
+    const plain = try runFacIn(a, tmp.dir, &.{ "layout", "floor", "iron ingot", "30", "--origin", "-58,996 / -224,575", "--json", "--pack", "columns" });
+    try testing.expectEqualStrings("columns", (try fac.view.floor_scene.decode(a, plain.code, plain.stdout, plain.stderr)).floor.placed_by);
+    // The Floors button lays out only factories that keep none.
+    _ = try s.applyLine(a, "floors spine", &out.writer);
+    try testing.expectEqualStrings("anneal", s.view.worldFactory(1).?.ghost.?.floor.placed_by);
+    _ = try s.applyLine(a, "enter 1", &out.writer);
+    try testing.expectEqual(s.view.worldFactory(1).?.ghost.?.floor.width, s.view.laidFloor().?.width);
+    // Inside, the Packing button lays it out the next way.
+    const buttons = try s.view.buttons(a);
+    const pack = for (buttons) |b| {
+        if (std.mem.startsWith(u8, b.label, "Packing: ")) break b;
+    } else return error.TestUnexpectedResult;
+    try testing.expectEqualStrings("Packing: anneal (next spring)", pack.label);
+    _ = try s.apply(a, pack.command, &out.writer);
+    try testing.expectEqualStrings("spring", s.view.worldFactory(1).?.ghost.?.floor.placed_by);
+    try testing.expectEqual(s.view.worldFactory(1).?.ghost.?.floor.width, s.view.laidFloor().?.width);
+}
+
 test "a map session opens on the state's origin" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

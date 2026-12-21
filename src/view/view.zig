@@ -162,6 +162,9 @@ pub const View = struct {
     /// The selected planned factory's goals, as its design holds them,
     /// for the play panel; empty with none selected. A session sets it.
     play_goal: []const []const u8 = &.{},
+    /// The selected planned factory's packing, as its design holds it;
+    /// null with none, or none selected. A session sets it.
+    play_pack: ?command.Placer = null,
     /// The goal picker shows, with the words typed to narrow it.
     picker_open: bool = false,
     picker_buf: [picker_max]u8 = undefined,
@@ -321,6 +324,13 @@ pub const View = struct {
     /// (`floors <placer>`): none for columns, fac's default. Every floor
     /// the view lays, the world's and each planned factory's on the map,
     /// takes them, so a preview looks as the factory will once committed.
+    /// `packWords`, unless `args` give their own `--pack`: a planned
+    /// factory's packing, which its floor and commit keep.
+    pub fn packWordsAfter(v: *const View, args: []const []const u8) []const []const u8 {
+        for (args) |word| if (std.mem.eql(u8, word, "--pack")) return &.{};
+        return v.packWords();
+    }
+
     pub fn packWords(v: *const View) []const []const u8 {
         return switch (v.floors) {
             .columns => &.{},
@@ -687,6 +697,11 @@ pub const View = struct {
                 const label = try std.fmt.allocPrint(arena, "< Back to the map (factory {d})", .{n});
                 const bw = textW(label) + button_pad * 2;
                 try out.append(arena, .{ .x = w - bw - 12, .y = 12, .w = bw, .h = button_h, .label = label, .command = .leave, .primary = true });
+                // Its packing, kept with it: a press lays it out the next way.
+                if (v.play) if (v.worldFactory(n)) |wf| {
+                    const pack = try v.packButton(arena, wf.pack);
+                    try out.append(arena, .{ .x = w - pack.w - 12, .y = 12 + button_h + button_gap, .w = pack.w, .h = button_h, .label = pack.label, .command = pack.command });
+                };
             },
             .map => {
                 const world = v.world orelse return out.items;
@@ -716,11 +731,27 @@ pub const View = struct {
                     const label = try std.fmt.allocPrint(arena, "Enter factory {d} >", .{n});
                     const bw = textW(label) + button_pad * 2;
                     try out.append(arena, .{ .x = 12, .y = y - button_h - button_gap, .w = bw, .h = button_h, .label = label, .command = .{ .enter = n }, .primary = true });
+                    // Its packing, kept with it, in a session that logs it.
+                    if (v.play) {
+                        const pack = try v.packButton(arena, wf.pack);
+                        try out.append(arena, .{ .x = 12 + bw + button_gap, .y = y - button_h - button_gap, .w = pack.w, .h = button_h, .label = pack.label, .command = pack.command });
+                    }
                 };
             },
         }
         if (v.play and v.scene == .map) try v.playButtons(arena, &out, w);
         return out.items;
+    }
+
+    /// A button for a factory's packing: what lays it out now, its own or
+    /// the world's (`floors`), and a press for the next.
+    fn packButton(v: *const View, arena: Allocator, own: ?command.Placer) Allocator.Error!struct { label: []const u8, w: f64, command: Command } {
+        const now = own orelse v.floors;
+        const label = if (own != null)
+            try std.fmt.allocPrint(arena, "Packing: {t} (next {t})", .{ now, now.next() })
+        else
+            try std.fmt.allocPrint(arena, "Packing: as Floors, {t} (set {t})", .{ now, now.next() });
+        return .{ .label = label, .w = textW(label) + button_pad * 2, .command = .{ .pack = now.next() } };
     }
 
     /// The step of the play loop the panel points at: the one button in
@@ -917,6 +948,9 @@ pub const View = struct {
                     try rows.append(arena, .{ .label = "", .command = .show, .rates = rates });
                 }
                 try rows.append(arena, .{ .label = "Plan: change its goal...", .command = .{ .goals = "" } });
+                // Its packing, which its commit keeps.
+                const pack = try v.packButton(arena, v.play_pack);
+                try rows.append(arena, .{ .label = pack.label, .command = pack.command });
             } else {
                 try rows.append(arena, .{ .label = "Plan: pick a goal...", .command = .{ .goals = "" }, .primary = step == .pick });
             }
@@ -1114,7 +1148,7 @@ pub const View = struct {
                 v.laid_rails = null;
                 v.message = if (v.ground == null) "this window has no terrain to draw" else if (on) "terrain on: factories and nodes stand on the ground" else "terrain off: the flat map";
             },
-            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help, .built, .state, .next, .goals => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .pack, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help, .built, .state, .next, .goals => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }
@@ -1198,7 +1232,7 @@ pub const View = struct {
         try words.appendSlice(a, &.{ "layout", "floor" });
         try words.appendSlice(a, floor_args);
         try words.appendSlice(a, &.{ "--origin", at });
-        try words.appendSlice(a, v.packWords());
+        try words.appendSlice(a, v.packWordsAfter(floor_args));
         const laid = try v.runFac(a, words.items);
         const answer = floor_scene.decode(a, laid.code, laid.stdout, laid.stderr) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -1566,6 +1600,8 @@ pub const View = struct {
             outputs: []const Flow = &.{},
             belts: usize = 0,
             boxes: []const BoxDump = &.{},
+            /// How fac placed its blocks (`--pack`).
+            placed_by: []const u8 = "",
 
             const Flow = struct { item: []const u8, per_minute: f64, surplus: bool = false, passed_per_minute: f64 = 0 };
             const BoxDump = struct { block: []const u8, min_m: [3]f64, max_m: [3]f64 };
@@ -1580,6 +1616,7 @@ pub const View = struct {
                     d.width_m = laid.width * laid.cell_m;
                     d.height_m = laid.height * laid.cell_m;
                     d.belts = laid.belts.len;
+                    d.placed_by = laid.placed_by;
                     const blocks = try a.alloc(@typeInfo(@TypeOf(d.blocks)).pointer.child, laid.blocks.len);
                     for (blocks, laid.blocks) |*row, b| row.* = .{ .label = b.label, .machine = b.machine.name, .machines = b.machines, .placed = b.placements.len };
                     d.blocks = blocks;
@@ -1671,7 +1708,7 @@ pub const View = struct {
         }
         return rows[0..n];
     }
-    const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump, short: []const u8 = "", over: []const u8 = "", floor_top_m: ?i32 = null, ground_low_m: ?i32 = null };
+    const Row = struct { number: u32, status: world_scene.Status, goals: []const u8, box: ?MapBoxDump, short: []const u8 = "", over: []const u8 = "", floor_top_m: ?i32 = null, ground_low_m: ?i32 = null, pack: ?command.Placer = null, placed_by: []const u8 = "" };
     /// A leg of the world's line, from one factory's station to the next:
     /// how long, its turns, segments, and ramps, and the first rule it
     /// breaks, if any (`rail.check`).
@@ -1725,7 +1762,7 @@ pub const View = struct {
         }
         return rows;
     }
-    const PlannedDump = struct { number: usize, goals: []const u8, box: ?MapBoxDump };
+    const PlannedDump = struct { number: usize, goals: []const u8, box: ?MapBoxDump, placed_by: []const u8 = "" };
 
     /// The world as `dump` shows it: each factory, its status, goals, and
     /// box; none until read, with `note` saying why.
@@ -1735,7 +1772,7 @@ pub const View = struct {
         const laid = v.rails();
         for (rows, w.factories) |*row, f| {
             const fl = if (laid) |n| n.floorOf(f.number) else null;
-            row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null, .short = f.short, .over = f.over, .floor_top_m = if (fl) |x| x.top else null, .ground_low_m = if (fl) |x| x.low else null };
+            row.* = .{ .number = f.number, .status = f.status, .goals = f.goals, .box = if (f.ghost) |g| boxDump(g) else null, .short = f.short, .over = f.over, .floor_top_m = if (fl) |x| x.top else null, .ground_low_m = if (fl) |x| x.low else null, .pack = f.pack, .placed_by = if (f.ghost) |g| g.floor.placed_by else "" };
         }
         return .{ .note = v.world_note, .factories = rows, .balance = w.balance, .lines = try v.railLegsDump(a), .trains = try v.trainsDump(a) };
     }
@@ -1743,7 +1780,7 @@ pub const View = struct {
     /// The planned factories not selected, as `dump` shows them.
     fn plannedDump(v: *View, a: Allocator) ![]const PlannedDump {
         const rows = try a.alloc(PlannedDump, v.planned.len);
-        for (rows, v.planned) |*row, p| row.* = .{ .number = p.number, .goals = p.goals, .box = if (p.ghost) |g| boxDump(g) else null };
+        for (rows, v.planned) |*row, p| row.* = .{ .number = p.number, .goals = p.goals, .box = if (p.ghost) |g| boxDump(g) else null, .placed_by = if (p.ghost) |g| g.floor.placed_by else "" };
         return rows;
     }
 
@@ -1985,6 +2022,8 @@ pub const View = struct {
         /// The transport line as fac's plan gave it (`transport`), in map
         /// meters; null with none. The trunk's `buses` are empty then.
         line: ?LineDump = null,
+        /// How fac placed its blocks (`--pack`).
+        placed_by: []const u8 = "",
         note: []const u8,
     };
 
@@ -2074,6 +2113,7 @@ pub const View = struct {
             .buses = buses.items,
             .ingress_m = if (g.line != null) if (g.ingressAt()) |at| round2(at) else null else null,
             .line = if (g.line) |l| try lineDump(a, l) else null,
+            .placed_by = g.floor.placed_by,
             .note = v.factory_note,
         };
     }

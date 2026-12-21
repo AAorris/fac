@@ -441,6 +441,56 @@ bus spine, crossing belts lifted a level.
 
 Cases: `world`, `world-json`, `world-empty`, `error-world-args`, `world-pack-spine`, `error-world-pack`
 
+## Each factory keeps its packing
+
+A factory keeps how its floor is laid out, as it keeps its sides and its
+line: `--pack` on `fac state commit` or `fac state built` logs it with the
+line, and `fac state pack <placer>` changes it for a factory already
+committed or built, the one of the goals given at your origin (or
+`--origin` its place), or with no goals the one you committed last here,
+else built last here. Its next plans keep it, `fac layout floor` of it
+lays it out so unless `--pack` says otherwise, and `fac world` lays each
+factory out as it keeps it; `fac world --pack` lays out only those that
+keep none. It is an event like any other, so `fac state undo` takes it
+back, and a log from before packings reads as it did.
+
+<!-- golden: state-pack -->
+```text
+$ fac state pack anneal
+Logged event 8 to fac.state: pack anneal; of Desc_IronIngot_C 30; origin -58,996 / -224,575
+```
+
+<!-- golden: world-pack-kept -->
+```text
+$ fac world --pack spine
+...
+   Floor 104 x 20 m on 39 foundations, in west, out east, packed by annealing, as the factory keeps it; out: 5 Reinforced Iron Plate.
+...
+   Floor 22 x 16 m on 6 foundations, in west, out east, pulled together by springs, as the factory keeps it; out: 30 Iron Ingot.
+```
+
+In fac-view, `pack <placer>` sets the packing of the planned factory
+selected, a decision its commit keeps, else of the factory picked or gone
+into, logged as `fac state pack`, so it is there the next time fac-view
+opens. The Packing button beside Enter, inside a factory, and on the play
+panel for a planned one steps through the placers; the Floors button
+lays out the factories that keep none.
+
+<!-- golden: map-pack -->
+```text
+$ fac map --script p.txt
+...
+> pack anneal
+factory 1 is laid out packed by annealing, as it keeps it: logged pack anneal; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000
+```
+
+Play it: commit something with `fac state commit rip 5 --pack anneal`
+and see `fac world` keep it with `--pack spine`; `fac state pack spring`
+and `fac state undo`; then in `cd view && zig build run -- map`, pick a
+factory, press its Packing button, close the window, and open it again.
+
+Cases: `state-pack`, `state-pack-goals-json`, `state-pack-unchanged`, `state-pack-not-here`, `state-pack-none`, `error-state-pack-bad`, `error-state-pack-missing`, `state-commit-pack`, `error-state-commit-bad-pack`, `state-commit-design-pack`, `world-pack-kept`, `plan-pack-kept`, `plan-pack-kept-note`, `state-log-pack`, `map-pack`
+
 ## The world's balance: what is short, and what is over
 
 `fac world` ends with the world's balance: power against your budget,
@@ -544,7 +594,9 @@ apart.
 `floors <placer>` lays the world's floors out with `fac world --pack`,
 and each planned factory's box on the map and the selected design's floor
 with `--pack` too, so a preview looks as it will once committed; the
-Floors button steps through columns, spine, anneal, and spring. In the window the
+Floors button steps through columns, spine, anneal, and spring. A factory
+that keeps a packing of its own (`pack <placer>`, see Each factory keeps
+its packing) is laid out as it keeps it. In the window the
 map stands on the ground: a terrain cut from a heightmap of the whole map
 into flat plates (`src/view/ground.zig`, `view/terrain/`), each factory's
 floor on a block of foundations 1 m over the lowest ground under its box

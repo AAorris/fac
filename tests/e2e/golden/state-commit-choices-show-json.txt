@@ -108,7 +108,8 @@ exit: 0
         "imported": [],
         "in": "south",
         "out": "north",
-        "toward": null
+        "toward": null,
+        "pack": null
       }
     }
   ],

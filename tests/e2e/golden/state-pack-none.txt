@@ -1,0 +1,8 @@
+# setup: fac state origin '0 / 0'
+$ fac state pack anneal
+exit: 1
+--- stdout
+--- stderr
+fac: nothing was logged: no factory is committed or built at 0 / 0; name one by its goals and --origin, as 'fac world' lists them
+--- file fac.state
+origin 0 / 0

@@ -1,0 +1,14 @@
+# setup: fac state power 100
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+$ fac state commit rip 5 --toward '-40,000 / -140,000' --pack anneal
+exit: 0
+--- stdout
+Logged event 4 to fac.state: commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000; pack anneal
+Committed: until you log it built, it holds up to 41.5 MW and 1 node from every other plan. Build it, then log it: fac state built
+--- stderr
+--- file fac.state
+power 100
+origin -104,000 / -203,000
+radius 100
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000; pack anneal

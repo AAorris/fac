@@ -23,6 +23,9 @@ pub const Design = struct {
     picks: []const Pick = &.{},
     in: ?command.Side = null,
     out: ?command.Side = null,
+    /// How its floor is laid out (`--pack`), kept with it once committed;
+    /// null to lay it out as the world's floors are.
+    pack: ?command.Placer = null,
     place: ?map_point.MapPoint = null,
     /// Where its box stands on the map, apart from the place its nodes are
     /// picked around; the place when none.
@@ -40,15 +43,16 @@ pub const Design = struct {
         for (a.picks, b.picks) |x, y| {
             if (!std.ascii.eqlIgnoreCase(x.item, y.item) or !std.mem.eql(u8, x.handling, y.handling)) return false;
         }
-        return a.in == b.in and a.out == b.out and std.meta.eql(a.place, b.place) and std.meta.eql(a.stand, b.stand) and a.turn == b.turn and std.meta.eql(a.toward, b.toward);
+        return a.in == b.in and a.out == b.out and a.pack == b.pack and std.meta.eql(a.place, b.place) and std.meta.eql(a.stand, b.stand) and a.turn == b.turn and std.meta.eql(a.toward, b.toward);
     }
 
     /// The words after `layout floor` or `state commit`: the goals, then a
-    /// flag for each choice.
+    /// flag for each choice, the sides and packing last.
     pub fn args(d: Design, arena: Allocator) Allocator.Error![]const []const u8 {
         var words: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(try d.planArgs(arena)));
         if (d.in) |side| try words.appendSlice(arena, &.{ "--in", @tagName(side) });
         if (d.out) |side| try words.appendSlice(arena, &.{ "--out", @tagName(side) });
+        if (d.pack) |placer| try words.appendSlice(arena, &.{ "--pack", @tagName(placer) });
         return words.items;
     }
 
@@ -74,6 +78,7 @@ pub const Design = struct {
         for (d.picks) |pick| try parts.append(arena, try arena.print("{s} {s}", .{ pick.item, pick.handling }));
         if (d.in) |side| try parts.append(arena, try arena.print("in {t}", .{side}));
         if (d.out) |side| try parts.append(arena, try arena.print("out {t}", .{side}));
+        if (d.pack) |placer| try parts.append(arena, try arena.print("pack {t}", .{placer}));
         if (d.place) |p| try parts.append(arena, try arena.print("place {f}", .{p}));
         if (d.stand) |p| try parts.append(arena, try arena.print("stand {f}", .{p}));
         if (d.turn != 0) try parts.append(arena, try arena.print("turn {d}", .{d.turn}));
@@ -123,6 +128,7 @@ pub fn replay(arena: Allocator, log: []const Command) ReplayError!Design {
         },
         .in => |side| d.in = side,
         .out => |side| d.out = side,
+        .pack => |placer| d.pack = placer,
         .place => |p| d.place = p,
         .stand => |p| d.stand = p,
         .turn => |degrees| d.turn = degrees,
@@ -284,6 +290,22 @@ test "planArgs carry the choices of the plan and not the sides" {
     const d = try replay(a, try parseAll(a, &.{ "goal rip 5", "pass iron ore", "byproduct water=recycle+sink", "in north", "out south" }));
     try testing.expectEqualStrings("rip 5 --pass iron ore --byproduct water=recycle+sink", try std.mem.join(a, " ", try d.planArgs(a)));
     try testing.expectEqualStrings("rip 5 --pass iron ore --byproduct water=recycle+sink --in north --out south", try std.mem.join(a, " ", try d.args(a)));
+}
+
+test "a packing is a decision the floor and commit take, and the plan does not" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const d = try replay(a, try parseAll(a, &.{ "goal rip 5", "pack spine", "in north", "pack anneal" }));
+    try testing.expectEqual(command.Placer.anneal, d.pack.?);
+    try testing.expectEqualStrings("rip 5; in north; pack anneal", try d.summary(a));
+    try testing.expectEqualStrings("rip 5 --in north --pack anneal", try std.mem.join(a, " ", try d.args(a)));
+    try testing.expectEqualStrings("rip 5", try std.mem.join(a, " ", try d.planArgs(a)));
+    const undone = try replay(a, try parseAll(a, &.{ "goal rip 5", "pack spine", "pack anneal", "undo" }));
+    try testing.expectEqual(command.Placer.spine, undone.pack.?);
+    try testing.expect(!undone.eql(d));
+    const none = try replay(a, try parseAll(a, &.{ "goal rip 5", "pack spine", "undo" }));
+    try testing.expectEqual(@as(?command.Placer, null), none.pack);
 }
 
 test "undo cancels the latest decision still in effect, one at a time" {

@@ -54,7 +54,8 @@ exit: 0
         "toward": {
           "x": -40000,
           "y": -140000
-        }
+        },
+        "pack": null
       },
       "transport": {
         "from": {
@@ -918,7 +919,8 @@ exit: 0
         "imported": [],
         "in": null,
         "out": null,
-        "toward": null
+        "toward": null,
+        "pack": null
       },
       "transport": null,
       "floor": {

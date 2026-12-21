@@ -1,0 +1,6 @@
+$ fac state pack
+exit: 2
+--- stdout
+--- stderr
+fac: 'state pack' needs a packing, columns, spine, anneal, or spring, then the goals of a factory at your origin, such as 'anneal rip 5'; with no goals, the factory you committed last here, else the one you built last here
+Run 'fac help' for usage.

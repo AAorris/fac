@@ -114,7 +114,7 @@ an item, recipe, or machine.
 | `layout floor <item> <rate> ... --split` | `goals, decompressing: [{recipe, ratio}], links: [{item, unit, per_minute, from, to}], items_per_minute, fluid_per_minute, score, machines, kept: {items_per_minute, fluid_per_minute, score, machines}, one_floor: {score, machines}, floors: [{number, kind: main\|local, by, floor}]`, each `floor` as `layout floor` gives one |
 | `scout <item> <rate> [<item> <rate> ...] [--near "x / y"] [--within m] [--events]` | `goals, radius_m, radius_set, near, within_m, places, covered, counts, candidates: [{rank, place_node, place, toward, fits, binds, cost_m, length_m, spur_m, longest_spur_m, stations, most_per_station, resources, power_mw, nearest_factory_m, transport}]` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
-| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ...`, `state built [<item> <rate> ...] [--part id ...]`, `state free <item> <rate> ...`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
+| `state tier\|power\|belt\|pipe\|origin\|radius\|claim\|unlock <value>`, `state commit <item> <rate> ... [--pack placer]`, `state built [<item> <rate> ...] [--part id ...] [--pack placer]`, `state free <item> <rate> ...`, `state pack <placer> [<item> <rate> ...] [--origin "x / y"]`, `state undo` | `path, logged, number, event, undoes, undone_event, note` |
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
 | `world` | `path, exists, power_mw, built_power_mw, factories: [{number, place, goals, status, built_lines, committed_plans, built_power_mw, nodes, committed_power_mw, committed_nodes, choices, transport, floor}], balance: {power: {budget_mw, built_mw, committed_mw, spare_mw}, items: [{item, unit, status, made_per_minute, left_per_minute, taken_per_minute, stored_per_minute, sunk_per_minute, net_per_minute, makers, takers}]}` |
@@ -468,8 +468,22 @@ $ fac world --json
 ```
 
 - `--pack <columns|anneal|spring|spine>` lays every floor out with that
-  placer, as `fac layout floor --pack` does; a placer it does not know
-  is a usage error (exit 2).
+  placer, as `fac layout floor --pack` does, except a factory that keeps
+  a packing of its own (`choices.pack`, below): it is laid out as it
+  keeps it. A placer it does not know is a usage error (exit 2).
+- `choices.pack`: how the factory's floor is laid out, as it keeps it:
+  `columns`, `spine`, `anneal`, or `spring`, or `null` for none, as on
+  every line logged before packings. `fac state commit --pack` and `fac
+  state built --pack` keep one with the line, and its later lines keep
+  it as they keep its other choices. `fac state pack <placer>` changes
+  it for a factory already committed or built: of the goals given at
+  your origin, or `--origin` the factory's place, or with no goals the
+  factory committed last at your origin, else built last there. It logs
+  `pack <placer>; of <goals>; origin <x> / <y>`, which every line of the
+  factory takes on replay, so `state undo` takes it back. No such
+  factory fails (exit 1, nothing logged); a packing fac does not know
+  is a usage error (exit 2). `floor.placed_by` says how it was laid out:
+  another placer when its packing found no floor that routes.
 - `status` is `built` (built in full), `part_built` (some lines built,
   the rest committed), or `committed` (planned, nothing built yet).
 - A factory is planned as it was built: whole, as if its own lines were
@@ -826,9 +840,9 @@ Fields, from real runs:
   came from the factory's line in the log (`fac state commit` or `fac
   state built` with the same goals at the same origin keep them); a note
   names them. A `--byproduct` or `--export` flag replaces its item's
-  picks, `--pass` all the passes, `--import` all the imports, `--in` or `--out` its side, and
-  `--toward` the line, for this plan only; a second note names what they
-  replace.
+  picks, `--pass` all the passes, `--import` all the imports, `--in` or `--out` its side,
+  `--toward` the line, and `--pack` (layout floor) its packing, for this
+  plan only; a second note names what they replace.
 - `fed`: what the plan takes from built lines' freed output (see Freed
   output); `[]` when none.
 - `totals: {power_mw, raw, machines: [{machine, count}], belt_mk, pipe_mk}`.
@@ -1311,6 +1325,7 @@ then), dropped, or when the session ends unless saved to a file.
 | `factory <n>` | Picks factory n of the world and flies to it, close enough that its floor shows, ringed in the accent (`picked factory 2, committed: 30 Iron Ingot at ...`). A click on its box or its chip along the bottom does too, with no planned factory selected; with no planned factory at all, Tab picks the next factory and Shift-Tab the one before. A factory with no floor or no place is picked too, and its answer says why the map draws a post or nothing for it. A number not in the world fails, naming those that are (`no factory 9 in the world: it has 1, 2`) |
 | `enter [<n>]` | Goes inside the picked factory, or factory n: the floor scene shows the floor `fac world` laid out for it, framed (`inside factory 1, built: 92 x 28 m, ...`). Enter, `M`, or a second click on the picked factory sends it. With none picked it fails and says how to pick one; so does `scene floor` alone, outside a design, which goes inside the picked factory and otherwise leaves the map as it is |
 | `leave` | Back to the map from a floor; from inside a factory, framed on it, still picked. `Esc`, `Backspace`, or `M` on a floor |
+| `pack columns\|spine\|anneal\|spring` | One factory's packing, kept with it. With a planned factory selected, a decision: its floor and box are laid out so, and `commit` passes `--pack` to `fac state commit`. Else the factory of the world gone into, or picked: logs `fac state pack <placer> <goals> --origin <place>` and reads the world again (`factory 1 is laid out packed by annealing, as it keeps it: logged pack anneal; of ...`), so it lasts past the session. With neither, it fails and says how to pick one. The Packing button beside Enter, inside a factory, and on the play panel for a planned one steps through them |
 | `floors columns\|spine\|anneal\|spring` | Lays the world's floors out with `fac world --pack <placer>` and reads the world again (`the world's floors laid out on a bus spine, crossing belts lifted`); each planned factory's box on the map, and the selected design's floor, are laid out with `--pack <placer>` too, so a preview looks as it will once committed; the window's Floors button steps columns, spine, anneal, spring |
 | `terrain on\|off` | The map's ground under the factories, or the flat map (`G`); with no window there is no terrain (`this window has no terrain to draw`) |
 | `drop` | Takes the selected planned factory out of the session (Delete); a design file it was kept in stays as it is. The numbers after it move down one |
@@ -1324,8 +1339,10 @@ ctrl-click moves the origin here`) and the pick goes, and `click <px>
 <py> move` (a Ctrl-click) moves the origin. `dump` adds `picked` and `inside` (factory
 numbers, or null), `selected` (the number of the planned
 factory `factory` shows, or null), `planned` (the others: `[{number,
-goals, box}]`), and `world` (`{note, factories: [{number, status, goals,
-box, short, over}], balance}`: `balance` as `fac world --json` gives it,
+goals, box, placed_by}]`), and `world` (`{note, factories: [{number, status, goals,
+box, short, over, pack, placed_by}], balance}`: `balance` as `fac world --json` gives it,
+`pack` the packing the factory keeps or null, `placed_by` how fac laid its
+floor out,
 `short` the names of what the factory takes in that the world is short
 of and `over` what it makes or leaves that nothing takes, joined by
 commas, empty when none), where a `box` is `{center_m: [x, y], width_m, height_m, degrees,
@@ -1345,6 +1362,7 @@ decisions made after it. You may write or edit the file yourself.
 | `export <item>` | `--export` |
 | `byproduct <item>=<picks>` | `--byproduct` |
 | `in <side>` / `out <side>` | `--in` / `--out`: north, east, south, or west |
+| `pack <placer>` | `--pack`: columns, spine, anneal, or spring; `commit` keeps it with the factory |
 | `place <x> / <y>` | Where the factory stands: the first click on the map in a design, or a shift-click after |
 | `stand <x> / <y>` | Where the factory's box stands on the map, apart from `place`; the place when none. The nodes fac picks, the radius, and what a commit logs stay those of `place`. A Ctrl-click on the map in a design (`click <px> <py> move`) sends this once the design has an origin, and a shift-click sends `place` (`click <px> <py> place`); a plain click there moves nothing and answers `nothing moves; ctrl-click moves planned factory 1's box here, shift-click its place` |
 | `toward <x> / <y>`, `toward best`, `toward none` | The factory's transport line from its place, as `--toward` on `plan`, `layout floor`, and the commit: fac picks nodes along it and lays the floor out with one ingress, and the box stands with that ingress at the place, its input side facing along the line. `stand` and `turn` are refused while a line is set; a Ctrl-click or shift-click on the map moves the place. `best` lets fac pick the line each time the design is laid out (a commit logs the point it picked); `none` takes the line away. `L` in the window runs it toward the mouse, `Shift`-`L` sends `toward best` |

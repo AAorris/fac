@@ -13,12 +13,15 @@ Commands:
   state commit <item> <rate>      Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept
   state built [<item> <rate>]     Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere
   state free <item> <rate>        Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first
+  state pack <packing> [<item> <rate>]
+                                  Log how a factory's floor is laid out from now on, as --pack names the placers: its lines and its next plans keep it, and 'fac world' lays it out so; with no goals, the factory you committed last at your origin, else the one you built last there
   state undo                      Log an undo of the latest event still in effect
   state show                      Replay the log and show your state, built and committed parts by factory
   state log                       List the log's events, numbered, with their undos
 
 Flags:
   --json                          Print JSON instead of text
+  --origin "<x> / <y>"            plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place; for state pack, the place of the factory to pack
   --toward "<x> / <y>"|best       run the factory's transport line from your origin toward this map position: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs. state commit and state built keep it with the factory, and its later plans use it; plan and layout floor log nothing
   --state <path>                  the log to use (default fac.state)
   --at <n>                        replay only the first n events
@@ -30,6 +33,8 @@ Flags:
                                   where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more
   --pass <raw item>               run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more
   --import <item>                 take this item in, made elsewhere, rather than make it here: what the plan uses of it comes in on the input side, and 'fac world' shows it short until another factory makes it; repeat for more
+  --pack <columns|anneal|spring|spine>
+                                  how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another. state commit and state built keep it with the factory, and its later floors use it; for world, the packing of factories that keep none
   --design <file>                 commit what this design file says, in place of goals and flags (see 'design')
 
 'fac help' lists every command.

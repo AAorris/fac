@@ -160,7 +160,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .layout_floor => session.showFloor(parsed),
         .plan => session.showPlan(parsed),
         .state_commit => if (parsed.design_file) |path| commitDesign(ctx, parsed, path) else session.logEvent(parsed),
-        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_free, .state_undo => session.logEvent(parsed),
+        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_free, .state_pack, .state_undo => session.logEvent(parsed),
         .map, .design => openSession(ctx, parsed),
         .state_show => session.showState(parsed),
         .state_log => session.listEvents(parsed),
@@ -402,6 +402,7 @@ const Command = enum {
     state_commit,
     state_built,
     state_free,
+    state_pack,
     state_undo,
     state_show,
     state_log,
@@ -412,7 +413,7 @@ const Command = enum {
     /// The kind of event a `state` command logs, if it logs one.
     fn eventKind(command: Command) ?state.Kind {
         return switch (command) {
-            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_commit, .state_built, .state_free, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
+            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_commit, .state_built, .state_free, .state_pack, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
             else => null,
         };
     }
@@ -506,7 +507,7 @@ const Flag = enum {
             .resource => "only nodes of this resource",
             .near => "only nodes near this map position, nearest first; for scout, only places near it",
             .within => "the radius for --near (default 300)",
-            .origin => "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place",
+            .origin => "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place; for state pack, the place of the factory to pack",
             .toward => "run the factory's transport line from your origin toward this map position: nodes are in reach within your radius of the line, not of the origin alone, and among nodes alike the nearest the line go first; best lets fac pick the line that covers the plan with the least line and spurs. state commit and state built keep it with the factory, and its later plans use it; plan and layout floor log nothing",
             .state => "the log to use (default " ++ default_state_path ++ ")",
             .at => "replay only the first n events",
@@ -521,7 +522,7 @@ const Flag = enum {
             .byproduct => "where this byproduct goes, one or more of recycle, export, store and sink joined by + (default recycle): with recycle, the plan uses it and the rest take the overflow; without, it leaves, the first first and the rest as overflow; repeat for more",
             .pass => "run every extractor of this raw item at full clock and pass what the plan does not use out the output side; repeat for more",
             .import => "take this item in, made elsewhere, rather than make it here: what the plan uses of it comes in on the input side, and 'fac world' shows it short until another factory makes it; repeat for more",
-            .pack => "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another",
+            .pack => "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another. state commit and state built keep it with the factory, and its later floors use it; for world, the packing of factories that keep none",
             .fill => "with --pack anneal or spring, the fill to aim at: the percent of the floor blocks cover, from 10 to 90 (default: try 80 down to 30 and keep the lowest score)",
             .fold => "fold each block's machines into rows side by side, each row with its own manifolds: at most this many machines a row, or auto for the rows that make each block squarest (default: one row)",
             .split => "split the floor in two or more: each step that makes more items than it takes (Screws from Iron Rod) stands on a local floor by what uses its output, so only the compact item travels between floors; the rest is the main floor",
@@ -572,9 +573,10 @@ const specs = [_]Spec{
     .{ .command = .state_radius, .usage = "state radius <meters>", .summary = "Log how far from the origin nodes are in reach", .takes_query = true, .operand = state.expected(.radius), .flags = &.{ .json, .state }, .example = "fac state radius 500 --state example.state --json" },
     .{ .command = .state_claim, .usage = "state claim <node id>", .summary = "Log a map node you use, by its id in 'fac nodes'", .takes_query = true, .operand = state.expected(.claim), .flags = &.{ .json, .state }, .example = "fac state claim BP_ResourceNode632 --state example.state --json" },
     .{ .command = .state_unlock, .usage = "state unlock <name or key>", .summary = "Log an alternate recipe you have unlocked", .takes_query = true, .operand = state.expected(.unlock), .flags = &.{ .json, .state }, .example = "fac state unlock pure iron ingot --state example.state --json" },
-    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state, .toward, .@"export", .byproduct, .pass, .import, .in, .out, .design }, .example = "fac state commit rip 5 --state example.state --json" },
-    .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .toward, .part, .@"export", .byproduct, .pass, .import, .in, .out }, .example = "fac state built rip 5 --part screws --state example.state --json" },
+    .{ .command = .state_commit, .usage = "state commit <item> <rate>", .summary = "Log the plan you will build next, at your origin: its power and nodes are held for it, and its byproduct picks, passes, and sides are kept", .takes_query = true, .operand = state.expected(.commit), .flags = &.{ .json, .state, .toward, .@"export", .byproduct, .pass, .import, .in, .out, .pack, .design }, .example = "fac state commit rip 5 --state example.state --json" },
+    .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .toward, .part, .@"export", .byproduct, .pass, .import, .in, .out, .pack }, .example = "fac state built rip 5 --part screws --state example.state --json" },
     .{ .command = .state_free, .usage = "state free <item> <rate>", .summary = "Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first", .takes_query = true, .operand = state.expected(.free), .flags = &.{ .json, .state }, .example = "fac state free screws 60 --state example.state --json" },
+    .{ .command = .state_pack, .usage = "state pack <packing> [<item> <rate>]", .summary = "Log how a factory's floor is laid out from now on, as --pack names the placers: its lines and its next plans keep it, and 'fac world' lays it out so; with no goals, the factory you committed last at your origin, else the one you built last there", .takes_query = true, .operand = state.expected(.pack), .flags = &.{ .json, .state, .origin }, .example = "fac state pack anneal rip 5 --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
@@ -936,6 +938,8 @@ const Parsed = struct {
     in: ?[]const u8 = null,
     out: ?[]const u8 = null,
     pack: ?[]const u8 = null,
+    /// For `state pack`: its first word, read.
+    packing: ?state.Packing = null,
     fill: ?[]const u8 = null,
     fold: ?[]const u8 = null,
     /// For `layout floor`: `--fold`, read.
@@ -1298,6 +1302,16 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             };
         }
     }
+    // `state pack <packing> [<goals>]`: the packing, then any goals.
+    if (spec.command == .state_pack) {
+        const gap = std.mem.findScalar(u8, words.items, ' ') orelse words.items.len;
+        const word = words.items[0..gap];
+        parsed.packing = std.meta.stringToEnum(state.Packing, word) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = command_name, .value = word, .expected = "a packing: columns, spine, anneal, or spring, then the goals of a factory" } };
+            return error.Usage;
+        };
+        words.items = @constCast(std.mem.trimStart(u8, words.items[gap..], " "));
+    }
     parsed.query = words.items;
     parsed.goal_words = words.items;
     parsed.parts = parts.items;
@@ -1305,7 +1319,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     parsed.passes = passes.items;
     parsed.imports = imports.items;
     parsed.uses = uses.items;
-    if (spec.command == .plan or spec.command == .layout_floor or spec.command == .scout or (spec.command == .state_commit and !commit_design) or spec.command == .state_free or (spec.command == .state_built and words.items.len > 0) or (spec.command == .design and words.items.len > 0)) {
+    if (spec.command == .plan or spec.command == .layout_floor or spec.command == .scout or (spec.command == .state_commit and !commit_design) or spec.command == .state_free or ((spec.command == .state_built or spec.command == .state_pack) and words.items.len > 0) or (spec.command == .design and words.items.len > 0)) {
         parsed.goals = parseGoals(arena, parsed.query, spec.command, usage_error) catch |err| switch (err) {
             error.MissingRate => {
                 usage_error.* = .{ .missing_query = .{ .command = command_name, .operand = spec.operand } };
@@ -1330,6 +1344,13 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
     }
     // `world` lays every floor out with the placer asked for.
     if (spec.command == .world) if (parsed.pack) |text| {
+        parsed.sides.pack.placer = std.meta.stringToEnum(floor.Placer, text) orelse {
+            usage_error.* = .{ .invalid_value = .{ .flag = "--pack", .value = text, .expected = "a placer: columns, anneal, spring, or spine" } };
+            return error.Usage;
+        };
+    };
+    // A commit or built line keeps its packing with the factory.
+    if (spec.command == .state_commit or spec.command == .state_built) if (parsed.pack) |text| {
         parsed.sides.pack.placer = std.meta.stringToEnum(floor.Placer, text) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = "--pack", .value = text, .expected = "a placer: columns, anneal, spring, or spine" } };
             return error.Usage;
@@ -1368,7 +1389,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         }
     }
     if (spec.command.eventKind()) |kind| switch (kind) {
-        .claim, .unlock, .built, .commit, .free => {}, // looked up in the data
+        .claim, .unlock, .built, .commit, .free, .pack => {}, // looked up in the data
         .undo => parsed.event = .undo,
         else => parsed.event = state.parseValue(kind, parsed.query) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = command_name, .value = parsed.query, .expected = state.expected(kind) } };
@@ -1424,6 +1445,19 @@ fn sideOf(side: floor.Side) state.Side {
     };
 }
 
+/// A placer as the log keeps it, a factory's packing.
+fn packingOf(placer: floor.Placer) state.Packing {
+    return switch (placer) {
+        inline else => |tag| @field(state.Packing, @tagName(tag)),
+    };
+}
+
+fn placerOf(packing: state.Packing) floor.Placer {
+    return switch (packing) {
+        inline else => |tag| @field(floor.Placer, @tagName(tag)),
+    };
+}
+
 fn floorSide(side: state.Side) floor.Side {
     return switch (side) {
         inline else => |tag| @field(floor.Side, @tagName(tag)),
@@ -1454,6 +1488,7 @@ fn choicesText(arena: Allocator, c: Catalog, choices: state.Choices) Allocator.E
     if (choices.in) |side| try parts.append(arena, try arena.print("in {t}", .{side}));
     if (choices.out) |side| try parts.append(arena, try arena.print("out {t}", .{side}));
     if (choices.toward) |point| try parts.append(arena, try arena.print("toward {f}", .{point}));
+    if (choices.pack) |packing| try parts.append(arena, try arena.print("pack {t}", .{packing}));
     if (parts.items.len == 0) return "none";
     return std.mem.join(arena, "; ", parts.items);
 }
@@ -1482,6 +1517,7 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
         .state_commit => "state commit rate",
         .design => "design rate",
         .state_free => "state free rate",
+        .state_pack => "state pack rate",
         .layout_floor => "layout floor rate",
         .scout => "scout rate",
         else => "plan rate",
@@ -1491,6 +1527,7 @@ fn parseGoals(arena: Allocator, words: []const u8, command: Command, usage_error
         .state_built => built_rate,
         .state_commit => commit_rate,
         .state_free => free_rate,
+        .state_pack => pack_rate,
         .scout => scout_rate,
         else => null,
     };
@@ -1565,6 +1602,8 @@ fn writeGoalsText(writer: *Writer, c: Catalog, goals: []const state.Goal) Writer
     }
 }
 
+/// What a packed factory's rate must be, to finish "... is not <pack_rate>".
+const pack_rate = "the rate of the factory's goal per minute, as it was logged, such as 5, 2.5, or 10/3: 'fac world' lists your factories";
 /// What a freed rate must be, to finish "... is not <free_rate>".
 const free_rate = "the rate to free per minute, such as 5, 2.5, or 10/3: 'fac state show' lists what built lines make";
 
@@ -2596,6 +2635,9 @@ const StateSnapshot = struct {
         out: ?state.Side = null,
         /// Which way the factory's transport line runs from its origin.
         toward: ?MapPoint = null,
+        /// How its floor is laid out (`--pack`, `fac state pack`); null
+        /// for none chosen.
+        pack: ?state.Packing = null,
 
         const PickRow = struct { item: Ref, handling: []const u8 };
 
@@ -2609,7 +2651,7 @@ const StateSnapshot = struct {
             for (passed, choices.passed) |*ref, item| ref.* = .of(c.items[item]);
             const imported = try arena.alloc(Ref, choices.imported.len);
             for (imported, choices.imported) |*ref, item| ref.* = .of(c.items[item]);
-            return .{ .byproducts = picks, .passed = passed, .imported = imported, .in = choices.in, .out = choices.out, .toward = choices.toward };
+            return .{ .byproducts = picks, .passed = passed, .imported = imported, .in = choices.in, .out = choices.out, .toward = choices.toward, .pack = choices.pack };
         }
 
         /// `Water recycle+sink; pass Iron Ore; in north`, or empty.
@@ -2629,6 +2671,7 @@ const StateSnapshot = struct {
             if (row.in) |side| try parts.append(out.arena, try out.arena.print("in {t}", .{side}));
             if (row.out) |side| try parts.append(out.arena, try out.arena.print("out {t}", .{side}));
             if (row.toward) |point| try parts.append(out.arena, try out.arena.print("toward {f}", .{point}));
+            if (row.pack) |packing| try parts.append(out.arena, try out.arena.print("pack {t}", .{packing}));
             return std.mem.join(out.arena, "; ", parts.items);
         }
     };
@@ -3034,6 +3077,15 @@ const WorldSnapshot = struct {
             if (f.floor) |fl| {
                 const cell = fl.cell_m;
                 try w.print("   Floor {d} x {d} m on {d} foundations, in {t}, out {t}", .{ fl.width * cell, fl.height * cell, fl.foundations, fl.in, fl.out });
+                // How it is laid out, when not in columns or the factory
+                // keeps a packing of its own (`fac state pack`).
+                const kept = f.choices.pack != null;
+                if (fl.placed_by != .columns or kept) try w.print(", {s}{s}", .{ switch (fl.placed_by) {
+                    .columns => "in columns",
+                    .spine => "on a bus spine",
+                    .anneal => "packed by annealing",
+                    .spring => "pulled together by springs",
+                }, if (!kept) "" else if (std.mem.eql(u8, @tagName(f.choices.pack.?), @tagName(fl.placed_by))) ", as the factory keeps it" else try out.arena.print(", since its packing, {t}, found no floor that routes", .{f.choices.pack.?}) });
                 var outs: std.ArrayList([]const u8) = .empty;
                 for (fl.outputs) |t| try outs.append(out.arena, try PlanSnapshot.goalText(out, t.per_minute, t.unit, t.item.name, .nearest));
                 if (outs.items.len > 0) try w.print("; out: {s}", .{try PlanSnapshot.listText(out, outs.items)});
@@ -5329,7 +5381,7 @@ const Session = struct {
     fn logEvent(session: Session, parsed: Parsed) Error!u8 {
         const ctx = session.ctx;
         const kind = parsed.command.eventKind().?;
-        const goals: ?Goals = if (((kind == .built or kind == .commit) and parsed.goals.len > 0) or kind == .free) switch (try session.lookupGoals(parsed)) {
+        const goals: ?Goals = if (((kind == .built or kind == .commit or kind == .pack) and parsed.goals.len > 0) or kind == .free) switch (try session.lookupGoals(parsed)) {
             .goals => |goals| goals,
             .exit => |code| return code,
         } else null;
@@ -5345,7 +5397,7 @@ const Session = struct {
                 });
             } },
             .unlock => state.Event{ .unlock = try session.findAlternate(parsed.query) orelse return exit_failed },
-            .built, .commit, .free => null, // planned once the log is read
+            .built, .commit, .free, .pack => null, // planned once the log is read
             else => unreachable, // parse reads every other value
         };
         const path = parsed.state_file orelse default_state_path;
@@ -5364,6 +5416,7 @@ const Session = struct {
         const log = try session.decodeLog(path, bytes) orelse return exit_failed;
         const event = given orelse switch (kind) {
             .free => try session.freeEvent(log.events, goals.?, parsed.query),
+            .pack => try session.packEvent(log.events, goals, parsed),
             else => try session.builtEvent(kind, log.events, goals, parsed),
         } orelse return exit_failed;
 
@@ -5525,6 +5578,7 @@ const Session = struct {
                 var built = latest;
                 if (parsed.in != null) built.choices.in = sideOf(parsed.sides.in);
                 if (parsed.out != null) built.choices.out = sideOf(parsed.sides.out);
+                if (parsed.pack != null) built.choices.pack = packingOf(parsed.sides.pack.placer);
                 return .{ .built = built };
             }
             const rated = try arena.alloc(resolve.ItemRate, latest.goals.len);
@@ -5796,6 +5850,74 @@ const Session = struct {
                 try arena.print("nothing was logged: no one factory you built makes all of that and has it left to free; per minute, built factories have left: {s}", .{left.written()}),
             .exit_code = exit_failed,
             .query = query,
+        });
+        return null;
+    }
+
+    /// The pack `fac state pack` logs: the factory of `given` goals at
+    /// the place (`--origin`, else the state's origin), or with none the
+    /// latest committed there, else the latest built there. Null after
+    /// explaining that no factory is there.
+    fn packEvent(session: Session, events: []const state.Event, given: ?Goals, parsed: Parsed) Error!?state.Event {
+        const arena = session.ctx.arena;
+        const now = try state.replay(arena, events);
+        const place = parsed.origin_point orelse now.origin;
+        const packing = parsed.packing.?; // parse reads it
+        const where = if (place) |p| try arena.print("at {f}", .{p}) else try arena.dupe(u8, "with no origin");
+        if (given) |goals| {
+            const items = try arena.alloc(state.Goal, goals.targets.len);
+            for (goals.targets, goals.rates, items) |item, rate, *goal| goal.* = .{ .item = item, .per_minute = rate.? }; // parse refuses max here
+            // At the place itself first, then a factory logged with none;
+            // with no place, the one factory of those goals.
+            var found: ?state.Factory = null;
+            var others: usize = 0;
+            for (try now.factories(arena)) |f| {
+                if (!state.sameGoals(f.goals, items) or !state.samePlace(f.origin, place)) continue;
+                if (found == null or (f.origin != null and found.?.origin == null)) {
+                    if (found != null) others += 1;
+                    found = f;
+                } else others += 1;
+            }
+            if (found) |f| {
+                if (place == null and others > 0) {
+                    _ = try session.fail(.{
+                        .@"error" = .failed,
+                        .message = "nothing was logged: factories of those goals stand at more than one place; --origin names the place of one, as 'fac world' lists them",
+                        .exit_code = exit_failed,
+                        .query = parsed.query,
+                    });
+                    return null;
+                }
+                return .{ .pack = .{ .packing = packing, .of = f.goals, .at = f.origin } };
+            }
+            var named: Writer.Allocating = .init(arena);
+            try writeGoalsText(&named.writer, session.data, items);
+            _ = try session.fail(.{
+                .@"error" = .not_found,
+                .message = try arena.print("nothing was logged: no factory for {s} is committed or built {s}; 'fac world' lists your factories, and --origin names the place of one", .{ named.written(), where }),
+                .exit_code = exit_failed,
+                .query = parsed.query,
+            });
+            return null;
+        }
+        // The latest committed here, else the latest built here.
+        var k = now.committed.len;
+        while (k > 0) {
+            k -= 1;
+            const line = now.committed[k].line;
+            if (state.samePlace(line.origin, place)) return .{ .pack = .{ .packing = packing, .of = line.goals, .at = line.origin } };
+        }
+        k = now.built.len;
+        while (k > 0) {
+            k -= 1;
+            const line = now.built[k];
+            if (state.samePlace(line.origin, place)) return .{ .pack = .{ .packing = packing, .of = line.goals, .at = line.origin } };
+        }
+        _ = try session.fail(.{
+            .@"error" = .failed,
+            .message = try arena.print("nothing was logged: no factory is committed or built {s}; name one by its goals and --origin, as 'fac world' lists them", .{where}),
+            .exit_code = exit_failed,
+            .query = parsed.query,
         });
         return null;
     }
@@ -6148,7 +6270,8 @@ const Session = struct {
             sub.as_built = .{ .factory = f.ref(), .choices = latest.choices, .until = latestEvent(log.events, cancelled, f) };
             if (f.origin) |place| {
                 sub.origin_point = place;
-                // Every floor laid out by the one placer asked for.
+                // Each floor laid out as its factory keeps it, else by the
+                // placer asked for (`layFloor`).
                 sub.sides.pack = parsed.sides.pack;
                 switch (try session.layFloor(sub)) {
                     .laid => |laid| {
@@ -6513,7 +6636,7 @@ const Session = struct {
         }
         if (chosen.from_log or !chosen.replaced.isEmpty()) {
             var notes: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(snapshot.notes));
-            if (chosen.from_log) try notes.append(arena, try arena.print("Kept with this factory in your log: {s}. Give --byproduct, --export, --pass, --import, --in, --out, or --toward to change them.", .{try choicesText(arena, session.data, chosen.kept)}));
+            if (chosen.from_log) try notes.append(arena, try arena.print("Kept with this factory in your log: {s}. Give --byproduct, --export, --pass, --import, --in, --out, or --toward to change them{s}.", .{ try choicesText(arena, session.data, chosen.kept), if (chosen.kept.pack != null) ", and 'fac state pack' its packing" else "" }));
             if (!chosen.replaced.isEmpty()) try notes.append(arena, try arena.print("Your flags replace these kept with this factory in your log, in this plan only: {s}.", .{try choicesText(arena, session.data, chosen.replaced)}));
             snapshot.notes = notes.items;
             snapshot.choices_from_log = chosen.from_log;
@@ -6596,6 +6719,11 @@ const Session = struct {
 
         if (parsed.in == null) kept.in = stored.in;
         if (parsed.out == null) kept.out = stored.out;
+        if (parsed.pack == null) {
+            kept.pack = stored.pack;
+        } else if (stored.pack) |logged| {
+            if (logged != packingOf(parsed.sides.pack.placer)) replaced.pack = logged;
+        }
         // The line: `--toward`'s, else the one logged with the factory.
         // `--toward best` picks its own later (`pickLine`).
         if (parsed.toward == null) {
@@ -6610,6 +6738,7 @@ const Session = struct {
             .in = if (parsed.in != null) sideOf(parsed.sides.in) else stored.in,
             .out = if (parsed.out != null) sideOf(parsed.sides.out) else stored.out,
             .toward = if (parsed.toward != null) parsed.toward_point else stored.toward,
+            .pack = if (parsed.pack != null) packingOf(parsed.sides.pack.placer) else stored.pack,
         };
         return .{ .defaults = with, .choices = choices, .from_log = !kept.isEmpty(), .kept = kept, .replaced = replaced };
     }
@@ -6799,7 +6928,9 @@ const Session = struct {
         const sides: floor.Options = .{
             .in = if (planned.choices.in) |side| floorSide(side) else parsed.sides.in,
             .out = if (planned.choices.out) |side| floorSide(side) else parsed.sides.out,
-            .pack = parsed.sides.pack,
+            // The factory's own packing, else as asked: `--pack`, or
+            // for `fac world` the packing of factories that keep none.
+            .pack = .{ .placer = if (planned.choices.pack) |packing| placerOf(packing) else parsed.sides.pack.placer, .fill = parsed.sides.pack.fill },
         };
         if (parsed.split) return .{ .exit = try session.showSplit(parsed, planned, sides) };
         // With a transport line, everything comes in on it, to a station.
@@ -7056,6 +7187,7 @@ const Session = struct {
                 .state_built => "state built",
                 .state_commit => "state commit",
                 .state_free => "state free",
+                .state_pack => "state pack",
                 .layout_floor => "layout floor",
                 .scout => "scout",
                 else => "plan",
@@ -8321,7 +8453,7 @@ test "state commands refuse bad values, lookups, and logs" {
     defer tmp.cleanup();
     const dir = tmp.dir;
     const usage = [_]struct { args: []const [:0]const u8, message: []const u8 }{
-        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, undo, show, log" },
+        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, undo, show, log" },
         .{ .args = &.{ "state", "teir", "3" }, .message = "unknown command 'state teir'" },
         .{ .args = &.{ "state", "tier" }, .message = "'state tier' needs a tier from 0 to 9" },
         .{ .args = &.{ "state", "tier", "10" }, .message = "state tier '10' is not a tier from 0 to 9" },
@@ -8341,6 +8473,11 @@ test "state commands refuse bad values, lookups, and logs" {
         .{ .args = &.{ "state", "free" }, .message = "'state free' needs what a factory you built makes that now feeds other factories" },
         .{ .args = &.{ "state", "free", "iron ingot", "max" }, .message = "state free rate 'max' is not the rate to free per minute" },
         .{ .args = &.{ "state", "free", "iron ingot", "600000", "iron ingot", "600000" }, .message = "state free rates of Iron Ingot, named more than once, add up to 1200000, past the most fac plans" },
+        .{ .args = &.{ "state", "pack" }, .message = "'state pack' needs a packing, columns, spine, anneal, or spring, then the goals of a factory" },
+        .{ .args = &.{ "state", "pack", "rows" }, .message = "state pack 'rows' is not a packing: columns, spine, anneal, or spring" },
+        .{ .args = &.{ "state", "pack", "anneal", "iron ingot" }, .message = "'state pack' needs a packing" },
+        .{ .args = &.{ "state", "pack", "anneal", "iron ingot", "max" }, .message = "state pack rate 'max' is not the rate of the factory's goal per minute" },
+        .{ .args = &.{ "state", "commit", "iron ingot", "5", "--pack", "rows" }, .message = "--pack 'rows' is not a placer" },
     };
     for (usage) |case| {
         const result = try runInDir(a, dir, case.args);

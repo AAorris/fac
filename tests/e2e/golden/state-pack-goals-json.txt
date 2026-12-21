@@ -1,0 +1,29 @@
+# setup: fac state power 100
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+# setup: fac state built
+# setup: fac state origin '-58,996 / -224,575'
+# setup: fac state commit 'iron ingot' 30
+$ fac state pack spine rip 5 --origin '-104,000 / -203,000' --json
+exit: 0
+--- stdout
+{
+  "path": "fac.state",
+  "logged": true,
+  "number": 8,
+  "event": "pack spine; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000",
+  "undoes": null,
+  "undone_event": null,
+  "note": null
+}
+--- stderr
+--- file fac.state
+power 100
+origin -104,000 / -203,000
+radius 100
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+origin -58,996 / -224,575
+commit Desc_IronIngot_C 30; steps Recipe_IngotIron_C 1 at 100%; power 6.5; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -58,996 / -224,575
+pack spine; of Desc_IronPlateReinforced_C 5; origin -104,000 / -203,000

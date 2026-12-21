@@ -301,6 +301,7 @@ exit: 0
         "--import",
         "--in",
         "--out",
+        "--pack",
         "--design"
       ],
       "example": "fac state commit rip 5 --state example.state --json"
@@ -320,7 +321,8 @@ exit: 0
         "--pass",
         "--import",
         "--in",
-        "--out"
+        "--out",
+        "--pack"
       ],
       "example": "fac state built rip 5 --part screws --state example.state --json"
     },
@@ -334,6 +336,18 @@ exit: 0
         "--state"
       ],
       "example": "fac state free screws 60 --state example.state --json"
+    },
+    {
+      "name": "state pack",
+      "usage": "state pack <packing> [<item> <rate>]",
+      "summary": "Log how a factory's floor is laid out from now on, as --pack names the placers: its lines and its next plans keep it, and 'fac world' lays it out so; with no goals, the factory you committed last at your origin, else the one you built last there",
+      "query": "<packing> [<item> <rate>]",
+      "flags": [
+        "--json",
+        "--state",
+        "--origin"
+      ],
+      "example": "fac state pack anneal rip 5 --state example.state --json"
     },
     {
       "name": "state undo",
@@ -468,6 +482,7 @@ exit: 0
         "state commit",
         "state built",
         "state free",
+        "state pack",
         "state undo",
         "state show",
         "state log",
@@ -539,10 +554,11 @@ exit: 0
     {
       "name": "--origin",
       "value": "\"<x> / <y>\"",
-      "help": "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place",
+      "help": "plan as if your origin were this map position, logging nothing: the nodes in reach and the factory are those of that place; for state pack, the place of the factory to pack",
       "commands": [
         "plan",
-        "layout floor"
+        "layout floor",
+        "state pack"
       ]
     },
     {
@@ -575,6 +591,7 @@ exit: 0
         "state commit",
         "state built",
         "state free",
+        "state pack",
         "state undo",
         "state show",
         "state log",
@@ -710,9 +727,11 @@ exit: 0
     {
       "name": "--pack",
       "value": "<columns|anneal|spring|spine>",
-      "help": "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another",
+      "help": "how blocks are placed: in columns by depth (default), packed by annealing as chip floorplanners do, pulled together by springs along belts and spread out, or on one grid either side of a bus spine, with belts that cross ramped a level over one another. state commit and state built keep it with the factory, and its later floors use it; for world, the packing of factories that keep none",
       "commands": [
         "layout floor",
+        "state commit",
+        "state built",
         "world"
       ]
     },

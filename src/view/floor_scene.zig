@@ -87,6 +87,9 @@ pub const Floor = struct {
     routes: []const Route = &.{},
     loops: u64,
     ingress: ?Ingress = null,
+    /// How fac placed its blocks (`placed_by`): `columns`, `spine`,
+    /// `anneal`, or `spring`; empty from an answer without it.
+    placed_by: []const u8 = "",
 
     /// `belt`'s route, or null when it stays on the floor.
     pub fn routeOf(f: Floor, belt: usize) ?[]const Cell3 {

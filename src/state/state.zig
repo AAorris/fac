@@ -83,7 +83,7 @@ fn parseUnsigned(text: []const u8) ?Rational {
     return Rational.parseDecimal(text) catch null;
 }
 
-pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, undo };
+pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, undo };
 
 /// An item made at a rate per minute.
 pub const Goal = struct {
@@ -95,6 +95,12 @@ pub const Goal = struct {
 /// A side of a factory's floor, where its inputs come in or its outputs
 /// leave (`fac layout floor --in`, `--out`).
 pub const Side = enum { north, east, south, west };
+
+/// How a factory's floor is laid out, as `fac layout floor --pack` names
+/// the placers: in columns, along a bus spine, packed by annealing, or
+/// pulled together by springs. A factory keeps the one it was committed
+/// or built with, or a later `pack` event's (`Repack`).
+pub const Packing = enum { columns, spine, anneal, spring };
 
 /// Where an item's byproducts go, as picked for a plan (`--byproduct`).
 pub const Pick = struct {
@@ -118,13 +124,17 @@ pub const Choices = struct {
     /// Which way the factory's transport line runs from its origin
     /// (`--toward`); only on a line logged with an origin.
     toward: ?MapPoint = null,
+    /// How its floor is laid out (`--pack`); null for none chosen, as on
+    /// every line logged before packings: then the floor is laid out as
+    /// asked where it is shown (`fac world --pack`), in columns by default.
+    pack: ?Packing = null,
 
     pub fn isEmpty(c: Choices) bool {
-        return c.picks.len == 0 and c.passed.len == 0 and c.imported.len == 0 and c.in == null and c.out == null and c.toward == null;
+        return c.picks.len == 0 and c.passed.len == 0 and c.imported.len == 0 and c.in == null and c.out == null and c.toward == null and c.pack == null;
     }
 
     pub fn eql(a: Choices, b: Choices) bool {
-        if (a.picks.len != b.picks.len or !std.mem.eql(catalog.ItemIndex, a.passed, b.passed) or !std.mem.eql(catalog.ItemIndex, a.imported, b.imported) or a.in != b.in or a.out != b.out or !std.meta.eql(a.toward, b.toward)) return false;
+        if (a.picks.len != b.picks.len or !std.mem.eql(catalog.ItemIndex, a.passed, b.passed) or !std.mem.eql(catalog.ItemIndex, a.imported, b.imported) or a.in != b.in or a.out != b.out or !std.meta.eql(a.toward, b.toward) or a.pack != b.pack) return false;
         for (a.picks, b.picks) |x, y| if (x.item != y.item or x.handling != y.handling) return false;
         return true;
     }
@@ -275,6 +285,22 @@ pub const Free = struct {
     }
 };
 
+/// A factory's floor laid out another way from now on (`fac state pack`):
+/// each of its lines in effect takes the packing, so its next plans keep
+/// it as they keep its other choices. Like a free, it names the factory by
+/// its goals and place; one that names no line in effect changes nothing.
+pub const Repack = struct {
+    packing: Packing,
+    /// The goals of the factory, each item once.
+    of: []const Goal,
+    /// Where it was planned; null for a factory logged with no place.
+    at: ?MapPoint = null,
+
+    pub fn eql(a: Repack, b: Repack) bool {
+        return a.packing == b.packing and Built.goalsEql(a.of, b.of) and std.meta.eql(a.at, b.at);
+    }
+};
+
 /// One step of a built line: whole machines on one recipe, sharing one
 /// clock, as the plan built them.
 pub const BuiltStep = struct {
@@ -400,6 +426,8 @@ pub const Event = union(Kind) {
     built: Built,
     /// Output of built lines freed for other goals.
     free: Free,
+    /// A factory's floor laid out another way.
+    pack: Repack,
     /// Cancels the latest event still in effect.
     undo,
 
@@ -411,6 +439,7 @@ pub const Event = union(Kind) {
             .built => |line| line.eql(b.built),
             .commit => |line| line.eql(b.commit),
             .free => |freed| freed.eql(b.free),
+            .pack => |repack| repack.eql(b.pack),
             else => std.meta.eql(a, b),
         };
     }
@@ -457,7 +486,7 @@ pub fn parseValue(kind: Kind, text: []const u8) ?Event {
         .power => .{ .power = parsePower(text) orelse return null },
         .origin => .{ .origin = MapPoint.parse(text) orelse return null },
         .radius => .{ .radius = map_point.parseMeters(text, max_radius_m) orelse return null },
-        .claim, .unlock, .built, .commit, .free, .undo => null,
+        .claim, .unlock, .built, .commit, .free, .pack, .undo => null,
     };
 }
 
@@ -475,6 +504,7 @@ pub fn expected(kind: Kind) []const u8 {
         .built => "what you built, as you planned it: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'; with --part, only that part of the plan; with no goals, the latest plan you committed",
         .commit => "the plan you will build next: an item and its rate per minute, such as 'hmf 1', or several, such as 'rip 5 rotor 4'",
         .free => "what a factory you built makes that now feeds other factories: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'",
+        .pack => "a packing, columns, spine, anneal, or spring, then the goals of a factory at your origin, such as 'anneal rip 5'; with no goals, the factory you committed last here, else the one you built last here",
         .undo => "empty",
     };
 }
@@ -789,6 +819,16 @@ pub fn replayExcept(arena: Allocator, events: []const Event, except: ?FactoryRef
                 try commits.append(arena, .{ .line = line, .from = built.items.len });
             },
             .free => |given| try freed.append(arena, given),
+            // Every line of the factory so far takes it; a later line
+            // of it keeps it with the factory's other choices.
+            .pack => |given| {
+                for (built.items) |*line| {
+                    if (line.isOf(given.at, given.of)) line.choices.pack = given.packing;
+                }
+                for (commits.items) |*commit| {
+                    if (commit.line.isOf(given.at, given.of)) commit.line.choices.pack = given.packing;
+                }
+            },
             .undo => {},
         }
     }
@@ -922,8 +962,9 @@ pub fn randomEvent(random: std.Random) Event {
         .claim => .{ .claim = random.uintLessThan(NodeIndex, test_world.nodes.len) },
         .unlock => .{ .unlock = 0 }, // the world's one alternate recipe
         .built => .{ .built = test_built[random.uintLessThan(usize, test_built.len)] },
-        .commit => .{ .commit = test_built[([_]usize{ 3, 5, 7, 9, 10, 11 })[random.uintLessThan(usize, 6)]] }, // with steps, and no parts, as a commit is
+        .commit => .{ .commit = test_built[([_]usize{ 3, 5, 7, 9, 10, 11, 12 })[random.uintLessThan(usize, 7)]] }, // with steps, and no parts, as a commit is
         .free => .{ .free = test_free[random.uintLessThan(usize, test_free.len)] },
+        .pack => .{ .pack = test_repack[random.uintLessThan(usize, test_repack.len)] },
         .undo => .undo,
     };
 }
@@ -950,7 +991,51 @@ pub const test_built = [_]Built{
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = 0, .y = 0 }, .power = .int(4), .nodes = &.{}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }}, .takes = &.{.{ .items = &.{.{ .item = 0, .per_minute = .{ .num = 15, .den = 2 } }}, .from = &.{.{ .item = 0, .per_minute = .int(10) }}, .at = .{ .x = -104000, .y = -203000 } }} },
     // With its transport line, and its sides.
     .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = -104000, .y = -203000 }, .power = .int(44), .nodes = &.{1}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }}, .choices = .{ .in = .south, .toward = .{ .x = -40000, .y = -140000 } } },
+    // With its packing.
+    .{ .goals = &.{.{ .item = 1, .per_minute = .int(5) }}, .origin = .{ .x = -104000, .y = -203000 }, .power = .int(44), .nodes = &.{1}, .steps = &.{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }}, .choices = .{ .out = .north, .pack = .anneal } },
 };
+
+/// Packs in `test_world`: of a factory logged with no place, and of one
+/// at a place.
+pub const test_repack = [_]Repack{
+    .{ .packing = .spine, .of = &.{.{ .item = 1, .per_minute = .int(5) }} },
+    .{ .packing = .columns, .of = &.{ .{ .item = 1, .per_minute = .{ .num = 10, .den = 3 } }, .{ .item = 0, .per_minute = .{ .num = 5, .den = 2 } } } },
+    .{ .packing = .spring, .of = &.{.{ .item = 1, .per_minute = .int(5) }}, .at = .{ .x = -104000, .y = -203000 } },
+};
+
+test "a pack lays out every line of its factory so, and nothing of another; undo takes it back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const here: MapPoint = .{ .x = -104000, .y = -203000 };
+    const plate = [_]Goal{.{ .item = 1, .per_minute = .int(5) }};
+    const ingot = [_]Goal{.{ .item = 0, .per_minute = .int(3) }};
+    const steps = [_]BuiltStep{.{ .recipe = 2, .machines = 2, .clock = .{ .num = 5, .den = 6 } }};
+    const built_plate: Built = .{ .goals = &plate, .origin = here, .power = .int(4), .nodes = &.{}, .steps = &steps };
+    const built_elsewhere: Built = .{ .goals = &plate, .origin = .{ .x = 0, .y = 0 }, .power = .int(4), .nodes = &.{}, .steps = &steps };
+    const commit_ingot: Built = .{ .goals = &ingot, .origin = here, .power = .int(1), .nodes = &.{}, .steps = &.{} };
+    const pack: Event = .{ .pack = .{ .packing = .anneal, .of = &plate, .at = here } };
+    const events = [_]Event{ .{ .built = built_plate }, .{ .built = built_elsewhere }, .{ .commit = commit_ingot }, pack };
+    const now = try replay(a, &events);
+    try testing.expectEqual(Packing.anneal, now.built[0].choices.pack.?);
+    // Another place, or other goals, is another factory.
+    try testing.expectEqual(@as(?Packing, null), now.built[1].choices.pack);
+    try testing.expectEqual(@as(?Packing, null), now.committed[0].line.choices.pack);
+    // The events themselves are untouched: replay is pure.
+    try testing.expectEqual(@as(?Packing, null), events[0].built.choices.pack);
+    // A changed packing changes the state; the same one again does not.
+    try testing.expect(!now.eql(try replay(a, events[0..3])));
+    try testing.expect(now.eql(try replay(a, &(events ++ [_]Event{pack}))));
+    // Undone, the line keeps what it was logged with.
+    try testing.expect((try replay(a, &(events ++ [_]Event{.undo}))).eql(try replay(a, events[0..3])));
+    // A pack before the factory's line changes nothing; the line keeps
+    // its own.
+    const early = try replay(a, &.{ pack, .{ .built = built_plate } });
+    try testing.expectEqual(@as(?Packing, null), early.built[0].choices.pack);
+    // A commit of the factory takes it too.
+    const committed = try replay(a, &.{ .{ .commit = built_plate }, pack });
+    try testing.expectEqual(Packing.anneal, committed.committed[0].line.choices.pack.?);
+}
 
 /// Frees in `test_world`: all a line makes, and some of it, at rates
 /// the log writes as decimals and as fractions.

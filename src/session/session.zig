@@ -217,6 +217,48 @@ pub const Session = struct {
     fn syncPlay(s: *Session) void {
         s.view.play = true;
         s.view.play_goal = if (s.selected != null) s.design.goal else &.{};
+        s.view.play_pack = if (s.selected != null) s.design.pack else null;
+    }
+
+    /// `pack <placer>`: the selected planned factory's packing, a decision
+    /// its commit keeps; else that of the factory of the world gone into,
+    /// or picked, logged as `fac state pack` at its place, so it lasts
+    /// past this session. Its floor, on the map and inside, is laid out so
+    /// at once.
+    fn setPacking(s: *Session, arena: Allocator, c: Command, placer: command.Placer, out: *Writer) !void {
+        if (s.selected != null) return s.decide(c, out);
+        const n = s.view.inside orelse s.view.picked orelse
+            return s.say(out, c, false, "no factory to pack: pick one on the map (a click on it, or its chip), or select a planned one; 'floors' lays out every factory that keeps no packing");
+        const f = s.view.worldFactory(n) orelse
+            return s.say(out, c, false, try arena.print("no factory {d} in your state", .{n}));
+        var words: std.ArrayList([]const u8) = .empty;
+        try words.appendSlice(arena, &.{ "state", "pack", @tagName(placer) });
+        for (f.goal_words) |word| try words.append(arena, try arena.dupe(u8, word)); // reading the world again frees them
+        if (f.at) |p| try words.appendSlice(arena, &.{ "--origin", try arena.print("{f}", .{p}) });
+        const result = try s.view.runFac(arena, words.items);
+        const ok = result.code == view_mod.exit_ok;
+        const said = if (ok) try view_mod.loggedOf(arena, result.stdout) else view_mod.messageOf(arena, result.stderr);
+        try s.loadState();
+        s.stamps[0] = s.stampOf(s.state_path);
+        if (!ok) return s.say(out, c, false, said);
+        const laid = if (s.view.worldFactory(n)) |now| (if (now.ghost) |g| g.floor.placed_by else "") else "";
+        const how = if (laid.len == 0)
+            try arena.print("keeps {t}, with no floor on the map", .{placer})
+        else if (std.mem.eql(u8, laid, @tagName(placer)))
+            try arena.print("is laid out {s}, as it keeps it", .{placedText(placer)})
+        else
+            try arena.print("keeps {t}, but no such floor routed, so it stands in columns", .{placer});
+        try s.say(out, c, true, try arena.print("factory {d} {s}: {s}", .{ n, how, said }));
+    }
+
+    /// How a placer lays a floor out, in words.
+    fn placedText(placer: command.Placer) []const u8 {
+        return switch (placer) {
+            .columns => "in columns",
+            .spine => "on a bus spine",
+            .anneal => "packed by annealing",
+            .spring => "pulled together by springs",
+        };
     }
 
     fn applyNow(s: *Session, arena: Allocator, c: Command, out: *Writer) !View.Effect {
@@ -228,6 +270,7 @@ pub const Session = struct {
                 if (s.said_ok) s.view.picker_open = false;
             },
             .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
+            .pack => |placer| try s.setPacking(arena, c, placer, out),
             .plan => |words| {
                 try s.startPlan(arena, c, words, out);
                 if (s.said_ok) s.view.picker_open = false;
@@ -792,7 +835,7 @@ pub const Session = struct {
         try words.appendSlice(t, try next.args(t));
         // The line runs from the design's place, not the state's origin.
         if (next.place) |p| try words.appendSlice(t, &.{ "--origin", try t.print("{f}", .{p}) });
-        try words.appendSlice(t, s.view.packWords());
+        try words.appendSlice(t, s.view.packWordsAfter(words.items));
         const result = try s.view.runFac(t, words.items);
         if (result.code == view_mod.exit_ok) return null;
         return try t.print("not logged: {s}", .{view_mod.messageOf(t, result.stderr)});
@@ -860,8 +903,9 @@ pub const Session = struct {
     fn floorArgs(s: *Session, arena: Allocator) Allocator.Error![]const []const u8 {
         var words: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(try s.design.args(arena)));
         if (s.design.place) |p| try words.appendSlice(arena, &.{ "--origin", try arena.print("{f}", .{p}) });
-        // Laid as the world's floors are, as it will be once committed.
-        try words.appendSlice(arena, s.view.packWords());
+        // Laid as its own packing says, else as the world's floors are:
+        // as it will be once committed.
+        try words.appendSlice(arena, s.view.packWordsAfter(words.items));
         return words.items;
     }
 
@@ -1626,8 +1670,10 @@ pub const help_text =
     \\  factory <n>               pick factory n and fly to it; a click on its box or its chip; Tab the next, with no planned factory
     \\  enter [<n>]               go inside the picked factory, or n: its floor; Enter, M, a click on it again, a double-click, or the Enter button
     \\  leave                     back to the map, framed on the factory; Esc, Backspace, M, or the Back button
-    \\  floors columns|spine|anneal|spring   how floors are laid out, the world's ('fac world --pack') and each planned
-    \\                            factory's on the map; the Floors button steps through them
+    \\  floors columns|spine|anneal|spring   how floors are laid out that keep no packing of their own, the world's
+    \\                            ('fac world --pack') and each planned factory's on the map; the Floors button steps through them
+    \\  pack columns|spine|anneal|spring     one factory's packing, kept with it: the selected planned factory's, which its
+    \\                            commit keeps, else the picked or entered one's ('fac state pack'); its Packing button
     \\  terrain on|off            the map's ground under the factories, or the flat map; G
     \\Train lines, yours to draw: factories are an unordered set (docs/lines.md):
     \\  line <n> <n> ...          a line through those factories' stations, round and back; one item a car to start

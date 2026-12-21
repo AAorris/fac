@@ -171,8 +171,14 @@ pub const Command = union(enum) {
     enter: ?u32,
     /// Leave a factory's floor for the map, framed on the factory.
     leave,
-    /// How fac lays out the world's floors: `fac world --pack <placer>`.
+    /// How fac lays out the world's floors: `fac world --pack <placer>`,
+    /// for each factory that keeps no packing of its own.
     floors: Placer,
+    /// How one factory's floor is laid out, kept with it: the selected
+    /// planned factory's (a decision, which its commit keeps), else the
+    /// picked factory of the world's, or the one gone into (`fac state
+    /// pack`).
+    pack: Placer,
     /// Draw the map's terrain, or not.
     terrain: bool,
     /// A train line through the stations of these factories, in this order,
@@ -214,7 +220,7 @@ pub const Command = union(enum) {
     /// Whether the line belongs in a design file.
     pub fn isDecision(command: Command) bool {
         return switch (command) {
-            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => true,
+            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .pack, .place, .stand, .turn, .toward, .undo => true,
             else => false,
         };
     }
@@ -409,9 +415,10 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (n == 0) return error.Invalid;
         return .{ .factory = n };
     }
-    if (eql(verb, "floors")) {
+    if (eql(verb, "floors") or eql(verb, "pack")) {
         if (rest.len != 1) return error.Invalid;
-        return .{ .floors = std.meta.stringToEnum(Placer, rest[0]) orelse return error.Invalid };
+        const placer = std.meta.stringToEnum(Placer, rest[0]) orelse return error.Invalid;
+        return if (eql(verb, "pack")) .{ .pack = placer } else .{ .floors = placer };
     }
     if (eql(verb, "line")) {
         if (rest.len == 1 and eql(rest[0], "clear")) return .{ .line = &.{} };
@@ -577,6 +584,7 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .enter => |n| if (n) |number| try writer.print("enter {d}", .{number}) else try writer.writeAll("enter"),
         .leave => try writer.writeAll("leave"),
         .floors => |placer| try writer.print("floors {t}", .{placer}),
+        .pack => |placer| try writer.print("pack {t}", .{placer}),
         .terrain => |on| try writer.writeAll(if (on) "terrain on" else "terrain off"),
         .line => |stops| {
             try writer.writeAll("line");
@@ -722,6 +730,8 @@ test "every command reads back as it writes" {
         "leave",
         "floors spine",
         "floors columns",
+        "pack anneal",
+        "pack columns",
         "terrain on",
         "terrain off",
         "line 1 3 2",
