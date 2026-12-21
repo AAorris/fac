@@ -578,7 +578,8 @@ Cases: `map-enter`
 On the map, a session's window shows the play loop down its right side:
 move, plan, commit, build, each step a button, the one to take next in the
 accent. Its title, `N`, or `next` says where the loop stands and what to
-do. **Move**: a click on the map sets where you build, and the Move button
+do. **Move**: a click on the map sets where you build (a Ctrl-click moves
+it), and the Move button
 (or `S`) logs it. **Plan**: the Plan button opens the goal picker (`goals`):
 the items your world is short of, then the parts the milestones and the
 Space Elevator ask for, up to Heavy Modular Frames, Computers, and Adaptive
