@@ -37,7 +37,11 @@ meant (loose names, initials, did-you-mean, unlock) with care.
 GitHub Actions runs `zig build verify` on Linux and Windows for every push
 to main and every pull request (`.github/workflows/verify.yml`), then the
 bench and chaos: a case over budget there is a warning, since shared runners are
-noisy, but a bench that fails to build or crashes fails the run.
+noisy, but a bench that fails to build or crashes fails the run. Its `view`
+job builds fac-view on both systems and runs `zig build test` in `view/`;
+on Linux it also plays every `view/scripts/*.txt` under Xvfb (`zig build
+shots`), so a viewer that doesn't compile or a script that fails stops the
+run. The shots are the run's artifact for a week.
 
 ## Toolchain
 

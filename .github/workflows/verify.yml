@@ -67,3 +67,47 @@ jobs:
             exit 0
           fi
           exit "$status"
+
+  # fac-view (`view/`, its own package with sokol) on both systems, so a
+  # viewer that doesn't compile fails the run. On Linux its tests run too,
+  # and every script in view/scripts plays under a virtual screen (Xvfb)
+  # with Mesa's software GL; a script line that fails exits non-zero.
+  # The shots are kept a week as the run's artifact for a reviewer.
+  view:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: view
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Zig 0.17.1
+        run: python -m pip install ziglang==0.17.1
+      - name: Install X11, GL and Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libx11-dev libxi-dev libxcursor-dev libgl-dev libgl1-mesa-dri xvfb
+      - name: zig build (fac-view)
+        run: python -m ziglang build --summary all
+      - name: zig build test (fac-view)
+        run: python -m ziglang build test --summary all
+      - name: zig build shots (Xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m ziglang build shots --summary all
+      - name: Keep the shots
+        if: runner.os == 'Linux' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fac-view-shots
+          path: view/zig-out/shots/*.png
+          retention-days: 7
+          if-no-files-found: ignore
