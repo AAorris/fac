@@ -70,6 +70,9 @@ const App = struct {
     hovering: bool = false,
     /// Whether Shift is held, so the hint says what a shift-click does.
     shift: bool = false,
+    /// Whether Ctrl (Cmd on a Mac) is held, so the hint says what a
+    /// Ctrl-click does: it moves what a plain click only picks.
+    ctrl: bool = false,
     /// A key that asked to be pressed again before it acts (C, Del, Esc):
     /// its command, its question, and how long it waits.
     armed: ?Armed = null,
@@ -891,6 +894,8 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     var lines = app.s.hud(arena) catch &.{};
     // The latest answer is the note's, at the bottom, not the HUD's last line.
     if (lines.len > 0 and lines[lines.len - 1].ptr == v.message.ptr) lines = lines[0 .. lines.len - 1];
+    // Brief until H opens the rest, so the panel leaves the scene clear.
+    if (!v.hud_open) lines = view.View.hudBrief(arena, v.scene, lines) catch lines;
     const laid = if (v.scene == .floor) v.laidFloor() else null;
 
     c.sgl_defaults();
@@ -958,6 +963,8 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
         const at = v.camera.project(label.at, pixels_w, pixels_h) orelse continue;
         const p: [2]f64 = .{ at[0] / ui, at[1] / ui };
         if (p[0] < 0 or p[1] < 0 or p[0] > w or p[1] > h) continue;
+        // A factory's label steps aside once its floor is up close.
+        if (!v.labelShows(label)) continue;
         const r = labelRect(v.scene, label, p, w);
         // A port's swatch stays on its port: its label is not moved.
         if (v.scene == .floor and label.lead.len == 0) {
@@ -984,7 +991,7 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
         drawAsk(arena, a, w, h);
     } else if (app.hovering and app.button == null and !app.bar.open) {
         // The hint picks at the mouse's pixels, and draws in points.
-        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], app.shift) catch null) |hint| drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, w, h);
+        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], if (app.shift) .place else if (app.ctrl) .move else .plain) catch null) |hint| drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, w, h);
     }
 
     drawBar(arena, w, h);
@@ -1458,22 +1465,27 @@ fn handle(e: c.sapp_event) !void {
             app.mouse = .{ e.mouse_x, e.mouse_y };
             app.hovering = true;
             app.shift = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0;
+            app.ctrl = movesMods(e.modifiers);
         },
         c.SAPP_EVENTTYPE_MOUSE_ENTER => app.hovering = true,
         c.SAPP_EVENTTYPE_MOUSE_LEAVE => app.hovering = false,
         c.SAPP_EVENTTYPE_KEY_DOWN, c.SAPP_EVENTTYPE_KEY_UP => switch (e.key_code) {
             // Shift's own key reports itself held only on the way down.
             c.SAPP_KEYCODE_LEFT_SHIFT, c.SAPP_KEYCODE_RIGHT_SHIFT => app.shift = e.type == c.SAPP_EVENTTYPE_KEY_DOWN,
-            else => app.shift = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0,
+            c.SAPP_KEYCODE_LEFT_CONTROL, c.SAPP_KEYCODE_RIGHT_CONTROL, c.SAPP_KEYCODE_LEFT_SUPER, c.SAPP_KEYCODE_RIGHT_SUPER => app.ctrl = e.type == c.SAPP_EVENTTYPE_KEY_DOWN,
+            else => {
+                app.shift = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0;
+                app.ctrl = movesMods(e.modifiers);
+            },
         },
         else => {},
     }
     // A key that asked to be pressed again: pressed, it acts; another key
-    // or a click leaves everything as it was. Shift alone, F12, and a held
-    // key's repeats do neither.
+    // or a click leaves everything as it was. Shift, Ctrl, Alt, or Super
+    // alone, F12, and a held key's repeats do neither.
     if (app.armed) |a| switch (e.type) {
         c.SAPP_EVENTTYPE_KEY_DOWN => {
-            if (e.key_repeat or e.key_code == c.SAPP_KEYCODE_LEFT_SHIFT or e.key_code == c.SAPP_KEYCODE_RIGHT_SHIFT) return;
+            if (e.key_repeat or isModifierKey(e.key_code)) return;
             // F12 takes a shot of the question and leaves it asked.
             if (e.key_code == c.SAPP_KEYCODE_F12) {
                 app.pending_shot = try std.fmt.bufPrint(&app.pending_shot_buffer, "fac-view-{d}.png", .{app.s.view.frames});
@@ -1488,6 +1500,12 @@ fn handle(e: c.sapp_event) !void {
         c.SAPP_EVENTTYPE_MOUSE_DOWN => disarm(),
         else => {},
     };
+    // H opens the HUD's every line, or folds it back to the few that
+    // matter now: the window's own, so it sends no command.
+    if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN and e.key_code == c.SAPP_KEYCODE_H and e.modifiers & (c.SAPP_MODIFIER_CTRL | c.SAPP_MODIFIER_ALT | c.SAPP_MODIFIER_SUPER) == 0) {
+        if (!e.key_repeat) v.hud_open = !v.hud_open;
+        return;
+    }
     const command: ?view.Command = switch (e.type) {
         c.SAPP_EVENTTYPE_MOUSE_DOWN => blk: {
             app.button = e.mouse_button;
@@ -1522,7 +1540,9 @@ fn handle(e: c.sapp_event) !void {
                         break :blk .{ .enter = v.picked };
                     };
                 }
-                break :blk .{ .click = .{ .x = e.mouse_x, .y = e.mouse_y, .place = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0 } };
+                // A plain click picks; Ctrl-click moves, Shift-click places.
+                const place = e.modifiers & c.SAPP_MODIFIER_SHIFT != 0;
+                break :blk .{ .click = .{ .x = e.mouse_x, .y = e.mouse_y, .place = place, .move = !place and movesMods(e.modifiers) } };
             }
             break :blk null;
         },
@@ -1589,7 +1609,7 @@ fn handle(e: c.sapp_event) !void {
     // What the command's answer answers, shown with it.
     switch (e.type) {
         c.SAPP_EVENTTYPE_KEY_DOWN => if (!cmd.movesCamera() and cmd != .shot) labelNext(keyLabel(arena, e)),
-        c.SAPP_EVENTTYPE_MOUSE_UP => if (cmd == .click) labelNext(if (cmd.click.place) "Shift-click" else "Click"),
+        c.SAPP_EVENTTYPE_MOUSE_UP => if (cmd == .click) labelNext(if (cmd.click.place) "Shift-click" else if (cmd.click.move) "Ctrl-click" else "Click"),
         else => {},
     }
     // A key that commits, drops, or quits with a plan only this session
@@ -1652,6 +1672,20 @@ fn keyLabel(arena: std.mem.Allocator, e: c.sapp_event) []const u8 {
     // Shift changes what a letter, Tab, or F12 does; the rest are the same.
     const shifted = shift and ((k >= c.SAPP_KEYCODE_A and k <= c.SAPP_KEYCODE_Z) or k == c.SAPP_KEYCODE_TAB);
     return if (shifted) std.fmt.allocPrint(arena, "Shift-{s}", .{name}) catch name else name;
+}
+
+/// Whether a click with these modifiers moves what a plain click only
+/// picks: Ctrl, or Cmd on a Mac, where Ctrl-click is the right button.
+fn movesMods(modifiers: u32) bool {
+    return modifiers & (c.SAPP_MODIFIER_CTRL | c.SAPP_MODIFIER_SUPER) != 0;
+}
+
+/// Shift, Ctrl, Alt, and Super only change other keys and clicks.
+fn isModifierKey(k: c.sapp_keycode) bool {
+    return switch (k) {
+        c.SAPP_KEYCODE_LEFT_SHIFT, c.SAPP_KEYCODE_RIGHT_SHIFT, c.SAPP_KEYCODE_LEFT_CONTROL, c.SAPP_KEYCODE_RIGHT_CONTROL, c.SAPP_KEYCODE_LEFT_ALT, c.SAPP_KEYCODE_RIGHT_ALT, c.SAPP_KEYCODE_LEFT_SUPER, c.SAPP_KEYCODE_RIGHT_SUPER => true,
+        else => false,
+    };
 }
 
 /// The answer to a key that sent no command: why the `?` list says it

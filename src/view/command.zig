@@ -8,7 +8,22 @@ const map_point = @import("../core/map_point.zig");
 pub const Scene = enum { map, floor };
 
 /// How a floor's blocks are placed, as `fac layout floor --pack` takes it.
-pub const Placer = enum { columns, spine, anneal, spring };
+pub const Placer = enum {
+    columns,
+    spine,
+    anneal,
+    spring,
+
+    /// The one after, round again: the Floors button steps through them.
+    pub fn next(p: Placer) Placer {
+        return switch (p) {
+            .columns => .spine,
+            .spine => .anneal,
+            .anneal => .spring,
+            .spring => .columns,
+        };
+    }
+};
 
 /// A side of a floor, as `fac layout floor --in` takes it.
 pub const Side = enum {
@@ -55,10 +70,13 @@ pub const Command = union(enum) {
     pan: struct { dx: f64, dy: f64 },
     /// Wheel ticks: up zooms in.
     scroll: f64,
-    /// A click at a pixel: on the map, the factory's origin; in a design,
-    /// where the factory's box stands, or with `place` the origin it takes
-    /// its nodes from (a shift-click in the window).
-    click: struct { x: f64, y: f64, place: bool = false },
+    /// A click at a pixel. A plain click only picks or selects what is
+    /// there, and sets an origin or a place only where there is none yet:
+    /// it never moves what stands on the map. `move` (a Ctrl-click in the
+    /// window) moves it there: the origin, or in a design the factory's
+    /// box; `place` (a Shift-click) moves the origin a design takes its
+    /// nodes from.
+    click: struct { x: f64, y: f64, place: bool = false, move: bool = false },
     /// The factory's radius, in whole centimeters.
     radius: u32,
     /// Append the origin and radius to the state log.
@@ -287,8 +305,8 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         return .{ .scroll = try float(rest[0]) };
     }
     if (eql(verb, "click")) {
-        if (rest.len != 2 and !(rest.len == 3 and eql(rest[2], "place"))) return error.Invalid;
-        return .{ .click = .{ .x = try float(rest[0]), .y = try float(rest[1]), .place = rest.len == 3 } };
+        if (rest.len != 2 and !(rest.len == 3 and (eql(rest[2], "place") or eql(rest[2], "move")))) return error.Invalid;
+        return .{ .click = .{ .x = try float(rest[0]), .y = try float(rest[1]), .place = rest.len == 3 and eql(rest[2], "place"), .move = rest.len == 3 and eql(rest[2], "move") } };
     }
     if (eql(verb, "radius")) {
         if (rest.len != 1) return error.Invalid;
@@ -462,7 +480,7 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         .drag => |d| try writer.print("drag {d} {d}", .{ d.dx, d.dy }),
         .pan => |d| try writer.print("pan {d} {d}", .{ d.dx, d.dy }),
         .scroll => |s| try writer.print("scroll {d}", .{s}),
-        .click => |c| try writer.print("click {d} {d}{s}", .{ c.x, c.y, if (c.place) " place" else "" }),
+        .click => |c| try writer.print("click {d} {d}{s}", .{ c.x, c.y, if (c.place) " place" else if (c.move) " move" else "" }),
         .radius => |cm| try writer.print("radius {f}", .{map_point.cmToMeters(cm) catch unreachable}), // a u32 of cm over 100 always reduces
         .save => try writer.writeAll("save"),
         .settle => try writer.writeAll("settle"),
@@ -621,6 +639,7 @@ test "every command reads back as it writes" {
         "place 1,000 / -2,000",
         "stand 1,500 / -2,500",
         "click 10 20 place",
+        "click 10 20 move",
         "turn 0",
         "turn 15",
         "turn 359",

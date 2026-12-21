@@ -2279,14 +2279,18 @@ test "the factory's box moves apart from the origin its nodes are picked around"
     const now = (try moved.buses(a))[0].spurs[0];
     try testing.expect(was_along != now.along_m or was_across != now.across_m);
 
-    // A click moves the box; a click that asks to place moves the origin.
-    // The middle of the screen is the point the camera looks at.
+    // A Ctrl-click moves the box; a click that asks to place moves the
+    // origin. A plain click moves neither. The middle of the screen is the
+    // point the camera looks at.
     _ = try s.applyLine(a, "scene map", &out.writer);
     _ = try s.applyLine(a, "camera look 270,000 / -150,000", &out.writer);
     _ = try s.applyLine(a, "camera top", &out.writer);
     s.view.camera.snap();
     out.clearRetainingCapacity();
     _ = try s.applyLine(a, "click 639.5 359.5", &out.writer);
+    try testing.expect(std.mem.startsWith(u8, out.written(), "nothing moves"));
+    out.clearRetainingCapacity();
+    _ = try s.applyLine(a, "click 639.5 359.5 move", &out.writer);
     try testing.expect(std.mem.startsWith(u8, out.written(), "logged stand 270,000 / -150,000"));
     try expectOrigin(s.view.origin, 273_730, -148_173);
     out.clearRetainingCapacity();
@@ -2402,27 +2406,49 @@ test "the window's hint says what a click will do, and keys that would lose work
     const y = 359.5;
 
     // Nothing planned: a click sets the origin, and no key asks first.
-    try testing.expectEqualStrings("click: set the origin here", (try s.clickHint(a, x, y, false)).?);
+    try testing.expectEqualStrings("click: set the origin here", (try s.clickHint(a, x, y, .plain)).?);
     for ([_]fac.view.Command{ .commit, .drop, .quit }) |c| try testing.expect(try s.askFirst(a, c) == null);
     _ = try s.applyLine(a, "origin -60,000 / -212,000", &out.writer);
-    try testing.expectEqualStrings("click: move the origin here", (try s.clickHint(a, x, y, false)).?);
+    // With an origin, a plain click moves nothing; a Ctrl-click moves it.
+    try testing.expectEqualStrings("click: nothing moves; ctrl-click moves the origin here", (try s.clickHint(a, x + 200, y, .plain)).?);
+    try testing.expectEqualStrings("ctrl-click: move the origin here", (try s.clickHint(a, x + 200, y, .move)).?);
+    const origin_before = s.view.origin.?;
+    _ = try s.applyLine(a, "click 839.5 359.5", &out.writer);
+    try testing.expectEqual(origin_before, s.view.origin.?);
+    _ = try s.applyLine(a, "click 839.5 359.5 move", &out.writer);
+    try testing.expect(s.view.origin.?.x != origin_before.x);
+    _ = try s.applyLine(a, "origin -60,000 / -212,000", &out.writer);
 
-    // A planned factory only the session keeps: a click moves its box, a
-    // shift-click its place, and commit, drop, and quit each ask first.
+    // A planned factory only the session keeps: a plain click moves
+    // nothing, a Ctrl-click moves its box, a Shift-click its place, and
+    // commit, drop, and quit each ask first.
     _ = try s.applyLine(a, "plan rip 5", &out.writer);
-    try testing.expectEqualStrings("click: move planned factory 1's box here; shift-click: its place", (try s.clickHint(a, x, y, false)).?);
-    try testing.expectEqualStrings("click: move planned factory 1's place here; fac picks its nodes around it", (try s.clickHint(a, x, y, true)).?);
+    try testing.expectEqualStrings("click: nothing moves; ctrl-click moves planned factory 1's box here, shift-click its place", (try s.clickHint(a, x, y, .plain)).?);
+    try testing.expectEqualStrings("ctrl-click: move planned factory 1's box here; shift-click: its place", (try s.clickHint(a, x, y, .move)).?);
+    try testing.expectEqualStrings("shift-click: move planned factory 1's place here; fac picks its nodes around it", (try s.clickHint(a, x, y, .place)).?);
     try testing.expect(std.mem.indexOf(u8, (try s.askFirst(a, .commit)).?.prompt, "Press C again") != null);
     try testing.expect(std.mem.indexOf(u8, (try s.askFirst(a, .drop)).?.prompt, "Press Del again") != null);
     try testing.expect(std.mem.startsWith(u8, (try s.askFirst(a, .quit)).?.prompt, "Quit and lose planned factory 1?"));
     try testing.expect(try s.askFirst(a, .camera_fit) == null);
 
-    // The click does what its hint said: the box moves, the place stays.
-    const hinted = s.mapClick(s.view.pickMap(x + 200, y).?, false);
-    try testing.expectEqual(fac.session.Session.MapClick.stand, hinted);
+    // A plain click, the slip a person makes, leaves the factory as it was.
+    try testing.expectEqual(fac.session.Session.MapClick.keep, s.mapClick(s.view.pickMap(x + 200, y).?, .plain));
+    const summary_before = try a.dupe(u8, try s.design.summary(a));
     _ = try s.applyLine(a, "click 839.5 359.5", &out.writer);
+    try testing.expectEqualStrings(summary_before, try s.design.summary(a));
+    try testing.expect(s.design.stand == null);
+
+    // The Ctrl-click does what its hint said: the box moves, the place
+    // stays, and U takes it back.
+    const hinted = s.mapClick(s.view.pickMap(x + 200, y).?, .move);
+    try testing.expectEqual(fac.session.Session.MapClick.stand, hinted);
+    _ = try s.applyLine(a, "click 839.5 359.5 move", &out.writer);
     try testing.expect(s.design.stand != null);
     try testing.expectEqual(@as(i32, -60000), s.design.place.?.x);
+    _ = try s.applyLine(a, "undo", &out.writer);
+    try testing.expect(s.design.stand == null);
+    _ = try s.applyLine(a, "click 839.5 359.5 move", &out.writer);
+    try testing.expect(s.design.stand != null);
 
     // Kept in a file, a planned factory drops and quits at once; a commit
     // still asks, since it logs to the state.
@@ -2556,12 +2582,12 @@ test "a click picks a factory of the world, a second goes inside, and the map fr
     _ = try s.applyLine(a, "factory 1", &out.writer);
     try testing.expectEqual(@as(?u32, 1), s.view.picked);
     s.view.camera.goal = s.view.camera.now;
-    try testing.expectEqualStrings("click: pick factory 2, 30 Iron Ingot; Enter goes inside", (try s.clickHint(a, p[0], p[1], false)).?);
+    try testing.expectEqualStrings("click: pick factory 2, 30 Iron Ingot; Enter goes inside", (try s.clickHint(a, p[0], p[1], .plain)).?);
     _ = try s.applyLine(a, try std.fmt.allocPrint(a, "click {d} {d}", .{ p[0], p[1] }), &out.writer);
     try testing.expectEqual(@as(?u32, 2), s.view.picked);
     s.view.camera.snap();
     const q = s.view.camera.project(.{ g.center[0], -g.center[1], 0 }, 1280, 720).?;
-    try testing.expectEqualStrings("click: go inside factory 2", (try s.clickHint(a, q[0], q[1], false)).?);
+    try testing.expectEqualStrings("click: go inside factory 2", (try s.clickHint(a, q[0], q[1], .plain)).?);
     _ = try s.applyLine(a, try std.fmt.allocPrint(a, "click {d} {d}", .{ q[0], q[1] }), &out.writer);
     try testing.expectEqual(fac.view.Scene.floor, s.view.scene);
     try testing.expectEqual(@as(?u32, 2), s.view.inside);
@@ -2574,6 +2600,160 @@ test "a click picks a factory of the world, a second goes inside, and the map fr
     try testing.expectEqual(@as(?u32, 2), s.view.picked);
     try testing.expectEqual(@as(?u32, 1), s.view.nextFactory(false));
     try testing.expectEqual(@as(?u32, 1), s.view.nextFactory(true));
+}
+
+test "a plain click on the map moves nothing that stands: it picks, or lets go" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    for ([_][]const [:0]const u8{
+        &.{ "state", "origin", "-58,996 / -224,575" },
+        &.{ "state", "radius", "100" },
+        &.{ "state", "commit", "iron ingot", "30" },
+    }) |args| try testing.expectEqual(@as(u8, 0), try in.fac().run(a, args, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    s.view.width = 1280;
+    s.view.height = 720;
+    _ = try s.applyLine(a, "factory 1", &out.writer);
+    s.view.camera.snap();
+    const origin = s.view.origin.?;
+    // Open ground, off to the side of the factory: a click there lets go
+    // of the pick and leaves the origin where it is.
+    var open: ?[2]f64 = null;
+    for ([_][2]f64{ .{ 200, 300 }, .{ 1100, 300 }, .{ 640, 100 }, .{ 640, 500 } }) |px| {
+        if (try s.view.buttonAt(a, px[0], px[1]) != null) continue;
+        const point = s.view.pickMap(px[0], px[1]) orelse continue;
+        if (s.view.factoryAt(point) == null) {
+            open = px;
+            break;
+        }
+    }
+    const px = open.?;
+    _ = try s.applyLine(a, try std.fmt.allocPrint(a, "click {d} {d}", .{ px[0], px[1] }), &out.writer);
+    try testing.expectEqual(origin, s.view.origin.?);
+    try testing.expectEqual(@as(?u32, null), s.view.picked);
+    // A Ctrl-click does move it.
+    _ = try s.applyLine(a, try std.fmt.allocPrint(a, "click {d} {d} move", .{ px[0], px[1] }), &out.writer);
+    try testing.expect(!std.meta.eql(origin, s.view.origin.?));
+}
+
+test "a drag of the mouse turns the view the way it goes" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var v = try testView(&in);
+    defer v.deinit();
+    var out: std.Io.Writer.Allocating = .init(a);
+    _ = try runScript(&v, a, &out.writer, &.{ "camera orbit 0 45", "settle" });
+    const yaw = v.camera.goal.yaw;
+    const pitch = v.camera.goal.pitch;
+    _ = try runScript(&v, a, &out.writer, &.{"drag 40 0"});
+    try testing.expect(v.camera.goal.yaw > yaw); // right looks right
+    _ = try runScript(&v, a, &out.writer, &.{"drag 0 40"});
+    try testing.expect(v.camera.goal.pitch > pitch); // down looks down
+}
+
+test "the map's labels stay short and step aside when a factory's floor is up close" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    for ([_][]const [:0]const u8{
+        &.{ "state", "origin", "-104,000 / -203,000" },
+        &.{ "state", "radius", "100" },
+        &.{ "state", "commit", "rip", "5", "--toward", "-40,000 / -140,000" },
+        &.{ "state", "origin", "-58,996 / -224,575" },
+        &.{ "state", "commit", "iron ingot", "30" },
+    }) |args| try testing.expectEqual(@as(u8, 0), try in.fac().run(a, args, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    s.view.width = 1280;
+    s.view.height = 720;
+    _ = try s.applyLine(a, "camera fit", &out.writer);
+    s.view.camera.snap();
+    _ = try s.applyLine(a, "factory 2", &out.writer);
+    s.view.camera.goal = s.view.camera.now;
+    var seen: usize = 0;
+    for (try s.view.labels(a)) |label| {
+        if (std.mem.find(u8, label.text, "Reinforced Iron Plate") != null) {
+            // Not picked: its number and goals, no more.
+            try testing.expectEqualStrings("1 5 Reinforced Iron Plate", label.text);
+            try testing.expect(s.view.labelShows(label));
+            seen += 1;
+        }
+        if (std.mem.find(u8, label.text, "Iron Ingot") != null) {
+            // Picked: it says the rest.
+            try testing.expect(std.mem.startsWith(u8, label.text, "2 committed: 30 Iron Ingot"));
+            seen += 1;
+        }
+    }
+    try testing.expectEqual(@as(usize, 2), seen);
+    // Up close, its floor fills the screen and its label steps aside.
+    s.view.camera.snap();
+    s.view.camera.goal.distance = 40;
+    s.view.camera.snap();
+    for (try s.view.labels(a)) |label| {
+        if (std.mem.find(u8, label.text, "Iron Ingot") == null) continue;
+        try testing.expect(!s.view.labelShows(label));
+    }
+}
+
+test "a planned factory on the map is laid out the way the world's floors are" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    for ([_][]const [:0]const u8{
+        &.{ "state", "origin", "-104,000 / -203,000" },
+        &.{ "state", "radius", "100" },
+    }) |args| try testing.expectEqual(@as(u8, 0), try in.fac().run(a, args, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    _ = try s.applyLine(a, "plan rip 5", &out.writer);
+    for ([_]struct { line: []const u8, pack: []const [:0]const u8 }{
+        .{ .line = "floors anneal", .pack = &.{ "--pack", "anneal" } },
+        .{ .line = "floors spring", .pack = &.{ "--pack", "spring" } },
+        .{ .line = "floors columns", .pack = &.{} },
+    }) |case| {
+        _ = try s.applyLine(a, case.line, &out.writer);
+        const shown = s.view.factory.?.floor;
+        const args = try std.mem.concat(a, [:0]const u8, &.{ &.{ "layout", "floor", "rip", "5", "--origin", "-104,000 / -203,000", "--json" }, case.pack });
+        const laid = try runFacIn(a, tmp.dir, args);
+        const want = (try fac.view.floor_scene.decode(a, laid.code, laid.stdout, laid.stderr)).floor;
+        try testing.expectEqual(want.width, shown.width);
+        try testing.expectEqual(want.height, shown.height);
+        for (want.blocks, shown.blocks) |w, g| try testing.expectEqual(w.at, g.at);
+    }
+    // The selected design's floor, shown, is laid out that way too.
+    _ = try s.applyLine(a, "floors anneal", &out.writer);
+    _ = try s.applyLine(a, "scene floor", &out.writer);
+    const laid = try runFacIn(a, tmp.dir, &.{ "layout", "floor", "rip", "5", "--origin", "-104,000 / -203,000", "--json", "--pack", "anneal" });
+    const want = (try fac.view.floor_scene.decode(a, laid.code, laid.stdout, laid.stderr)).floor;
+    try testing.expectEqual(want.width, s.view.laidFloor().?.width);
+    try testing.expectEqual(want.height, s.view.laidFloor().?.height);
+    // The Floors button steps through every placer, anneal included.
+    try testing.expectEqual(fac.view.command.Placer.spring, fac.view.command.Placer.anneal.next());
+    try testing.expectEqual(fac.view.command.Placer.columns, fac.view.command.Placer.spring.next());
 }
 
 test "a map session opens on the state's origin" {

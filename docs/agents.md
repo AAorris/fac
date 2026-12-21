@@ -1311,15 +1311,17 @@ then), dropped, or when the session ends unless saved to a file.
 | `factory <n>` | Picks factory n of the world and flies to it, close enough that its floor shows, ringed in the accent (`picked factory 2, committed: 30 Iron Ingot at ...`). A click on its box or its chip along the bottom does too, with no planned factory selected; with no planned factory at all, Tab picks the next factory and Shift-Tab the one before. A factory with no floor or no place is picked too, and its answer says why the map draws a post or nothing for it. A number not in the world fails, naming those that are (`no factory 9 in the world: it has 1, 2`) |
 | `enter [<n>]` | Goes inside the picked factory, or factory n: the floor scene shows the floor `fac world` laid out for it, framed (`inside factory 1, built: 92 x 28 m, ...`). Enter, `M`, or a second click on the picked factory sends it. With none picked it fails and says how to pick one; so does `scene floor` alone, outside a design, which goes inside the picked factory and otherwise leaves the map as it is |
 | `leave` | Back to the map from a floor; from inside a factory, framed on it, still picked. `Esc`, `Backspace`, or `M` on a floor |
-| `floors columns\|spine\|anneal\|spring` | Lays the world's floors out with `fac world --pack <placer>` and reads the world again (`the world's floors laid out on a bus spine, crossing belts lifted`); the window's Floors button switches spine and columns |
+| `floors columns\|spine\|anneal\|spring` | Lays the world's floors out with `fac world --pack <placer>` and reads the world again (`the world's floors laid out on a bus spine, crossing belts lifted`); each planned factory's box on the map, and the selected design's floor, are laid out with `--pack <placer>` too, so a preview looks as it will once committed; the window's Floors button steps columns, spine, anneal, spring |
 | `terrain on\|off` | The map's ground under the factories, or the flat map (`G`); with no window there is no terrain (`this window has no terrain to draw`) |
 | `drop` | Takes the selected planned factory out of the session (Delete); a design file it was kept in stays as it is. The numbers after it move down one |
 | `save <file>` | Keeps the selected planned factory in a new design file, its decisions so far written there: later decisions are appended to it, and `fac design <file>` opens it. An existing file is not overwritten (`not saved: ... is there already`) |
 
 With none selected, a map click on a factory of the world picks it
 (`factory <n>`), and a click on the picked one goes inside (`enter <n>`);
-the recording keeps which. Elsewhere a click sets the origin, as in `fac
-map`, and the pick goes. `dump` adds `picked` and `inside` (factory
+the recording keeps which. Elsewhere a click sets the origin when there
+is none yet; with one, a plain click moves nothing (`nothing moves;
+ctrl-click moves the origin here`) and the pick goes, and `click <px>
+<py> move` (a Ctrl-click) moves the origin. `dump` adds `picked` and `inside` (factory
 numbers, or null), `selected` (the number of the planned
 factory `factory` shows, or null), `planned` (the others: `[{number,
 goals, box}]`), and `world` (`{note, factories: [{number, status, goals,
@@ -1343,9 +1345,9 @@ decisions made after it. You may write or edit the file yourself.
 | `export <item>` | `--export` |
 | `byproduct <item>=<picks>` | `--byproduct` |
 | `in <side>` / `out <side>` | `--in` / `--out`: north, east, south, or west |
-| `place <x> / <y>` | Where the factory stands: a click on the map in a design |
-| `stand <x> / <y>` | Where the factory's box stands on the map, apart from `place`; the place when none. The nodes fac picks, the radius, and what a commit logs stay those of `place`. A click on the map in a design sends this once the design has an origin; a shift-click sends `place` (`click <px> <py> place`) |
-| `toward <x> / <y>`, `toward best`, `toward none` | The factory's transport line from its place, as `--toward` on `plan`, `layout floor`, and the commit: fac picks nodes along it and lays the floor out with one ingress, and the box stands with that ingress at the place, its input side facing along the line. `stand` and `turn` are refused while a line is set; a map click moves the place. `best` lets fac pick the line each time the design is laid out (a commit logs the point it picked); `none` takes the line away. `L` in the window runs it toward the mouse, `Shift`-`L` sends `toward best` |
+| `place <x> / <y>` | Where the factory stands: the first click on the map in a design, or a shift-click after |
+| `stand <x> / <y>` | Where the factory's box stands on the map, apart from `place`; the place when none. The nodes fac picks, the radius, and what a commit logs stay those of `place`. A Ctrl-click on the map in a design (`click <px> <py> move`) sends this once the design has an origin, and a shift-click sends `place` (`click <px> <py> place`); a plain click there moves nothing and answers `nothing moves; ctrl-click moves planned factory 1's box here, shift-click its place` |
+| `toward <x> / <y>`, `toward best`, `toward none` | The factory's transport line from its place, as `--toward` on `plan`, `layout floor`, and the commit: fac picks nodes along it and lays the floor out with one ingress, and the box stands with that ingress at the place, its input side facing along the line. `stand` and `turn` are refused while a line is set; a Ctrl-click or shift-click on the map moves the place. `best` lets fac pick the line each time the design is laid out (a commit logs the point it picked); `none` takes the line away. `L` in the window runs it toward the mouse, `Shift`-`L` sends `toward best` |
 | `turn <degrees>` | How the factory faces on the map: whole degrees clockwise from the floor as laid out, 0 to 359 (360 or more is a usage error). The floor fac lays out does not change, and the state does not know it. `turn toward <x> / <y>` is not a decision: it turns the input side to face that point and logs the `turn` that does (`R` in the window faces the mouse, `Shift`-`R` turns to the next multiple of 15) |
 | `undo` | In the file, cancel the latest decision still in effect; in a session, take back that session's latest decision |
 | `scout`, `scout <m>`, `scout map`, `scout off` | Not a decision: runs `fac scout <goals> --events` for the design's goals within m (default 1000) of its place (or the state's origin; the whole map with neither, or with `map`), and the window plays the search back as fac went, a place at a time. The answer lists the ranked candidates as `fac scout` does, so a script reads them at once. `off` takes it off the map. `Shift`-`S` in the window |
@@ -1462,8 +1464,8 @@ answer.
 | `camera orbit <yaw> <pitch>` | Degrees; yaw 0 looks north, 90 east; pitch 5 to 89.5 |
 | `camera dist <m>` | Distance from the target |
 | `camera look <x> / <y>` | The target: a map position on the map, meters from the floor's northwest corner on a floor |
-| `drag <dx> <dy>` / `pan <dx> <dy>` / `scroll <ticks>` | What the mouse sends: orbit, pan, zoom (up zooms in) |
-| `click <px> <py>` | On the map, set the origin (a `place` in a design) where the pixel meets the ground; on a floor, select the block or input there |
+| `drag <dx> <dy>` / `pan <dx> <dy>` / `scroll <ticks>` | What the mouse sends: orbit (a drag right looks right, down looks down, 0.25 degrees a point), pan, zoom (up zooms in) |
+| `click <px> <py> [move\|place]` | On the map, pick the factory there, or set the origin (a `place` in a design) where the pixel meets the ground when there is none yet; a plain click never moves one that stands. `move` (a Ctrl-click) moves the origin, or a design's box (`stand`); `place` (a Shift-click) a design's place. On a floor, select the block or input there |
 | `radius <m>` | The factory's radius, up to 20,000 m |
 | `save` | Log the origin and radius with `fac state origin` and `fac state radius` |
 | `settle` / `wait <n>` | Frames pass until the camera reaches its goal / n frames pass |

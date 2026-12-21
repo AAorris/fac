@@ -232,7 +232,7 @@ pub const Session = struct {
                         return .none;
                     };
                     // What a click means, as a line: the recording keeps it.
-                    const meant: Command = switch (s.mapClick(point, p.place)) {
+                    const meant: Command = switch (s.mapClick(point, .of(p))) {
                         .select => |k| {
                             const meant: Command = .{ .select = .{ .number = @intCast(k + 1) } };
                             try s.recordCamera();
@@ -253,6 +253,13 @@ pub const Session = struct {
                         .origin => .{ .origin = point },
                         .place => .{ .place = point },
                         .stand => .{ .stand = point },
+                        // A plain click on open ground moves nothing; with
+                        // none selected it lets go of the picked factory.
+                        .keep => {
+                            if (s.selected == null) s.view.picked = null;
+                            try s.say(out, c, true, (try s.keepText(arena))["click: ".len..]);
+                            return .none;
+                        },
                     };
                     s.view.picked = null;
                     try s.recordCamera();
@@ -325,7 +332,15 @@ pub const Session = struct {
             },
             .floors => {
                 _ = try s.view.apply(c, out);
-                try s.say(out, c, s.view.world_note.len == 0, s.view.message);
+                const said = try arena.dupe(u8, s.view.message); // laying the floor again frees the scene's memory
+                // The planned factories on the map, and the design's floor
+                // when it shows, are laid out the new way too.
+                if (s.view.inside == null) try s.refreshScene();
+                for (s.planned.items, 0..) |*slot, k| {
+                    if (s.selected != k) try s.layParked(slot);
+                }
+                try s.syncPlanned();
+                try s.say(out, c, s.view.world_note.len == 0, said);
             },
             .line, .car, .simulate => {
                 _ = try s.view.apply(c, out);
@@ -369,10 +384,29 @@ pub const Session = struct {
         place,
         /// Move the selected factory's box, leaving its place.
         stand,
+        /// Nothing: a plain click on open ground, where moving what stands
+        /// there takes a Ctrl-click (or a Shift-click for a design's
+        /// place). With none selected it lets go of the picked factory.
+        keep,
     };
 
-    /// What a click on the map at `point` does; `place` for a shift-click.
-    pub fn mapClick(s: *const Session, point: map_point.MapPoint, place: bool) MapClick {
+    /// Which click: a plain one, a Shift-click (`place`), or a Ctrl-click
+    /// (`move`). Only the last two move what already stands on the map.
+    pub const ClickHow = enum {
+        plain,
+        place,
+        move,
+
+        pub fn of(click: anytype) ClickHow {
+            return if (click.place) .place else if (click.move) .move else .plain;
+        }
+    };
+
+    /// What a click on the map at `point` does. A plain click picks or
+    /// selects, and sets an origin or a place where there is none yet; it
+    /// never moves one that stands: that takes a Ctrl-click (`move`), or
+    /// for a design's place a Shift-click (`place`).
+    pub fn mapClick(s: *const Session, point: map_point.MapPoint, how: ClickHow) MapClick {
         const meters: view_mod.ghost.Point = .{ @as(f64, @floatFromInt(point.x)) / 100, @as(f64, @floatFromInt(point.y)) / 100 };
         // A planned factory's box, not the selected one's, selects it.
         for (s.planned.items, 0..) |slot, k| {
@@ -383,19 +417,32 @@ pub const Session = struct {
         // With none selected, a factory of the world is picked.
         if (s.selected == null) {
             if (s.view.world) |w| if (w.at(meters)) |k| return if (s.view.picked == w.factories[k].number) .{ .enter = k } else .{ .pick = k };
-            return .origin;
+            return if (s.view.origin == null or how != .plain) .origin else .keep;
         }
-        // In a design a click moves the factory's box and leaves the origin
-        // its nodes are picked around, unless there is no origin yet or the
-        // click asks to place it. With a line the box stands on it, so a
-        // click moves the place.
-        return if (place or s.view.origin == null or s.design.toward != null) .place else .stand;
+        // A design with no place yet takes the first click as its place.
+        if (s.view.origin == null) return .place;
+        // In a design a Ctrl-click moves the factory's box and leaves the
+        // origin its nodes are picked around; a Shift-click moves that
+        // origin. With a line the box stands on it, so either moves the
+        // place.
+        return switch (how) {
+            .plain => .keep,
+            .place => .place,
+            .move => if (s.design.toward != null) .place else .stand,
+        };
+    }
+
+    /// What a plain click on open ground says: nothing moved, and the
+    /// click that moves it.
+    fn keepText(s: *const Session, arena: Allocator) Allocator.Error![]const u8 {
+        const k = s.selected orelse return "click: nothing moves; ctrl-click moves the origin here";
+        return arena.print("click: nothing moves; ctrl-click moves planned factory {d}'s box here, shift-click its place", .{k + 1});
     }
 
     /// What a left click at pixel `px`, `py` will do, in a line for the
     /// window to show by the mouse; null where a click does nothing. Changes
     /// nothing, so the window asks it every frame.
-    pub fn clickHint(s: *const Session, arena: Allocator, px: f64, py: f64, place: bool) Allocator.Error!?[]const u8 {
+    pub fn clickHint(s: *const Session, arena: Allocator, px: f64, py: f64, how: ClickHow) Allocator.Error!?[]const u8 {
         switch (s.view.scene) {
             .map => {
                 const point = switch (s.view.mapAt(px, py)) {
@@ -403,13 +450,17 @@ pub const Session = struct {
                     .no_ground, .off_map => return null,
                 };
                 const n = if (s.selected) |k| k + 1 else 0;
-                return switch (s.mapClick(point, place)) {
+                return switch (s.mapClick(point, how)) {
                     .select => |k| try arena.print("click: select planned factory {d}, {s}", .{ k + 1, try std.mem.join(arena, " ", s.planned.items[k].design.goal) }),
                     .pick => |k| try arena.print("click: pick factory {d}, {s}; Enter goes inside", .{ s.view.world.?.factories[k].number, s.view.world.?.factories[k].goals }),
                     .enter => |k| try arena.print("click: go inside factory {d}", .{s.view.world.?.factories[k].number}),
-                    .origin => if (s.view.origin == null) "click: set the origin here" else "click: move the origin here",
-                    .place => try arena.print("click: move planned factory {d}'s place here; fac picks its nodes around it", .{n}),
-                    .stand => try arena.print("click: move planned factory {d}'s box here; shift-click: its place", .{n}),
+                    .origin => if (s.view.origin == null) "click: set the origin here" else "ctrl-click: move the origin here",
+                    .place => if (s.view.origin == null)
+                        try arena.print("click: place planned factory {d} here; fac picks its nodes around it", .{n})
+                    else
+                        try arena.print("shift-click: move planned factory {d}'s place here; fac picks its nodes around it", .{n}),
+                    .stand => try arena.print("ctrl-click: move planned factory {d}'s box here; shift-click: its place", .{n}),
+                    .keep => try s.keepText(arena),
                 };
             },
             .floor => {
@@ -470,7 +521,8 @@ pub const Session = struct {
 
         var groups: std.ArrayList(KeyGroup) = .empty;
         try groups.append(arena, .{ .title = "Look around", .keys = try arena.dupe(Key, &.{
-            .{ .key = "Left drag", .does = "orbit the camera" },
+            .{ .key = "Left drag", .does = "orbit the camera: right looks right, down looks down" },
+            .{ .key = "H", .does = if (v.hud_open) "fold the panel back to what matters now" else "show the panel's every line" },
             .{ .key = "Right drag", .does = "pan" },
             .{ .key = "Wheel", .does = "zoom" },
             .{ .key = "F", .does = "frame the whole scene" },
@@ -485,8 +537,13 @@ pub const Session = struct {
 
         const n_scout = if (v.scout) |sc| sc.candidates.len else 0;
         try groups.append(arena, .{ .title = "The map", .why = if (on_map) null else on_map_only, .keys = try arena.dupe(Key, &.{
-            .{ .key = "Click", .does = if (picked) "move the planned factory's box; a click on another's box selects it" else if (s.kind == .map) (if (world_n > 0) "pick a factory; elsewhere, set the origin" else "set the origin") else "move the factory" },
-            .{ .key = "Shift-click", .does = "move the planned factory's place: fac picks its nodes around it", .why = if (picked) null else needs_plan },
+            .{ .key = "Click", .does = if (picked)
+                (if (v.origin == null) "place the planned factory; a click on another's box selects it" else "select another planned factory by its box; moves nothing")
+            else if (v.origin == null)
+                (if (world_n > 0) "pick a factory; elsewhere, set the origin" else "set the origin")
+            else if (world_n > 0) "pick a factory; moves nothing" else "moves nothing: Ctrl-click moves the origin" },
+            .{ .key = "Ctrl-click", .does = if (picked) "move the planned factory's box there (U undoes it)" else "move the origin there", .why = if (picked or v.origin != null) null else "no origin yet: a click sets it" },
+            .{ .key = "Shift-click", .does = "move the planned factory's place: fac picks its nodes around it (U undoes it)", .why = if (picked) null else needs_plan },
             .{ .key = "[ ]", .does = try arena.print("radius smaller, larger (now {d} m)", .{@divTrunc(v.radius_cm, 100)}) },
             .{ .key = "S", .does = "log the origin and radius to your state", .why = if (v.origin == null) "no origin yet: click the map first" else null },
             .{ .key = "Shift-S", .does = "scout places for the goals", .why = if (goals) null else if (picked) no_goal else needs_plan },
@@ -698,6 +755,7 @@ pub const Session = struct {
         try words.appendSlice(t, try next.args(t));
         // The line runs from the design's place, not the state's origin.
         if (next.place) |p| try words.appendSlice(t, &.{ "--origin", try t.print("{f}", .{p}) });
+        try words.appendSlice(t, s.view.packWords());
         const result = try s.view.runFac(t, words.items);
         if (result.code == view_mod.exit_ok) return null;
         return try t.print("not logged: {s}", .{view_mod.messageOf(t, result.stderr)});
@@ -765,6 +823,8 @@ pub const Session = struct {
     fn floorArgs(s: *Session, arena: Allocator) Allocator.Error![]const []const u8 {
         var words: std.ArrayList([]const u8) = .fromOwnedSlice(@constCast(try s.design.args(arena)));
         if (s.design.place) |p| try words.appendSlice(arena, &.{ "--origin", try arena.print("{f}", .{p}) });
+        // Laid as the world's floors are, as it will be once committed.
+        try words.appendSlice(arena, s.view.packWords());
         return words.items;
     }
 
@@ -1422,7 +1482,8 @@ pub const help_text =
     \\  factory <n>               pick factory n and fly to it; a click on its box or its chip; Tab the next, with no planned factory
     \\  enter [<n>]               go inside the picked factory, or n: its floor; Enter, M, a click on it again, a double-click, or the Enter button
     \\  leave                     back to the map, framed on the factory; Esc, Backspace, M, or the Back button
-    \\  floors columns|spine|anneal|spring   how the world's floors are laid out ('fac world --pack'); the Floors button
+    \\  floors columns|spine|anneal|spring   how floors are laid out, the world's ('fac world --pack') and each planned
+    \\                            factory's on the map; the Floors button steps through them
     \\  terrain on|off            the map's ground under the factories, or the flat map; G
     \\Train lines, yours to draw: factories are an unordered set (docs/lines.md):
     \\  line <n> <n> ...          a line through those factories' stations, round and back; one item a car to start
@@ -1442,7 +1503,7 @@ pub const help_text =
     \\  byproduct <item>=<picks>  recycle, export, store, sink, joined by +
     \\  in <side> / out <side>    north, east, south, or west
     \\  place <x> / <y>           the origin its nodes are picked around; a shift-click on the map
-    \\  stand <x> / <y>           where the factory's box stands on the map, apart from the place; a click
+    \\  stand <x> / <y>           where the factory's box stands on the map, apart from the place; a ctrl-click
     \\  turn <degrees>            how it faces on the map, clockwise, 0 to 359; Shift-R turns it 15 more
     \\  turn toward <x> / <y>    turn it so its input faces that point; R faces it at the mouse
     \\  toward <x> / <y>          run its transport line that way from the place: fac picks nodes along it, and the box
@@ -1461,7 +1522,9 @@ pub const help_text =
     \\The view:
     \\  scene map | scene floor [<goals>]   show the map, or a floor: alone, the selected design's or the picked factory's
     \\  camera top | fit | iso | persp | orbit <yaw> <pitch> | dist <m> | look <x> / <y>
-    \\  click <px> <py> [place]   the map: set the origin (fac map); in a design move the factory, or with place its origin; a floor: select
+    \\  click <px> <py> [move]    the map: pick, or set an origin where none is yet; move (Ctrl-click)
+    \\                            moves the origin or the factory's box, place (Shift-click) its place;
+    \\                            a floor: select
     \\  settle | wait <n> | shot <file.png> | dump | size <w> <h>
     \\  show, help, quit
 ;

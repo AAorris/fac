@@ -82,6 +82,9 @@ pub const View = struct {
     /// Pixels to a point of the window's overlay, where its buttons and
     /// text draw: 2 on a Retina display, more in a large window.
     ui: f64 = 1,
+    /// Whether the window's HUD panel shows all its lines (H), or only
+    /// the few `hudBrief` keeps, so it leaves the scene clear.
+    hud_open: bool = false,
     scene: Scene = .map,
     camera: Camera,
     /// The factory's origin on the map, in whole centimeters.
@@ -264,7 +267,7 @@ pub const View = struct {
         var next: std.heap.ArenaAllocator = .init(v.gpa);
         errdefer next.deinit();
         const a = next.allocator();
-        const result = if (v.floors == .columns) try v.runFac(a, &.{"world"}) else try v.runFac(a, &.{ "world", "--pack", @tagName(v.floors) });
+        const result = try v.runFac(a, try std.mem.concat(a, []const u8, &.{ &.{"world"}, v.packWords() }));
         var world: ?world_scene.World = null;
         var note: []const u8 = "";
         if (world_scene.decode(a, v.data, result.code, result.stdout, result.stderr)) |answer| switch (answer) {
@@ -294,6 +297,19 @@ pub const View = struct {
         }
         if (v.picked) |n| if (v.worldFactory(n) == null) {
             v.picked = null;
+        };
+    }
+
+    /// The words that lay a floor out the way the world's floors are laid
+    /// (`floors <placer>`): none for columns, fac's default. Every floor
+    /// the view lays, the world's and each planned factory's on the map,
+    /// takes them, so a preview looks as the factory will once committed.
+    pub fn packWords(v: *const View) []const []const u8 {
+        return switch (v.floors) {
+            .columns => &.{},
+            .spine => &.{ "--pack", "spine" },
+            .anneal => &.{ "--pack", "anneal" },
+            .spring => &.{ "--pack", "spring" },
         };
     }
 
@@ -656,8 +672,8 @@ pub const View = struct {
                 const world = v.world orelse return out.items;
                 var right = w - 12;
                 if (world.factories.len > 0) {
-                    const next: command.Placer = if (v.floors == .spine) .columns else .spine;
-                    const label = try std.fmt.allocPrint(arena, "Floors: {t} (switch to {t})", .{ v.floors, next });
+                    const next = v.floors.next();
+                    const label = try std.fmt.allocPrint(arena, "Floors: {t} (next {t})", .{ v.floors, next });
                     const bw = textW(label) + button_pad * 2;
                     try out.append(arena, .{ .x = w - bw - 12, .y = h - button_h - bottom_room, .w = bw, .h = button_h, .label = label, .command = .{ .floors = next } });
                     right = w - bw - 24;
@@ -802,13 +818,19 @@ pub const View = struct {
                 .map => if (v.onGround()) |g| camera.toRender(p.x, p.y, @intFromFloat(@round(g.at(@as(f64, @floatFromInt(p.x)) / 100, @as(f64, @floatFromInt(p.y)) / 100) * 100))) else camera.toRender(p.x, p.y, 0),
                 .floor => .{ @floatFromInt(p.x), -@as(f64, @floatFromInt(p.y)), 0 },
             },
-            .drag => |d| v.camera.orbit(-d.dx * 0.25, d.dy * 0.25),
+            // The mouse turns the view the way it goes, as a game's does: a
+            // drag right turns to look right (yaw up, `camera.dragTurn`),
+            // a drag down tips the view to look further down.
+            .drag => |d| {
+                const turn = camera.dragTurn(d.dx, d.dy);
+                v.camera.orbit(turn[0], turn[1]);
+            },
             .pan => |d| v.camera.pan(d.dx, d.dy, @floatFromInt(v.height)),
             .scroll => |ticks| {
                 const range = v.zoomRange();
                 v.camera.zoom(std.math.pow(f64, 0.85, ticks), range[0], range[1]);
             },
-            .click => |p| try v.click(p.x, p.y),
+            .click => |p| try v.click(p.x, p.y, p.move or p.place),
             .origin => |p| v.setOrigin(p),
             .radius => |cm| {
                 v.radius_cm = cm;
@@ -915,6 +937,7 @@ pub const View = struct {
         try words.appendSlice(a, &.{ "layout", "floor" });
         try words.appendSlice(a, floor_args);
         try words.appendSlice(a, &.{ "--origin", at });
+        try words.appendSlice(a, v.packWords());
         const laid = try v.runFac(a, words.items);
         const answer = floor_scene.decode(a, laid.code, laid.stdout, laid.stderr) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -1097,10 +1120,11 @@ pub const View = struct {
         };
     }
 
-    /// On the map, a click sets the factory's origin where the pixel meets
-    /// the ground at the camera's height; on a floor, it selects what is
-    /// there.
-    fn click(v: *View, px: f64, py: f64) !void {
+    /// On the map, a click picks the factory there, or sets the origin
+    /// where the pixel meets the ground when there is none yet; moving an
+    /// origin that stands takes `move` (a Ctrl-click). On a floor, it
+    /// selects what is there.
+    fn click(v: *View, px: f64, py: f64, move: bool) !void {
         var scratch: std.heap.ArenaAllocator = .init(v.gpa);
         defer scratch.deinit();
         if (try v.buttonAt(scratch.allocator(), px, py)) |b| switch (b.command) {
@@ -1112,6 +1136,11 @@ pub const View = struct {
                 const point = v.pickMap(px, py) orelse return;
                 // A factory of the world under the click is picked.
                 if (v.factoryAt(point)) |n| return v.pickFactory(n);
+                if (v.origin != null and !move) {
+                    v.picked = null;
+                    v.message = "nothing moves; ctrl-click moves the origin here";
+                    return;
+                }
                 v.setOrigin(point);
                 v.message = "";
             },
@@ -1866,6 +1895,26 @@ pub const View = struct {
         return lines.items;
     }
 
+    /// The HUD's lines in brief, as the window shows them until H opens
+    /// the rest, so the panel leaves the scene clear: its title; on a
+    /// floor, the floor's size; the picked factory's line and the planned
+    /// ones'; and a last line that says how to see the rest. `scene` is
+    /// the scene the lines are of.
+    pub fn hudBrief(arena: Allocator, scene: Scene, lines: []const []const u8) ![]const []const u8 {
+        if (lines.len <= 1) return lines;
+        var kept: std.ArrayList([]const u8) = .empty;
+        var left: usize = 0;
+        for (lines, 0..) |line, k| {
+            const trimmed = std.mem.trimStart(u8, line, " ");
+            const brief = k == 0 or (scene == .floor and k == 1) or
+                std.mem.startsWith(u8, trimmed, "> ") or
+                std.mem.startsWith(u8, trimmed, "Planned");
+            if (brief) try kept.append(arena, line) else left += 1;
+        }
+        if (left > 0) try kept.append(arena, try arena.print("H shows {d} more line{s}: the reach, the world, the keys.", .{ left, if (left == 1) "" else "s" }));
+        return kept.items;
+    }
+
     /// What the factory on the map says about itself, a line each.
     fn factoryLines(v: *View, arena: Allocator) ![]const []const u8 {
         var lines: std.ArrayList([]const u8) = .empty;
@@ -1933,9 +1982,40 @@ pub const View = struct {
         anchor: Anchor = .start,
         /// The item a port carries, by key, for its swatch.
         item: []const u8 = "",
+        /// How far, in meters, what it names spreads from `at`; 0 for a
+        /// point. A label steps aside once that is big on the screen, so
+        /// a factory's floor up close is not written over.
+        span_m: f64 = 0,
 
         pub const Anchor = enum { start, center, end };
     };
+
+    /// How big a label's thing stands on the screen, in pixels: the most
+    /// its span reaches from its middle, any way along the ground. 0 for a
+    /// point, or when it cannot be seen.
+    pub fn labelSpanPx(v: *const View, label: Label) f64 {
+        if (label.span_m <= 0) return 0;
+        const w: f64 = @floatFromInt(v.width);
+        const h: f64 = @floatFromInt(v.height);
+        const mid = v.camera.project(label.at, w, h) orelse return 0;
+        var most: f64 = 0;
+        for ([_][2]f64{ .{ 1, 0 }, .{ 0, 1 }, .{ -1, 0 }, .{ 0, -1 } }) |d| {
+            const p = v.camera.project(.{ label.at[0] + d[0] * label.span_m, label.at[1] + d[1] * label.span_m, label.at[2] }, w, h) orelse continue;
+            most = @max(most, std.math.hypot(p[0] - mid[0], p[1] - mid[1]));
+        }
+        return most;
+    }
+
+    /// A label steps aside once what it names reaches this far from its
+    /// middle on the screen, in pixels: its floor is up close, and the
+    /// chips and the HUD say which it is.
+    pub const label_step_aside_px = 180.0;
+
+    /// Whether a label is written over the scene: not once what it names
+    /// is big on the screen (`label_step_aside_px`).
+    pub fn labelShows(v: *const View, label: Label) bool {
+        return v.labelSpanPx(label) < label_step_aside_px * v.ui;
+    }
 
     /// What to write beside things in the scene.
     pub fn labels(v: *View, arena: Allocator) ![]const Label {
@@ -1960,15 +2040,22 @@ pub const View = struct {
                     // A box's label at its middle; with no floor, at the
                     // post on its place, saying why.
                     const at: [2]f64 = if (f.ghost) |g| g.center else f.place orelse continue;
+                    // Short, its number and goals: the HUD (H) and the
+                    // picked one's own label say the rest.
+                    const picked = v.picked == f.number;
                     try out.append(arena, .{
                         .at = .{ at[0], -at[1], 14 },
-                        .lead = if (v.picked == f.number) "> " else "",
-                        .text = try arena.print("{d} {s}: {s}{s}{s}", .{ f.number, statusWord(f.status), f.goals, try balanceMark(arena, f), if (f.ghost == null) " (no floor)" else "" }),
+                        .lead = if (picked) "> " else "",
+                        .text = if (picked)
+                            try arena.print("{d} {s}: {s}{s}{s}", .{ f.number, statusWord(f.status), f.goals, try balanceMark(arena, f), if (f.ghost == null) " (no floor)" else "" })
+                        else
+                            try arena.print("{d} {s}{s}", .{ f.number, f.goals, if (f.ghost == null) " (no floor)" else "" }),
+                        .span_m = if (f.ghost) |g| std.math.hypot(g.widthM(), g.heightM()) / 2 else 0,
                     });
                 };
                 for (v.planned) |p| {
                     const g = p.ghost orelse continue;
-                    try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("planned {d}: {s}", .{ p.number, p.goals }) });
+                    try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("planned {d}: {s}", .{ p.number, p.goals }), .span_m = std.math.hypot(g.widthM(), g.heightM()) / 2 });
                 }
                 if (v.scout) |sc| for (sc.candidates, sc.status) |cand, status| {
                     if (status != .standing and sc.picked != cand.number) continue;
@@ -2264,4 +2351,29 @@ test {
     _ = floor_scene;
     _ = ghost;
     _ = world_scene;
+}
+
+test "the HUD in brief keeps its title, the picked and planned lines, and says how to see the rest" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const lines: []const []const u8 = &.{
+        "Map: 577 nodes and well satellites.",
+        "Origin -64,963 / -201,169, radius 150 m: 2 in reach.",
+        "  Iron Ore: 2 impure, 0 normal, 0 pure",
+        "World: 3 factories (0 built, 0 part built, 3 committed), 0.00 MW built.",
+        "  1 committed: 15 Concrete",
+        "  > 2 committed: 5 Reinforced Iron Plate",
+        "Planned 1: rip 5",
+        "Left drag orbit, right drag pan, wheel zoom. ? lists every key, / types a command.",
+    };
+    const brief = try View.hudBrief(a, .map, lines);
+    try std.testing.expectEqual(@as(usize, 4), brief.len);
+    try std.testing.expectEqualStrings(lines[0], brief[0]);
+    try std.testing.expectEqualStrings(lines[5], brief[1]);
+    try std.testing.expectEqualStrings(lines[6], brief[2]);
+    try std.testing.expectEqualStrings("H shows 5 more lines: the reach, the world, the keys.", brief[3]);
+    // On a floor, its size stays too; a title alone is left as it is.
+    try std.testing.expectEqual(@as(usize, 3), (try View.hudBrief(a, .floor, lines[0..3])).len);
+    try std.testing.expectEqual(@as(usize, 1), (try View.hudBrief(a, .map, lines[0..1])).len);
 }

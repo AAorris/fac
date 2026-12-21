@@ -41,6 +41,17 @@ pub const Pose = struct {
 pub const iso_yaw = -45.0;
 pub const iso_pitch = 35.264389682754654; // atan(1 / sqrt 2), in degrees
 
+/// Degrees the camera turns for a drag of one point.
+pub const drag_degrees = 0.25;
+
+/// The yaw and pitch, in degrees, that a drag of `dx`, `dy` points turns
+/// the camera by: right looks right (yaw up, toward east from north), down
+/// looks further down (pitch up). Seen from above, the near ground goes
+/// the way the mouse goes, as if it were grabbed and turned.
+pub fn dragTurn(dx: f64, dy: f64) [2]f64 {
+    return .{ dx * drag_degrees, dy * drag_degrees };
+}
+
 pub const Camera = struct {
     now: Pose,
     goal: Pose,
@@ -316,6 +327,25 @@ test "the camera settles on its goal at a fixed step" {
     }
     try testing.expect(frames > 10);
     try testing.expectEqual(@as(f64, 75), cam.goal.pitch);
+}
+
+test "a drag right turns the view right, as a game's mouse does" {
+    var cam: Camera = .init(.{ .target = .{ 0, 0, 0 }, .yaw = 0, .pitch = 30, .distance = 100 });
+    // North of the target: straight ahead of a camera looking north.
+    const ahead: Vec3 = .{ 0, 60, 0 };
+    const before = cam.project(ahead, 1280, 720).?;
+    const right = dragTurn(40, 0);
+    try testing.expect(right[0] > 0); // yaw up: from north toward east
+    cam.orbit(right[0], right[1]);
+    cam.snap();
+    const after = cam.project(ahead, 1280, 720).?;
+    // What lay ahead slides left as the view turns right; the camera
+    // walks round to the west of the target to look north-east.
+    try testing.expect(after[0] < before[0] - 50);
+    try testing.expect(cam.eye()[0] < 0);
+    // A drag down looks further down.
+    const down = dragTurn(0, 40);
+    try testing.expect(down[0] == 0 and down[1] > 0);
 }
 
 test "a pitch past straight down stops short of it" {

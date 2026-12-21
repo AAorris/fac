@@ -515,7 +515,7 @@ world: 2 factories, 1 built in full, up to 41.50 MW built
 ```
 
 Play it: with a state that has a factory or two, run `fac map --ui`,
-type `plan rip 5`, click the map to move it, `toward best`, then
+type `plan rip 5`, Ctrl-click the map to move it, `toward best`, then
 `commit`. `dump` lists the world (`world.factories`) and the planned
 factories not selected (`planned`), with `selected` naming the one that
 is.
@@ -541,8 +541,10 @@ frames every factory and the origin's reach, clear of the HUD's panel; the
 panel wraps long lines, and labels that would overlap move a line or two
 apart.
 
-`floors <placer>` lays the world's floors out with `fac world --pack`;
-the Floors button switches between spine and columns. In the window the
+`floors <placer>` lays the world's floors out with `fac world --pack`,
+and each planned factory's box on the map and the selected design's floor
+with `--pack` too, so a preview looks as it will once committed; the
+Floors button steps through columns, spine, anneal, and spring. In the window the
 map stands on the ground: a terrain cut from a heightmap of the whole map
 into flat plates (`src/view/ground.zig`, `view/terrain/`), each factory's
 floor on a block of foundations 1 m over the lowest ground under its box
@@ -630,13 +632,21 @@ root, so it reads and saves the `fac.state` there, the one `fac` uses:
 $ zig build run -- map
 ```
 
-Left drag orbits, right drag pans, the wheel zooms, a click sets the
-origin, `[` and `]` change the radius, `S` logs the origin and radius to
+Left drag orbits (right looks right, down looks down, as a game's mouse
+does), right drag pans, the wheel zooms, a click picks what is under it
+and sets the origin only where there is none yet; `Ctrl`-click (`Cmd` on
+a Mac) moves the origin. A plain click never moves what stands on the map:
+on open ground it lets go of the picked factory and says which click
+would move it. `H` opens the HUD panel's every line; folded, it keeps its
+title and what is picked or planned, so the scene stays clear, and a
+factory's label on the map is short (its number and goals, the picked
+one's in full) and steps aside once its floor is up close. `[` and `]` change the radius, `S` logs the origin and radius to
 your state, `F` frames the scene, `T` looks straight down, `F12` writes a
 PNG, `Esc` quits. By the mouse a hint says what a left click there will
-do (set or move the origin, select a planned factory, move a factory's box
-or, with `Shift` held, its place; on a floor, select a block, an input, or
-an output). Keys that would lose work ask to be pressed again, with the
+do (set the origin, pick or select a factory, or nothing; with `Ctrl`
+held, move the origin or a planned factory's box; with `Shift` held, its
+place; on a floor, select a block, an input, or an output). A move is a
+decision `U` takes back. Keys that would lose work ask to be pressed again, with the
 question across the window: `C` before it commits, `Del` before it drops a
 planned factory only the session keeps, and `Esc` before it quits with
 such a factory; any other key, a click, or six seconds leaves everything as
@@ -668,12 +678,12 @@ mines, 4 m apart and each only as long as its farthest node's junction,
 with a straight spur from every node the plan picked to its lane, the
 lanes in the order whose spurs cross the fewest others. `R` turns the ghost so its input face points at
 the mouse, `Shift`-`R` turns it on to the next multiple of 15 degrees
-clockwise, a click moves it, and the lines follow, so you can set it where the nodes line up
+clockwise, a Ctrl-click moves it, and the lines follow, so you can set it where the nodes line up
 along the trunk: the HUD gives each lane's nodes and the length of all
 its spurs, and a node behind the input is drawn dimmer, running to the
 lane's start. The box and the origin are apart: the origin (the pin and its
 radius ring, the `place` of the design) fixes which nodes fac picks, as
-if you stood there (`--origin`, above), and a click moves only the box
+if you stood there (`--origin`, above), and a Ctrl-click moves only the box
 (`stand`), so you can slide the factory back until its nodes all lie away
 from it without the picks changing. A shift-click moves the origin, and
 with no origin yet the first click sets it. Then the
@@ -737,7 +747,8 @@ Then type the lines yourself (`fac design rip.design`, then `help`), or
 open the window: build `view/` (`cd view`, `zig build`), and run
 `view/zig-out/bin/fac design rip.design --ui`. Click an input and press
 `P` to pass it, `I` and `O` to turn the sides (clockwise; the HUD names
-the side each turns to next), `U` to undo, `M` for the map (click to place,
+the side each turns to next), `U` to undo, `M` for the map (click to place
+it the first time, Ctrl-click to move it,
 `R` to turn the factory there), `C` twice to commit; each
 shows in the terminal as its line. A turn is a decision, `turn 90` (any
 whole degree below 360, clockwise from the floor as laid out; `turn toward
