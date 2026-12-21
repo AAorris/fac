@@ -185,6 +185,22 @@ pub const Command = union(enum) {
     /// what fails.
     simulate,
 
+    // The play loop: move, plan, commit, build, then what's next.
+
+    /// Log a committed factory built, as `fac state built` at its place:
+    /// factory n, or with none, the picked factory when it is committed,
+    /// else the latest committed.
+    built: ?u32,
+    /// A line of `fac state` for a setting a plan's fix names: `state tier
+    /// 6`, `state power 95.5`, `state radius 600`, `state belt 2`, `state
+    /// pipe 1`, `state unlock <recipe>`, or `state undo`.
+    state: []const []const u8,
+    /// Say where the play loop stands and the step to take next.
+    next,
+    /// Show the goal picker with items whose names hold these words (all
+    /// of the picker's list with none), or with null take it off.
+    goals: ?[]const u8,
+
     /// `car <line> <car> at <factory> load|unload <item> | clear`.
     pub const Car = struct {
         line: u32,
@@ -421,6 +437,29 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (rest.len != 0) return error.Invalid;
         return .simulate;
     }
+    if (eql(verb, "built")) {
+        if (rest.len == 0) return .{ .built = null };
+        if (rest.len != 1) return error.Invalid;
+        const n = try uint(rest[0]);
+        if (n == 0) return error.Invalid;
+        return .{ .built = n };
+    }
+    if (eql(verb, "state")) {
+        if (rest.len == 0) return error.Invalid;
+        if (eql(rest[0], "undo")) return if (rest.len == 1) .{ .state = rest } else error.Invalid;
+        for (state_settings) |setting| {
+            if (eql(rest[0], setting)) return if (rest.len >= 2) .{ .state = rest } else error.Invalid;
+        }
+        return error.Invalid;
+    }
+    if (eql(verb, "next")) {
+        if (rest.len != 0) return error.Invalid;
+        return .next;
+    }
+    if (eql(verb, "goals")) {
+        if (rest.len == 1 and eql(rest[0], "off")) return .{ .goals = null };
+        return .{ .goals = try std.mem.join(arena, " ", rest) };
+    }
     if (eql(verb, "terrain")) {
         if (rest.len != 1) return error.Invalid;
         if (eql(rest[0], "on")) return .{ .terrain = true };
@@ -453,6 +492,11 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
     }
     return error.Unknown;
 }
+
+/// The settings `state` passes to `fac state`: those a plan's fixes name
+/// and the player's unlocks. The origin, commits, and built lines have
+/// their own commands (`origin`, `save`, `commit`, `built`).
+pub const state_settings = [_][]const u8{ "tier", "power", "radius", "belt", "pipe", "unlock" };
 
 /// A side in any case: `North`, `east`.
 pub fn parseSide(text: []const u8) ?Side {
@@ -544,6 +588,16 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
             if (c.item.len > 0) try writer.print(" {s}", .{c.item});
         },
         .simulate => try writer.writeAll("simulate"),
+        .built => |n| if (n) |number| try writer.print("built {d}", .{number}) else try writer.writeAll("built"),
+        .state => |words| {
+            try writer.writeAll("state");
+            try writeWords(writer, words);
+        },
+        .next => try writer.writeAll("next"),
+        .goals => |filter| if (filter) |f| {
+            try writer.writeAll("goals");
+            if (f.len > 0) try writer.print(" {s}", .{f});
+        } else try writer.writeAll("goals off"),
     }
 }
 
@@ -676,12 +730,32 @@ test "every command reads back as it writes" {
         "car 1 1 at 2 unload Wire",
         "car 2 1 at 3 clear",
         "simulate",
+        "built",
+        "built 2",
+        "state tier 6",
+        "state power 95.5375",
+        "state radius 686",
+        "state unlock pure iron ingot",
+        "state undo",
+        "next",
+        "goals",
+        "goals iron",
+        "goals off",
     };
     for (lines) |line| {
         const command = try parse(a, line);
         var out: std.Io.Writer.Allocating = .init(a);
         try format(command, &out.writer);
         try testing.expectEqualStrings(line, out.written());
+    }
+}
+
+test "state takes a setting a fix names, never the origin or a commit" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{ "state", "state tier", "state undo now", "state origin 1 / 2", "state commit rip 5", "state built", "built 0", "built 1 2", "next now" }) |line| {
+        try testing.expectError(error.Invalid, parse(a, line));
     }
 }
 

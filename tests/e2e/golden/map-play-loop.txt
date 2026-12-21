@@ -1,0 +1,104 @@
+--- file p.txt
+built
+origin -60,000 / -212,000
+radius 400
+next
+save
+goals
+goals rein
+goals zzz
+plan 'Reinforced Iron Plate' 1
+goal 'Reinforced Iron Plate' 2
+next
+commit
+next
+built
+next
+state power 50
+plan rip 5
+next
+state power 60
+state power 66.6
+next
+state origin 0 / 0
+goals off
+$ fac map --script p.txt
+exit: 2
+--- stdout
+map: 577 nodes and well satellites; origin none, radius 300 m; no factories yet; 'help' lists the commands
+> built
+nothing committed to mark built: commit a planned factory first (C)
+> origin -60,000 / -212,000
+origin -60,000 / -212,000: 5 nodes in reach within 300 m; 'save' logs it to your state
+> radius 400
+radius 400 m: 6 nodes in reach within 400 m
+> next
+next: your origin moved. Log it (S, or the Move button) so plans pick nodes around it
+> save
+logged origin -60,000 / -212,000; logged radius 400
+> goals
+pick a goal: Iron Plate, Iron Rod, Wire, Cable, Concrete, Screws, Reinforced Iron Plate, Rotor, Modular Frame, Smart Plating, Steel Beam, Steel Pipe, Encased Industrial Beam, Versatile Framework, Motor, Automated Wiring, Heavy Modular Frame, Computer, Adaptive Control Unit; a click on one plans it at 1 a minute
+> goals rein
+pick a goal with 'rein': Reinforced Iron Plate; a click on one plans it at 1 a minute
+> goals zzz
+no item a recipe makes has 'zzz' in its name
+> plan 'Reinforced Iron Plate' 1
+planned factory 1: Reinforced Iron Plate 1; place -60,000 / -212,000; 6 nodes in reach within 400 m. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
+> goal 'Reinforced Iron Plate' 2
+logged goal 'Reinforced Iron Plate' 2: 6 nodes in reach within 400 m
+> next
+next: planned factory 1 fits. Commit it (C, or the Commit button) to hold its power and nodes, then build it in game
+> commit
+unchanged: origin -60,000 / -212,000; unchanged: radius 400; logged commit Desc_IronPlateReinforced_C 2; steps Recipe_IronPlateReinforced_C 1 at 40%, Recipe_IronPlate_C 1 at 60%, Recipe_Screw_C 1 at 60%, Recipe_IronRod_C 1 at 40%, Recipe_IngotIron_C 1 at 80%; power 17.6; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -60,000 / -212,000; planned factory 1 is in the world now, committed
+> next
+next: factory 1, 2 Reinforced Iron Plate, is committed. Build it in game, then mark it built (the Build button, or 'built 1'); then plan the next goal on top
+> built
+factory 1 built, 2 Reinforced Iron Plate: Your committed plan is built in full: plan the next one on top of it.
+> next
+next: pick a goal (the Plan button, or 'plan <item> <rate>'): fac plans it on top of what stands
+> state power 50
+logged power 50
+> plan rip 5
+planned factory 1: rip 5; place -60,000 / -212,000; 6 nodes in reach within 400 m; it does not fit: power: needs up to 49 MW, 32.4 MW left of the 50 MW budget after 17.6 MW built. To fit, lower the goals to 'goal Reinforced Iron Plate 3.3'; or raise your power budget to 66.6 MW ('fac state power 66.6'). Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
+> next
+next: planned factory 1 does not fit: power: needs up to 49 MW, 32.4 MW left of the 50 MW budget after 17.6 MW built. To fit, lower the goals to 'goal Reinforced Iron Plate 3.3'; or raise your power budget to 66.6 MW ('fac state power 66.6'). A Fit button takes one of fac's ways
+> state power 60
+logged power 60; planned factory 1 does not fit: power: needs up to 49 MW, 42.4 MW left of the 60 MW budget after 17.6 MW built. To fit, lower the goals to 'goal Reinforced Iron Plate 4.32'; or raise your power budget to 66.6 MW ('fac state power 66.6')
+> state power 66.6
+logged power 66.6; planned factory 1 fits now
+> next
+next: planned factory 1 fits. Commit it (C, or the Commit button) to hold its power and nodes, then build it in game
+--- stderr
+p.txt line 22: that does not read: 'state origin 0 / 0'
+--- file fac.state
+origin -60,000 / -212,000
+radius 400
+commit Desc_IronPlateReinforced_C 2; steps Recipe_IronPlateReinforced_C 1 at 40%, Recipe_IronPlate_C 1 at 60%, Recipe_Screw_C 1 at 60%, Recipe_IronRod_C 1 at 40%, Recipe_IngotIron_C 1 at 80%; power 17.6; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -60,000 / -212,000
+built Desc_IronPlateReinforced_C 2; steps Recipe_IronPlateReinforced_C 1 at 40%, Recipe_IronPlate_C 1 at 60%, Recipe_Screw_C 1 at 60%, Recipe_IronRod_C 1 at 40%, Recipe_IngotIron_C 1 at 80%; power 17.6; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -60,000 / -212,000
+power 50
+power 60
+power 66.6
+--- file p.txt
+built
+origin -60,000 / -212,000
+radius 400
+next
+save
+goals
+goals rein
+goals zzz
+plan 'Reinforced Iron Plate' 1
+goal 'Reinforced Iron Plate' 2
+next
+commit
+next
+built
+next
+state power 50
+plan rip 5
+next
+state power 60
+state power 66.6
+next
+state origin 0 / 0
+goals off

@@ -153,6 +153,22 @@ pub const View = struct {
     /// last drawn: framing keeps what it frames clear of it. None with no
     /// window.
     covered: [2]f64 = .{ 0, 0 },
+    /// The radius the state log sets, as last read: with `state_origin`,
+    /// what `save` would leave as it is.
+    state_radius_cm: ?u32 = null,
+    /// A session's play panel: the loop's steps as buttons on the map
+    /// (`playButtons`). Off in a view with no session behind it.
+    play: bool = false,
+    /// The selected planned factory's goals, as its design holds them,
+    /// for the play panel; empty with none selected. A session sets it.
+    play_goal: []const []const u8 = &.{},
+    /// The goal picker shows, with the words typed to narrow it.
+    picker_open: bool = false,
+    picker_buf: [picker_max]u8 = undefined,
+    picker_len: usize = 0,
+
+    /// The most signs typed into the goal picker.
+    pub const picker_max = 40;
 
     /// A planned factory not selected, as the map shows it.
     pub const Planned = struct {
@@ -257,6 +273,7 @@ pub const View = struct {
             const meters = Rational.parseExact(text) catch break :radius;
             const cm = meters.mul(.int(map_point.cm_per_meter)) catch break :radius;
             v.radius_cm = std.math.cast(u32, cm.round()) orelse break :radius;
+            v.state_radius_cm = v.radius_cm;
         }
         v.updateReach();
     }
@@ -642,6 +659,9 @@ pub const View = struct {
         command: Command,
         /// The one to press: drawn in the accent.
         primary: bool = false,
+        /// A line that says where things stand more than it asks a
+        /// press: drawn dim, with no plate.
+        quiet: bool = false,
     };
 
     pub const button_h = 24;
@@ -658,7 +678,7 @@ pub const View = struct {
     /// map: a chip for each factory of the world along the bottom, which
     /// picks it, and with one picked, a button to go inside. On a factory's
     /// floor: back to the map.
-    pub fn buttons(v: *View, arena: Allocator) Allocator.Error![]const Button {
+    pub fn buttons(v: *const View, arena: Allocator) Allocator.Error![]const Button {
         var out: std.ArrayList(Button) = .empty;
         const w: f64 = @as(f64, @floatFromInt(v.width)) / v.ui;
         const h: f64 = @as(f64, @floatFromInt(v.height)) / v.ui;
@@ -699,11 +719,252 @@ pub const View = struct {
                 };
             },
         }
+        if (v.play and v.scene == .map) try v.playButtons(arena, &out, w);
         return out.items;
     }
 
+    /// The step of the play loop the panel points at: the one button in
+    /// the accent.
+    pub const PlayStep = enum { move, pick, fix, commit, build, none };
+
+    /// Where the play loop stands: a planned factory that does not fit
+    /// wants a fix, one that fits a commit; else a committed factory wants
+    /// building, a moved origin saving, and otherwise a goal.
+    pub fn playStep(v: *const View) PlayStep {
+        if (v.selected_planned != null and v.play_goal.len > 0) {
+            if (v.factory) |g| if (g.fixes.len > 0) return .fix;
+            if (v.factory) |g| if (g.misfit.len > 0 or !g.floor.fits) return .none;
+            return .commit;
+        }
+        if (v.latestCommitted() != null) return .build;
+        if (v.originUnsaved()) return .move;
+        return .pick;
+    }
+
+    /// Whether the origin or radius differ from the state's: `save` logs them.
+    pub fn originUnsaved(v: *const View) bool {
+        const o = v.origin orelse return false;
+        if (v.selected_planned != null) return false;
+        const same_origin = if (v.state_origin) |so| so.x == o.x and so.y == o.y else false;
+        return !same_origin or v.state_radius_cm != v.radius_cm;
+    }
+
+    /// The committed factory `built` with no number marks: the picked one
+    /// when it is committed, else the latest committed.
+    pub fn latestCommitted(v: *const View) ?u32 {
+        const world = v.world orelse return null;
+        if (v.picked) |n| for (world.factories) |f| {
+            if (f.number == n and f.status != .built) return n;
+        };
+        var latest: ?u32 = null;
+        for (world.factories) |f| {
+            if (f.status != .built) latest = f.number;
+        }
+        return latest;
+    }
+
+    /// The picker's typed words.
+    pub fn pickerFilter(v: *const View) []const u8 {
+        return v.picker_buf[0..v.picker_len];
+    }
+
+    /// Sets the picker's words, cut to what it holds.
+    pub fn setPicker(v: *View, open: bool, filter: []const u8) void {
+        v.picker_open = open;
+        v.picker_len = @min(filter.len, picker_max);
+        @memcpy(v.picker_buf[0..v.picker_len], filter[0..v.picker_len]);
+    }
+
+    /// The goals the picker offers before anything is typed: the parts
+    /// the Space Elevator and the milestones ask for, roughly in the order
+    /// a playthrough meets them, up to Heavy Modular Frames, Computers,
+    /// and Adaptive Control Units.
+    pub const picker_starters = [_][]const u8{
+        "Iron Plate",              "Iron Rod",            "Wire",                  "Cable",
+        "Concrete",                "Screws",              "Reinforced Iron Plate", "Rotor",
+        "Modular Frame",           "Smart Plating",       "Steel Beam",            "Steel Pipe",
+        "Encased Industrial Beam", "Versatile Framework", "Motor",                 "Automated Wiring",
+        "Heavy Modular Frame",     "Computer",            "Adaptive Control Unit", "Stator",
+        "Plastic",                 "Rubber",              "Circuit Board",
+    };
+
+    /// How many goals the picker lists at once.
+    pub const picker_rows = 19;
+
+    /// The items the picker lists: with nothing typed, the world's short
+    /// items first, then `picker_starters`; else every item a recipe makes
+    /// whose name holds the typed words, the ones that start with them
+    /// first. At most `picker_rows`.
+    pub fn pickerItems(v: *const View, arena: Allocator) Allocator.Error![]const *const catalog.Item {
+        var list: std.ArrayList(*const catalog.Item) = .empty;
+        const filter = std.mem.trim(u8, v.pickerFilter(), " ");
+        if (filter.len == 0) {
+            if (v.world) |w| for (w.factories) |f| {
+                if (f.short.len == 0) continue;
+                var names = std.mem.splitSequence(u8, f.short, ", ");
+                while (names.next()) |name| try v.offerItem(arena, &list, name);
+            };
+            for (picker_starters) |name| try v.offerItem(arena, &list, name);
+            return list.items[0..@min(list.items.len, picker_rows)];
+        }
+        // Two passes: names that start with the words, then the rest that
+        // hold them.
+        for ([_]bool{ true, false }) |starts| {
+            for (v.data.items) |*item| {
+                if (item.raw or !v.made(item)) continue;
+                const at = std.ascii.findIgnoreCase(item.name, filter) orelse continue;
+                if ((at == 0) != starts) continue;
+                try list.append(arena, item);
+                if (list.items.len == picker_rows) return list.items;
+            }
+        }
+        return list.items;
+    }
+
+    /// Adds the item of this name, when a recipe makes it and the list
+    /// lacks it.
+    fn offerItem(v: *const View, arena: Allocator, list: *std.ArrayList(*const catalog.Item), name: []const u8) Allocator.Error!void {
+        for (v.data.items) |*item| {
+            if (!std.mem.eql(u8, item.name, name) or item.raw or !v.made(item)) continue;
+            for (list.items) |had| if (had == item) return;
+            return list.append(arena, item);
+        }
+    }
+
+    /// Whether a recipe makes the item, so fac can plan it.
+    fn made(v: *const View, item: *const catalog.Item) bool {
+        const index = (@intFromPtr(item) - @intFromPtr(v.data.items.ptr)) / @sizeOf(catalog.Item);
+        for (v.data.recipes) |r| for (r.outputs) |o| {
+            if (o.item == index) return true;
+        };
+        return false;
+    }
+
+    /// What a goal picked in the picker runs: with a planned factory
+    /// selected, its new goal; else a new planned factory. One a minute,
+    /// for the rate buttons to change.
+    pub fn pickerCommand(v: *const View, arena: Allocator, item: *const catalog.Item) Allocator.Error!Command {
+        const words = try arena.dupe([]const u8, &.{ item.name, "1" });
+        return if (v.selected_planned != null) .{ .goal = words } else .{ .plan = words };
+    }
+
+    /// The selected planned factory's one goal, as its item's words and
+    /// its rate, when it has one goal at a rate written as a number.
+    pub fn playRate(v: *const View) ?struct { item: []const []const u8, rate: f64 } {
+        const words = v.play_goal;
+        if (words.len < 2) return null;
+        for (words[0 .. words.len - 1]) |w| if (std.fmt.parseFloat(f64, w)) |_| return null else |_| {};
+        const rate = std.fmt.parseFloat(f64, words[words.len - 1]) catch return null;
+        if (!(rate > 0)) return null;
+        return .{ .item = words[0 .. words.len - 1], .rate = rate };
+    }
+
+    /// The play panel's least width, in points; it widens to its longest
+    /// line, up to half the window.
+    const play_min_w: f64 = 320;
+
+    /// The play panel, down the right of the map: where the loop of move,
+    /// plan, commit, and build stands, and a button for each step that can
+    /// be taken now, the next one in the accent. Its title asks what's
+    /// next. With the goal picker open, the picker takes the panel's place
+    /// under the title.
+    fn playButtons(v: *const View, arena: Allocator, out: *std.ArrayList(Button), w: f64) Allocator.Error!void {
+        // Rows first, then one width for all: the widest label's.
+        const PlayRow = struct { label: []const u8, command: Command, primary: bool = false, quiet: bool = false, rates: ?[4]?Button = null };
+        var rows: std.ArrayList(PlayRow) = .empty;
+        const step = v.playStep();
+        try rows.append(arena, .{ .label = "Play: move, plan, commit, build. Next?", .command = .next, .quiet = true });
+
+        if (v.picker_open) {
+            const filter = v.pickerFilter();
+            const title = if (filter.len == 0) "Pick a goal (type to narrow, Esc closes)" else try std.fmt.allocPrint(arena, "Goals with '{s}' (Backspace, Esc closes)", .{filter});
+            try rows.append(arena, .{ .label = title, .command = .{ .goals = try arena.dupe(u8, filter) }, .quiet = true });
+            const items = try v.pickerItems(arena);
+            for (items, 0..) |item, k| {
+                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "{s}, 1 a minute", .{item.name}), .command = try v.pickerCommand(arena, item), .primary = k == 0 });
+            }
+            if (items.len == 0) try rows.append(arena, .{ .label = "No item a recipe makes has that name", .command = .{ .goals = try arena.dupe(u8, filter) }, .quiet = true });
+            try rows.append(arena, .{ .label = "Close the list", .command = .{ .goals = null } });
+        } else {
+            // Move.
+            if (v.originUnsaved()) {
+                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Move: log {f}, {d} m (S)", .{ v.origin.?, v.radius_cm / 100 }), .command = .save, .primary = step == .move });
+            } else if (v.selected_planned == null) {
+                const where = if (v.origin) |o| try std.fmt.allocPrint(arena, "Move: at {f}; ctrl-click the map to move", .{o}) else "Move: click the map where you build";
+                try rows.append(arena, .{ .label = where, .command = .next, .quiet = true });
+            }
+
+            // Plan, and its rate.
+            if (v.selected_planned) |n| {
+                const goals = try std.mem.join(arena, " ", v.play_goal);
+                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Plan: factory {d}, {s} a minute", .{ n, if (goals.len > 0) goals else "no goal yet" }), .command = .show, .quiet = true });
+                if (v.playRate()) |r| {
+                    const changes = [_]struct { label: []const u8, rate: f64 }{
+                        .{ .label = "/2", .rate = r.rate / 2 },
+                        .{ .label = "-1", .rate = r.rate - 1 },
+                        .{ .label = "+1", .rate = r.rate + 1 },
+                        .{ .label = "x2", .rate = r.rate * 2 },
+                    };
+                    var rates: [4]?Button = @splat(null);
+                    for (changes, &rates) |change, *b| {
+                        if (!(change.rate >= 0.01)) continue;
+                        const shown = @round(change.rate * 100) / 100;
+                        var words: std.ArrayList([]const u8) = .empty;
+                        try words.appendSlice(arena, r.item);
+                        try words.append(arena, try std.fmt.allocPrint(arena, "{d}", .{shown}));
+                        b.* = .{ .x = 0, .y = 0, .w = 0, .h = button_h, .label = try std.fmt.allocPrint(arena, "{s} ({d})", .{ change.label, shown }), .command = .{ .goal = words.items } };
+                    }
+                    try rows.append(arena, .{ .label = "", .command = .show, .rates = rates });
+                }
+                try rows.append(arena, .{ .label = "Plan: change its goal...", .command = .{ .goals = "" } });
+            } else {
+                try rows.append(arena, .{ .label = "Plan: pick a goal...", .command = .{ .goals = "" }, .primary = step == .pick });
+            }
+
+            // Fit: fac's ways, as buttons.
+            var fits = true;
+            if (v.selected_planned != null) if (v.factory) |g| {
+                fits = g.misfit.len == 0 and g.floor.fits;
+                if (!fits) try rows.append(arena, .{ .label = "Fit: it does not fit your state yet", .command = .next, .quiet = true });
+                for (g.fixes, 0..) |f, k| try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Fit: {s}", .{f.label}), .command = f.command, .primary = step == .fix and k == 0 });
+            };
+
+            // Commit, once it fits.
+            if (v.selected_planned) |n| if (v.play_goal.len > 0 and fits) {
+                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Commit: factory {d} to your state (C)", .{n}), .command = .commit, .primary = step == .commit });
+            };
+
+            // Build.
+            if (v.latestCommitted()) |n| {
+                const goals = if (v.worldFactory(n)) |f| f.goals else "";
+                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Build: mark factory {d} built, {s}", .{ n, goals }), .command = .{ .built = n }, .primary = step == .build });
+            }
+        }
+
+        var pw = play_min_w;
+        for (rows.items) |r| pw = @max(pw, textW(r.label) + button_pad * 2);
+        pw = @min(pw, @max(play_min_w, w / 2 - 24));
+        const x = w - pw - 12;
+        var y: f64 = 12;
+        for (rows.items) |r| {
+            if (r.rates) |rates| {
+                const bw = (pw - 3 * 6) / 4;
+                for (rates, 0..) |maybe, k| if (maybe) |b| {
+                    var placed = b;
+                    placed.x = x + @as(f64, @floatFromInt(k)) * (bw + 6);
+                    placed.y = y;
+                    placed.w = bw;
+                    try out.append(arena, placed);
+                };
+            } else {
+                try out.append(arena, .{ .x = x, .y = y, .w = pw, .h = button_h, .label = r.label, .command = r.command, .primary = r.primary, .quiet = r.quiet });
+            }
+            y += button_h + 4;
+        }
+    }
+
     /// The button under a pixel, when one is there.
-    pub fn buttonAt(v: *View, arena: Allocator, px: f64, py: f64) Allocator.Error!?Button {
+    pub fn buttonAt(v: *const View, arena: Allocator, px: f64, py: f64) Allocator.Error!?Button {
         const x = px / v.ui;
         const y = py / v.ui;
         for (try v.buttons(arena)) |b| {
@@ -853,7 +1114,7 @@ pub const View = struct {
                 v.laid_rails = null;
                 v.message = if (v.ground == null) "this window has no terrain to draw" else if (on) "terrain on: factories and nodes stand on the ground" else "terrain off: the flat map";
             },
-            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help, .built, .state, .next, .goals => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }
@@ -969,6 +1230,7 @@ pub const View = struct {
             .floor = floor,
             .sites = sites,
             .misfit = if (floor.fits) "" else answer_plan.misfit,
+            .fixes = if (floor.fits) &.{} else answer_plan.fixes,
             .center = .{ @as(f64, @floatFromInt((stand orelse origin).x)) / 100, @as(f64, @floatFromInt((stand orelse origin).y)) / 100 },
             .degrees = degrees % 360,
             .line = answer_plan.line,

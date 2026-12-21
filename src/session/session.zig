@@ -172,6 +172,7 @@ pub const Session = struct {
             try s.note(out, "opened", try scratch.print("map: {d} nodes and well satellites; {s}; {s}; 'help' lists the commands", .{ s.view.data.map.nodes.len, try s.stateText(scratch), try s.worldText(scratch) }));
         }
         s.stamps[0] = s.stampOf(s.state_path);
+        s.syncPlay();
         return s;
     }
 
@@ -207,23 +208,46 @@ pub const Session = struct {
         if (recorded) try s.recordCamera();
         const effect = try s.applyNow(arena, c, out);
         if (recorded) try s.recordLine(c);
+        s.syncPlay();
         return effect;
+    }
+
+    /// What the window's play panel reads of the session: it shows in a
+    /// session, with the selected planned factory's goals.
+    fn syncPlay(s: *Session) void {
+        s.view.play = true;
+        s.view.play_goal = if (s.selected != null) s.design.goal else &.{};
     }
 
     fn applyNow(s: *Session, arena: Allocator, c: Command, out: *Writer) !View.Effect {
         switch (c) {
             // With none selected, goals start a planned factory.
-            .goal => |words| if (s.selected == null) try s.startPlan(arena, c, words, out) else try s.decide(c, out),
+            .goal => |words| {
+                if (s.selected == null) try s.startPlan(arena, c, words, out) else try s.decide(c, out);
+                // A goal taken closes the picker it may have come from.
+                if (s.said_ok) s.view.picker_open = false;
+            },
             .pass, .import, .@"export", .byproduct, .in, .out, .place, .stand, .turn, .toward, .undo => try s.decide(c, out),
-            .plan => |words| try s.startPlan(arena, c, words, out),
+            .plan => |words| {
+                try s.startPlan(arena, c, words, out);
+                if (s.said_ok) s.view.picker_open = false;
+            },
+            .built => |n| try s.markBuilt(arena, c, n, out),
+            .state => |words| try s.logState(arena, c, words, out),
+            .next => try s.say(out, c, true, try s.nextText(arena)),
+            .goals => |filter| try s.showGoals(arena, c, filter, out),
             .select => |which| try s.select(arena, c, which, out),
             .drop => try s.drop(arena, c, out),
             .save_design => |path| try s.saveDesign(arena, c, path, out),
             // A click on one of the window's buttons runs its command,
             // which the recording keeps.
             .click => |p| if (try s.view.buttonAt(arena, p.x, p.y)) |b| {
-                const effect = try s.applyNow(arena, b.command, out);
-                try s.recordLine(b.command);
+                // A button's line can name what lives in the view's memory,
+                // such as a fix fac gave with the plan, which the line's
+                // own work frees: it runs from its own copy.
+                const line = try dupeCommand(arena, b.command);
+                const effect = try s.applyNow(arena, line, out);
+                try s.recordLine(line);
                 return effect;
             } else switch (s.view.scene) {
                 .map => {
@@ -443,6 +467,13 @@ pub const Session = struct {
     /// window to show by the mouse; null where a click does nothing. Changes
     /// nothing, so the window asks it every frame.
     pub fn clickHint(s: *const Session, arena: Allocator, px: f64, py: f64, how: ClickHow) Allocator.Error!?[]const u8 {
+        // A button takes the click before the scene under it: the hint
+        // names the line it runs, as typed.
+        if (try s.view.buttonAt(arena, px, py)) |b| {
+            var line: Writer.Allocating = .init(arena);
+            command.format(b.command, &line.writer) catch return null;
+            return try arena.print("click: {s}", .{line.written()});
+        }
         switch (s.view.scene) {
             .map => {
                 const point = switch (s.view.mapAt(px, py)) {
@@ -593,6 +624,12 @@ pub const Session = struct {
                 .{ .key = "C", .does = "commit it to your state log (asks first)", .why = if (goals) null else no_goal },
             }),
         });
+
+        try groups.append(arena, .{ .title = "The play loop: the panel on the map's right", .why = if (on_map) null else on_map_only, .keys = try arena.dupe(Key, &.{
+            .{ .key = "N", .does = "what's next: where the loop stands" },
+            .{ .key = "Click", .does = "a panel button: pick a goal, its rate, a fit, commit, mark built" },
+            .{ .key = "Type", .does = "with the goal picker open: narrow it; Enter takes the first, Esc closes" },
+        }) });
 
         try groups.append(arena, .{ .title = "The window", .keys = try arena.dupe(Key, &.{
             .{ .key = "/", .does = "type a command, as in the terminal" },
@@ -865,6 +902,105 @@ pub const Session = struct {
         try s.loadState();
         s.stamps[0] = s.stampOf(s.state_path);
         try s.say(out, c, ok, try std.mem.join(arena, "; ", said.items));
+    }
+
+    /// Shows the goal picker, narrowed by `filter`, or with null takes it
+    /// off, and lists what it offers.
+    fn showGoals(s: *Session, arena: Allocator, c: Command, filter: ?[]const u8, out: *Writer) !void {
+        s.view.setPicker(filter != null, filter orelse "");
+        if (filter == null) return s.say(out, c, true, "the goal picker is closed");
+        if (s.view.scene != .map) {
+            s.view.picker_open = false;
+            return s.say(out, c, false, "the goal picker is on the map: M or 'scene map' first");
+        }
+        const items = try s.view.pickerItems(arena);
+        if (items.len == 0) return s.say(out, c, false, try arena.print("no item a recipe makes has '{s}' in its name", .{s.view.pickerFilter()}));
+        var names: std.ArrayList([]const u8) = .empty;
+        for (items) |item| try names.append(arena, item.name);
+        try s.say(out, c, true, try arena.print("pick a goal{s}: {s}; a click on one {s} it at 1 a minute", .{
+            if (s.view.picker_len > 0) try arena.print(" with '{s}'", .{s.view.pickerFilter()}) else "",
+            try std.mem.join(arena, ", ", names.items),
+            if (s.selected != null) "makes it the selected factory's goal," else "plans",
+        }));
+    }
+
+    /// Logs a committed factory of the world built, as `fac state built`
+    /// at its place: factory `n`, or the one the play panel names (the
+    /// picked one when it is committed, else the latest). Its place becomes
+    /// your origin first, as moving back to a factory to log it does.
+    fn markBuilt(s: *Session, arena: Allocator, c: Command, n: ?u32, out: *Writer) !void {
+        const number = n orelse s.view.latestCommitted() orelse
+            return s.say(out, c, false, "nothing committed to mark built: commit a planned factory first (C)");
+        const f = s.view.worldFactory(number) orelse
+            return s.say(out, c, false, try arena.print("no factory {d} in your state", .{number}));
+        if (f.status == .built) return s.say(out, c, false, try arena.print("factory {d} is built already: plan the next one on top of it", .{number}));
+        var said: std.ArrayList([]const u8) = .empty;
+        var ok = true;
+        if (f.place) |m| {
+            const p: map_point.MapPoint = .{ .x = @intFromFloat(@round(m[0] * 100)), .y = @intFromFloat(@round(m[1] * 100)) };
+            const here = if (s.view.state_origin) |o| o.x == p.x and o.y == p.y else false;
+            if (!here) {
+                const result = try s.view.runFac(arena, &.{ "state", "origin", try arena.print("{f}", .{p}) });
+                ok = result.code == view_mod.exit_ok;
+                try said.append(arena, if (ok) try arena.print("moved to factory {d} at {f}", .{ number, p }) else view_mod.messageOf(arena, result.stderr));
+            }
+        }
+        if (ok) {
+            const result = try s.view.runFac(arena, &.{ "state", "built" });
+            ok = result.code == view_mod.exit_ok;
+            try said.append(arena, if (ok) try arena.print("factory {d} built, {s}: {s}", .{ number, f.goals, noteOf(arena, result.stdout) orelse "logged" }) else view_mod.messageOf(arena, result.stderr));
+        }
+        try s.loadState();
+        s.stamps[0] = s.stampOf(s.state_path);
+        try s.say(out, c, ok, try std.mem.join(arena, "; ", said.items));
+    }
+
+    /// Logs a setting to the state, as `fac state <words>`: a plan's fix
+    /// (tier, power, radius) or an unlock. The map and the planned
+    /// factories take it at once.
+    fn logState(s: *Session, arena: Allocator, c: Command, words: []const []const u8, out: *Writer) !void {
+        var args: std.ArrayList([]const u8) = .empty;
+        try args.append(arena, "state");
+        try args.appendSlice(arena, words);
+        const result = try s.view.runFac(arena, args.items);
+        const ok = result.code == view_mod.exit_ok;
+        const said = if (ok) try view_mod.loggedOf(arena, result.stdout) else view_mod.messageOf(arena, result.stderr);
+        try s.loadState();
+        s.stamps[0] = s.stampOf(s.state_path);
+        // The selected factory is laid out again under the new state: say
+        // whether it fits now.
+        const now = if (s.selected != null and s.design.goal.len > 0) try arena.print("; planned factory {d} {s}", .{
+            s.selected.? + 1,
+            if (s.view.factory) |g| (if (g.misfit.len > 0) g.misfit else "fits now") else "has no box on the map",
+        }) else "";
+        try s.say(out, c, ok, try arena.print("{s}{s}", .{ said, now }));
+    }
+
+    /// Where the play loop stands and what to do next, as the play panel's
+    /// title says when clicked (`next`).
+    fn nextText(s: *Session, arena: Allocator) Allocator.Error![]const u8 {
+        const v = &s.view;
+        const k = if (s.selected) |sel| sel + 1 else 0;
+        return switch (v.playStep()) {
+            .fix => try arena.print("next: planned factory {d} {s}. A Fit button takes one of fac's ways", .{ k, if (v.factory) |g| g.misfit else "does not fit" }),
+            .none => try arena.print("next: planned factory {d} {s}; change its goal or its place", .{ k, if (v.factory) |g| (if (g.misfit.len > 0) g.misfit else "does not fit your state") else "does not fit your state" }),
+            .commit => try arena.print("next: planned factory {d} fits. Commit it (C, or the Commit button) to hold its power and nodes, then build it in game", .{k}),
+            .build => blk: {
+                const n = v.latestCommitted().?;
+                const goals = if (v.worldFactory(n)) |f| f.goals else "";
+                break :blk try arena.print("next: factory {d}, {s}, is committed. Build it in game, then mark it built (the Build button, or 'built {d}'); then plan the next goal on top", .{ n, goals, n });
+            },
+            .move => "next: your origin moved. Log it (S, or the Move button) so plans pick nodes around it",
+            .pick => blk: {
+                var short: std.ArrayList([]const u8) = .empty;
+                if (v.world) |w| for (w.factories) |f| {
+                    if (f.short.len > 0) try short.append(arena, try arena.print("factory {d} is short of {s}", .{ f.number, f.short }));
+                };
+                const lead = if (v.origin == null) "click the map where you build, then pick" else "pick";
+                if (short.items.len > 0) break :blk try arena.print("next: {s} a goal (the Plan button, or 'plan <item> <rate>'); {s}", .{ lead, try std.mem.join(arena, "; ", short.items) });
+                break :blk try arena.print("next: {s} a goal (the Plan button, or 'plan <item> <rate>'): fac plans it on top of what stands", .{lead});
+            },
+        };
     }
 
     // ------------------------------------------------------------ planned
@@ -1143,6 +1279,7 @@ pub const Session = struct {
             try s.note(out, "state_changed", try t.print("the state log changed: {s}", .{try s.stateText(t)}));
         }
         try s.reloadDesign(out);
+        s.syncPlay();
     }
 
     /// Reads the design file again when it changed since the session last
@@ -1476,6 +1613,13 @@ const no_goal = "no goal yet: type 'goal <item> <rate>', such as 'goal rip 5'";
 const no_planned = "no planned factory selected: 'plan <item> <rate>' starts one, 'select <n>' picks one";
 const no_window = "no window here, so no shot: open the session with --ui to write one";
 
+/// fac's `note` on a logged event, when it gives one.
+fn noteOf(arena: Allocator, json: []const u8) ?[]const u8 {
+    const Noted = struct { note: ?[]const u8 = null };
+    const said = std.json.parseFromSliceLeaky(Noted, arena, json, .{ .ignore_unknown_fields = true }) catch return null;
+    return said.note;
+}
+
 pub const help_text =
     \\A session takes one command a line; the window's mouse and keys send the same.
     \\The world: every factory in your state, built (solid) or committed (outlined), as 'fac world' lays it out.
@@ -1519,6 +1663,11 @@ pub const help_text =
     \\  radius <m>                how far nodes may be
     \\  save                      log the origin and radius
     \\  commit                    log the selected one: its place as your origin, then 'state commit'; it joins the world
+    \\  built [<n>]               log factory n built (the picked one, else the latest committed), from its place
+    \\  state tier|power|radius|belt|pipe|unlock <value>, state undo   log a setting, as a plan's Fit buttons do
+    \\The play loop (the panel on the map's right: move, plan, commit, build):
+    \\  next                      where the loop stands and the step to take; N, or the panel's title
+    \\  goals [<words>] | goals off   the goal picker: items to plan, narrowed by the words; the Plan button
     \\The view:
     \\  scene map | scene floor [<goals>]   show the map, or a floor: alone, the selected design's or the picked factory's
     \\  camera top | fit | iso | persp | orbit <yaw> <pitch> | dist <m> | look <x> / <y>
@@ -1554,6 +1703,8 @@ fn dupeCommand(arena: Allocator, c: Command) Allocator.Error!Command {
         .byproduct => |text| .{ .byproduct = try arena.dupe(u8, text) },
         .plan => |words| .{ .plan = try dupeWords(arena, words) },
         .save_design => |path| .{ .save_design = try arena.dupe(u8, path) },
+        .state => |words| .{ .state = try dupeWords(arena, words) },
+        .goals => |filter| .{ .goals = if (filter) |f| try arena.dupe(u8, f) else null },
         else => c,
     };
 }

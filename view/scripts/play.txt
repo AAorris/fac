@@ -1,0 +1,56 @@
+# Check: a playthrough loop by the play panel's buttons alone, down the
+# map's right side: move, plan, commit, build, and what's next, twice.
+# Each click is on a panel button, in the window's pixels at 1280 x 720:
+# the panel's rows are 28 apart from y 24, its right edge at x 1268.
+size 1280 720
+scene map
+camera look -104,000 / -203,000
+camera dist 2500
+settle
+shot shots/play-start.png
+# Move: a click on the map sets where you build; the Move button logs it.
+click 640 360
+radius 600
+settle
+shot shots/play-move.png
+click 1100 52
+# Plan: the Plan button opens the goal picker; the 7th goal is
+# Reinforced Iron Plate. x2 twice makes it 4 a minute.
+click 1100 80
+settle
+shot shots/play-picker.png
+click 1100 248
+click 1220 80
+click 1220 80
+settle
+shot shots/play-planned.png
+# Commit, then, once it stands in game, mark it built.
+click 1100 136
+settle
+shot shots/play-committed.png
+click 1100 108
+settle
+shot shots/play-built.png
+# The title says what's next.
+click 1100 24
+# Round two, on a 50 MW budget (typed: '/' in the window): 8 Reinforced
+# Iron Plate do not fit, and the Fit buttons give fac's ways.
+state power 50
+click 1100 80
+click 1100 248
+click 1220 80
+click 1220 80
+click 1220 80
+settle
+shot shots/play-misfit.png
+# The first Fit: the most that fits, as fac names it. Then commit and
+# build.
+click 1100 164
+settle
+shot shots/play-fit.png
+click 1100 136
+click 1100 108
+settle
+shot shots/play-again.png
+next
+quit

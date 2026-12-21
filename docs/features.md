@@ -573,6 +573,50 @@ Enter; Esc comes back. `zig build shots` takes `scripts/scene.txt`'s and
 
 Cases: `map-enter`
 
+## Play by clicking: the play panel
+
+On the map, a session's window shows the play loop down its right side:
+move, plan, commit, build, each step a button, the one to take next in the
+accent. Its title, `N`, or `next` says where the loop stands and what to
+do. **Move**: a click on the map sets where you build, and the Move button
+(or `S`) logs it. **Plan**: the Plan button opens the goal picker (`goals`):
+the items your world is short of, then the parts the milestones and the
+Space Elevator ask for, up to Heavy Modular Frames, Computers, and Adaptive
+Control Units; typing narrows it to any item a recipe makes (`goals
+<words>`), Enter or a click plans the goal at 1 a minute, and `/2`, `-1`,
+`+1`, `x2` change the rate. **Fit**: a plan too big for your state shows
+fac's ways to fit as buttons: the goals that fit (`goal ...`), the radius,
+the power budget, or the tier, the last three logged with `state radius`,
+`state power`, and `state tier`, so the plan fits once the button is
+pressed. **Commit**: logs it, as `C` does. **Build**: once you have built
+it in game, marks it built (`built`, `built <n>`, `fac state built` at its
+place), and the next goal plans on top of it.
+
+<!-- golden: map-play-loop -->
+```text
+$ fac map --script p.txt
+> next
+next: planned factory 1 fits. Commit it (C, or the Commit button) to hold its power and nodes, then build it in game
+> built
+factory 1 built, 2 Reinforced Iron Plate: Your committed plan is built in full: plan the next one on top of it.
+> next
+next: pick a goal (the Plan button, or 'plan <item> <rate>'): fac plans it on top of what stands
+```
+
+`state` takes only the settings a fix names and unlocks (`tier`, `power`,
+`radius`, `belt`, `pipe`, `unlock`) and `state undo`; the origin, commits,
+and built lines have their own commands. Still typed or in the terminal:
+a part built (`fac state built --part`), freeing what a factory makes for
+the next (`fac state free`), and byproduct picks other than `P`'s pass
+(`byproduct`, `export`, `import`, typed after `/`).
+
+Play it: `cd view && zig build run -- map`, click the map, then the
+panel's buttons from the top: Move, Plan and a goal, Commit, Build, and
+the title for what's next. `zig build shots` plays `scripts/play.txt`,
+the same loop by its buttons.
+
+Cases: `map-play-loop`
+
 ## Train-ready lines between factories
 
 On the map, fac-view lays out the lines you draw over the ground so they

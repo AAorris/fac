@@ -136,6 +136,9 @@ pub const Ghost = struct {
     /// Why the plan does not fit the state, and fac's ways to make it fit,
     /// as a sentence (`Planned.misfit`); empty when it fits.
     misfit: []const u8 = "",
+    /// fac's ways to make it fit, each a line the window's button runs
+    /// (`Planned.fixes`); empty when it fits.
+    fixes: []const Fix = &.{},
 
     pub fn widthM(g: Ghost) f64 {
         return @floatFromInt(g.floor.width * g.floor.cell_m);
@@ -469,7 +472,11 @@ pub const Cm = struct { x: i64, y: i64 };
 
 /// What the view takes of a plan: the nodes it picked, its line, and,
 /// when it does not fit, why and how it would (`misfitText`).
-pub const Planned = struct { sites: []const Site, line: ?Line, misfit: []const u8 = "" };
+pub const Planned = struct { sites: []const Site, line: ?Line, misfit: []const u8 = "", fixes: []const Fix = &.{} };
+
+/// One of fac's ways to make a plan fit, as the window's button offers it:
+/// what it does in a few words, and the line it runs.
+pub const Fix = struct { label: []const u8, command: command.Command };
 
 const PlanFailure = struct {
     @"error": []const u8 = "",
@@ -518,6 +525,40 @@ pub fn misfitText(arena: Allocator, message: []const u8, suggestions: ?Suggestio
     return arena.print("does not fit: {s}. To fit, {s}", .{ why, try std.mem.join(arena, "; or ", ways.items) });
 }
 
+/// fac's ways to make a plan fit, the same as `misfitText` names, each as
+/// the line that takes it: the goals that fit together, the radius, the
+/// power budget, the tier, in that order.
+pub fn misfitFixes(arena: Allocator, suggestions: ?Suggestions) Allocator.Error![]const Fix {
+    const s = suggestions orelse return &.{};
+    var fixes: std.ArrayList(Fix) = .empty;
+    var goal: std.ArrayList([]const u8) = .empty;
+    var shown_goals: std.ArrayList(u8) = .empty;
+    var every = s.goals.len > 0;
+    for (s.goals) |g| {
+        const shown = @floor((g.max_per_minute orelse 0) * 100) / 100;
+        if (!(shown > 0)) {
+            every = false;
+            break;
+        }
+        try goal.appendSlice(arena, &.{ g.item.name, try arena.print("{d}", .{shown}) });
+        try shown_goals.print(arena, "{s}{d} {s}", .{ if (shown_goals.items.len > 0) ", " else "", shown, g.item.name });
+    }
+    if (every) try fixes.append(arena, .{ .label = try arena.print("Lower to {s} a minute", .{shown_goals.items}), .command = .{ .goal = goal.items } });
+    if (s.radius_m) |r| if (r > 0) try fixes.append(arena, .{
+        .label = try arena.print("Reach {d} m for its nodes", .{@ceil(r)}),
+        .command = .{ .state = try arena.dupe([]const u8, &.{ "radius", try arena.print("{d}", .{@ceil(r)}) }) },
+    });
+    if (s.power_mw) |mw| if (mw > 0) try fixes.append(arena, .{
+        .label = try arena.print("Log a {d} MW power budget", .{mw}),
+        .command = .{ .state = try arena.dupe([]const u8, &.{ "power", try arena.print("{d}", .{mw}) }) },
+    });
+    if (s.tier) |t| try fixes.append(arena, .{
+        .label = try arena.print("Log tier {d}, once you have it", .{t}),
+        .command = .{ .state = try arena.dupe([]const u8, &.{ "tier", try arena.print("{d}", .{t}) }) },
+    });
+    return fixes.items;
+}
+
 const max_bytes = 64 * 1024 * 1024;
 /// A position's centimeters fit an i32, as every map position does.
 const max_cm = std.math.maxInt(i32);
@@ -541,12 +582,16 @@ pub fn decodePlan(arena: Allocator, code: u8, stdout: []const u8, stderr: []cons
     const text = if (code == 0) stdout else stderr;
     if (text.len > max_bytes) return error.Malformed;
     var misfit: []const u8 = "";
+    var fixes: []const Fix = &.{};
     const plan: PlanJson = if (code == 0)
         std.json.parseFromSliceLeaky(PlanJson, arena, text, options) catch |err| return mapError(err)
     else blk: {
         const failure = std.json.parseFromSliceLeaky(PlanFailure, arena, text, options) catch |err| return mapError(err);
-        if (std.mem.eql(u8, failure.@"error", "infeasible")) misfit = try misfitText(arena, failure.message, failure.suggestions);
-        break :blk failure.plan orelse return .{ .sites = &.{}, .line = null, .misfit = misfit };
+        if (std.mem.eql(u8, failure.@"error", "infeasible")) {
+            misfit = try misfitText(arena, failure.message, failure.suggestions);
+            fixes = try misfitFixes(arena, failure.suggestions);
+        }
+        break :blk failure.plan orelse return .{ .sites = &.{}, .line = null, .misfit = misfit, .fixes = fixes };
     };
     var sites: std.ArrayList(Site) = .empty;
     for (plan.extraction) |row| {
@@ -559,8 +604,8 @@ pub fn decodePlan(arena: Allocator, code: u8, stdout: []const u8, stderr: []cons
             });
         }
     }
-    const t = plan.transport orelse return .{ .sites = sites.items, .line = null, .misfit = misfit };
-    return .{ .sites = sites.items, .line = try lineOf(arena, t), .misfit = misfit };
+    const t = plan.transport orelse return .{ .sites = sites.items, .line = null, .misfit = misfit, .fixes = fixes };
+    return .{ .sites = sites.items, .line = try lineOf(arena, t), .misfit = misfit, .fixes = fixes };
 }
 
 /// The view's line from fac's JSON of it.
@@ -851,6 +896,25 @@ test "a plan that does not fit says why, and fac's ways to make it fit" {
     try testing.expectEqualStrings("does not fit: Assembler: needs tier 2. To fit, reach tier 2 ('fac state tier 2')", tier.misfit);
     try testing.expectEqualStrings("", (try decodePlan(a, 0, "{\"extraction\":[]}", "")).misfit);
     try testing.expectEqualStrings("", (try decodePlan(a, 1, "", "{\"error\":\"not_found\",\"message\":\"no\"}")).misfit);
+    // The same ways as buttons: each a line the session runs.
+    const lines = struct {
+        fn of(gpa: Allocator, fixes: []const Fix) ![]const []const u8 {
+            var out: std.ArrayList([]const u8) = .empty;
+            for (fixes) |f| {
+                var w: std.Io.Writer.Allocating = .init(gpa);
+                try command.format(f.command, &w.writer);
+                try out.append(gpa, try gpa.print("{s}: {s}", .{ f.label, w.written() }));
+            }
+            return out.items;
+        }
+    };
+    const power_fixes = try lines.of(a, power.fixes);
+    try testing.expectEqual(@as(usize, 2), power_fixes.len);
+    try testing.expectEqualStrings("Lower to 2.89 Reinforced Iron Plate, 2.31 Rotor a minute: goal 'Reinforced Iron Plate' 2.89 Rotor 2.31", power_fixes[0]);
+    try testing.expectEqualStrings("Log a 86.375 MW power budget: state power 86.375", power_fixes[1]);
+    try testing.expectEqualStrings("Reach 512 m for its nodes: state radius 512", (try lines.of(a, supply.fixes))[0]);
+    try testing.expectEqualStrings("Log tier 2, once you have it: state tier 2", (try lines.of(a, tier.fixes))[0]);
+    try testing.expectEqual(@as(usize, 0), (try decodePlan(a, 0, "{\"extraction\":[]}", "")).fixes.len);
 }
 
 test "random bytes decode to an error, never a crash" {

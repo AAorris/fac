@@ -1374,6 +1374,10 @@ A session also takes every fac-view command (below) and these:
 | `origin <x> / <y>` | The origin to save (`fac map`); in a design, a `place` |
 | `radius <m>`, `save` | As in fac-view: `save` logs the origin and radius |
 | `commit` | Logs the selected planned factory: `fac state origin <place>`, `fac state radius`, then `fac state commit` with its goals and choices; fac logs only what changes. One kept only in the session then leaves the planned ones: it is in the world |
+| `built`, `built <n>` | Logs factory n built (with none, the picked factory when committed, else the latest committed): `fac state origin <its place>` when your origin is elsewhere, then `fac state built`. Answers `factory <n> built, <goals>: <fac's note>` |
+| `state tier\|power\|radius\|belt\|pipe\|unlock <value>`, `state undo` | `fac state` with those words; the map and the selected planned factory take it at once, and the answer says whether that factory fits now. Other `state` words (origin, commit, built) do not read |
+| `next` | Where the play loop stands and the step to take: a fit, a commit, marking built, logging a moved origin, or the next goal (`next: ...`) |
+| `goals`, `goals <words>`, `goals off` | The window's goal picker: the items it offers (the world's short items, then the milestone parts; or every item a recipe makes whose name holds the words), as `pick a goal: ...`. A picked item runs `plan <item> 1`, or `goal <item> 1` with a planned factory selected |
 | `show` | The selected planned factory, its floor, the others planned, the state, the world's factories, the nodes in reach |
 | `help` | The commands |
 | `quit` | Ends the session |

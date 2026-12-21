@@ -1294,6 +1294,13 @@ fn drawButtons(v: *view.View, arena: std.mem.Allocator) void {
     for (list) |b| {
         const m: [2]f64 = .{ app.mouse[0] / v.ui, app.mouse[1] / v.ui };
         const hover = m[0] >= b.x and m[1] >= b.y and m[0] < b.x + b.w and m[1] < b.y + b.h;
+        // A quiet line: where things stand, on a faint plate, dim unless
+        // the mouse is on it.
+        if (b.quiet) {
+            pixelRect(b.x, b.y, b.w, b.h, palette.background, if (hover) 0.9 else 0.6, true);
+            textAt(arena, b.label, b.x + 10, b.y + (b.h - 8) / 2, 1, if (hover) palette.text else palette.muted);
+            continue;
+        }
         pixelRect(b.x, b.y, b.w, b.h, if (b.primary) palette.accent_fill else palette.background, if (hover) 1 else 0.88, true);
         pixelRect(b.x, b.y, b.w, b.h, if (b.primary) palette.accent else if (hover) palette.body else palette.chip_edge, 1, false);
         textAt(arena, b.label, b.x + 10, b.y + (b.h - 8) / 2, 1, if (b.primary) palette.accent else if (hover) palette.text else palette.body);
@@ -1453,6 +1460,42 @@ fn handle(e: c.sapp_event) !void {
         app.keys_open = !app.keys_open;
         return;
     }
+    // The goal picker takes typing while it shows: signs narrow it,
+    // Backspace erases one, Enter takes the first goal, Esc closes it.
+    // The keys that type signs act as nothing else meanwhile.
+    if (v.picker_open and v.scene == .map) switch (e.type) {
+        c.SAPP_EVENTTYPE_CHAR => if (e.char_code >= 0x20 and e.char_code < 0x7F and e.modifiers & (c.SAPP_MODIFIER_CTRL | c.SAPP_MODIFIER_SUPER) == 0) {
+            if (v.picker_len < view.View.picker_max) {
+                v.picker_buf[v.picker_len] = @intCast(e.char_code);
+                v.picker_len += 1;
+            }
+            return;
+        },
+        c.SAPP_EVENTTYPE_KEY_DOWN => switch (e.key_code) {
+            c.SAPP_KEYCODE_ESCAPE => {
+                if (!e.key_repeat) try run(arena, .{ .goals = null });
+                return;
+            },
+            c.SAPP_KEYCODE_BACKSPACE => {
+                v.picker_len -|= 1;
+                return;
+            },
+            c.SAPP_KEYCODE_ENTER, c.SAPP_KEYCODE_KP_ENTER => {
+                if (e.key_repeat) return;
+                const items = try v.pickerItems(arena);
+                if (items.len > 0) {
+                    labelNext("Enter");
+                    try run(arena, try v.pickerCommand(arena, items[0]));
+                }
+                return;
+            },
+            else => if ((e.key_code >= c.SAPP_KEYCODE_A and e.key_code <= c.SAPP_KEYCODE_Z) or
+                (e.key_code >= c.SAPP_KEYCODE_0 and e.key_code <= c.SAPP_KEYCODE_9) or
+                e.key_code == c.SAPP_KEYCODE_SPACE or e.key_code == c.SAPP_KEYCODE_MINUS or e.key_code == c.SAPP_KEYCODE_PERIOD) return,
+        },
+        c.SAPP_EVENTTYPE_KEY_UP => return,
+        else => {},
+    };
     // Esc closes the keys' list before it would quit.
     if (app.keys_open and e.type == c.SAPP_EVENTTYPE_KEY_DOWN and e.key_code == c.SAPP_KEYCODE_ESCAPE and !e.key_repeat) {
         app.keys_open = false;
@@ -1591,6 +1634,8 @@ fn handle(e: c.sapp_event) !void {
             // M goes inside the selected design's floor or the picked
             // factory, and back out.
             c.SAPP_KEYCODE_M => if (v.scene == .map) .{ .scene = .{ .kind = .floor, .args = &.{} } } else .leave,
+            // N says what's next in the play loop, as the panel's title does.
+            c.SAPP_KEYCODE_N => .next,
             else => null,
         },
         else => null,
