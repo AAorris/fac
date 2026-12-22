@@ -179,6 +179,16 @@ pub const View = struct {
     picker_open: bool = false,
     picker_buf: [picker_max]u8 = undefined,
     picker_len: usize = 0,
+    /// The guided run shows in the play panel's place: one question at a
+    /// time, from a goal to a factory built in game (`guide`).
+    guide: bool = false,
+    /// The guide's spot is taken (`guide here`): it shows the plan.
+    guide_here: bool = false,
+    /// The scout's rank of the spot the guide shows, from 1; 0 for none.
+    guide_rank: usize = 0,
+    /// The factory the guide last saw marked built: it says so, and asks
+    /// what to make next.
+    guide_built: ?u32 = null,
 
     /// The most signs typed into the goal picker.
     pub const picker_max = 40;
@@ -767,7 +777,11 @@ pub const View = struct {
         const w: f64 = @as(f64, @floatFromInt(v.width)) / v.ui;
         const h: f64 = @as(f64, @floatFromInt(v.height)) / v.ui;
         switch (v.scene) {
-            .floor => if (v.inside) |n| {
+            .floor => if (v.inside == null and v.guide and v.selected_planned != null) {
+                const label = "< Back to the map (Esc)";
+                const bw = textW(label) + button_pad * 2;
+                try out.append(arena, .{ .x = w - bw - 12, .y = 12, .w = bw, .h = button_h, .label = label, .command = .leave, .primary = true });
+            } else if (v.inside) |n| {
                 const label = try std.fmt.allocPrint(arena, "< Back to the map (factory {d})", .{n});
                 const bw = textW(label) + button_pad * 2;
                 try out.append(arena, .{ .x = w - bw - 12, .y = 12, .w = bw, .h = button_h, .label = label, .command = .leave, .primary = true });
@@ -866,6 +880,187 @@ pub const View = struct {
         if (v.latestCommitted() != null) return .build;
         if (v.originUnsaved()) return .move;
         return .pick;
+    }
+
+    /// The guided run's steps: what to make, where, the plan, building it
+    /// in game, and what's next once it stands.
+    pub const GuideStep = enum { goal, spot, plan, build, done };
+
+    /// Where the guide stands, from what the session holds: a planned
+    /// factory wants a spot, then, with the spot taken, a look at its plan
+    /// and a commit; a committed one wants building; else a goal, or
+    /// after a build, a word on what's next.
+    pub fn guideStep(v: *const View) GuideStep {
+        if (v.selected_planned != null and v.play_goal.len > 0) return if (v.guide_here) .plan else .spot;
+        if (v.latestCommitted() != null) return .build;
+        if (v.guide_built != null) return .done;
+        return .goal;
+    }
+
+    /// How wide the guide's panel stands at the most, in points.
+    const guide_w: f64 = 480;
+
+    /// The guide, as the play panel's rows, `pw` wide: a heading, a few
+    /// lines in plain words, and the buttons for this step, the one to
+    /// press in the accent. The goal picker shows inside its first step.
+    fn guideRows(v: *const View, arena: Allocator, rows: *std.ArrayList(PlayRow), pw: f64) Allocator.Error!void {
+        const chars: usize = @intFromFloat(@max(16, (pw - button_pad * 2) / 8));
+        const step = v.guideStep();
+        const heading = switch (step) {
+            .goal => "Guide, 1 of 4: what do you want to make?",
+            .spot => "Guide, 2 of 4: where to build it",
+            .plan => "Guide, 3 of 4: the plan",
+            .build => "Guide, 4 of 4: build it in Satisfactory",
+            .done => "Guide: it's built",
+        };
+        try rows.append(arena, .{ .label = heading, .command = .show, .quiet = true });
+        switch (step) {
+            .goal => {
+                try say(arena, rows, chars, "Pick a part. fac plans one a minute, finds a spot on land near the ore it needs, and lays out the machines.");
+                const filter = v.pickerFilter();
+                if (filter.len > 0) try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Parts with '{s}' (Backspace erases)", .{filter}), .command = .{ .goals = try arena.dupe(u8, filter) }, .quiet = true }) else try rows.append(arena, .{ .label = "Type to find any other part", .command = .{ .goals = "" }, .quiet = true });
+                const items = try v.pickerItems(arena);
+                for (items[0..@min(items.len, guide_goals)], 0..) |item, k| {
+                    try rows.append(arena, .{ .label = item.name, .command = try v.pickerCommand(arena, item), .primary = k == 0 and filter.len > 0 });
+                }
+                if (items.len == 0) try rows.append(arena, .{ .label = "No part a recipe makes has that name", .command = .{ .goals = try arena.dupe(u8, filter) }, .quiet = true });
+                // Where the game stands, so fac plans only what it has
+                // unlocked: the play panel's Game rows, the line wrapped.
+                var game: std.ArrayList(PlayRow) = .empty;
+                try v.gameRows(arena, &game);
+                const line = game.items[0].label;
+                const rest = if (std.mem.startsWith(u8, line, "Game: ")) line["Game: ".len..] else line;
+                try say(arena, rows, chars, try std.fmt.allocPrint(arena, "Your game: {s}.", .{rest}));
+                try rows.appendSlice(arena, game.items[1..]);
+            },
+            .spot => {
+                const goals = try v.guideGoal(arena);
+                if (v.factory == null and v.scout == null) {
+                    try say(arena, rows, chars, try std.fmt.allocPrint(arena, "{s}. Where is your base? Click the map near it, and fac looks for the best spot within 1 km.", .{goals}));
+                    try rows.append(arena, .{ .label = "Search the whole map instead (slower)", .command = .{ .guide = .spot } });
+                    try rows.append(arena, .{ .label = "Make something else", .command = .drop });
+                    return rows.append(arena, .{ .label = "Close the guide (F1)", .command = .{ .guide = .off } });
+                }
+                if (v.guideCandidate()) |cand| {
+                    try say(arena, rows, chars, try std.fmt.allocPrint(arena, "{s}. fac found a spot at {f}, {s}.", .{ goals, cand.place, try guideReach(arena, cand) }));
+                    if (!cand.fits) try say(arena, rows, chars, try std.fmt.allocPrint(arena, "It needs more than your game has now: {s}.", .{try std.mem.join(arena, ", ", cand.binds)}));
+                } else if (v.factory != null) {
+                    try say(arena, rows, chars, try std.fmt.allocPrint(arena, "{s}, where you put it.", .{goals}));
+                } else {
+                    try say(arena, rows, chars, try std.fmt.allocPrint(arena, "{s}. fac found no spot for it nearby.", .{goals}));
+                }
+                if (v.factory != null and !v.guideOnLand()) try say(arena, rows, chars, "fac's map shows water under part of it: try another spot, or Ctrl-click the map to move it.");
+                try say(arena, rows, chars, "Shift-click the map and fac looks near there instead.");
+                try say(arena, rows, chars, "Change how many a minute:");
+                if (try v.rateRow(arena)) |row| try rows.append(arena, row);
+                if (v.factory != null) try rows.append(arena, .{ .label = "Build it here", .command = .{ .guide = .here }, .primary = true });
+                if (v.scout) |sc| if (sc.ranked.len > 1) {
+                    try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Show me another spot ({d} of {d})", .{ v.guide_rank, sc.ranked.len }), .command = .{ .guide = .spot } });
+                };
+                try rows.append(arena, .{ .label = "Make something else", .command = .drop });
+            },
+            .plan => {
+                const g = v.factory;
+                if (g) |gh| try say(arena, rows, chars, try std.fmt.allocPrint(arena, "{s}.", .{try guidePlanText(arena, gh)}));
+                try rows.append(arena, .{ .label = "Look inside: its machines and belts (M)", .command = .{ .scene = .{ .kind = .floor } } });
+                const fits = if (g) |gh| gh.misfit.len == 0 and gh.floor.fits else false;
+                if (g) |gh| if (!fits) {
+                    try say(arena, rows, chars, if (gh.misfit.len > 0) gh.misfit else "It does not fit your game yet.");
+                    for (gh.fixes, 0..) |f, k| try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Fit: {s}", .{f.label}), .command = f.command, .primary = k == 0 });
+                };
+                if (fits) {
+                    try say(arena, rows, chars, "Keep it: fac holds its power and ore for it, and plans the next part on top.");
+                    try rows.append(arena, .{ .label = "Keep this plan (C)", .command = .commit, .primary = true });
+                }
+                try rows.append(arena, .{ .label = "Choose another spot", .command = .{ .guide = .spot } });
+            },
+            .build => {
+                const n = v.latestCommitted().?; // the step says there is one
+                const f = v.worldFactory(n);
+                const at = if (f) |wf| (if (wf.at) |p| try std.fmt.allocPrint(arena, " at {f}", .{p}) else "") else "";
+                try say(arena, rows, chars, try std.fmt.allocPrint(arena, "Factory {d}, {s}, is planned{s}. Build it in your game, then come back and press the button.", .{ n, if (f) |wf| wf.goals else "", at }));
+                try rows.append(arena, .{ .label = "Build sheet: what to bring, and in what order", .command = .{ .sheet = n } });
+                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "See its floor: factory {d}'s machines and belts", .{n}), .command = .{ .enter = n } });
+                try rows.append(arena, .{ .label = "I built it", .command = .{ .built = n }, .primary = true });
+            },
+            .done => {
+                const n = v.guide_built.?; // the step says there is one
+                try say(arena, rows, chars, try std.fmt.allocPrint(arena, "Factory {d} is built. The next part you make plans on top of it.", .{n}));
+                try rows.append(arena, .{ .label = "Make something next", .command = .{ .guide = .on }, .primary = true });
+                // What it makes can feed the next plans, as the play
+                // panel's Share does.
+                if (v.shareable()) |f| if (f.number == n) {
+                    var words: std.ArrayList([]const u8) = .empty;
+                    try words.append(arena, "free");
+                    for (f.goal_words, 0..) |word, k| try words.append(arena, if (k % 2 == 0) v.*.itemName(word) else word);
+                    try rows.append(arena, .{ .label = "Let the next plans use what it makes", .command = .{ .state = words.items } });
+                };
+            },
+        }
+        try rows.append(arena, .{ .label = "Close the guide (F1)", .command = .{ .guide = .off } });
+    }
+
+    /// The selected planned factory's goal as the guide says it: `2 Rotor
+    /// a minute`.
+    pub fn guideGoal(v: *const View, arena: Allocator) Allocator.Error![]const u8 {
+        if (v.playRate()) |r| return std.fmt.allocPrint(arena, "{d} {s} a minute", .{ r.rate, try std.mem.join(arena, " ", r.item) });
+        return std.fmt.allocPrint(arena, "{s} a minute", .{try std.mem.join(arena, " ", v.play_goal)});
+    }
+
+    /// How a scouted spot reaches what it mines, in words: `by Iron Ore`,
+    /// or `by Coal, Iron Ore, with 340 m of belt or rail to bring it in`.
+    pub fn guideReach(arena: Allocator, cand: scout_scene.Candidate) Allocator.Error![]const u8 {
+        const res = try std.mem.join(arena, ", ", cand.resources);
+        const what = if (res.len > 0) res else "what it needs";
+        if (cand.cost_m < 1) return std.fmt.allocPrint(arena, "right by its {s}", .{what});
+        return std.fmt.allocPrint(arena, "by {s}, with {d:.0} m of belt or rail to bring it in", .{ what, cand.cost_m });
+    }
+
+    /// A planned factory in a line: its machines, its floor, its belts.
+    pub fn guidePlanText(arena: Allocator, g: ghost.Ghost) Allocator.Error![]const u8 {
+        var machines: u64 = 0;
+        for (g.floor.blocks) |b| machines += b.machines;
+        return std.fmt.allocPrint(arena, "{d} machine{s} in {d} group{s} on a floor of {d} x {d} m, with {d} belt{s}", .{
+            machines,                       if (machines == 1) "" else "s",
+            g.floor.blocks.len,             if (g.floor.blocks.len == 1) "" else "s",
+            g.floor.width * g.floor.cell_m, g.floor.height * g.floor.cell_m,
+            g.floor.belts.len,              if (g.floor.belts.len == 1) "" else "s",
+        });
+    }
+
+    /// How many parts the guide's first step lists.
+    const guide_goals = 12;
+
+    /// The scout's candidate the guide shows, when it has one.
+    pub fn guideCandidate(v: *const View) ?scout_scene.Candidate {
+        const sc = v.scout orelse return null;
+        if (v.guide_rank == 0 or v.guide_rank > sc.ranked.len) return null;
+        return sc.candidates[sc.ranked[v.guide_rank - 1]];
+    }
+
+    /// Words as quiet rows of the panel, wrapped at `chars` signs.
+    fn say(arena: Allocator, rows: *std.ArrayList(PlayRow), chars: usize, text: []const u8) Allocator.Error!void {
+        var rest = text;
+        while (rest.len > 0) {
+            var cut = rest.len;
+            if (cut > chars) {
+                cut = chars;
+                while (cut > 0 and rest[cut] != ' ') cut -= 1;
+                if (cut == 0) cut = chars;
+            }
+            try rows.append(arena, .{ .label = rest[0..cut], .command = .show, .quiet = true });
+            rest = std.mem.trimStart(u8, rest[cut..], " ");
+        }
+    }
+
+    /// Whether the guide's spot stands on land: the factory's box, its
+    /// corners and middle, all above the sea. With no ground to ask, it
+    /// counts as land.
+    pub fn guideOnLand(v: *const View) bool {
+        const gr = v.ground orelse return true;
+        const g = v.factory orelse return true;
+        for (g.corners()) |p| if (!(gr.at(p[0], p[1]) > ground.sea_m)) return false;
+        return gr.at(g.center[0], g.center[1]) > ground.sea_m;
     }
 
     /// Whether the origin or radius differ from the state's: `save` logs them.
@@ -997,8 +1192,14 @@ pub const View = struct {
     /// under the title.
     fn playButtons(v: *const View, arena: Allocator, out: *std.ArrayList(Button), w: f64) Allocator.Error!void {
         // Rows first, then one width for all: the widest label's.
-        const PlayRow = struct { label: []const u8, command: Command, primary: bool = false, quiet: bool = false, rates: ?[4]?Button = null };
         var rows: std.ArrayList(PlayRow) = .empty;
+        if (v.guide) {
+            // The guide keeps one width, so its words wrap the same way
+            // each step.
+            const pw = @min(@max(play_min_w, w / 2 - 24), guide_w);
+            try v.guideRows(arena, &rows, pw);
+            return layRows(arena, out, rows.items, w, pw);
+        }
         const step = v.playStep();
         try rows.append(arena, .{ .label = "Play: move, plan, commit, build. Next?", .command = .next, .quiet = true });
 
@@ -1025,24 +1226,7 @@ pub const View = struct {
             if (v.selected_planned) |n| {
                 const goals = try std.mem.join(arena, " ", v.play_goal);
                 try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Plan: {s}, {s} a minute", .{ try v.newName(arena, n), if (goals.len > 0) goals else "no goal yet" }), .command = .show, .quiet = true });
-                if (v.playRate()) |r| {
-                    const changes = [_]struct { label: []const u8, rate: f64 }{
-                        .{ .label = "/2", .rate = r.rate / 2 },
-                        .{ .label = "-1", .rate = r.rate - 1 },
-                        .{ .label = "+1", .rate = r.rate + 1 },
-                        .{ .label = "x2", .rate = r.rate * 2 },
-                    };
-                    var rates: [4]?Button = @splat(null);
-                    for (changes, &rates) |change, *b| {
-                        if (!(change.rate >= 0.01)) continue;
-                        const shown = @round(change.rate * 100) / 100;
-                        var words: std.ArrayList([]const u8) = .empty;
-                        try words.appendSlice(arena, r.item);
-                        try words.append(arena, try std.fmt.allocPrint(arena, "{d}", .{shown}));
-                        b.* = .{ .x = 0, .y = 0, .w = 0, .h = button_h, .label = try std.fmt.allocPrint(arena, "{s} ({d})", .{ change.label, shown }), .command = .{ .goal = words.items } };
-                    }
-                    try rows.append(arena, .{ .label = "", .command = .show, .rates = rates });
-                }
+                if (try v.rateRow(arena)) |row| try rows.append(arena, row);
                 try rows.append(arena, .{ .label = "Plan: change its goal...", .command = .{ .goals = "" } });
                 // Its packing, which its commit keeps.
                 const pack = try v.packButton(arena, v.play_pack);
@@ -1084,14 +1268,47 @@ pub const View = struct {
                 }
                 try v.gameRows(arena, &rows);
             }
+            // Last, so the steps above stand where they always have.
+            try rows.append(arena, .{ .label = "New here? Guide me (F1)", .command = .{ .guide = .on } });
         }
 
         var pw = play_min_w;
         for (rows.items) |r| pw = @max(pw, textW(r.label) + button_pad * 2);
         pw = @min(pw, @max(play_min_w, w / 2 - 24));
+        return layRows(arena, out, rows.items, w, pw);
+    }
+
+    /// A row of the play panel: a button, a quiet line, or the four rate
+    /// buttons side by side.
+    const PlayRow = struct { label: []const u8, command: Command, primary: bool = false, quiet: bool = false, rates: ?[4]?Button = null };
+
+    /// The rate buttons for the selected planned factory's one goal:
+    /// half, one less, one more, double.
+    fn rateRow(v: *const View, arena: Allocator) Allocator.Error!?PlayRow {
+        const r = v.playRate() orelse return null;
+        const changes = [_]struct { label: []const u8, rate: f64 }{
+            .{ .label = "/2", .rate = r.rate / 2 },
+            .{ .label = "-1", .rate = r.rate - 1 },
+            .{ .label = "+1", .rate = r.rate + 1 },
+            .{ .label = "x2", .rate = r.rate * 2 },
+        };
+        var rates: [4]?Button = @splat(null);
+        for (changes, &rates) |change, *b| {
+            if (!(change.rate >= 0.01)) continue;
+            const shown = @round(change.rate * 100) / 100;
+            var words: std.ArrayList([]const u8) = .empty;
+            try words.appendSlice(arena, r.item);
+            try words.append(arena, try std.fmt.allocPrint(arena, "{d}", .{shown}));
+            b.* = .{ .x = 0, .y = 0, .w = 0, .h = button_h, .label = try std.fmt.allocPrint(arena, "{s} ({d})", .{ change.label, shown }), .command = .{ .goal = words.items } };
+        }
+        return .{ .label = "", .command = .show, .rates = rates };
+    }
+
+    /// The play panel's rows as buttons, `pw` wide down the window's right.
+    fn layRows(arena: Allocator, out: *std.ArrayList(Button), rows: []const PlayRow, w: f64, pw: f64) Allocator.Error!void {
         const x = w - pw - 12;
         var y: f64 = 12;
-        for (rows.items) |r| {
+        for (rows) |r| {
             if (r.rates) |rates| {
                 const bw = (pw - 3 * 6) / 4;
                 for (rates, 0..) |maybe, k| if (maybe) |b| {
@@ -1294,7 +1511,7 @@ pub const View = struct {
                 v.laid_rails = null;
                 v.message = if (v.ground == null) "this window has no terrain to draw" else if (on) "terrain on: factories and nodes stand on the ground" else "terrain off: the flat map";
             },
-            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .pack, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help, .built, .sheet, .state, .next, .goals => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .pack, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help, .built, .sheet, .state, .next, .goals, .guide => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }

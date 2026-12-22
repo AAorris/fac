@@ -733,6 +733,47 @@ floor.
 
 Cases: `sheet`, `sheet-built-line`, `sheet-json`, `sheet-spine`, `error-sheet-empty`, `error-sheet-number`, `error-sheet-missing`, `map-sheet`
 
+
+## A guided first run: guide
+
+For someone who knows neither fac nor its keys: `guide` (F1, or the play
+panel's last button, "New here? Guide me") puts one question at a time in
+the play panel's place, in plain words, with the button to press next in
+the accent. A window opened with nothing in the state and nothing planned
+(`fac-view` alone, on a first run) opens on it by itself. **What to make**:
+the parts the picker offers, typing narrows them, and a click plans 1 a
+minute. **Where**: with no place yet it asks where the base is; a click
+on the map, and fac scouts within 1 km of it (`scout`), or of the base's
+origin once there is one, and takes the first candidate that fits and
+whose box stands on land, as far as the window's ground says; `guide
+spot` (Show me another spot) tries the next, a Shift-click looks near
+another place, and a Ctrl-click keeps a spot moved by hand. A spot that
+still stands over water on fac's map says so. **The plan**: `guide here`
+(Build it here) shows its machines, floor, and belts, with a button to
+look inside (and a Back button on the floor) and fac's Fit buttons when
+it does not fit; Keep this plan commits it. **Build**: with its floor a
+click away, I built it marks it built (`built`), and Make something next
+starts over on top of it. `guide off` (F1) closes it, back to the play
+panel.
+
+<!-- golden: map-guide -->
+```text
+$ fac map --script g.txt
+> place -104,000 / -203,000
+logged place -104,000 / -203,000: 0 nodes in reach within 300 m
+guide: 1 rip a minute, at -110,588 / -135,153, right by its Iron Ore; 'Build it here' takes it
+> guide here
+guide: the plan for 1 rip a minute fits: 5 machines in 5 groups on a floor of 92 x 20 m, with 7 belts. 'Keep this plan' (C) logs it to your state
+```
+
+Play it: `cd view && zig build`, then run `zig-out/bin/fac-view` from a
+folder with no `fac.state` (or `zig build run -- map --new-state
+first.state`, then F1), and follow the panel. `zig build shots` plays
+`scripts/guide.txt`, the whole run from a fresh state by F1, typing, a
+click on the map, and the guide's buttons (`press`).
+
+Cases: `map-guide`
+
 ## Train-ready lines between factories
 
 On the map, fac-view lays out the lines you draw over the ground so they

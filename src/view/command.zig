@@ -211,6 +211,14 @@ pub const Command = union(enum) {
     /// of the picker's list with none), or with null take it off.
     goals: ?[]const u8,
 
+    // The guided run: one question at a time, from a goal to a factory
+    // built in game.
+
+    /// `guide` opens it (or starts it over at the step that stands),
+    /// `guide off` closes it, `guide here` takes the spot it found, and
+    /// `guide spot` tries the next spot fac found on land.
+    guide: Guide,
+
     /// `car <line> <car> at <factory> load|unload <item> | clear`.
     pub const Car = struct {
         line: u32,
@@ -254,6 +262,10 @@ pub const ScoutArea = union(enum) {
     map,
     off,
 };
+
+/// What `guide` does: open the guided run, close it, take the spot it
+/// shows, or show the next spot.
+pub const Guide = enum { on, off, here, spot };
 
 /// How far a plain `scout` looks from the design's place, in meters.
 pub const default_scout_m = 1000;
@@ -477,6 +489,12 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (rest.len != 0) return error.Invalid;
         return .next;
     }
+    if (eql(verb, "guide")) {
+        if (rest.len == 0) return .{ .guide = .on };
+        if (rest.len != 1) return error.Invalid;
+        const g = std.meta.stringToEnum(Guide, rest[0]) orelse return error.Invalid;
+        return if (g == .on) error.Invalid else .{ .guide = g };
+    }
     if (eql(verb, "goals")) {
         if (rest.len == 1 and eql(rest[0], "off")) return .{ .goals = null };
         return .{ .goals = try std.mem.join(arena, " ", rest) };
@@ -621,6 +639,7 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
             try writer.writeAll("goals");
             if (f.len > 0) try writer.print(" {s}", .{f});
         } else try writer.writeAll("goals off"),
+        .guide => |g| if (g == .on) try writer.writeAll("guide") else try writer.print("guide {t}", .{g}),
     }
 }
 
@@ -768,6 +787,10 @@ test "every command reads back as it writes" {
         "goals",
         "goals iron",
         "goals off",
+        "guide",
+        "guide off",
+        "guide here",
+        "guide spot",
     };
     for (lines) |line| {
         const command = try parse(a, line);
@@ -781,7 +804,7 @@ test "state takes a setting a fix names, never the origin or a commit" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    for ([_][]const u8{ "state", "state tier", "state undo now", "state origin 1 / 2", "state commit rip 5", "state built", "built 0", "built 1 2", "sheet 0", "sheet 1 2", "sheet one", "next now" }) |line| {
+    for ([_][]const u8{ "state", "state tier", "state undo now", "state origin 1 / 2", "state commit rip 5", "state built", "built 0", "built 1 2", "sheet 0", "sheet 1 2", "sheet one", "next now", "guide on", "guide me now" }) |line| {
         try testing.expectError(error.Invalid, parse(a, line));
     }
 }

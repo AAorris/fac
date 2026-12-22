@@ -1,0 +1,74 @@
+--- file g.txt
+guide
+guide here
+plan rip 1
+place -104,000 / -203,000
+guide here
+commit
+next
+built
+guide
+plan 'Heavy Modular Frame' 1
+guide spot
+drop
+guide off
+guide spot
+$ fac map --script g.txt
+exit: 0
+--- stdout
+map: 577 nodes and well satellites; origin none, radius 300 m; no factories yet; 'help' lists the commands
+> guide
+guide: what do you want to make? Pick a part in the panel (type to find others); fac plans 1 a minute and finds it a spot
+> guide here
+no spot to take: the guide takes one once a planned factory stands on the map
+> plan rip 1
+planned factory 1: rip 1; no origin yet, so no nodes in reach within 300 m: click the map or type 'origin <x> / <y>'. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
+guide: 1 rip a minute. Where is your base? Click the map near it, and fac looks for the best spot within 1 km; or 'guide spot' searches the whole map
+> place -104,000 / -203,000
+logged place -104,000 / -203,000: 0 nodes in reach within 300 m
+guide: 1 rip a minute, at -110,588 / -135,153, right by its Iron Ore; 'Build it here' takes it
+> guide here
+guide: the plan for 1 rip a minute fits: 5 machines in 5 groups on a floor of 92 x 20 m, with 7 belts. 'Keep this plan' (C) logs it to your state
+> commit
+logged origin -110,588 / -135,153; logged radius 300; logged commit Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; power 8.3; nodes BP_ResourceNode123_5084; origin -110,588 / -135,153; toward -47,085 / -141,055; planned factory 1 is in the world now, committed
+guide: factory 1, 1 Reinforced Iron Plate, is kept in your state at -110,588 / -135,153. Build it in your game, then 'I built it' ('built 1')
+> next
+next: factory 1, 1 Reinforced Iron Plate, is committed. Build it in game, then mark it built (the Build button, or 'built 1'); then plan the next goal on top
+> built
+factory 1 built, 1 Reinforced Iron Plate: Your committed plan is built in full: plan the next one on top of it.
+guide: factory 1 is built; 'Make something next' plans the next part on top of it
+> guide
+guide: what do you want to make? Pick a part in the panel (type to find others); fac plans 1 a minute and finds it a spot
+> plan 'Heavy Modular Frame' 1
+planned factory 1: Heavy Modular Frame 1; place -110,588 / -135,153; 7 nodes in reach within 300 m; it does not fit: Iron Ore: needs 240 items per minute, 0 in reach with Miner Mk.1, not counting 1 built-on node; Limestone: needs 90 items per minute, 60 in reach with Miner Mk.1. To fit, reach further: 'radius 659', then 'save'. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
+guide: 1 Heavy Modular Frame a minute, at -129,015 / -39,541, by Coal, Iron Ore, Limestone, with 622 m of belt or rail to bring it in; 'Build it here' takes it, 'Show me another spot' tries the next of 14
+> guide spot
+guide: 1 Heavy Modular Frame a minute, at -113,216 / -44,145, by Coal, Iron Ore, Limestone, with 624 m of belt or rail to bring it in; 'Build it here' takes it, 'Show me another spot' tries the next of 14
+> drop
+dropped planned factory 1: Heavy Modular Frame 1; place -113,216 / -44,145; toward -166,731 / -26,566
+guide: what do you want to make? Pick a part in the panel (type to find others); fac plans 1 a minute and finds it a spot
+> guide off
+the guide is closed: the play panel shows every step; F1 or 'guide' opens it again
+> guide spot
+the guide is not open: 'guide' (F1) opens it
+--- stderr
+--- file fac.state
+origin -110,588 / -135,153
+radius 300
+commit Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; power 8.3; nodes BP_ResourceNode123_5084; origin -110,588 / -135,153; toward -47,085 / -141,055
+built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; power 8.3; nodes BP_ResourceNode123_5084; origin -110,588 / -135,153; toward -47,085 / -141,055
+--- file g.txt
+guide
+guide here
+plan rip 1
+place -104,000 / -203,000
+guide here
+commit
+next
+built
+guide
+plan 'Heavy Modular Frame' 1
+guide spot
+drop
+guide off
+guide spot

@@ -408,6 +408,13 @@ pub fn main(init: std.process.Init) !u8 {
         app.record_writer.interface.flush() catch {}; // the window is gone; nothing to tell
         file.close(init.io);
     };
+    // A first run, with nothing in the state and nothing planned, opens on
+    // the guide: what do you want to make? A script starts as it says.
+    if (options.script_path == null and options.kind == .map and app.s.planned.items.len == 0 and app.s.view.state_origin == null and
+        (if (app.s.view.world) |w| w.factories.len == 0 else true))
+    {
+        _ = try app.s.apply(arena, .{ .guide = .on }, &app.stdout.interface);
+    }
     try app.stdout.interface.flush();
 
     // Lines typed while the window is open. The thread blocks on stdin
@@ -1711,6 +1718,8 @@ fn handleEvent(e: c.sapp_event) !void {
             c.SAPP_KEYCODE_M => if (v.scene == .map) .{ .scene = .{ .kind = .floor, .args = &.{} } } else .leave,
             // N says what's next in the play loop, as the panel's title does.
             c.SAPP_KEYCODE_N => .next,
+            // F1 opens the guide, a step at a time, and closes it.
+            c.SAPP_KEYCODE_F1 => .{ .guide = if (v.guide) .off else .on },
             else => null,
         },
         else => null,

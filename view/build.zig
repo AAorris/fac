@@ -94,6 +94,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "play", .args = &.{"map"} },
         .{ .name = "sheet", .args = &.{"map"} },
         .{ .name = "climb", .args = &.{"map"} },
+        .{ .name = "guide", .args = &.{"map"} },
     }) |script| {
         const shot = b.addRunArtifact(exe);
         shot.setCwd(.{ .relative = .{ .base = .install_prefix } });

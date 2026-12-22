@@ -23,6 +23,7 @@ const catalog = @import("../catalog/catalog.zig");
 const view_mod = @import("../view/view.zig");
 const View = view_mod.View;
 const command = view_mod.command;
+const ground_mod = view_mod.ground;
 const Command = command.Command;
 const camera = view_mod.camera;
 pub const design = @import("design.zig");
@@ -206,9 +207,19 @@ pub const Session = struct {
         const c = try dupeCommand(arena, given);
         const recorded = !(c.movesCamera() or c == .click or c == .help or c == .show);
         if (recorded) try s.recordCamera();
+        const place_before = s.design.place;
+        const stand_before = s.design.stand;
+        // A button's own moves, such as the guide's next spot, are not a
+        // move by hand.
+        const by_hand = switch (c) {
+            .click => |p| try s.view.buttonAt(arena, p.x, p.y) == null,
+            .guide, .pick, .scout => false,
+            else => true,
+        };
         const effect = try s.applyNow(arena, c, out);
         if (recorded) try s.recordLine(c);
         s.syncPlay();
+        if (s.view.guide and !c.movesCamera() and s.view.guideStep() == .spot) try s.guideAfter(arena, c, by_hand, place_before, stand_before, out);
         return effect;
     }
 
@@ -274,14 +285,27 @@ pub const Session = struct {
             .plan => |words| {
                 try s.startPlan(arena, c, words, out);
                 if (s.said_ok) s.view.picker_open = false;
+                // With no place yet, the guide asks where the base is.
+                if (s.said_ok and s.view.guide and s.design.place == null) try s.guideAnswer(arena, out, .note);
             },
-            .built => |n| try s.markBuilt(arena, c, n, out),
+            .built => |n| {
+                const number = n orelse s.view.latestCommitted();
+                try s.markBuilt(arena, c, n, out);
+                if (s.said_ok and s.view.guide) {
+                    s.view.guide_built = number;
+                    try s.note(out, "guide", try s.guideText(arena));
+                }
+            },
+            .guide => |g| try s.guide(arena, c, g, out),
             .sheet => |n| try s.writeSheet(arena, c, n, out),
             .state => |words| try s.logState(arena, c, words, out),
             .next => try s.say(out, c, true, try s.nextText(arena)),
             .goals => |filter| try s.showGoals(arena, c, filter, out),
             .select => |which| try s.select(arena, c, which, out),
-            .drop => try s.drop(arena, c, out),
+            .drop => {
+                try s.drop(arena, c, out);
+                if (s.said_ok and s.view.guide) try s.guideFresh(arena, out);
+            },
             .save_design => |path| try s.saveDesign(arena, c, path, out),
             // A click on one of the window's buttons runs its command,
             // which the recording keeps.
@@ -380,7 +404,10 @@ pub const Session = struct {
                 }
                 try s.say(out, c, s.view.scene == .map or s.view.laidFloor() != null, if (s.view.inside != null) try s.insideText(arena) else try s.sceneText(arena));
             },
-            .commit => try s.commit(arena, c, out),
+            .commit => {
+                try s.commit(arena, c, out);
+                if (s.said_ok and s.view.guide) try s.guideFresh(arena, out);
+            },
             .factory => |n| {
                 _ = try s.view.apply(c, out);
                 try s.say(out, c, s.view.picked == n, s.view.message);
@@ -671,6 +698,7 @@ pub const Session = struct {
 
         try groups.append(arena, .{ .title = "The play loop: the panel on the map's right", .why = if (on_map) null else on_map_only, .keys = try arena.dupe(Key, &.{
             .{ .key = "N", .does = "what's next: where the loop stands" },
+            .{ .key = "F1", .does = if (v.guide) "close the guide" else "the guide: a step at a time, from what to make to built" },
             .{ .key = "Click", .does = "a panel button: pick a goal, its rate, a fit, commit, mark built" },
             .{ .key = "Type", .does = "with the goal picker open: narrow it; Enter takes the first, Esc closes" },
         }) });
@@ -1071,6 +1099,179 @@ pub const Session = struct {
                 if (short.items.len > 0) break :blk try arena.print("next: {s} a goal (the Plan button, or 'plan <item> <rate>'); {s}", .{ lead, try std.mem.join(arena, "; ", short.items) });
                 break :blk try arena.print("next: {s} a goal (the Plan button, or 'plan <item> <rate>'): fac plans it on top of what stands", .{lead});
             },
+        };
+    }
+
+    // ------------------------------------------------------------ guide
+
+    /// `guide`: the guided run, one question at a time in the play panel's
+    /// place. It opens at the step that stands (and with a factory just
+    /// built, at what to make next), closes, takes the spot it shows, or
+    /// shows the next spot fac found on land.
+    fn guide(s: *Session, arena: Allocator, c: Command, g: command.Guide, out: *Writer) !void {
+        const v = &s.view;
+        switch (g) {
+            .on => {
+                v.guide = true;
+                v.guide_built = null;
+                if (v.scene != .map) try v.leave();
+                if (v.guideStep() == .goal) v.setPicker(true, "");
+                try s.guideAnswer(arena, out, .{ .say = c });
+            },
+            .off => {
+                v.guide = false;
+                v.picker_open = false;
+                try s.say(out, c, true, "the guide is closed: the play panel shows every step; F1 or 'guide' opens it again");
+            },
+            .here => {
+                if (!v.guide) return s.say(out, c, false, "the guide is not open: 'guide' (F1) opens it");
+                if (v.guideStep() != .spot or v.factory == null) return s.say(out, c, false, "no spot to take: the guide takes one once a planned factory stands on the map");
+                v.guide_here = true;
+                try s.guideAnswer(arena, out, .{ .say = c });
+            },
+            .spot => {
+                if (!v.guide) return s.say(out, c, false, "the guide is not open: 'guide' (F1) opens it");
+                if (s.selected == null or s.design.goal.len == 0) return s.say(out, c, false, "no planned factory to find a spot for: pick what to make first");
+                v.guide_here = false;
+                try s.guideSpot(arena, v.guide_rank + 1, out, .{ .say = c });
+            },
+        }
+    }
+
+    /// After a commit or a drop: the next question is the goal, or the
+    /// build, and the scout is done with.
+    fn guideFresh(s: *Session, arena: Allocator, out: *Writer) !void {
+        const v = &s.view;
+        v.guide_here = false;
+        v.guide_rank = 0;
+        v.clearScout();
+        s.syncPlay();
+        if (v.guideStep() == .goal) v.setPicker(true, "");
+        try s.note(out, "guide", try s.guideText(arena));
+    }
+
+    /// The guide's spot after a command: it looks for one as soon as the
+    /// plan stands somewhere (the base's origin, or a first click on the
+    /// map), and again near a place moved by hand (a Shift-click, or
+    /// `place`); a box moved by hand (a Ctrl-click) is the person's spot.
+    fn guideAfter(s: *Session, arena: Allocator, c: Command, by_hand: bool, place_before: ?map_point.MapPoint, stand_before: ?map_point.MapPoint, out: *Writer) !void {
+        const v = &s.view;
+        const place = s.design.place orelse return;
+        if (!by_hand and v.scout != null) return;
+        const moved = if (place_before) |b| !std.meta.eql(b, place) else true;
+        const looked = c == .place or (c == .click and c.click.place);
+        if (v.scout == null or (moved and looked)) {
+            v.clearScout();
+            try s.guideSpot(arena, 1, out, .note);
+        } else if (moved or !std.meta.eql(stand_before, s.design.stand)) {
+            v.guide_rank = 0;
+            try s.guideAnswer(arena, out, .note);
+        } else return;
+        s.syncPlay();
+    }
+
+    /// How the guide answers: as the command's own answer, or as a note
+    /// after another command's.
+    const GuideAnswer = union(enum) { say: Command, note };
+
+    fn guideAnswer(s: *Session, arena: Allocator, out: *Writer, how: GuideAnswer) !void {
+        s.syncPlay();
+        const text = try s.guideText(arena);
+        switch (how) {
+            .say => |c| try s.say(out, c, true, text),
+            .note => try s.note(out, "guide", text),
+        }
+    }
+
+    /// Finds the planned factory a spot: scouts once for its goals within
+    /// 1 km of its place (the whole map when it has none, or none is found
+    /// near it), then takes the first candidate from rank `from` on, round
+    /// again, that fits and whose box stands on land; then one on land;
+    /// else the first it tried. The scout's and the picks' own answers stay
+    /// quiet: the guide's line says what came of them.
+    fn guideSpot(s: *Session, arena: Allocator, from: usize, out: *Writer, how: GuideAnswer) !void {
+        const v = &s.view;
+        var quiet_buffer: [256]u8 = undefined;
+        var quiet: Writer.Discarding = .init(&quiet_buffer);
+        const q = &quiet.writer;
+        const goals = try std.mem.join(arena, " ", s.design.goal);
+        const fresh = if (v.scout) |sc| !std.mem.eql(u8, sc.goals, goals) else true;
+        if (fresh) {
+            v.guide_rank = 0;
+            const near = s.design.place != null or v.state_origin != null;
+            const area: command.ScoutArea = if (near) .{ .around = command.default_scout_m } else .map;
+            try s.scout(arena, .{ .scout = area }, area, q);
+            if (near and (v.scout == null or v.scout.?.ranked.len == 0)) try s.scout(arena, .{ .scout = .map }, .map, q);
+        }
+        const sc = v.scout orelse return s.guideAnswer(arena, out, how);
+        const n = sc.ranked.len;
+        if (n == 0) {
+            v.guide_rank = 0;
+            return s.guideAnswer(arena, out, how);
+        }
+        var first: ?usize = null;
+        var landed: ?usize = null;
+        for ([_]bool{ true, false }) |want_fit| {
+            var k: usize = 0;
+            while (k < n) : (k += 1) {
+                const rank = (from - 1 + k) % n + 1;
+                const cand = sc.candidates[sc.ranked[rank - 1]];
+                if (cand.fits != want_fit) continue;
+                if (first == null) first = rank;
+                // The place itself first: a spot in the sea needs no layout.
+                if (v.ground) |gr| {
+                    if (!(gr.at(@as(f64, @floatFromInt(cand.place.x)) / 100, @as(f64, @floatFromInt(cand.place.y)) / 100) > ground_mod.sea_m)) continue;
+                }
+                try s.pick(arena, .{ .pick = @intCast(rank) }, @intCast(rank), q);
+                if (v.guideOnLand()) {
+                    landed = rank;
+                    break;
+                }
+            }
+            if (landed != null) break;
+        }
+        const rank = landed orelse first.?; // n > 0, so one was tried
+        if (landed == null) try s.pick(arena, .{ .pick = @intCast(rank) }, @intCast(rank), q);
+        v.guide_rank = rank;
+        v.frameArea(sc.candidates[sc.ranked[rank - 1]].place, 600);
+        try s.guideAnswer(arena, out, how);
+    }
+
+    /// The guide's step in a line, for the terminal and the window's note.
+    fn guideText(s: *Session, arena: Allocator) ![]const u8 {
+        const v = &s.view;
+        const goals = try v.guideGoal(arena);
+        return switch (v.guideStep()) {
+            .goal => "guide: what do you want to make? Pick a part in the panel (type to find others); fac plans 1 a minute and finds it a spot",
+            .spot => if (s.design.place == null and v.scout == null)
+                try arena.print("guide: {s}. Where is your base? Click the map near it, and fac looks for the best spot within 1 km; or 'guide spot' searches the whole map", .{goals})
+            else if (v.guideCandidate()) |cand|
+                try arena.print("guide: {s}, at {f}, {s}{s}; 'Build it here' takes it{s}", .{
+                    goals,
+                    cand.place,
+                    try view_mod.View.guideReach(arena, cand),
+                    if (v.guideOnLand()) "" else "; fac's map shows water under part of it",
+                    if (v.scout.?.ranked.len > 1) try arena.print(", 'Show me another spot' tries the next of {d}", .{v.scout.?.ranked.len}) else "",
+                })
+            else if (v.factory != null)
+                try arena.print("guide: {s}, where you put it; Shift-click the map and fac looks near there", .{goals})
+            else
+                try arena.print("guide: {s}; fac found no spot for it: Shift-click the map near where you play, or 'guide spot' searches the whole map", .{goals}),
+            .plan => if (v.factory) |g| (if (g.misfit.len == 0 and g.floor.fits)
+                try arena.print("guide: the plan for {s} fits: {s}. 'Keep this plan' (C) logs it to your state", .{ goals, try view_mod.View.guidePlanText(arena, g) })
+            else
+                try arena.print("guide: the plan for {s} {s}; a Fit button takes one of fac's ways", .{ goals, if (g.misfit.len > 0) g.misfit else "does not fit your state" })) else try arena.print("guide: {s} has no plan on the map yet", .{goals}),
+            .build => blk: {
+                const n = v.latestCommitted().?;
+                const f = v.worldFactory(n);
+                break :blk try arena.print("guide: factory {d}, {s}, is kept in your state{s}. Build it in your game, then 'I built it' ('built {d}')", .{
+                    n,
+                    if (f) |wf| wf.goals else "",
+                    if (f) |wf| (if (wf.at) |p| try arena.print(" at {f}", .{p}) else "") else "",
+                    n,
+                });
+            },
+            .done => try arena.print("guide: factory {d} is built; 'Make something next' plans the next part on top of it", .{v.guide_built.?}),
         };
     }
 
@@ -1742,6 +1943,8 @@ pub const help_text =
     \\The play loop (the panel on the map's right: move, plan, commit, build):
     \\  next                      where the loop stands and the step to take; N, or the panel's title
     \\  goals [<words>] | goals off   the goal picker: items to plan, narrowed by the words; the Plan button
+    \\  guide | guide off        the guided run in the panel's place: what to make, a spot on land, the plan, build; F1
+    \\  guide here | guide spot  take the spot the guide shows, or try the next one fac found
     \\The view:
     \\  scene map | scene floor [<goals>]   show the map, or a floor: alone, the selected design's or the picked factory's
     \\  camera top | fit | iso | persp | orbit <yaw> <pitch> | dist <m> | look <x> / <y>

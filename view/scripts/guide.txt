@@ -1,0 +1,52 @@
+# Check: the guided run, from a fresh state, by F1, typing, a click on
+# the map, and the guide's buttons alone, as a player who read no docs
+# would: what to make, a spot near the base, the plan and its floor, keep
+# it, build it, and the next part. Each `press` clicks the guide button
+# whose label starts so, where it stands now. A window opened with no
+# script on an empty state opens on the guide by itself.
+size 1280 720
+scene map
+camera look -104,000 / -203,000
+camera dist 2500
+key F1
+settle
+shot shots/guide-goal.png
+# What to make: a part from the guide's list, 1 a minute.
+press Reinforced Iron Plate
+settle
+shot shots/guide-base.png
+# Where the base is: a click on the map, and the guide looks within 1 km
+# for a spot that fits and stands on land.
+click 640 360
+settle
+shot shots/guide-spot.png
+# Take it, look inside, and come back by the floor's Back button.
+press Build it here
+settle
+shot shots/guide-plan.png
+press Look inside
+settle
+shot shots/guide-floor.png
+press < Back
+settle
+# Keep it: the guide then asks for the build in game, with its sheet.
+press Keep this plan
+settle
+shot shots/guide-build.png
+press I built it
+settle
+shot shots/guide-done.png
+# The next part, found by typing, scouted near the first factory; then
+# another spot, and F1 closes the guide: the play panel offers it again.
+press Make something next
+type heavy
+press Heavy Modular Frame
+settle
+shot shots/guide-heavy.png
+press Show me another spot
+settle
+shot shots/guide-another.png
+key F1
+settle
+shot shots/guide-closed.png
+quit
