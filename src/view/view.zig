@@ -165,6 +165,16 @@ pub const View = struct {
     /// The selected planned factory's packing, as its design holds it;
     /// null with none, or none selected. A session sets it.
     play_pack: ?command.Placer = null,
+    /// The highest milestone tier and the fastest belt the state logs, as
+    /// last read; null when it logs none, and nothing limits fac's plans.
+    state_tier: ?u8 = null,
+    state_belt: ?u8 = null,
+    /// What the state frees of built factories for other factories' plans
+    /// (`fac state free`), as last read: each freed item at its factory's
+    /// place, as `freedKey` hashes it. Past `freed_max` rows a factory's
+    /// share button may show again; fac then says all of it is freed.
+    freed: [freed_max]u64 = undefined,
+    freed_len: usize = 0,
     /// The goal picker shows, with the words typed to narrow it.
     picker_open: bool = false,
     picker_buf: [picker_max]u8 = undefined,
@@ -172,6 +182,53 @@ pub const View = struct {
 
     /// The most signs typed into the goal picker.
     pub const picker_max = 40;
+
+    /// The most freed items the view keeps track of.
+    pub const freed_max = 64;
+
+    /// An item freed at a place, as `freed` keeps it.
+    pub fn freedKey(at: ?map_point.MapPoint, item_key: []const u8) u64 {
+        var h = std.hash.Wyhash.init(0);
+        if (at) |p| {
+            h.update(std.mem.asBytes(&p.x));
+            h.update(std.mem.asBytes(&p.y));
+        }
+        h.update(item_key);
+        return h.final();
+    }
+
+    /// A planned factory as the play panel names it: the world numbers
+    /// factories once they are committed, so a planned one is new, and
+    /// its planned number tells it from the others planned.
+    fn newName(v: *const View, arena: Allocator, n: usize) Allocator.Error![]const u8 {
+        if (v.planned.len == 0) return "new factory";
+        return std.fmt.allocPrint(arena, "new factory (planned {d})", .{n});
+    }
+
+    /// Whether everything a built factory makes is freed for others' plans.
+    pub fn shared(v: *const View, f: world_scene.Factory) bool {
+        if (f.goal_words.len == 0) return false;
+        var k: usize = 0;
+        while (k + 1 < f.goal_words.len) : (k += 2) {
+            const key = freedKey(f.at, f.goal_words[k]);
+            if (std.mem.findScalar(u64, v.freed[0..v.freed_len], key) == null) return false;
+        }
+        return true;
+    }
+
+    /// The built factory the play panel offers to share: the latest built
+    /// one whose output nothing takes yet and that is not freed already.
+    pub fn shareable(v: *const View) ?world_scene.Factory {
+        const world = v.world orelse return null;
+        var k = world.factories.len;
+        while (k > 0) {
+            k -= 1;
+            const f = world.factories[k];
+            if (f.status != .built or f.over.len == 0 or v.shared(f)) continue;
+            return f;
+        }
+        return null;
+    }
 
     /// A planned factory not selected, as the map shows it.
     pub const Planned = struct {
@@ -263,6 +320,12 @@ pub const View = struct {
         const Shown = struct {
             origin: ?struct { x: i32, y: i32 } = null,
             radius_m_fraction: ?[]const u8 = null,
+            tier: ?u8 = null,
+            belt: ?u8 = null,
+            freed: []const struct {
+                from: []const struct { item: struct { key: []const u8 } } = &.{},
+                origin: ?struct { x: i32, y: i32 } = null,
+            } = &.{},
         };
         const shown = std.json.parseFromSliceLeaky(Shown, arena.allocator(), result.stdout, .{ .ignore_unknown_fields = true }) catch {
             v.message = "fac state show gave JSON the view cannot read";
@@ -270,6 +333,17 @@ pub const View = struct {
         };
         v.state_origin = if (shown.origin) |o| .{ .x = o.x, .y = o.y } else null;
         if (v.state_origin) |o| v.origin = o;
+        v.state_tier = shown.tier;
+        v.state_belt = shown.belt;
+        v.freed_len = 0;
+        for (shown.freed) |row| {
+            const at: ?map_point.MapPoint = if (row.origin) |o| .{ .x = o.x, .y = o.y } else null;
+            for (row.from) |from| {
+                if (v.freed_len == freed_max) break;
+                v.freed[v.freed_len] = freedKey(at, from.item.key);
+                v.freed_len += 1;
+            }
+        }
         // A radius the view cannot read keeps the default; the origin
         // still lights its nodes.
         if (shown.radius_m_fraction) |text| radius: {
@@ -718,17 +792,28 @@ pub const View = struct {
                 }
                 var x: f64 = 12;
                 const y = h - button_h - bottom_room;
-                var shown: usize = 0;
-                for (world.factories) |wf| {
+                // The chips that fit, the newest kept when not all do: the
+                // factory just built is the one a player looks for.
+                var chips: std.ArrayList(Button) = .empty;
+                var room = right - x;
+                var k = world.factories.len;
+                while (k > 0) {
+                    k -= 1;
+                    const wf = world.factories[k];
                     if (wf.ghost == null) continue;
-                    if (shown == max_chips) break;
-                    shown += 1;
                     const goals = if (wf.goals.len > 26) try std.fmt.allocPrint(arena, "{s}...", .{wf.goals[0..24]}) else wf.goals;
                     const label = try std.fmt.allocPrint(arena, "{d} {s}", .{ wf.number, goals });
                     const bw = textW(label) + button_pad * 2;
-                    if (x + bw > right) break;
-                    try out.append(arena, .{ .x = x, .y = y, .w = bw, .h = button_h, .label = label, .command = .{ .factory = wf.number }, .primary = v.picked == wf.number });
-                    x += bw + button_gap;
+                    if (bw > room or chips.items.len == max_chips) break;
+                    room -= bw + button_gap;
+                    try chips.append(arena, .{ .x = 0, .y = y, .w = bw, .h = button_h, .label = label, .command = .{ .factory = wf.number }, .primary = v.picked == wf.number });
+                }
+                std.mem.reverse(Button, chips.items);
+                for (chips.items) |chip| {
+                    var placed = chip;
+                    placed.x = x;
+                    try out.append(arena, placed);
+                    x += chip.w + button_gap;
                 }
                 if (v.picked) |n| if (v.worldFactory(n)) |wf| if (wf.ghost != null) {
                     const label = try std.fmt.allocPrint(arena, "Enter factory {d} >", .{n});
@@ -939,7 +1024,7 @@ pub const View = struct {
             // Plan, and its rate.
             if (v.selected_planned) |n| {
                 const goals = try std.mem.join(arena, " ", v.play_goal);
-                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Plan: factory {d}, {s} a minute", .{ n, if (goals.len > 0) goals else "no goal yet" }), .command = .show, .quiet = true });
+                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Plan: {s}, {s} a minute", .{ try v.newName(arena, n), if (goals.len > 0) goals else "no goal yet" }), .command = .show, .quiet = true });
                 if (v.playRate()) |r| {
                     const changes = [_]struct { label: []const u8, rate: f64 }{
                         .{ .label = "/2", .rate = r.rate / 2 },
@@ -976,7 +1061,7 @@ pub const View = struct {
 
             // Commit, once it fits.
             if (v.selected_planned) |n| if (v.play_goal.len > 0 and fits) {
-                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Commit: factory {d} to your state (C)", .{n}), .command = .commit, .primary = step == .commit });
+                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Commit: {s} to your state (C)", .{try v.newName(arena, n)}), .command = .commit, .primary = step == .commit });
             };
 
             // Build.
@@ -984,6 +1069,20 @@ pub const View = struct {
                 const goals = if (v.worldFactory(n)) |f| f.goals else "";
                 try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Build: mark factory {d} built, {s}", .{ n, goals }), .command = .{ .built = n }, .primary = step == .build });
                 try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Build sheet: what to place for factory {d}", .{n}), .command = .{ .sheet = n } });
+            }
+
+            // Between plans: share what a built factory makes, so the next
+            // plans take it before they plan their own, and say where the
+            // game stands, so fac plans only what it has unlocked.
+            if (v.selected_planned == null) {
+                if (v.shareable()) |f| {
+                    var words: std.ArrayList([]const u8) = .empty;
+                    try words.append(arena, "free");
+                    // Its items by name, as a player reads them in the hint.
+                    for (f.goal_words, 0..) |word, k| try words.append(arena, if (k % 2 == 0) v.*.itemName(word) else word);
+                    try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Share: factory {d}'s {s} feeds your next plans", .{ f.number, f.goals }), .command = .{ .state = words.items } });
+                }
+                try v.gameRows(arena, &rows);
             }
         }
 
@@ -1008,6 +1107,41 @@ pub const View = struct {
             y += button_h + 4;
         }
     }
+
+    /// The play panel's rows on where the game stands: the tier and belt
+    /// the state logs, and buttons that log one step up or down. A fresh
+    /// game is tier 0 with Mk 1 belts; with nothing logged, fac plans as
+    /// if everything were unlocked, and the row says so.
+    fn gameRows(v: *const View, arena: Allocator, rows: anytype) Allocator.Error!void {
+        const PanelRow = @typeInfo(@TypeOf(rows.items)).pointer.child;
+        const tier_text = if (v.state_tier) |t| try std.fmt.allocPrint(arena, "tier {d}", .{t}) else "tier not set";
+        const belt_text = if (v.state_belt) |b| try std.fmt.allocPrint(arena, "belt Mk {d}", .{b}) else "belt not set";
+        const label = if (v.state_tier == null)
+            try std.fmt.allocPrint(arena, "Game: {s}, {s}; fac plans as if all were unlocked", .{ tier_text, belt_text })
+        else
+            try std.fmt.allocPrint(arena, "Game: {s}, {s}", .{ tier_text, belt_text });
+        try rows.append(arena, PanelRow{ .label = label, .command = .next, .quiet = true });
+        var steps: [4]?Button = @splat(null);
+        const Step = struct { label: []const u8, setting: []const u8, value: ?u8 };
+        const tier = v.state_tier;
+        const belt = v.state_belt;
+        const all = [4]Step{
+            .{ .label = "Tier -", .setting = "tier", .value = if (tier) |t| (if (t > 0) t - 1 else null) else null },
+            .{ .label = "Tier +", .setting = "tier", .value = if (tier) |t| (if (t < max_tier) t + 1 else null) else 0 },
+            .{ .label = "Belt -", .setting = "belt", .value = if (belt) |b| (if (b > 1) b - 1 else null) else null },
+            .{ .label = "Belt +", .setting = "belt", .value = if (belt) |b| (if (b < max_belt) b + 1 else null) else 1 },
+        };
+        for (all, &steps) |step, *b| {
+            const value = step.value orelse continue;
+            const words = try arena.dupe([]const u8, &.{ step.setting, try std.fmt.allocPrint(arena, "{d}", .{value}) });
+            b.* = .{ .x = 0, .y = 0, .w = 0, .h = button_h, .label = try std.fmt.allocPrint(arena, "{s} ({d})", .{ step.label, value }), .command = .{ .state = words } };
+        }
+        try rows.append(arena, PanelRow{ .label = "", .command = .show, .rates = steps });
+    }
+
+    /// The highest milestone tier and the fastest belt the game has.
+    const max_tier = 9;
+    const max_belt = 6;
 
     /// The button under a pixel, when one is there.
     pub fn buttonAt(v: *const View, arena: Allocator, px: f64, py: f64) Allocator.Error!?Button {

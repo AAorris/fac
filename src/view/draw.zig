@@ -513,7 +513,8 @@ pub fn Pen(comptime Gl: type) type {
             }
 
             // Each node a column, its height by purity, its color by resource;
-            // with an origin set, those out of reach grey.
+            // with an origin set, those out of reach darker, still in their
+            // resource's hue, so a player still sees where the iron is.
             const any_origin = v.origin != null;
             const half: f64 = @max(6, v.camera.now.distance / 250);
             for (nodes, v.in_reach) |node, in| {
@@ -523,7 +524,8 @@ pub fn Pen(comptime Gl: type) type {
                     .normal => 50,
                     .pure => 100,
                 }) * @max(1, v.camera.now.distance / 2500);
-                const rgb = if (!any_origin or in) view.colorOf(v.data.items[node.resource].key) else palette.dimmed;
+                const hue = view.colorOf(v.data.items[node.resource].key);
+                const rgb = if (!any_origin or in) hue else outOfReach(hue);
                 const z0 = if (ground) |g| g.at(p[0], -p[1]) else 0;
                 pen.box(.{ p[0] - half, p[1] - half, z0 }, .{ p[0] + half, p[1] + half, z0 + tall }, rgb);
             }
@@ -1167,6 +1169,13 @@ pub fn f(x: f64) f32 {
 const belt_half = 0.6;
 const belt_depth = 0.4;
 const belt_base = 0.1;
+
+/// A node out of reach: halfway to the dimmed grey, so it recedes and
+/// keeps its resource's hue.
+fn outOfReach(hue: [3]f32) [3]f32 {
+    const grey = palette.dimmed;
+    return .{ (hue[0] + grey[0]) / 2, (hue[1] + grey[1]) / 2, (hue[2] + grey[2]) / 2 };
+}
 
 fn scaled(rgb: [3]f32, k: f32) [3]f32 {
     return .{ rgb[0] * k, rgb[1] * k, rgb[2] * k };

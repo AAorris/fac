@@ -636,7 +636,8 @@ fn frame() !void {
 
     var step: view.Runner.Step = .draw;
     if (app.runner) |*runner| {
-        step = runner.tick(&app.s, arena, &app.stdout.interface) catch |err| {
+        var target: ScriptTarget = .{ .view = &app.s.view };
+        step = runner.tick(&target, arena, &app.stdout.interface) catch |err| {
             try app.stderr.interface.print("fac-view: script line {d}: {t}\n", .{ runner.failed_line, err });
             app.exit_code = 2;
             c.sapp_request_quit();
@@ -991,7 +992,10 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
         drawAsk(arena, a, w, h);
     } else if (app.hovering and app.button == null and !app.bar.open) {
         // The hint picks at the mouse's pixels, and draws in points.
-        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], if (app.shift) .place else if (app.ctrl) .move else .plain) catch null) |hint| drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, w, h);
+        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], if (app.shift) .place else if (app.ctrl) .move else .plain) catch null) |hint| {
+            const over = v.buttonAt(arena, app.mouse[0], app.mouse[1]) catch null;
+            drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, if (over) |b| .{ b.x, b.y, b.w, b.h } else null, w, h);
+        }
     }
 
     drawBar(arena, w, h);
@@ -1011,6 +1015,59 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
 /// the bar, which `/` opens.
 fn barWords(arena: std.mem.Allocator, text: []const u8) []const u8 {
     return std.mem.replaceOwned(u8, arena, text, "type '", "press / and type '") catch text;
+}
+
+/// `text` as the play panel's note says it: the lines it names for the
+/// terminal, said as the window's keys and buttons, and the sentence on
+/// typed lines a design takes left to the terminal.
+fn playWords(arena: std.mem.Allocator, text: []const u8) []const u8 {
+    var out: []const u8 = text;
+    if (std.mem.indexOf(u8, out, " Its decisions go to it:")) |at| out = out[0..at];
+    const swaps = [_][2][]const u8{
+        .{ "; 'save' logs it to your state", "; S or the Move button logs it" },
+        .{ "'help' lists the commands", "? lists every key" },
+        .{ ", then 'save'", " (a Fit button)" },
+    };
+    for (swaps) |swap| out = std.mem.replaceOwned(u8, arena, out, swap[0], swap[1]) catch out;
+    // 'radius 605' and ('fac state tier 6'): the Fit buttons log them.
+    out = unquote(arena, out, "'radius ", "'", true, " m") catch out;
+    out = unquote(arena, out, " ('fac state tier ", "')", false, " (a Fit button, once you have it)") catch out;
+    return out;
+}
+
+/// Each `open` ... `close` in `text` as what stood between them (when
+/// `keep`), then `after`.
+fn unquote(arena: std.mem.Allocator, text: []const u8, open: []const u8, close: []const u8, keep: bool, after: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    var rest = text;
+    while (std.mem.indexOf(u8, rest, open)) |at| {
+        const inner = rest[at + open.len ..];
+        const end = std.mem.indexOf(u8, inner, close) orelse break;
+        try out.appendSlice(arena, rest[0..at]);
+        if (keep) try out.appendSlice(arena, inner[0..end]);
+        try out.appendSlice(arena, after);
+        rest = inner[end + close.len ..];
+    }
+    try out.appendSlice(arena, rest);
+    return out.items;
+}
+
+test "the play panel's note names keys and buttons, not typed lines" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings(
+        "planned factory 1: Iron Plate 1; it does not fit: Iron Ore: needs 1.5 items per minute. To fit, reach further: 660 m (a Fit button).",
+        playWords(a, "planned factory 1: Iron Plate 1; it does not fit: Iron Ore: needs 1.5 items per minute. To fit, reach further: 'radius 660', then 'save'. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out"),
+    );
+    try std.testing.expectEqualStrings(
+        "logged radius 1164; it does not fit: Manufacturer: needs tier 6. To fit, reach tier 6 (a Fit button, once you have it)",
+        playWords(a, "logged radius 1164; it does not fit: Manufacturer: needs tier 6. To fit, reach tier 6 ('fac state tier 6')"),
+    );
+    try std.testing.expectEqualStrings(
+        "origin 4,643 / -34,244: 0 nodes in reach within 300 m; S or the Move button logs it",
+        playWords(a, "origin 4,643 / -34,244: 0 nodes in reach within 300 m; 'save' logs it to your state"),
+    );
 }
 
 /// Along the bottom: the bar while it is open, else a quiet note that `?`
@@ -1129,7 +1186,7 @@ fn drawNote(arena: std.mem.Allocator, v: *view.View, w: f32, h: f32) void {
     const max_w = @min(@as(f64, w) - margin * 2, 760);
     const label_w = if (label.len > 0) @min(textWidth(label, 1), 200) + 12 else 0;
     const room: usize = @intFromFloat(@max(16, (max_w - pad * 2 - 4 - label_w) / 8));
-    var lines = wrap(arena, barWords(arena, message), room);
+    var lines = wrap(arena, barWords(arena, if (v.play and v.scene == .map) playWords(arena, message) else message), room);
     // Bright, as many lines as there is room for; dim, or under the
     // keys' list, the first.
     const fit: usize = @intFromFloat(@max(1, @min(14, (bottom - @as(f64, h) * 0.3) / line_h)));
@@ -1249,13 +1306,25 @@ fn drawKeys(arena: std.mem.Allocator, w: f32, h: f32) void {
 }
 
 /// What a left click will do, on a small panel below and right of the
-/// mouse (`mouse`, in points), kept on the screen.
-fn drawHint(arena: std.mem.Allocator, hint: []const u8, mouse: [2]f32, w: f32, h: f32) void {
+/// mouse (`mouse`, in points), kept on the screen. Over a button
+/// (`button`, x, y, w, h in points) it stands beside the button, to its
+/// left, else above it, so it covers neither its label nor the buttons
+/// stacked under it.
+fn drawHint(arena: std.mem.Allocator, hint: []const u8, mouse: [2]f32, button: ?[4]f64, w: f32, h: f32) void {
     const pad = 6.0;
     const tw = textWidth(hint, 1) + pad * 2;
     const th = 8 + pad * 2;
     var x: f64 = mouse[0] + 16;
     var y: f64 = mouse[1] + 20;
+    if (button) |b| {
+        x = b[0] - 8 - tw;
+        y = b[1] + (b[3] - th) / 2;
+        if (x < 4) {
+            x = @max(4, @min(b[0], w - 4 - tw));
+            y = b[1] - 6 - th;
+            if (y < 4) y = b[1] + b[3] + 6;
+        }
+    }
     if (x + tw > w - 4) x = @max(4, mouse[0] - 8 - tw);
     if (y + th > h - 4) y = @max(4, mouse[1] - 12 - th);
     pixelRect(x, y, tw, th, palette.background, 0.9, true);
@@ -1439,12 +1508,18 @@ fn onEvent(event: [*c]const c.sapp_event) callconv(.c) void {
 fn handle(e: c.sapp_event) !void {
     app.bg.lock.lockUncancelable(app.io);
     defer app.bg.lock.unlock(app.io);
-    const arena = app.frame_arena.allocator();
-    const v = &app.s.view;
     // A person's input stops a script that is still running.
     if (app.runner != null and e.type != c.SAPP_EVENTTYPE_MOUSE_MOVE) {
         if (e.type == c.SAPP_EVENTTYPE_KEY_DOWN or e.type == c.SAPP_EVENTTYPE_MOUSE_DOWN) app.runner = null else return;
     }
+    return handleEvent(e);
+}
+
+/// An event of the window's input, with the session held: a person's, or
+/// one a script's `key`, `type`, or `press` line makes.
+fn handleEvent(e: c.sapp_event) !void {
+    const arena = app.frame_arena.allocator();
+    const v = &app.s.view;
     // The keyboard is the bar's while it is open; `/` opens it. A `/`
     // comes as a character, so it opens on any keyboard layout.
     if (app.bar.open) switch (e.type) {
@@ -1903,4 +1978,165 @@ test "wrap: lines cut at spaces to the room, a long word where it must be, a bla
 test "labels that touch overlap; labels side by side do not" {
     try std.testing.expect(overlaps(.{ 0, 0, 10, 10 }, .{ 5, 5, 10, 10 }));
     try std.testing.expect(!overlaps(.{ 0, 0, 10, 10 }, .{ 10, 0, 10, 10 }));
+}
+
+/// What a script runs: the session's lines, and three that go through the
+/// window's own input, as a person's hands would, so a script can play by
+/// the keys and buttons alone and check what a player meets:
+///
+///   key <name>       a key pressed and let go: `C`, `Shift-S`, `Esc`,
+///                    `Enter`, `Tab`, `Del`, `[`, `]`, `F12`, `/`, `?`
+///   type <text>      signs typed, as into the goal picker or the bar
+///   press <label>    a click on the button whose label starts so
+const ScriptTarget = struct {
+    view: *view.View,
+
+    pub fn applyLine(_: *ScriptTarget, arena: std.mem.Allocator, line: []const u8, out: *std.Io.Writer) !view.View.Effect {
+        const trimmed = std.mem.trim(u8, line, " \t\r\n");
+        const space = std.mem.indexOfScalar(u8, trimmed, ' ') orelse trimmed.len;
+        const verb = trimmed[0..space];
+        const rest = std.mem.trim(u8, trimmed[space..], " \t");
+        if (std.mem.eql(u8, verb, "key")) {
+            try scriptKey(rest);
+            return .none;
+        }
+        if (std.mem.eql(u8, verb, "type")) {
+            if (rest.len == 0) return error.Invalid;
+            for (rest) |sign| try scriptSign(sign);
+            return .none;
+        }
+        if (std.mem.eql(u8, verb, "press")) {
+            try scriptPress(arena, rest);
+            return .none;
+        }
+        return app.s.applyLine(arena, line, out);
+    }
+};
+
+/// A key's name as `key` takes it, to sokol's code for it.
+fn keyCode(name: []const u8) ?c.sapp_keycode {
+    if (name.len == 1) switch (name[0]) {
+        'A'...'Z' => return @intCast(c.SAPP_KEYCODE_A + (name[0] - 'A')),
+        'a'...'z' => return @intCast(c.SAPP_KEYCODE_A + (name[0] - 'a')),
+        '0'...'9' => return @intCast(c.SAPP_KEYCODE_0 + (name[0] - '0')),
+        '[' => return c.SAPP_KEYCODE_LEFT_BRACKET,
+        ']' => return c.SAPP_KEYCODE_RIGHT_BRACKET,
+        '-' => return c.SAPP_KEYCODE_MINUS,
+        '.' => return c.SAPP_KEYCODE_PERIOD,
+        ' ' => return c.SAPP_KEYCODE_SPACE,
+        else => return null,
+    };
+    if (name.len >= 2 and name.len <= 3 and name[0] == 'F') {
+        const n = std.fmt.parseInt(u8, name[1..], 10) catch return null;
+        if (n >= 1 and n <= 12) return @intCast(c.SAPP_KEYCODE_F1 + (n - 1));
+        return null;
+    }
+    const named = [_]struct { []const u8, c.sapp_keycode }{
+        .{ "Esc", c.SAPP_KEYCODE_ESCAPE },          .{ "Enter", c.SAPP_KEYCODE_ENTER },
+        .{ "Tab", c.SAPP_KEYCODE_TAB },             .{ "Del", c.SAPP_KEYCODE_DELETE },
+        .{ "Backspace", c.SAPP_KEYCODE_BACKSPACE }, .{ "Space", c.SAPP_KEYCODE_SPACE },
+        .{ "Up", c.SAPP_KEYCODE_UP },               .{ "Down", c.SAPP_KEYCODE_DOWN },
+        .{ "Left", c.SAPP_KEYCODE_LEFT },           .{ "Right", c.SAPP_KEYCODE_RIGHT },
+        .{ "Home", c.SAPP_KEYCODE_HOME },           .{ "End", c.SAPP_KEYCODE_END },
+    };
+    for (named) |entry| if (std.ascii.eqlIgnoreCase(entry[0], name)) return entry[1];
+    return null;
+}
+
+/// A script's `key`: down, the sign it types if it types one, and up.
+fn scriptKey(given: []const u8) !void {
+    var name = given;
+    var mods: u32 = 0;
+    while (true) {
+        if (std.ascii.startsWithIgnoreCase(name, "Shift-") and name.len > 6) {
+            mods |= c.SAPP_MODIFIER_SHIFT;
+            name = name[6..];
+        } else if (std.ascii.startsWithIgnoreCase(name, "Ctrl-") and name.len > 5) {
+            mods |= c.SAPP_MODIFIER_CTRL;
+            name = name[5..];
+        } else break;
+    }
+    // `/` and `?` come as signs, whichever key types them.
+    if (name.len == 1 and (name[0] == '/' or name[0] == '?') and mods == 0) return scriptSign(name[0]);
+    const code = keyCode(name) orelse return error.Invalid;
+    var e = scriptEvent(c.SAPP_EVENTTYPE_KEY_DOWN);
+    e.key_code = code;
+    e.modifiers = mods;
+    try handleEvent(e);
+    if (mods & c.SAPP_MODIFIER_CTRL == 0 and name.len == 1 and name[0] != ' ') {
+        var ch = scriptEvent(c.SAPP_EVENTTYPE_CHAR);
+        const sign = if (mods & c.SAPP_MODIFIER_SHIFT != 0) std.ascii.toUpper(name[0]) else std.ascii.toLower(name[0]);
+        ch.char_code = sign;
+        ch.modifiers = mods;
+        try handleEvent(ch);
+    }
+    e.type = c.SAPP_EVENTTYPE_KEY_UP;
+    try handleEvent(e);
+}
+
+/// A script's sign, typed: its key down when it has one, the sign, and up.
+fn scriptSign(sign: u8) !void {
+    const code: ?c.sapp_keycode = if (sign == '/' or sign == '?') null else keyCode(&.{sign});
+    const mods: u32 = if (std.ascii.isUpper(sign)) c.SAPP_MODIFIER_SHIFT else 0;
+    var e = scriptEvent(c.SAPP_EVENTTYPE_KEY_DOWN);
+    e.modifiers = mods;
+    if (code) |k| {
+        e.key_code = k;
+        try handleEvent(e);
+    }
+    var ch = scriptEvent(c.SAPP_EVENTTYPE_CHAR);
+    ch.char_code = sign;
+    ch.modifiers = mods;
+    try handleEvent(ch);
+    if (code != null) {
+        e.type = c.SAPP_EVENTTYPE_KEY_UP;
+        try handleEvent(e);
+    }
+}
+
+/// A script's `press`: the mouse moves to the middle of the button whose
+/// label starts with the words, any case, and clicks it there. A script
+/// names what a player reads, so a moved button does not break it, and a
+/// label that is gone fails the line.
+fn scriptPress(arena: std.mem.Allocator, words: []const u8) !void {
+    if (words.len == 0) return error.Invalid;
+    const v = &app.s.view;
+    const all = try v.buttons(arena);
+    // A quiet row, such as a title, only says where things stand: a
+    // button that acts goes first.
+    var found: ?view.View.Button = null;
+    for (all) |b| {
+        if (!std.ascii.startsWithIgnoreCase(b.label, words)) continue;
+        if (found == null or (found.?.quiet and !b.quiet)) found = b;
+    }
+    if (found) |b| {
+        const x: f32 = @floatCast((b.x + b.w / 2) * v.ui);
+        const y: f32 = @floatCast((b.y + b.h / 2) * v.ui);
+        var e = scriptEvent(c.SAPP_EVENTTYPE_MOUSE_MOVE);
+        e.mouse_x = x;
+        e.mouse_y = y;
+        try handleEvent(e);
+        e.type = c.SAPP_EVENTTYPE_MOUSE_DOWN;
+        e.mouse_button = c.SAPP_MOUSEBUTTON_LEFT;
+        try handleEvent(e);
+        e.type = c.SAPP_EVENTTYPE_MOUSE_UP;
+        try handleEvent(e);
+        return;
+    }
+    try app.stderr.interface.print("fac-view: no button reads '{s}'; there are:\n", .{words});
+    for (all) |b| try app.stderr.interface.print("  {s}\n", .{b.label});
+    return error.NoSuchButton;
+}
+
+/// An event of this kind, at the mouse's last place, as sokol would give.
+fn scriptEvent(kind: c.sapp_event_type) c.sapp_event {
+    var e = std.mem.zeroes(c.sapp_event);
+    e.type = kind;
+    e.mouse_x = app.mouse[0];
+    e.mouse_y = app.mouse[1];
+    e.window_width = @intCast(app.s.view.width);
+    e.window_height = @intCast(app.s.view.height);
+    e.framebuffer_width = e.window_width;
+    e.framebuffer_height = e.window_height;
+    return e;
 }

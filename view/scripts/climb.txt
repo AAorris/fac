@@ -1,0 +1,100 @@
+# Check: a fresh game played up to Heavy Modular Frame by a player who has
+# read no docs: only the mouse on what the window shows and the keys its
+# `?` list names, no typed lines. `press` clicks the button whose label
+# starts so; `key` presses a key. Each built factory's output is shared
+# (the Share button) so the next plans take it, and the Game row's Tier +
+# logs each tier as the game unlocks it.
+size 1280 720
+settle
+shot shots/climb-start.png
+# A fresh game: tier 0, Mk 1 belts.
+press Tier +
+press Belt +
+scroll 5
+settle
+click 520 300
+key S
+press Plan: pick
+press Iron Plate
+press x2
+press x2
+press x2
+press x2
+press Fit
+key C
+key C
+press Build:
+press Share
+press Plan: pick
+type scr
+key Enter
+press x2
+press x2
+press x2
+press x2
+press x2
+press Fit
+press Commit
+press Build:
+press Share
+settle
+shot shots/climb-shared.png
+press Tier +
+press Tier +
+press Plan: pick
+press Reinforced
+press x2
+press x2
+press Fit
+press Commit
+press Build:
+press Share
+press Plan: pick
+press Modular Frame
+press x2
+press Fit
+press Commit
+press Build:
+press Share
+press Tier +
+press Plan: pick
+press Steel Beam
+press x2
+press x2
+press x2
+press Fit
+press Commit
+press Build:
+press Share
+press Plan: pick
+press Steel Pipe
+press x2
+press x2
+press x2
+press x2
+press Fit
+press Commit
+press Build:
+press Share
+press Tier +
+press Plan: pick
+press Encased
+press x2
+press x2
+press Fit
+press Commit
+press Build:
+press Share
+press Tier +
+press Tier +
+press Plan: pick
+press Heavy Modular
+settle
+shot shots/climb-hmf.png
+press Fit
+press Commit
+press Build:
+settle
+shot shots/climb-built.png
+dump
+quit

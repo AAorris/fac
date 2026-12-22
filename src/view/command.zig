@@ -465,6 +465,9 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
     if (eql(verb, "state")) {
         if (rest.len == 0) return error.Invalid;
         if (eql(rest[0], "undo")) return if (rest.len == 1) .{ .state = rest } else error.Invalid;
+        // What a built factory makes, freed for others' plans: its items
+        // and rates, as `fac state free` takes them.
+        if (eql(rest[0], "free")) return if (rest.len >= 3) .{ .state = rest } else error.Invalid;
         for (state_settings) |setting| {
             if (eql(rest[0], setting)) return if (rest.len >= 2) .{ .state = rest } else error.Invalid;
         }

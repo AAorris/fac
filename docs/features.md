@@ -643,7 +643,16 @@ the power budget, or the tier, the last three logged with `state radius`,
 `state power`, and `state tier`, so the plan fits once the button is
 pressed. **Commit**: logs it, as `C` does. **Build**: once you have built
 it in game, marks it built (`built`, `built <n>`, `fac state built` at its
-place), and the next goal plans on top of it.
+place). **Share**: between plans, the latest built factory whose output
+nothing takes yet gets a Share button, which frees that output for other
+factories (`state free <item> <rate>`): the next plans take it before they
+mine and make their own, so a ladder of built parts climbs to Heavy
+Modular Frames instead of every plan starting from ore. **Game**: where
+the game stands, the tier and belt the state logs, with buttons a step up
+or down (`state tier`, `state belt`); a fresh game is tier 0 with Mk 1
+belts, and with nothing logged fac plans as if all were unlocked, as the
+row says. A planned factory is a "new factory" on the panel until its
+commit gives it the world's next number.
 
 <!-- golden: map-play-loop -->
 ```text
@@ -657,16 +666,29 @@ next: pick a goal (the Plan button, or 'plan <item> <rate>'): fac plans it on to
 ```
 
 `state` takes only the settings a fix names and unlocks (`tier`, `power`,
-`radius`, `belt`, `pipe`, `unlock`) and `state undo`; the origin, commits,
-and built lines have their own commands. Still typed or in the terminal:
-a part built (`fac state built --part`), freeing what a factory makes for
-the next (`fac state free`), and byproduct picks other than `P`'s pass
-(`byproduct`, `export`, `import`, typed after `/`).
+`radius`, `belt`, `pipe`, `unlock`), `state free`, and `state undo`; the
+origin, commits, and built lines have their own commands. Still typed or
+in the terminal: a part built (`fac state built --part`) and byproduct
+picks other than `P`'s pass (`byproduct`, `export`, `import`, typed after
+`/`). On the map, nodes out of your reach stay in their resource's color,
+darker, so you can still see where the iron is before you move.
 
 Play it: `cd view && zig build run -- map`, click the map, then the
 panel's buttons from the top: Move, Plan and a goal, Commit, Build, and
 the title for what's next. `zig build shots` plays `scripts/play.txt`,
-the same loop by its buttons.
+the same loop by its buttons, and `scripts/climb.txt`, a fresh game played
+to a Heavy Modular Frame by the mouse and the keys alone, as a player who
+read no docs would: Tier +, a click on the map, `S`, the goal picker (by
+a click, or typed and Enter), x2, Fit, `C` twice, Build, and Share, eight
+times over.
+
+A script plays the window's own input with three lines besides the
+commands: `key <name>` presses a key (`C`, `Shift-S`, `Esc`, `Enter`,
+`?`), `type <text>` types signs, as into the picker or the bar, and
+`press <label>` clicks the button whose label starts so, any case, a
+button that acts before a quiet row; a label that is not there fails the
+line and lists the buttons that are. So a script names what a player
+reads, and a moved button does not break it.
 
 Cases: `map-play-loop`
 
