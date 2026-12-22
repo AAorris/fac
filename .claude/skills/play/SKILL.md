@@ -335,18 +335,21 @@ Logged event 4 to fac.state: built Desc_IronPlateReinforced_C 5; part screws; ma
 ```text
 $ fac plan "smart plating" 2
   binds  power: needs up to 54.0375 MW, 18.5 MW left of the 60 MW budget after 41.5 MW built
-  fits   Iron Ore: needs 46.5 items per minute, 600 in reach with Miner Mk.1, not counting 1 built-on node
+  46.5  Iron Ore  mined on the nodes of the factory for 5 Reinforced Iron Plate: run its extractors faster  at -104,000 / -203,000  0 m away
     fac state power 95.5375
 ```
 
 Before the Reinforced Iron Plate line was logged, the same plan fit at
 54.0375 MW of 60. Now the choices are the usual ones (section 2): more
 power (95.5375 MW keeps 2 a minute; the suggestion counts the built
-line's 41.5), or plan less. A plan that needs ore picks other nodes:
+line's 41.5), or plan less. A node holds one extractor, so a plan never
+stands on a built line's node; but the line's miner below 100% leaves the
+rest of its node, and a plan of other goals takes that first (run that
+miner faster), before it picks other nodes:
 
 <!-- golden: state-built-plan-node -->
 ```text
-  pure  120  -47,085 / -141,055  841.21 m    BP_ResourceNode55_1215
+  45  Iron Ore  mined on the nodes of the factory for 5 Reinforced Iron Plate: run its extractors faster  at -104,000 / -203,000  0 m away
 ```
 
 What a built line makes is spoken for: it feeds what the player built it
@@ -360,11 +363,12 @@ same goals are a new factory, planned in full:
 ```text
 $ fac state origin "-103,000 / -203,000"
 $ fac state built rip 1
-Logged event 6 to fac.state: built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; power 8.3; nodes BP_ResourceNode55_1215; origin -103,000 / -203,000
+Logged event 6 to fac.state: built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; takes Desc_OreIron_C 12 from Desc_IronPlateReinforced_C 1 at -104,000 / -203,000; power 8.3; origin -103,000 / -203,000
 ```
 
 The first factory at -104,000 / -203,000 stands on the pure node
-BP_ResourceNode123_5084, so the second, 10 m east, takes another.
+BP_ResourceNode123_5084, its miner at 10%, so the second, 10 m east,
+takes 12 ore of what that node has left rather than a node of its own.
 A line logged before fac recorded steps ("whole plan, no parts
 recorded" in `fac state show`) feeds no plan; one logged before fac
 recorded places ("no origin logged") is of its goals' factory at any

@@ -1,0 +1,13 @@
+# setup: fac state origin '-1,291 / -68,497'
+# setup: fac state radius 605
+# setup: fac state built 'iron plate' 16
+$ fac state built screws 32
+exit: 0
+--- stdout
+Logged event 4 to fac.state: built Desc_IronScrew_C 32; steps Recipe_Screw_C 1 at 80%, Recipe_IronRod_C 1 at 160/3%, Recipe_IngotIron_C 1 at 80/3%; takes Desc_OreIron_C 8 from Desc_IronPlate_C 16 at -1,291 / -68,497; power 101/15; origin -1,291 / -68,497
+--- stderr
+--- file fac.state
+origin -1,291 / -68,497
+radius 605
+built Desc_IronPlate_C 16; steps Recipe_IronPlate_C 1 at 80%, Recipe_IngotIron_C 1 at 80%; power 7.4; nodes BP_ResourceNode430; origin -1,291 / -68,497
+built Desc_IronScrew_C 32; steps Recipe_Screw_C 1 at 80%, Recipe_IronRod_C 1 at 160/3%, Recipe_IngotIron_C 1 at 80/3%; takes Desc_OreIron_C 8 from Desc_IronPlate_C 16 at -1,291 / -68,497; power 101/15; origin -1,291 / -68,497

@@ -344,6 +344,14 @@
     // the same goals as A take only what is left of A's, and make the rest.
     .{ .name = "state-free-commit-holds", .setup = .{ .{ "state", "power", "200" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5", "rotor", "4" }, .{ "state", "free", "rip", "5", "rotor", "4" }, .{ "state", "origin", "-103,000 / -203,000" }, .{ "state", "commit", "smart plating", "2" }, .{ "state", "origin", "-102,000 / -203,000" } }, .args = .{ "plan", "rip", "5", "rotor", "4" } },
     .{ .name = "state-free-commit-built", .setup = .{ .{ "state", "power", "110" }, .{ "state", "origin", "-104,000 / -203,000" }, .{ "state", "radius", "1000" }, .{ "state", "built", "rip", "5", "rotor", "4" }, .{ "state", "free", "rip", "5", "rotor", "4" }, .{ "state", "origin", "-103,000 / -203,000" }, .{ "state", "commit", "smart plating", "2" } }, .args = .{ "state", "built" } },
+    // A built line's miner below 100% leaves the rest of its node to
+    // other factories' plans in reach: 16 Iron Plate run a pure node's
+    // miner at 20%, and 32 Screws take 8 of its other 96 ore.
+    .{ .name = "mined-plan", .setup = .{ .{ "state", "origin", "-1,291 / -68,497" }, .{ "state", "radius", "605" }, .{ "state", "built", "iron plate", "16" } }, .args = .{ "plan", "screws", "32" } },
+    .{ .name = "mined-plan-json", .setup = .{ .{ "state", "origin", "-1,291 / -68,497" }, .{ "state", "radius", "605" }, .{ "state", "built", "iron plate", "16" } }, .args = .{ "plan", "screws", "32", "--json" } },
+    .{ .name = "mined-built", .setup = .{ .{ "state", "origin", "-1,291 / -68,497" }, .{ "state", "radius", "605" }, .{ "state", "built", "iron plate", "16" } }, .args = .{ "state", "built", "screws", "32" } },
+    // What it takes is no later plan's: 88 are left, so 96 do not fit.
+    .{ .name = "mined-taken-plan", .setup = .{ .{ "state", "origin", "-1,291 / -68,497" }, .{ "state", "radius", "605" }, .{ "state", "built", "iron plate", "16" }, .{ "state", "built", "screws", "32" } }, .args = .{ "plan", "iron rod", "96" } },
     .{ .name = "error-state-no-subcommand", .args = .{"state"} },
     .{ .name = "error-state-unknown-subcommand", .args = .{ "state", "teir", "3" } },
     .{ .name = "error-state-missing-value", .args = .{ "state", "tier" } },

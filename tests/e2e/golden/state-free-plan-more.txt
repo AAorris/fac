@@ -11,25 +11,26 @@ State: fac.state, 5 events: power 300 MW, origin -104,000 / -203,000, radius 100
 
 Fits.
   fits  power: needs up to 183.8125 MW, 213.625 MW left of the 300 MW budget after 86.375 MW built
-  fits  Iron Ore: needs 127.5 items per minute, 600 in reach with Miner Mk.1, not counting 1 built-on node
+  fits  Iron Ore: needs 112.5 items per minute, 600 in reach with Miner Mk.1, not counting 1 built-on node
 
 Flow, per minute. An item's later rows refer to its first; "of" is its total.
-Per minute    Item                     Made by                                  Clock       Line
-10            Smart Plating            5 x Assembler                            100%        belt Mk 1
-10              Reinforced Iron Plate  1 x Assembler, + 5 from another factory  100%        belt Mk 1
-30                Iron Plate           2 x Constructor                          75%         belt Mk 1
-45 of 127.5         Iron Ingot         5 x Smelter                              85%         belt Mk 1
-127.5                 Iron Ore         2 x Miner Mk.1                           53.125%     belt Mk 3
-60 of 210         Screws               6 x Constructor                          87.5%       belt Mk 1
-52.5 of 82.5        Iron Rod           6 x Constructor                          91.666667%  belt Mk 1
-82.5                  Iron Ingot       (above)                                              belt Mk 2
-10              Rotor                  2 x Assembler, + 4 from another factory  75%         belt Mk 1
-30                Iron Rod             (above)                                              belt Mk 1
-150               Screws               (above)                                              belt Mk 3
+Per minute    Item                     Made by                                    Clock       Line
+10            Smart Plating            5 x Assembler                              100%        belt Mk 1
+10              Reinforced Iron Plate  1 x Assembler, + 5 from another factory    100%        belt Mk 1
+30                Iron Plate           2 x Constructor                            75%         belt Mk 1
+45 of 127.5         Iron Ingot         5 x Smelter                                85%         belt Mk 1
+127.5                 Iron Ore         1 x Miner Mk.1, + 15 from another factory  93.75%      belt Mk 3
+60 of 210         Screws               6 x Constructor                            87.5%       belt Mk 1
+52.5 of 82.5        Iron Rod           6 x Constructor                            91.666667%  belt Mk 1
+82.5                  Iron Ingot       (above)                                                belt Mk 2
+10              Rotor                  2 x Assembler, + 4 from another factory    75%         belt Mk 1
+30                Iron Rod             (above)                                                belt Mk 1
+150               Screws               (above)                                                belt Mk 3
 
-From other factories, per minute: what this plan takes of their output, freed for it, before it plans the rest.
-  5  Reinforced Iron Plate  from the factory for 5 Reinforced Iron Plate and 4 Rotor/reinforced-iron-plate  at -104,000 / -203,000  0 m away
-  4  Rotor                  from the factory for 5 Reinforced Iron Plate and 4 Rotor/rotor                  at -104,000 / -203,000  0 m away
+From other factories, per minute: what this plan takes of their output, freed for it, or mined on their nodes, before it plans the rest.
+  5   Reinforced Iron Plate  from the factory for 5 Reinforced Iron Plate and 4 Rotor/reinforced-iron-plate                        at -104,000 / -203,000  0 m away
+  4   Rotor                  from the factory for 5 Reinforced Iron Plate and 4 Rotor/rotor                                        at -104,000 / -203,000  0 m away
+  15  Iron Ore               mined on the nodes of the factory for 5 Reinforced Iron Plate and 4 Rotor: run its extractors faster  at -104,000 / -203,000  0 m away
 
 Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Smart Plating 10 --part <id>
   planned  smart-plating          5 x Assembler at 100%
@@ -41,17 +42,16 @@ Parts, by id: each is a step and every step that feeds it. Log one built: fac st
   planned  iron-ingot             5 x Smelter at 85%
 
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
-Iron Ore: 127.5 items per minute, 2 x Miner Mk.1 at 53.125%, on nodes in reach (600 per minute there).
+Iron Ore: 112.5 items per minute, 1 x Miner Mk.1 at 93.75%, on nodes in reach (600 per minute there).
   pure  120  -47,085 / -141,055  841.21 m    BP_ResourceNode55_1215
-  pure  120  -44,869 / -139,480  867.82 m    BP_ResourceNode453
 
 Totals:
-  Raw input per minute  Iron Ore 127.5
+  Raw input per minute  Iron Ore 112.5
   Surplus per minute    none
-  Machines              29, all whole
+  Machines              28, all whole
                         8 x Assembler
                         14 x Constructor
-                        2 x Miner Mk.1
+                        1 x Miner Mk.1
                         5 x Smelter
   Power                 up to 183.8125 MW
   Fastest line          belt Mk 3, no pipe
@@ -60,6 +60,7 @@ Notes:
 - Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
 - Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
 - Your built lines (1) keep their power, up to 86.375 MW, and their 1 node: this plan gets what is left. What you freed of their output for other factories ('fac state free') this plan takes first, never more than is freed or than their factory makes, and plans only the rest; the rest of what they make is spoken for.
+- It takes first what other factories' extractors leave unmined on their nodes in reach: a node holds one extractor, so run theirs faster, up to 100%, and belt the rest over; this plan's power counts what they draw more.
 --- stderr
 --- file fac.state
 power 300

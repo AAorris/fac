@@ -398,7 +398,7 @@ pub fn planGoals(
     s: state.State,
     goals: []const ItemRate,
 ) (Error || error{NotPositive})!Plan {
-    const factory = try builtFor(arena, c, d, s, goals);
+    const factory = try builtFor(arena, c, d, map, s, goals);
     return planWith(arena, c, d, map, s, goals, factory);
 }
 
@@ -433,6 +433,14 @@ pub const Feed = struct {
     /// Where that factory was planned; null when its lines were logged
     /// with no place.
     at: ?state.MapPoint = null,
+    /// Raw, and not output: what that factory's extractors leave unmined
+    /// on nodes in this plan's reach, theirs to run faster (`spareFeeds`).
+    /// A node holds one extractor, so another factory's plan takes the
+    /// rest of its node this way rather than standing on it.
+    mined: bool = false,
+    /// For a `mined` feed, the MW its extractors draw more for each item
+    /// a minute they give: the taker draws it.
+    power_per: Rational = .zero,
 
     /// Whether it comes from the factory `taken` names.
     pub fn isFrom(feed: Feed, taken: state.Free) bool {
@@ -442,7 +450,7 @@ pub const Feed = struct {
 
 /// The built lines of the factory of `goals` at the origin of the state
 /// `s`, what they make for it, and what other factories free for it.
-pub fn builtFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, goals: []const ItemRate) Error!Factory {
+pub fn builtFor(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map, s: state.State, goals: []const ItemRate) Error!Factory {
     const wanted = try arena.alloc(state.Goal, goals.len);
     for (goals, wanted) |goal, *w| w.* = .{ .item = goal.item, .per_minute = goal.per_minute };
     var factory = try madeBy(arena, c, d, s, s.origin, wanted);
@@ -461,7 +469,7 @@ pub fn builtFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.Stat
         for (supply) |given| if (given.per_minute.isPositive()) try kept.append(arena, given);
         factory.supply = kept.items;
     }
-    factory.feeds = try feedsFor(arena, c, d, s, s.origin, wanted);
+    factory.feeds = try feedsFor(arena, c, d, map, s, s.origin, wanted);
     return factory;
 }
 
@@ -470,7 +478,7 @@ pub fn builtFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.Stat
 /// from it, each item it frees, at most what its built lines make, less
 /// what earlier frees took and what lines built or plans committed
 /// elsewhere take of it.
-fn feedsFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, origin: ?state.MapPoint, goals: []const state.Goal) Error![]const Feed {
+fn feedsFor(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map, s: state.State, origin: ?state.MapPoint, goals: []const state.Goal) Error![]const Feed {
     var feeds: std.ArrayList(Feed) = .empty;
     for (s.freed, 0..) |freed, index| {
         if (freed.isOf(origin, goals)) continue;
@@ -498,6 +506,7 @@ fn feedsFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, o
             };
         }
     }
+    try spareFeeds(arena, c, d, map, s, origin, goals, &feeds);
     // What built lines, and committed plans that hold it, already take.
     for (s.built) |line| for (line.takes) |taken| for (taken.items) |item| for (feeds.items) |*feed| {
         if (feed.item != item.item or !feed.isFrom(taken)) continue;
@@ -506,6 +515,88 @@ fn feedsFor(arena: Allocator, c: Catalog, d: resolve.Defaults, s: state.State, o
     var kept: std.ArrayList(Feed) = .empty;
     for (feeds.items) |feed| if (feed.per_minute.isPositive()) try kept.append(arena, feed);
     return kept.items;
+}
+
+/// What other factories' built lines leave unmined on the nodes they
+/// stand on, within the reach of `s` (or claimed; anywhere with no
+/// reach), as feeds of the raw items: a node holds one extractor, so a
+/// plan takes the rest of a built-on node from the factory whose
+/// extractor stands on it, which runs it faster. All of a line's
+/// extractors of an item share one clock, so each node leaves the same
+/// share of its rate unmined: what the line's steps use of the item,
+/// less what it takes of other factories, against what its nodes give
+/// at 100%. A line that passes or imports the item, or logged no steps,
+/// leaves none; so does a factory that already frees the item. Each
+/// feed's `power_per` is the draw of those extractors, a minute's item
+/// at a time.
+fn spareFeeds(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map, s: state.State, origin: ?state.MapPoint, goals: []const state.Goal, feeds: *std.ArrayList(Feed)) Error!void {
+    _ = d;
+    const reach: ?Reach = if (s.origin != null and s.radius != null) .{
+        .origin = .{ .x = s.origin.?.x, .y = s.origin.?.y, .z = 0 },
+        .radius_cm = s.radius.?,
+    } else null;
+    const used = try arena.alloc(Rational, c.items.len);
+    for (s.built) |line| {
+        const steps = line.steps orelse continue;
+        if (line.isOf(origin, goals) or line.nodes.len == 0) continue;
+        // What its steps use of each item, net of what they make.
+        @memset(used, .zero);
+        for (steps) |step| {
+            const recipe = c.recipes[step.recipe];
+            const exact = try step.exact();
+            for (recipe.inputs) |input| used[input.item] = try used[input.item].add(try exact.mul(try recipe.perMinute(input.amount)));
+            for (recipe.outputs) |output| used[output.item] = try used[output.item].sub(try exact.mul(try recipe.perMinute(output.amount)));
+        }
+        for (line.takes) |taken| for (taken.items) |item| {
+            used[item.item] = try used[item.item].sub(item.per_minute);
+        };
+        // Each raw item it stands on nodes of, once.
+        for (line.nodes, 0..) |first, k| {
+            const resource = map.nodes[first].resource;
+            const seen = for (line.nodes[0..k]) |earlier| {
+                if (map.nodes[earlier].resource == resource) break true;
+            } else false;
+            if (seen or !c.items[resource].raw) continue;
+            if (std.mem.findScalar(catalog.ItemIndex, line.choices.passed, resource) != null) continue;
+            if (std.mem.findScalar(catalog.ItemIndex, line.choices.imported, resource) != null) continue;
+            const choice = (try extractorFor(c, map, resource)) orelse continue;
+            if (choice.site == .water) continue;
+            const machine = c.machines[choice.machine];
+            const base = try machine.kind.extractor.perMinute();
+            // Its nodes' rate at 100%, and those in reach.
+            var all = Rational.zero;
+            var near = Rational.zero;
+            var near_count: i64 = 0;
+            for (line.nodes) |index| {
+                const node = map.nodes[index];
+                if (node.resource != resource or node.site() != choice.site) continue;
+                const rate = try base.mul(node.purity.multiplier());
+                all = try all.add(rate);
+                const in_reach = if (reach) |r| (isClaimed(s, index) or reachDistance(s, node.position).?.within(r.radius_cm)) else true;
+                if (!in_reach) continue;
+                near = try near.add(rate);
+                near_count += 1;
+            }
+            if (near_count == 0 or used[resource].order(all) != .lt) continue;
+            const mining = if (used[resource].isPositive()) used[resource] else Rational.zero;
+            // The share each node leaves, of those in reach.
+            const left = try Rational.one.sub(try mining.div(all));
+            const spare = try near.mul(left);
+            if (!spare.isPositive()) continue;
+            const freed = for (feeds.items) |feed| {
+                if (feed.item == resource and std.meta.eql(feed.at, line.origin) and state.sameGoals(feed.from, line.goals)) break true;
+            } else false;
+            if (freed) continue;
+            try feeds.append(arena, .{
+                .item = resource,
+                .per_minute = spare,
+                .from = line.goals,
+                .at = line.origin,
+                .mined = true,
+                .power_per = try (try Rational.int(near_count).mul(machine.power)).div(near),
+            });
+        }
+    }
 }
 
 /// Where `fac state free` frees `items` from, under the state `s`: the
@@ -678,7 +769,7 @@ fn extractedWith(
 ) Error!Plan {
     var power = steps_power;
     const extracted = try extractAll(arena, c, d, map, s, resolution.imports, power);
-    power = extracted.power;
+    power = try extracted.power.add(try minedPower(fed));
     var limits = extracted.limits;
     if (s.power) |budget| {
         // The budget less what built lines draw; none left when they draw
@@ -779,7 +870,17 @@ fn extractAll(
 pub fn powerUnder(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map, s: state.State, p: Plan) Error!Rational {
     var power = Rational.zero;
     for (p.steps) |step| power = try power.add(step.power);
-    return (try extractAll(arena, c, d, map, s, p.resolution.imports, power)).power;
+    return try (try extractAll(arena, c, d, map, s, p.resolution.imports, power)).power.add(try minedPower(p.fed));
+}
+
+/// What other factories' extractors draw more to give what `fed` takes
+/// of their nodes (`Feed.mined`), in MW.
+fn minedPower(fed: []const Feed) Rational.Error!Rational {
+    var power = Rational.zero;
+    for (fed) |feed| if (feed.mined) {
+        power = try power.add(try feed.per_minute.mul(feed.power_per));
+    };
+    return power;
 }
 
 /// What a plan of `goals` takes of `factory.feeds`: only what it uses,
@@ -811,7 +912,7 @@ fn takeFeeds(arena: Allocator, c: Catalog, d: resolve.Defaults, goals: []const I
             if (earlier.item == feed.item) used = if (used.order(earlier.per_minute) == .gt) try used.sub(earlier.per_minute) else .zero;
         }
         const taking = if (used.order(feed.per_minute) == .lt) used else feed.per_minute;
-        if (taking.isPositive()) try fed.append(arena, .{ .item = feed.item, .per_minute = taking, .from = feed.from, .at = feed.at });
+        if (taking.isPositive()) try fed.append(arena, .{ .item = feed.item, .per_minute = taking, .from = feed.from, .at = feed.at, .mined = feed.mined, .power_per = feed.power_per });
     }
     return fed.items;
 }
@@ -1912,6 +2013,60 @@ test "a built line's power and nodes are spent: the next plan gets what is left"
     try testing.expectEqual(try (try ceilScaled(small.power)).add(.int(10)), lift.power.?);
 }
 
+test "a built line's extractor below 100% leaves the rest of its node to other factories' plans" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const F = Fixture;
+    // 30 ingots a minute on the normal node B (60 ore at 100%): its miner
+    // runs at half, so B leaves 30 ore unmined.
+    const here: state.MapPoint = .{ .x = 0, .y = 0 };
+    const ingots: []const state.Goal = &.{.{ .item = F.ingot, .per_minute = .int(30) }};
+    const steps: []const state.BuiltStep = &.{.{ .recipe = 1, .machines = 1, .clock = .one }};
+    const line: state.Built = .{ .goals = ingots, .origin = here, .power = .int(4), .nodes = &.{1}, .steps = steps };
+    const s: state.State = .{ .origin = here, .radius = 25000, .built = &.{line}, .occupied = &.{1} };
+
+    // 20 ingots: another factory here, its goals not the line's.
+    const small = try F.planned(a, s, F.ingot, .int(20));
+    try testing.expect(small.fits());
+    try testing.expectEqual(@as(usize, 1), small.fed.len);
+    try testing.expect(small.fed[0].mined);
+    try testing.expectEqual(Rational.int(20), small.fed[0].per_minute);
+    try testing.expect(state.sameGoals(ingots, small.fed[0].from));
+    // No extractor of its own, and B's miner draws more for it: 5 MW at
+    // 100% for 60 ore, so 20 ore is 5/3 MW, beside the smelter's 8/3.
+    try testing.expectEqual(@as(usize, 0), small.extraction.len);
+    try testing.expectEqual(Rational.int(13).div(.int(3)) catch unreachable, small.power);
+
+    // More than B leaves: its 30 first, then A (impure, 30) for the rest.
+    const more = try F.planned(a, s, F.ingot, .int(50));
+    try testing.expect(more.fits());
+    try testing.expectEqual(Rational.int(30), more.fed[0].per_minute);
+    try testing.expectEqual(@as(usize, 1), more.extraction[0].nodes.len);
+    try testing.expectEqualStrings("A", F.map.nodes[more.extraction[0].nodes[0].node].id);
+
+    // A line that takes it already leaves none for the next.
+    const takes: []const state.Free = &.{.{ .items = &.{.{ .item = F.ore, .per_minute = .int(30) }}, .from = ingots, .at = here }};
+    const taker: state.Built = .{ .goals = &.{.{ .item = F.ingot, .per_minute = .int(31) }}, .origin = here, .power = .int(4), .nodes = &.{}, .steps = steps, .takes = takes };
+    var taken = s;
+    taken.built = &.{ line, taker };
+    try testing.expectEqual(@as(usize, 0), (try F.planned(a, taken, F.ingot, .int(20))).fed.len);
+
+    // Out of reach (B is 200 m away), passed, or the same factory's own
+    // plan: none.
+    var near = s;
+    near.radius = 15000;
+    try testing.expectEqual(@as(usize, 0), (try F.planned(a, near, F.ingot, .int(20))).fed.len);
+    var passing = s;
+    passing.built = &.{.{ .goals = ingots, .origin = here, .power = .int(4), .nodes = &.{1}, .steps = steps, .choices = .{ .passed = &.{F.ore} } }};
+    try testing.expectEqual(@as(usize, 0), (try F.planned(a, passing, F.ingot, .int(20))).fed.len);
+    try testing.expectEqual(@as(usize, 0), (try F.planned(a, s, F.ingot, .int(30))).fed.len);
+    // Not taken from the world's belts: the world's balance counts no
+    // ore taken in.
+    const part = try @import("balance.zig").of(a, (try F.world(a)).d, small);
+    try testing.expectEqual(@as(usize, 0), part.takes.len);
+}
+
 test "property: a built line's nodes plan as if gone from the map, and its power as if gone from the budget" {
     var world_arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer world_arena.deinit();
@@ -2518,7 +2673,7 @@ test "property: the parts of a plan, logged one by one, draw exactly the plan's 
         // Parts one by one, each a step of what is left with what feeds it,
         // then the rest as one line, as `fac state built` logs them.
         for (0..20) |_| {
-            const factory = try builtFor(a, w.c, w.d, now, goals.items);
+            const factory = try builtFor(a, w.c, w.d, map, now, goals.items);
             const left = try planWith(a, w.c, w.d, map, now, goals.items, factory);
             if (left.steps.len == 0 and left.extraction.len == 0) break;
             const whole_rest = left.steps.len == 0 or random.uintLessThan(u8, 4) == 0;

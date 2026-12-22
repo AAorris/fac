@@ -40,7 +40,7 @@ guide: factory 1 is built; 'Make something next' plans the next part on top of i
 > guide
 guide: what do you want to make? Pick a part in the panel (type to find others); fac plans 1 a minute and finds it a spot
 > plan 'Heavy Modular Frame' 1
-planned factory 1: Heavy Modular Frame 1; place -110,588 / -135,153; 7 nodes in reach within 300 m; it does not fit: Iron Ore: needs 240 items per minute, 0 in reach with Miner Mk.1, not counting 1 built-on node; Limestone: needs 90 items per minute, 60 in reach with Miner Mk.1. To fit, reach further: 'radius 659', then 'save'. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
+planned factory 1: Heavy Modular Frame 1; place -110,588 / -135,153; 7 nodes in reach within 300 m; it does not fit: Iron Ore: needs 132 items per minute, 0 in reach with Miner Mk.1, not counting 1 built-on node; Limestone: needs 90 items per minute, 60 in reach with Miner Mk.1. To fit, lower the goals to 'goal Heavy Modular Frame 0.45'; or reach further: 'radius 659', then 'save'. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
 guide: 1 Heavy Modular Frame a minute, at -129,015 / -39,541, by Coal, Iron Ore, Limestone, with 622 m of belt or rail to bring it in; 'Build it here' takes it, 'Show me another spot' tries the next of 14
 > guide spot
 guide: 1 Heavy Modular Frame a minute, at -113,216 / -44,145, by Coal, Iron Ore, Limestone, with 624 m of belt or rail to bring it in; 'Build it here' takes it, 'Show me another spot' tries the next of 14

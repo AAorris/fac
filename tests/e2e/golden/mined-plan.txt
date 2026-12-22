@@ -1,0 +1,45 @@
+# setup: fac state origin '-1,291 / -68,497'
+# setup: fac state radius 605
+# setup: fac state built 'iron plate' 16
+$ fac plan screws 32
+exit: 0
+--- stdout
+Plan: 32 Screws per minute.
+State: fac.state, 3 events: origin -1,291 / -68,497, radius 605 m, 1 built line (up to 7.4 MW, 1 node).
+
+Fits, up to 384 Screws per minute.
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item            Made by               Clock       Line
+32          Screws          1 x Constructor       80%         belt Mk 1
+8             Iron Rod      1 x Constructor       53.333333%  belt Mk 1
+8               Iron Ingot  1 x Smelter           26.666667%  belt Mk 1
+8                 Iron Ore  from another factory              belt Mk 1
+
+From other factories, per minute: what this plan takes of their output, freed for it, or mined on their nodes, before it plans the rest.
+  8  Iron Ore  mined on the nodes of the factory for 16 Iron Plate: run its extractors faster  at -1,291 / -68,497  0 m away
+
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Screws 32 --part <id>
+  planned  screws      1 x Constructor at 80%
+  planned  iron-rod    1 x Constructor at 53.333333%
+  planned  iron-ingot  1 x Smelter at 26.666667%
+
+Totals:
+  Raw input per minute  none
+  Surplus per minute    none
+  Machines              3, all whole
+                        2 x Constructor
+                        1 x Smelter
+  Power                 up to 6.733333 MW
+  Fastest line          belt Mk 1, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
+- Your built lines (1) keep their power, up to 7.4 MW, and their 1 node: this plan gets what is left. What they make is spoken for, so this plan makes everything it needs anew.
+- It takes first what other factories' extractors leave unmined on their nodes in reach: a node holds one extractor, so run theirs faster, up to 100%, and belt the rest over; this plan's power counts what they draw more.
+--- stderr
+--- file fac.state
+origin -1,291 / -68,497
+radius 605
+built Desc_IronPlate_C 16; steps Recipe_IronPlate_C 1 at 80%, Recipe_IngotIron_C 1 at 80%; power 7.4; nodes BP_ResourceNode430; origin -1,291 / -68,497

@@ -110,6 +110,20 @@ pub const Supply = struct {
 };
 
 /// Suggestions for `p`, planned under `s`. Allocated with `arena`.
+/// Whether every feed is what another factory's extractors leave
+/// unmined (`plan.Feed.mined`).
+fn allMined(fed: []const plan_.Feed) bool {
+    for (fed) |feed| if (!feed.mined) return false;
+    return true;
+}
+
+/// The most of `target` that fits `s`, as `max_rates` holds one goal's:
+/// null when none fits.
+fn mostOfOne(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map, s: state.State, target: catalog.ItemIndex) (Error || error{NotPositive})!?[]const Rational {
+    const most = (try plan_.mostOf(arena, c, d, map, s, target)) orelse return null;
+    return try arena.dupe(Rational, &.{most});
+}
+
 pub fn suggest(
     arena: Allocator,
     c: Catalog,
@@ -173,7 +187,17 @@ pub fn suggest(
         // of this one do not feed: no lower rate is offered for the rest.
         // What a plan takes from built lines does not scale with its rate,
         // so none is offered then either.
-        .max_rates = if (p.built.len > 0 or p.fed.len > 0) null else try maxRates(arena, c, p),
+        // But what other factories' extractors leave unmined does not
+        // grow either, and a plan near one is common: of one goal, the
+        // most that fits is found by planning again (`plan.mostOf`).
+        .max_rates = if (p.built.len > 0)
+            null
+        else if (p.fed.len == 0)
+            try maxRates(arena, c, p)
+        else if (p.goals.len == 1 and allMined(p.fed))
+            try mostOfOne(arena, c, d, map, s, p.goals[0].item)
+        else
+            null,
         .supply = supply.items,
         .radius = radius,
         .power = power,

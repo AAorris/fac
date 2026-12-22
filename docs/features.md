@@ -1621,7 +1621,7 @@ $ fac state radius 1000
 $ fac state built rip 1
 $ fac state origin "-103,000 / -203,000"
 $ fac state built rip 1
-Logged event 6 to fac.state: built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; power 8.3; nodes BP_ResourceNode55_1215; origin -103,000 / -203,000
+Logged event 6 to fac.state: built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; takes Desc_OreIron_C 12 from Desc_IronPlateReinforced_C 1 at -104,000 / -203,000; power 8.3; origin -103,000 / -203,000
 ```
 
 Cases: `state-places-built-two`, `state-places-built-two-json`, `state-places-plan`, `state-places-plan-json`, `state-places-plan-back`, `state-places-built-again`, `state-places-part-at-b`, `state-places-part-of-a`, `state-places-commit-two`, `state-places-commit-plan`, `state-places-show`, `state-places-show-json`, `state-places-undo`, `state-places-old-line-elsewhere`, `state-places-old-line-built-elsewhere`, `state-places-bad-log`
@@ -1659,6 +1659,32 @@ $ fac plan "smart plating" 2
 ```
 
 Cases: `state-free`, `state-free-json`, `state-free-plan`, `state-free-plan-json`, `state-free-plan-more`, `state-free-plan-some`, `state-free-plan-own`, `state-free-more-than-made`, `state-free-nothing-built`, `state-free-undo`, `state-free-undone-plan`, `state-free-built-on`, `state-free-show`, `state-free-show-json`, `state-free-taken-plan`, `state-free-plan-max`, `state-free-plan-rip-max`, `state-free-all-fed`, `state-free-bad-log`, `error-state-free-max`, `state-free-elsewhere-plan`, `state-free-elsewhere-plan-json`, `state-free-elsewhere-built`, `state-free-elsewhere-show`, `state-free-elsewhere-log`, `state-free-same-goals-elsewhere`, `state-free-from-elsewhere`, `state-free-two-factories-here`, `state-free-two-factories-away`, `state-free-commit-holds`, `state-free-commit-built`
+
+## A built-on node feeds the next
+
+A node holds one extractor, so no plan stands on a node a built line
+stands on. But a line's extractors below 100% leave the rest of each of
+their nodes unmined, and a plan of another factory takes that first, from
+nodes in its reach, before it reaches further for a new node: run that
+factory's extractors faster and belt the rest over. The plan counts what
+they draw more; a line built or committed on it records what it `takes`,
+so no later plan takes it again.
+
+Iron Plate built on a pure node, then Screws in reach of it, with no new
+node:
+
+<!-- golden: mined-plan -->
+```text
+$ fac state origin "-1,291 / -68,497"
+$ fac state radius 605
+$ fac state built "iron plate" 16
+$ fac plan screws 32
+8                 Iron Ore  from another factory              belt Mk 1
+  8  Iron Ore  mined on the nodes of the factory for 16 Iron Plate: run its extractors faster  at -1,291 / -68,497  0 m away
+  Power                 up to 6.733333 MW
+```
+
+Cases: `mined-plan`, `mined-plan-json`, `mined-built`, `mined-taken-plan`
 
 ## Usage errors and the JSON contract
 

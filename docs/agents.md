@@ -592,7 +592,10 @@ output changes purpose:
   and the goals of the factory it comes from (`part` is the id of that
   factory's built part that makes it, `null` when none of its built steps
   does), with that factory's place and how far it is from the plan's
-  origin (`null` when either has no place): the belt the player runs. A
+  origin (`null` when either has no place): the belt the player runs.
+  `mined` is `true` for a raw item another factory's extractors leave
+  unmined on nodes in this plan's reach (see Built-on nodes), `false` for
+  freed output. A
   `flow` row whose item it takes all of has `source` `fed`; every row has
   `fed_per_minute`, what it takes of that item. The text shows "from
   another factory" in the flow, or ", + 5 from another factory" beside a
@@ -616,6 +619,28 @@ output changes purpose:
 list of `{item, unit, per_minute}`. `undo` takes a free back, or a line
 built on it, as for any event. A free logged before fac recorded places
 has no origin and is from its goals' factory at any place.
+
+### Built-on nodes: what a factory's extractors leave unmined
+
+A node holds one extractor, so no plan stands on a node a built line
+stands on. But a built line's extractors of an item share one clock, and
+below 100% each of its nodes leaves the same share of its rate unmined:
+what its steps use of the item, less what it takes of other factories,
+against what its nodes give at 100%. A plan of another factory takes
+that rest first, from the nodes of that line within its reach (or
+claimed; anywhere with no reach), before it reaches further for a new
+node: the player runs that factory's extractors faster and belts the
+rest over. It is a `fed` row with `mined` `true`, "mined on the nodes of
+the factory for <goals>: run its extractors faster" in the text, and the
+plan's `power` counts what those extractors draw more (linear in their
+clock, as fac counts every machine). `fac state built` and `fac state
+commit` record it as `takes` from that factory, as for freed output, so
+no later plan takes it again. A line that passes the item (`--pass`) or
+imports it leaves none, and neither does a factory that frees the item.
+In `fac world`'s balance it is mined, not taken from the world's belts.
+What is left unmined does not grow with the rate, but unlike freed output
+a plan of one goal that takes only this still offers the most that fits
+(`max_rate`, "Fits, up to"), found by planning again as `max` does.
 
 ## Worked example: Heavy Modular Frame, Computer, Adaptive Control Unit
 

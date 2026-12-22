@@ -3606,6 +3606,9 @@ const PlanSnapshot = struct {
         /// the map, in meters; null unless both have a place. Its output
         /// has to come that far.
         distance_m: ?Rational,
+        /// Raw, mined on that factory's nodes in reach: what its
+        /// extractors leave unmined, theirs to run faster (`plan.Feed.mined`).
+        mined: bool = false,
     };
 
     const StepRow = struct {
@@ -3650,6 +3653,13 @@ const PlanSnapshot = struct {
         clock_percent: Rational,
         machines_exact: Rational,
     };
+
+    /// Whether all it takes of other factories is what their extractors
+    /// leave unmined: then the most of one goal that fits is offered.
+    fn minedOnly(s: PlanSnapshot) bool {
+        for (s.fed) |row| if (!row.mined) return false;
+        return true;
+    }
 
     fn partsBuilt(s: PlanSnapshot) usize {
         var n: usize = 0;
@@ -3775,7 +3785,7 @@ const PlanSnapshot = struct {
             try w.writeAll("\nDoes not fit.\n");
         } else if (!capped) {
             try w.print("\nFits, up to {s} per minute{s}.\n", .{ try listText(out, mosts), if (s.goals.len > 1) ", together" else "" });
-        } else if (s.partsBuilt() > 0 or s.fed.len > 0) {
+        } else if (s.partsBuilt() > 0 or (s.fed.len > 0 and (s.goals.len > 1 or !s.minedOnly()))) {
             try w.writeAll("\nFits.\n");
         } else try w.writeAll("\nFits, at any rate fac plans.\n");
         if (s.limits.len > 0) {
@@ -3834,12 +3844,20 @@ const PlanSnapshot = struct {
         try flow.finish();
 
         if (s.fed.len > 0) {
-            try w.writeAll("\nFrom other factories, per minute: what this plan takes of their output, freed for it, before it plans the rest.\n");
+            const mined = for (s.fed) |row| {
+                if (row.mined) break true;
+            } else false;
+            try w.writeAll(if (mined)
+                "\nFrom other factories, per minute: what this plan takes of their output, freed for it, or mined on their nodes, before it plans the rest.\n"
+            else
+                "\nFrom other factories, per minute: what this plan takes of their output, freed for it, before it plans the rest.\n");
             var fed = try out.table(null);
             for (s.fed) |row| {
                 const goals = try out.arena.alloc([]const u8, row.from.len);
                 for (row.from, goals) |goal, *words| words.* = try goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
-                const factory = if (row.part) |part|
+                const factory = if (row.mined)
+                    try out.arena.print("mined on the nodes of the factory for {s}: run its extractors faster", .{try listText(out, goals)})
+                else if (row.part) |part|
                     try out.arena.print("from the factory for {s}/{s}", .{ try listText(out, goals), part })
                 else
                     try out.arena.print("from the factory for {s}", .{try listText(out, goals)});
@@ -3972,7 +3990,7 @@ const PlanSnapshot = struct {
         const several = s.goals.len > 1;
         if (s.partsBuilt() > 0) {
             try w.writeAll("  Parts of this plan are built, so no lower rate is offered: the same goals at other rates are another factory.\n");
-        } else if (s.fed.len > 0) {
+        } else if (s.fed.len > 0 and (several or !s.minedOnly())) {
             try w.writeAll("  This plan takes from other factories, which give the same at any rate, so no lower rate is offered.\n");
         } else if (lift.max_per_minute == null) {
             const names = try out.arena.alloc([]const u8, s.goals.len);
@@ -6703,7 +6721,7 @@ const Session = struct {
     ) (plan.Error || error{ NotPositive, Explained } || Writer.Error)!PlannedLine {
         const arena = session.ctx.arena;
         const c = session.data;
-        const factory = try plan.builtFor(arena, c, d, now, goals);
+        const factory = try plan.builtFor(arena, c, d, session.map, now, goals);
         const whole = try plan.planWith(arena, c, d, session.map, now, goals, factory);
         if (part_queries.len == 0) return .{ .plan = whole, .ids = &.{}, .makes = null };
 
@@ -8257,7 +8275,7 @@ const Session = struct {
                 const there: catalog.Position = .{ .x = feed.at.?.x, .y = feed.at.?.y, .z = 0 };
                 break :distance try cmToMeters(@intCast(std.math.sqrt(here.horizontalDistanceSquared(there))));
             } else null;
-            row.* = .{ .item = .of(it), .unit = it.form.unit(), .per_minute = feed.per_minute, .from = from, .part = part, .origin = feed.at, .distance_m = distance_m };
+            row.* = .{ .item = .of(it), .unit = it.form.unit(), .per_minute = feed.per_minute, .from = from, .part = part, .origin = feed.at, .distance_m = distance_m, .mined = feed.mined };
         }
 
         const counts = try plan.machineCounts(arena, c, p);
@@ -8316,12 +8334,20 @@ const Session = struct {
             } else false;
             if (!made) try notes.append(arena, try arena.print("{s} is picked, with --byproduct or --export or as kept in your log, but the plan makes none as a byproduct, so the pick changes nothing.", .{c.items[index].name}));
         }
-        if (now.built.len > 0 and p.built.len == 0 and p.fed.len == 0) try notes.append(arena, try arena.print(
+        // What it takes of other factories: their freed output, and what
+        // their extractors leave unmined (`plan.Feed.mined`).
+        const takes_freed = for (p.fed) |feed| {
+            if (!feed.mined) break true;
+        } else false;
+        const takes_mined = for (p.fed) |feed| {
+            if (feed.mined) break true;
+        } else false;
+        if (now.built.len > 0 and p.built.len == 0 and !takes_freed) try notes.append(arena, try arena.print(
             "Your built lines ({d}) keep their power, up to {f} MW, and their {f}: this plan gets what is left. " ++
                 "What they make is spoken for, so this plan makes everything it needs anew.",
             .{ now.built.len, try now.builtPower(), count(now.occupied.len, "node") },
         ));
-        if (p.built.len == 0 and p.fed.len > 0) try notes.append(arena, try arena.print(
+        if (p.built.len == 0 and takes_freed) try notes.append(arena, try arena.print(
             "Your built lines ({d}) keep their power, up to {f} MW, and their {f}: this plan gets what is left. " ++
                 "What you freed of their output for other factories ('fac state free') this plan takes first, never more than is freed " ++
                 "or than their factory makes, and plans only the rest; the rest of what they make is spoken for.",
@@ -8359,9 +8385,11 @@ const Session = struct {
                 } else break true;
             } else false;
             if (freed_own) try notes.append(arena, "What you freed of this factory's output ('fac state free') goes to other factories, so this plan makes it again.");
-            if (p.fed.len > 0) try notes.append(arena, "It also takes first what you freed of other factories' output " ++
+            if (takes_freed) try notes.append(arena, "It also takes first what you freed of other factories' output " ++
                 "('fac state free'), never more than is freed or than their built lines make.");
         }
+        if (takes_mined) try notes.append(arena, "It takes first what other factories' extractors leave unmined on their nodes in reach: " ++
+            "a node holds one extractor, so run theirs faster, up to 100%, and belt the rest over; this plan's power counts what they draw more.");
         if (several_lines) try notes.append(arena, "Some flows need more than one line of your fastest belt or pipe; the Line column says how many.");
 
         const goals = try arena.alloc(PlanSnapshot.GoalRow, p.goals.len);
@@ -9152,13 +9180,19 @@ test "state built logs a line as planned, and later plans count its power and no
     try testing.expectEqual(exit_failed, again.code);
     try testing.expect(std.mem.find(u8, again.stderr, "every part of this plan is already built") != null);
 
-    // A plan of other goals takes the other node, under what power is left.
-    const after = try runInDir(a, dir, &.{ "plan", "iron ingot", "30", "--json" });
+    // A plan of other goals takes first what the line's miner leaves of
+    // its node (45 of the pure node's 120 mined, 75 left), then the
+    // other node, under what power is left.
+    const after = try runInDir(a, dir, &.{ "plan", "iron ingot", "100", "--json" });
     const plan_before = try std.json.parseFromSliceLeaky(std.json.Value, a, before.stdout, .{});
     const plan_after = try std.json.parseFromSliceLeaky(std.json.Value, a, if (after.code == exit_ok) after.stdout else after.stderr, .{});
     const whole = if (after.code == exit_ok) plan_after.object else plan_after.object.get("plan").?.object;
     const node_id = whole.get("extraction").?.array.items[0].object.get("nodes").?.array.items[0].object.get("id").?.string;
     try testing.expectEqualStrings("Level.BP_ResourceNode3", node_id);
+    const fed = whole.get("fed").?.array.items;
+    try testing.expectEqual(@as(usize, 1), fed.len);
+    try testing.expect(fed[0].object.get("mined").?.bool);
+    try testing.expectEqual(@as(i64, 75), fed[0].object.get("per_minute").?.integer);
     const power_before = plan_before.object.get("limits").?.array.items[0].object.get("available_fraction").?.string;
     const power_after = whole.get("limits").?.array.items[0].object.get("available_fraction").?.string;
     try testing.expectEqualStrings("10", power_before);
@@ -9191,7 +9225,8 @@ test "state built logs a line as planned, and later plans count its power and no
     // A supply limit names built-on nodes only where its scope would hold
     // them: with the reach moved away from the line's node, it does not.
     try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "built", "iron ingot", "45" })).code);
-    const near = try runInDir(a, dir, &.{ "plan", "iron ingot", "30" });
+    // (Past what the line's miner leaves of its node: 75 of 120.)
+    const near = try runInDir(a, dir, &.{ "plan", "iron ingot", "100" });
     try testing.expect(std.mem.find(u8, near.stdout, "not counting 1 built-on node") != null);
     try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "origin", "51,000 / 2,000" })).code);
     try testing.expectEqual(exit_ok, (try runInDir(a, dir, &.{ "state", "radius", "100" })).code);

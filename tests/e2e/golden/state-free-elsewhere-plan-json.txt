@@ -304,7 +304,8 @@ exit: 0
         "y": -203000
       },
       "distance_m": 10,
-      "distance_m_fraction": "10"
+      "distance_m_fraction": "10",
+      "mined": false
     },
     {
       "item": {
@@ -340,7 +341,8 @@ exit: 0
         "y": -203000
       },
       "distance_m": 10,
-      "distance_m_fraction": "10"
+      "distance_m_fraction": "10",
+      "mined": false
     }
   ],
   "totals": {

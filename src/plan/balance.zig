@@ -63,7 +63,9 @@ pub const Factory = struct {
 pub fn of(arena: Allocator, d: resolve.Defaults, p: plan.Plan) Error!Factory {
     var takes: std.ArrayList(ItemRate) = .empty;
     for (p.taken_in) |t| try addTo(arena, &takes, t.item, t.per_minute);
-    for (p.fed) |feed| try addTo(arena, &takes, feed.item, feed.per_minute);
+    // What it takes of another factory's nodes is mined, as its own
+    // extraction is: not taken from the world's belts.
+    for (p.fed) |feed| if (!feed.mined) try addTo(arena, &takes, feed.item, feed.per_minute);
 
     var leaves: std.ArrayList(Leaving) = .empty;
     for (p.resolution.surplus) |s| {

@@ -914,6 +914,11 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
     if (lines.len > 0 and lines[lines.len - 1].ptr == v.message.ptr) lines = lines[0 .. lines.len - 1];
     // Brief until H opens the rest, so the panel leaves the scene clear.
     if (!v.hud_open) lines = view.View.hudBrief(arena, v.scene, lines) catch lines;
+    // In play, a planned factory is the new one (`playNames`).
+    if (v.play and v.scene == .map) if (arena.alloc([]const u8, lines.len)) |named| {
+        for (lines, named) |line, *n| n.* = playNames(arena, line, v.planned.len > 0) catch line;
+        lines = named;
+    } else |_| {};
     const laid = if (v.scene == .floor) v.laidFloor() else null;
 
     c.sgl_defaults();
@@ -1017,11 +1022,16 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
         c.sgl_end();
     }
 
+    // In play, a planned factory is the new one (`playNames`).
+    const play_names = v.play and v.scene == .map;
     if (app.armed) |a| {
-        drawAsk(arena, a, w, h);
+        var shown = a;
+        if (play_names) shown.prompt = playNames(arena, a.prompt, v.planned.len > 0) catch a.prompt;
+        drawAsk(arena, shown, w, h);
     } else if (app.hovering and app.button == null and !app.bar.open) {
         // The hint picks at the mouse's pixels, and draws in points.
-        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], if (app.shift) .place else if (app.ctrl) .move else .plain) catch null) |hint| {
+        if (app.s.clickHint(arena, app.mouse[0], app.mouse[1], if (app.shift) .place else if (app.ctrl) .move else .plain) catch null) |said| {
+            const hint = if (play_names) playNames(arena, said, v.planned.len > 0) catch said else said;
             const over = v.buttonAt(arena, app.mouse[0], app.mouse[1]) catch null;
             drawHint(arena, hint, .{ app.mouse[0] / ui, app.mouse[1] / ui }, if (over) |b| .{ b.x, b.y, b.w, b.h } else null, w, h);
         }
@@ -1049,8 +1059,8 @@ fn barWords(arena: std.mem.Allocator, text: []const u8) []const u8 {
 /// `text` as the play panel's note says it: the lines it names for the
 /// terminal, said as the window's keys and buttons, and the sentence on
 /// typed lines a design takes left to the terminal.
-fn playWords(arena: std.mem.Allocator, text: []const u8) []const u8 {
-    var out: []const u8 = text;
+fn playWords(arena: std.mem.Allocator, text: []const u8, several: bool) []const u8 {
+    var out: []const u8 = playNames(arena, text, several) catch text;
     if (std.mem.indexOf(u8, out, " Its decisions go to it:")) |at| out = out[0..at];
     const swaps = [_][2][]const u8{
         .{ "; 'save' logs it to your state", "; S or the Move button logs it" },
@@ -1062,6 +1072,43 @@ fn playWords(arena: std.mem.Allocator, text: []const u8) []const u8 {
     out = unquote(arena, out, "'radius ", "'", true, " m") catch out;
     out = unquote(arena, out, " ('fac state tier ", "')", false, " (a Fit button, once you have it)") catch out;
     return out;
+}
+
+/// `text` with each planned factory named as the play panel names it
+/// (`View.newName`): the world numbers factories once they are committed,
+/// so "planned factory 1" reads as a factory 1 the map already has. A
+/// planned one is the new factory, and with `several` planned, its
+/// planned number tells it from the others.
+fn playNames(arena: std.mem.Allocator, text: []const u8, several: bool) ![]const u8 {
+    // Each way a session names one, and how the panel says it.
+    const names = [_][2][]const u8{
+        .{ "planned factory ", "new factory" },
+        .{ "Planned factory ", "New factory" },
+        .{ "Planned ", "New factory" },
+    };
+    var out: std.ArrayList(u8) = .empty;
+    var rest = text;
+    scan: while (rest.len > 0) {
+        // The first name in what is left, the longest where two start there.
+        var first: ?struct { at: usize, name: [2][]const u8 } = null;
+        for (names) |name| if (std.mem.indexOf(u8, rest, name[0])) |at| {
+            if (first == null or at < first.?.at) first = .{ .at = at, .name = name };
+        };
+        const found = first orelse break :scan;
+        const digits = rest[found.at + found.name[0].len ..];
+        var n: usize = 0;
+        while (n < digits.len and std.ascii.isDigit(digits[n])) n += 1;
+        try out.appendSlice(arena, rest[0..found.at]);
+        if (n == 0) {
+            try out.appendSlice(arena, found.name[0]);
+        } else {
+            try out.appendSlice(arena, found.name[1]);
+            if (several) try out.print(arena, " (planned {s})", .{digits[0..n]});
+        }
+        rest = digits[n..];
+    }
+    try out.appendSlice(arena, rest);
+    return out.items;
 }
 
 /// Each `open` ... `close` in `text` as what stood between them (when
@@ -1086,17 +1133,34 @@ test "the play panel's note names keys and buttons, not typed lines" {
     defer arena.deinit();
     const a = arena.allocator();
     try std.testing.expectEqualStrings(
-        "planned factory 1: Iron Plate 1; it does not fit: Iron Ore: needs 1.5 items per minute. To fit, reach further: 660 m (a Fit button).",
-        playWords(a, "planned factory 1: Iron Plate 1; it does not fit: Iron Ore: needs 1.5 items per minute. To fit, reach further: 'radius 660', then 'save'. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out"),
+        "new factory: Iron Plate 1; it does not fit: Iron Ore: needs 1.5 items per minute. To fit, reach further: 660 m (a Fit button).",
+        playWords(a, "planned factory 1: Iron Plate 1; it does not fit: Iron Ore: needs 1.5 items per minute. To fit, reach further: 'radius 660', then 'save'. Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out", false),
     );
     try std.testing.expectEqualStrings(
         "logged radius 1164; it does not fit: Manufacturer: needs tier 6. To fit, reach tier 6 (a Fit button, once you have it)",
-        playWords(a, "logged radius 1164; it does not fit: Manufacturer: needs tier 6. To fit, reach tier 6 ('fac state tier 6')"),
+        playWords(a, "logged radius 1164; it does not fit: Manufacturer: needs tier 6. To fit, reach tier 6 ('fac state tier 6')", false),
     );
     try std.testing.expectEqualStrings(
         "origin 4,643 / -34,244: 0 nodes in reach within 300 m; S or the Move button logs it",
-        playWords(a, "origin 4,643 / -34,244: 0 nodes in reach within 300 m; 'save' logs it to your state"),
+        playWords(a, "origin 4,643 / -34,244: 0 nodes in reach within 300 m; 'save' logs it to your state", false),
     );
+}
+
+test "the play panel names a planned factory the new one, not a number the map has" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings(
+        "commit pack spring; new factory is in the world now, committed",
+        try playNames(a, "commit pack spring; planned factory 1 is in the world now, committed", false),
+    );
+    try std.testing.expectEqualStrings(
+        "Quit and lose new factory (planned 2)? no planned factory yet; new factory (planned 12)'s box",
+        try playNames(a, "Quit and lose planned factory 2? no planned factory yet; planned factory 12's box", true),
+    );
+    // The HUD's and the keys' list's names too.
+    try std.testing.expectEqualStrings("New factory: rip 5; Planned factories", try playNames(a, "Planned 1: rip 5; Planned factories", false));
+    try std.testing.expectEqualStrings("New factory (planned 3) keys", try playNames(a, "Planned factory 3 keys", true));
 }
 
 /// Along the bottom: the bar while it is open, else a quiet note that `?`
@@ -1215,7 +1279,7 @@ fn drawNote(arena: std.mem.Allocator, v: *view.View, w: f32, h: f32) void {
     const max_w = @min(@as(f64, w) - margin * 2, 760);
     const label_w = if (label.len > 0) @min(textWidth(label, 1), 200) + 12 else 0;
     const room: usize = @intFromFloat(@max(16, (max_w - pad * 2 - 4 - label_w) / 8));
-    var lines = wrap(arena, barWords(arena, if (v.play and v.scene == .map) playWords(arena, message) else message), room);
+    var lines = wrap(arena, barWords(arena, if (v.play and v.scene == .map) playWords(arena, message, v.planned.len > 0) else message), room);
     // Bright, as many lines as there is room for; dim, or under the
     // keys' list, the first.
     const fit: usize = @intFromFloat(@max(1, @min(14, (bottom - @as(f64, h) * 0.3) / line_h)));
@@ -1392,11 +1456,13 @@ fn drawButtons(v: *view.View, arena: std.mem.Allocator) void {
     for (list) |b| {
         const m: [2]f64 = .{ app.mouse[0] / v.ui, app.mouse[1] / v.ui };
         const hover = m[0] >= b.x and m[1] >= b.y and m[0] < b.x + b.w and m[1] < b.y + b.h;
-        // A quiet line: where things stand, on a faint plate, dim unless
-        // the mouse is on it.
+        // A quiet line: where things stand, as words, not a button. A
+        // faint plate only as wide as its words, so they read over the
+        // map, no edge, and no plate that brightens under the mouse.
         if (b.quiet) {
-            pixelRect(b.x, b.y, b.w, b.h, palette.background, if (hover) 0.9 else 0.6, true);
-            textAt(arena, b.label, b.x + 10, b.y + (b.h - 8) / 2, 1, if (hover) palette.text else palette.muted);
+            const words_w = @min(b.w, textWidth(b.label, 1) + 20);
+            pixelRect(b.x, b.y + 2, words_w, b.h - 4, palette.background, 0.55, true);
+            textAt(arena, b.label, b.x + 10, b.y + (b.h - 8) / 2, 1, if (hover) palette.body else palette.muted);
             continue;
         }
         pixelRect(b.x, b.y, b.w, b.h, if (b.primary) palette.accent_fill else palette.background, if (hover) 1 else 0.88, true);

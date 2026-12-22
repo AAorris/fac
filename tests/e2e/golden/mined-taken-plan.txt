@@ -1,0 +1,57 @@
+# setup: fac state origin '-1,291 / -68,497'
+# setup: fac state radius 605
+# setup: fac state built 'iron plate' 16
+# setup: fac state built screws 32
+$ fac plan 'iron rod' 96
+exit: 1
+--- stdout
+Plan: 96 Iron Rod per minute.
+State: fac.state, 4 events: origin -1,291 / -68,497, radius 605 m, 2 built lines (up to 14.133333 MW, 1 node).
+
+Does not fit.
+  binds  Iron Ore: needs 8 items per minute, 0 in reach with Miner Mk.1, not counting 1 built-on node
+
+To fit:
+  Plan at most 88 Iron Rod per minute: fac plan Iron Rod max
+  Or keep 96 per minute with a radius of 659.31 m:
+    fac state radius 659.31
+  Iron Ore: a radius of 659.31 m covers 8 per minute, or claim 1 node:
+    pure  120  64,576 / -71,387  659.3 m  BP_ResourceNode431
+
+Flow, per minute. An item's later rows refer to its first; "of" is its total.
+Per minute  Item          Made by                                    Clock       Line
+96          Iron Rod      7 x Constructor                            91.428571%  belt Mk 2
+96            Iron Ingot  4 x Smelter                                80%         belt Mk 2
+96              Iron Ore  0 x Miner Mk.1, + 88 from another factory              belt Mk 2
+
+From other factories, per minute: what this plan takes of their output, freed for it, or mined on their nodes, before it plans the rest.
+  88  Iron Ore  mined on the nodes of the factory for 16 Iron Plate: run its extractors faster  at -1,291 / -68,497  0 m away
+
+Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Iron Rod 96 --part <id>
+  planned  iron-rod    7 x Constructor at 91.428571%
+  planned  iron-ingot  4 x Smelter at 80%
+
+Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
+Iron Ore: 8 items per minute, 0 x Miner Mk.1, on nodes in reach (0 per minute there).
+
+Totals:
+  Raw input per minute  Iron Ore 8
+  Surplus per minute    none
+  Machines              11, all whole
+                        7 x Constructor
+                        4 x Smelter
+  Power                 up to 42.066667 MW
+  Fastest line          belt Mk 2, no pipe
+
+Notes:
+- Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
+- Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
+- Your built lines (2) keep their power, up to 14.133333 MW, and their 1 node: this plan gets what is left. What they make is spoken for, so this plan makes everything it needs anew.
+- It takes first what other factories' extractors leave unmined on their nodes in reach: a node holds one extractor, so run theirs faster, up to 100%, and belt the rest over; this plan's power counts what they draw more.
+--- stderr
+fac: the plan does not fit: Iron Ore: needs 8 items per minute, 0 in reach with Miner Mk.1, not counting 1 built-on node
+--- file fac.state
+origin -1,291 / -68,497
+radius 605
+built Desc_IronPlate_C 16; steps Recipe_IronPlate_C 1 at 80%, Recipe_IngotIron_C 1 at 80%; power 7.4; nodes BP_ResourceNode430; origin -1,291 / -68,497
+built Desc_IronScrew_C 32; steps Recipe_Screw_C 1 at 80%, Recipe_IronRod_C 1 at 160/3%, Recipe_IngotIron_C 1 at 80/3%; takes Desc_OreIron_C 8 from Desc_IronPlate_C 16 at -1,291 / -68,497; power 101/15; origin -1,291 / -68,497

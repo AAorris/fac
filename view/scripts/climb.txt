@@ -33,7 +33,6 @@ press x2
 press x2
 press x2
 press x2
-press Fit
 press Commit
 press Build:
 press Share
@@ -45,14 +44,12 @@ press Plan: pick
 press Reinforced
 press x2
 press x2
-press Fit
 press Commit
 press Build:
 press Share
 press Plan: pick
 press Modular Frame
 press x2
-press Fit
 press Commit
 press Build:
 press Share
@@ -72,7 +69,6 @@ press x2
 press x2
 press x2
 press x2
-press Fit
 press Commit
 press Build:
 press Share
@@ -91,7 +87,6 @@ press Plan: pick
 press Heavy Modular
 settle
 shot shots/climb-hmf.png
-press Fit
 press Commit
 press Build:
 settle

@@ -1576,7 +1576,7 @@ pub const View = struct {
             var fits = true;
             if (v.selected_planned != null) if (v.factory) |g| {
                 fits = g.misfit.len == 0 and g.floor.fits;
-                if (!fits) try rows.append(arena, .{ .label = "Fit: it does not fit your state yet", .command = .next, .quiet = true });
+                if (!fits) try rows.append(arena, .{ .label = if (g.fixes.len > 0) "It does not fit your state yet. Ways to fit it:" else "It does not fit your state yet: change its goal or its place", .command = .next, .quiet = true });
                 for (g.fixes, 0..) |f, k| try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Fit: {s}", .{f.label}), .command = f.command, .primary = step == .fix and k == 0 });
             };
 
@@ -3094,6 +3094,10 @@ pub const View = struct {
                         .span_m = if (f.ghost) |g| std.math.hypot(g.widthM(), g.heightM()) / 2 else 0,
                     });
                 };
+                if (v.world) |w| for (try feedLinks(arena, w)) |l| {
+                    const mid: [2]f64 = .{ (l.from[0] + l.to[0]) / 2, (l.from[1] + l.to[1]) / 2 };
+                    try out.append(arena, .{ .at = .{ mid[0], -mid[1], 8 }, .text = try arena.print("{s}: {d} to {d}", .{ l.items, l.maker, l.taker }) });
+                };
                 for (v.planned) |p| {
                     const g = p.ghost orelse continue;
                     try out.append(arena, .{ .at = .{ g.center[0], -g.center[1], 14 }, .text = try arena.print("planned {d}: {s}", .{ p.number, p.goals }), .span_m = std.math.hypot(g.widthM(), g.heightM()) / 2 });
@@ -3222,6 +3226,83 @@ pub fn statusWord(status: world_scene.Status) []const u8 {
         .part_built => "part built",
         .committed => "committed",
     };
+}
+
+/// A line on the map from a factory to one that takes in what it makes
+/// or leaves, as the world's balance pairs them: the items between the
+/// two, by name. The map draws it between their places, so a factory
+/// fed by another's output shows where that output comes from.
+pub const FeedLink = struct {
+    maker: u32,
+    taker: u32,
+    from: [2]f64,
+    to: [2]f64,
+    /// Every item between the two, by name: `Iron Plate, Screws`.
+    items: []const u8,
+};
+
+/// Every maker and taker of an item, two factories apart, each pair once
+/// with all its items, in the balance's item order. A factory with no
+/// place has no line.
+pub fn feedLinks(arena: Allocator, w: world_scene.World) Allocator.Error![]const FeedLink {
+    const placeOf = struct {
+        fn of(world: world_scene.World, number: u32) ?[2]f64 {
+            for (world.factories) |f| if (f.number == number) {
+                if (f.ghost) |g| return g.center;
+                return f.place;
+            };
+            return null;
+        }
+    }.of;
+    var links: std.ArrayList(FeedLink) = .empty;
+    var names: std.ArrayList(std.ArrayList(u8)) = .empty;
+    for (w.balance.items) |item| {
+        if (item.status == .kept) continue;
+        for (item.makers) |maker| for (item.takers) |taker| {
+            if (maker == taker) continue;
+            const k = for (links.items, 0..) |l, k| {
+                if (l.maker == maker and l.taker == taker) break k;
+            } else new: {
+                const from = placeOf(w, maker) orelse continue;
+                const to = placeOf(w, taker) orelse continue;
+                try links.append(arena, .{ .maker = maker, .taker = taker, .from = from, .to = to, .items = "" });
+                try names.append(arena, .empty);
+                break :new links.items.len - 1;
+            };
+            if (names.items[k].items.len > 0) try names.items[k].appendSlice(arena, ", ");
+            try names.items[k].appendSlice(arena, item.item.name);
+        };
+    }
+    for (links.items, names.items) |*l, n| l.items = n.items;
+    return links.items;
+}
+
+test feedLinks {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const factories: []const world_scene.Factory = &.{
+        .{ .number = 1, .status = .built, .goals = "30 Iron Plate", .place = .{ 0, 0 }, .ghost = null },
+        .{ .number = 2, .status = .built, .goals = "10 Screws", .place = .{ 100, 0 }, .ghost = null },
+        .{ .number = 3, .status = .committed, .goals = "5 Reinforced Iron Plate", .place = .{ 100, 200 }, .ghost = null },
+        .{ .number = 4, .status = .committed, .goals = "1 Wire", .place = null, .ghost = null },
+    };
+    const w: world_scene.World = .{ .factories = factories, .power_mw = null, .built_power_mw = 0, .balance = .{ .items = &.{
+        .{ .item = .{ .key = "plate", .name = "Iron Plate" }, .status = .balanced, .makers = &.{1}, .takers = &.{ 2, 3, 4 } },
+        .{ .item = .{ .key = "screw", .name = "Screws" }, .status = .balanced, .makers = &.{2}, .takers = &.{3} },
+        .{ .item = .{ .key = "rod", .name = "Iron Rod" }, .status = .balanced, .makers = &.{2}, .takers = &.{ 2, 3 } },
+        .{ .item = .{ .key = "water", .name = "Water" }, .status = .kept, .makers = &.{1}, .takers = &.{3} },
+    } } };
+    const links = try feedLinks(a, w);
+    // Factory 4 has no place; a factory feeding itself is no line; a
+    // kept item is off the belts.
+    try std.testing.expectEqual(@as(usize, 3), links.len);
+    try std.testing.expectEqual(@as(u32, 1), links[0].maker);
+    try std.testing.expectEqual(@as(u32, 2), links[0].taker);
+    try std.testing.expectEqualStrings("Iron Plate", links[1].items);
+    try std.testing.expectEqual(@as(u32, 3), links[2].taker);
+    try std.testing.expectEqualStrings("Screws, Iron Rod", links[2].items);
+    try std.testing.expectEqual([2]f64{ 100, 200 }, links[2].to);
 }
 
 pub fn firstLine(text: []const u8) []const u8 {

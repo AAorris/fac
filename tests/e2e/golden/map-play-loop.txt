@@ -59,11 +59,11 @@ next: pick a goal (the Plan button, or 'plan <item> <rate>'): fac plans it on to
 > state power 50
 logged power 50
 > plan rip 5
-planned factory 1: rip 5; place -60,000 / -212,000; 6 nodes in reach within 400 m; it does not fit: power: needs up to 49 MW, 32.4 MW left of the 50 MW budget after 17.6 MW built. To fit, lower the goals to 'goal Reinforced Iron Plate 3.3'; or raise your power budget to 66.6 MW ('fac state power 66.6'). Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
+planned factory 1: rip 5; place -60,000 / -212,000; 6 nodes in reach within 400 m; it does not fit: power: needs up to 46 MW, 32.4 MW left of the 50 MW budget after 17.6 MW built. To fit, lower the goals to 'goal Reinforced Iron Plate 3.61'; or raise your power budget to 63.6 MW ('fac state power 63.6'). Its decisions go to it: 'commit' logs it to your state, 'save <file>' keeps it in a design file, 'drop' takes it out
 > next
-next: planned factory 1 does not fit: power: needs up to 49 MW, 32.4 MW left of the 50 MW budget after 17.6 MW built. To fit, lower the goals to 'goal Reinforced Iron Plate 3.3'; or raise your power budget to 66.6 MW ('fac state power 66.6'). A Fit button takes one of fac's ways
+next: planned factory 1 does not fit: power: needs up to 46 MW, 32.4 MW left of the 50 MW budget after 17.6 MW built. To fit, lower the goals to 'goal Reinforced Iron Plate 3.61'; or raise your power budget to 63.6 MW ('fac state power 63.6'). A Fit button takes one of fac's ways
 > state power 60
-logged power 60; planned factory 1 does not fit: power: needs up to 49 MW, 42.4 MW left of the 60 MW budget after 17.6 MW built. To fit, lower the goals to 'goal Reinforced Iron Plate 4.32'; or raise your power budget to 66.6 MW ('fac state power 66.6')
+logged power 60; planned factory 1 does not fit: power: needs up to 46 MW, 42.4 MW left of the 60 MW budget after 17.6 MW built. To fit, lower the goals to 'goal Reinforced Iron Plate 4.63'; or raise your power budget to 63.6 MW ('fac state power 63.6')
 > state power 66.6
 logged power 66.6; planned factory 1 fits now
 > next

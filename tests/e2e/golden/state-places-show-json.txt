@@ -131,9 +131,7 @@ exit: 0
       ],
       "power_mw": 8.3,
       "power_mw_fraction": "83/10",
-      "nodes": [
-        "BP_ResourceNode55_1215"
-      ],
+      "nodes": [],
       "share": "whole",
       "parts": [],
       "makes": null,
@@ -213,7 +211,36 @@ exit: 0
         "x": -103000,
         "y": -203000
       },
-      "takes": [],
+      "takes": [
+        {
+          "items": [
+            {
+              "item": {
+                "key": "Desc_OreIron_C",
+                "name": "Iron Ore"
+              },
+              "unit": "items",
+              "per_minute": 12,
+              "per_minute_fraction": "12"
+            }
+          ],
+          "from": [
+            {
+              "item": {
+                "key": "Desc_IronPlateReinforced_C",
+                "name": "Reinforced Iron Plate"
+              },
+              "unit": "items",
+              "per_minute": 1,
+              "per_minute_fraction": "1"
+            }
+          ],
+          "origin": {
+            "x": -104000,
+            "y": -203000
+          }
+        }
+      ],
       "choices": {
         "byproducts": [],
         "passed": [],
@@ -245,22 +272,6 @@ exit: 0
       },
       "distance_m": 682.7,
       "distance_m_fraction": "6827/10"
-    },
-    {
-      "id": "BP_ResourceNode55_1215",
-      "resource": {
-        "key": "Desc_OreIron_C",
-        "name": "Iron Ore"
-      },
-      "purity": "pure",
-      "site": "node",
-      "position": {
-        "x": -47085,
-        "y": -141055,
-        "z": 8074
-      },
-      "distance_m": 834.48,
-      "distance_m_fraction": "20862/25"
     }
   ],
   "committed": [],
@@ -317,4 +328,4 @@ origin -104,000 / -203,000
 radius 1000
 built Desc_IronPlateReinforced_C 1; part screws; makes Desc_IronScrew_C 12; steps Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 10%; power 2.525; nodes BP_ResourceNode123_5084; origin -104,000 / -203,000
 origin -103,000 / -203,000
-built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; power 8.3; nodes BP_ResourceNode55_1215; origin -103,000 / -203,000
+built Desc_IronPlateReinforced_C 1; steps Recipe_IronPlateReinforced_C 1 at 20%, Recipe_IronPlate_C 1 at 30%, Recipe_Screw_C 1 at 30%, Recipe_IronRod_C 1 at 20%, Recipe_IngotIron_C 1 at 40%; takes Desc_OreIron_C 12 from Desc_IronPlateReinforced_C 1 at -104,000 / -203,000; power 8.3; origin -103,000 / -203,000

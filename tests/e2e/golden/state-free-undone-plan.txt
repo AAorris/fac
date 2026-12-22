@@ -12,7 +12,7 @@ State: fac.state, 6 events: power 110 MW, origin -104,000 / -203,000, radius 100
 
 Does not fit.
   binds  power: needs up to 54.0375 MW, 23.625 MW left of the 110 MW budget after 86.375 MW built
-  fits   Iron Ore: needs 46.5 items per minute, 600 in reach with Miner Mk.1, not counting 1 built-on node
+  fits   Iron Ore: needs 31.5 items per minute, 600 in reach with Miner Mk.1, not counting 1 built-on node
 
 To fit:
   Plan at most 0.874392 Smart Plating per minute: fac plan Smart Plating max
@@ -20,18 +20,21 @@ To fit:
     fac state power 140.4125
 
 Flow, per minute. An item's later rows refer to its first; "of" is its total.
-Per minute    Item                     Made by          Clock   Line
-2             Smart Plating            1 x Assembler    100%    belt Mk 1
-2               Reinforced Iron Plate  1 x Assembler    40%     belt Mk 1
-12                Iron Plate           1 x Constructor  60%     belt Mk 1
-18 of 46.5          Iron Ingot         2 x Smelter      77.5%   belt Mk 1
-46.5                  Iron Ore         1 x Miner Mk.1   38.75%  belt Mk 1
-24 of 74          Screws               2 x Constructor  92.5%   belt Mk 1
-18.5 of 28.5        Iron Rod           2 x Constructor  95%     belt Mk 1
-28.5                  Iron Ingot       (above)                  belt Mk 1
-2               Rotor                  1 x Assembler    50%     belt Mk 1
-10                Iron Rod             (above)                  belt Mk 1
-50                Screws               (above)                  belt Mk 1
+Per minute    Item                     Made by                                    Clock   Line
+2             Smart Plating            1 x Assembler                              100%    belt Mk 1
+2               Reinforced Iron Plate  1 x Assembler                              40%     belt Mk 1
+12                Iron Plate           1 x Constructor                            60%     belt Mk 1
+18 of 46.5          Iron Ingot         2 x Smelter                                77.5%   belt Mk 1
+46.5                  Iron Ore         1 x Miner Mk.1, + 15 from another factory  26.25%  belt Mk 1
+24 of 74          Screws               2 x Constructor                            92.5%   belt Mk 1
+18.5 of 28.5        Iron Rod           2 x Constructor                            95%     belt Mk 1
+28.5                  Iron Ingot       (above)                                            belt Mk 1
+2               Rotor                  1 x Assembler                              50%     belt Mk 1
+10                Iron Rod             (above)                                            belt Mk 1
+50                Screws               (above)                                            belt Mk 1
+
+From other factories, per minute: what this plan takes of their output, freed for it, or mined on their nodes, before it plans the rest.
+  15  Iron Ore  mined on the nodes of the factory for 5 Reinforced Iron Plate and 4 Rotor: run its extractors faster  at -104,000 / -203,000  0 m away
 
 Parts, by id: each is a step and every step that feeds it. Log one built: fac state built Smart Plating 2 --part <id>
   planned  smart-plating          1 x Assembler at 100%
@@ -43,11 +46,11 @@ Parts, by id: each is a step and every step that feeds it. Log one built: fac st
   planned  iron-ingot             2 x Smelter at 77.5%
 
 Extraction. Node rates are at 100% clock; every extractor runs at the clock shown.
-Iron Ore: 46.5 items per minute, 1 x Miner Mk.1 at 38.75%, on nodes in reach (600 per minute there).
+Iron Ore: 31.5 items per minute, 1 x Miner Mk.1 at 26.25%, on nodes in reach (600 per minute there).
   pure  120  -47,085 / -141,055  841.21 m    BP_ResourceNode55_1215
 
 Totals:
-  Raw input per minute  Iron Ore 46.5
+  Raw input per minute  Iron Ore 31.5
   Surplus per minute    none
   Machines              11, all whole
                         3 x Assembler
@@ -61,6 +64,7 @@ Notes:
 - Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).
 - Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.
 - Your built lines (1) keep their power, up to 86.375 MW, and their 1 node: this plan gets what is left. What they make is spoken for, so this plan makes everything it needs anew.
+- It takes first what other factories' extractors leave unmined on their nodes in reach: a node holds one extractor, so run theirs faster, up to 100%, and belt the rest over; this plan's power counts what they draw more.
 --- stderr
 fac: the plan does not fit: power: needs up to 54.0375 MW, 23.625 MW left of the 110 MW budget after 86.375 MW built
 --- file fac.state

@@ -1,0 +1,474 @@
+# setup: fac state origin '-1,291 / -68,497'
+# setup: fac state radius 605
+# setup: fac state built 'iron plate' 16
+$ fac plan screws 32 --json
+exit: 0
+--- stdout
+{
+  "item": {
+    "key": "Desc_IronScrew_C",
+    "name": "Screws"
+  },
+  "unit": "items",
+  "per_minute": 32,
+  "per_minute_fraction": "32",
+  "goals": [
+    {
+      "item": {
+        "key": "Desc_IronScrew_C",
+        "name": "Screws"
+      },
+      "unit": "items",
+      "per_minute": 32,
+      "per_minute_fraction": "32"
+    }
+  ],
+  "state": {
+    "path": "fac.state",
+    "exists": true,
+    "events": 3,
+    "tier": null,
+    "power_mw": null,
+    "power_mw_fraction": null,
+    "belt": null,
+    "pipe": null,
+    "origin": {
+      "x": -1291,
+      "y": -68497
+    },
+    "toward": null,
+    "radius_m": 605,
+    "radius_m_fraction": "605",
+    "claimed": 0,
+    "unlocked": 0,
+    "built": 1,
+    "built_power_mw": 7.4,
+    "built_power_mw_fraction": "37/5",
+    "built_nodes": 1,
+    "committed": 0,
+    "held_power_mw": 0,
+    "held_power_mw_fraction": "0",
+    "held_nodes": 0
+  },
+  "fits": true,
+  "limits": [],
+  "suggestions": {
+    "max_per_minute": 384,
+    "max_per_minute_fraction": "384",
+    "max_rate": "384",
+    "radius_m": null,
+    "radius_m_fraction": null,
+    "power_mw": null,
+    "power_mw_fraction": null,
+    "supply": [],
+    "goals": [
+      {
+        "item": {
+          "key": "Desc_IronScrew_C",
+          "name": "Screws"
+        },
+        "unit": "items",
+        "max_per_minute": 384,
+        "max_per_minute_fraction": "384",
+        "max_rate": "384",
+        "max_per_minute_at_tier": null,
+        "max_per_minute_at_tier_fraction": null,
+        "max_rate_at_tier": null
+      }
+    ],
+    "tier": null,
+    "max_per_minute_at_tier": null,
+    "max_per_minute_at_tier_fraction": null,
+    "max_rate_at_tier": null
+  },
+  "flow": [
+    {
+      "depth": 0,
+      "item": {
+        "key": "Desc_IronScrew_C",
+        "name": "Screws"
+      },
+      "unit": "items",
+      "per_minute": 32,
+      "per_minute_fraction": "32",
+      "total_per_minute": 32,
+      "total_per_minute_fraction": "32",
+      "first": true,
+      "source": "recipe",
+      "step": 0,
+      "shows_step": true,
+      "extraction": null,
+      "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
+      "fed_per_minute": 0,
+      "fed_per_minute_fraction": "0",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      }
+    },
+    {
+      "depth": 1,
+      "item": {
+        "key": "Desc_IronRod_C",
+        "name": "Iron Rod"
+      },
+      "unit": "items",
+      "per_minute": 8,
+      "per_minute_fraction": "8",
+      "total_per_minute": 8,
+      "total_per_minute_fraction": "8",
+      "first": true,
+      "source": "recipe",
+      "step": 1,
+      "shows_step": true,
+      "extraction": null,
+      "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
+      "fed_per_minute": 0,
+      "fed_per_minute_fraction": "0",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      }
+    },
+    {
+      "depth": 2,
+      "item": {
+        "key": "Desc_IronIngot_C",
+        "name": "Iron Ingot"
+      },
+      "unit": "items",
+      "per_minute": 8,
+      "per_minute_fraction": "8",
+      "total_per_minute": 8,
+      "total_per_minute_fraction": "8",
+      "first": true,
+      "source": "recipe",
+      "step": 2,
+      "shows_step": true,
+      "extraction": null,
+      "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
+      "fed_per_minute": 0,
+      "fed_per_minute_fraction": "0",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      }
+    },
+    {
+      "depth": 3,
+      "item": {
+        "key": "Desc_OreIron_C",
+        "name": "Iron Ore"
+      },
+      "unit": "items",
+      "per_minute": 8,
+      "per_minute_fraction": "8",
+      "total_per_minute": 8,
+      "total_per_minute_fraction": "8",
+      "first": true,
+      "source": "fed",
+      "step": null,
+      "shows_step": false,
+      "extraction": null,
+      "byproduct_per_minute": 0,
+      "byproduct_per_minute_fraction": "0",
+      "fed_per_minute": 8,
+      "fed_per_minute_fraction": "8",
+      "line": {
+        "carrier": "belt",
+        "mk": 1,
+        "count": 1
+      }
+    }
+  ],
+  "steps": [
+    {
+      "recipe": {
+        "key": "Recipe_Screw_C",
+        "name": "Screws"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "makes": [
+        {
+          "key": "Desc_IronScrew_C",
+          "name": "Screws"
+        }
+      ],
+      "machines": 1,
+      "clock_percent": 80,
+      "clock_percent_fraction": "80",
+      "machines_exact": 0.8,
+      "machines_exact_fraction": "4/5",
+      "power_mw": 3.2,
+      "power_mw_fraction": "16/5",
+      "inputs": [
+        {
+          "item": {
+            "key": "Desc_IronRod_C",
+            "name": "Iron Rod"
+          },
+          "unit": "items",
+          "per_minute": 8,
+          "per_minute_fraction": "8"
+        }
+      ],
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_IronScrew_C",
+            "name": "Screws"
+          },
+          "unit": "items",
+          "per_minute": 32,
+          "per_minute_fraction": "32"
+        }
+      ],
+      "unlocked_alternates": [],
+      "part": "screws",
+      "state": "planned"
+    },
+    {
+      "recipe": {
+        "key": "Recipe_IronRod_C",
+        "name": "Iron Rod"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "makes": [
+        {
+          "key": "Desc_IronRod_C",
+          "name": "Iron Rod"
+        }
+      ],
+      "machines": 1,
+      "clock_percent": 53.333333,
+      "clock_percent_fraction": "160/3",
+      "machines_exact": 0.533333,
+      "machines_exact_fraction": "8/15",
+      "power_mw": 2.133333,
+      "power_mw_fraction": "32/15",
+      "inputs": [
+        {
+          "item": {
+            "key": "Desc_IronIngot_C",
+            "name": "Iron Ingot"
+          },
+          "unit": "items",
+          "per_minute": 8,
+          "per_minute_fraction": "8"
+        }
+      ],
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_IronRod_C",
+            "name": "Iron Rod"
+          },
+          "unit": "items",
+          "per_minute": 8,
+          "per_minute_fraction": "8"
+        }
+      ],
+      "unlocked_alternates": [],
+      "part": "iron-rod",
+      "state": "planned"
+    },
+    {
+      "recipe": {
+        "key": "Recipe_IngotIron_C",
+        "name": "Iron Ingot"
+      },
+      "machine": {
+        "key": "Build_SmelterMk1_C",
+        "name": "Smelter"
+      },
+      "makes": [
+        {
+          "key": "Desc_IronIngot_C",
+          "name": "Iron Ingot"
+        }
+      ],
+      "machines": 1,
+      "clock_percent": 26.666667,
+      "clock_percent_fraction": "80/3",
+      "machines_exact": 0.266667,
+      "machines_exact_fraction": "4/15",
+      "power_mw": 1.066667,
+      "power_mw_fraction": "16/15",
+      "inputs": [
+        {
+          "item": {
+            "key": "Desc_OreIron_C",
+            "name": "Iron Ore"
+          },
+          "unit": "items",
+          "per_minute": 8,
+          "per_minute_fraction": "8"
+        }
+      ],
+      "outputs": [
+        {
+          "item": {
+            "key": "Desc_IronIngot_C",
+            "name": "Iron Ingot"
+          },
+          "unit": "items",
+          "per_minute": 8,
+          "per_minute_fraction": "8"
+        }
+      ],
+      "unlocked_alternates": [],
+      "part": "iron-ingot",
+      "state": "planned"
+    }
+  ],
+  "extraction": [],
+  "transport": null,
+  "parts": [
+    {
+      "id": "screws",
+      "state": "planned",
+      "item": {
+        "key": "Desc_IronScrew_C",
+        "name": "Screws"
+      },
+      "recipe": {
+        "key": "Recipe_Screw_C",
+        "name": "Screws"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 1,
+      "clock_percent": 80,
+      "clock_percent_fraction": "80",
+      "machines_exact": 0.8,
+      "machines_exact_fraction": "4/5"
+    },
+    {
+      "id": "iron-rod",
+      "state": "planned",
+      "item": {
+        "key": "Desc_IronRod_C",
+        "name": "Iron Rod"
+      },
+      "recipe": {
+        "key": "Recipe_IronRod_C",
+        "name": "Iron Rod"
+      },
+      "machine": {
+        "key": "Build_ConstructorMk1_C",
+        "name": "Constructor"
+      },
+      "machines": 1,
+      "clock_percent": 53.333333,
+      "clock_percent_fraction": "160/3",
+      "machines_exact": 0.533333,
+      "machines_exact_fraction": "8/15"
+    },
+    {
+      "id": "iron-ingot",
+      "state": "planned",
+      "item": {
+        "key": "Desc_IronIngot_C",
+        "name": "Iron Ingot"
+      },
+      "recipe": {
+        "key": "Recipe_IngotIron_C",
+        "name": "Iron Ingot"
+      },
+      "machine": {
+        "key": "Build_SmelterMk1_C",
+        "name": "Smelter"
+      },
+      "machines": 1,
+      "clock_percent": 26.666667,
+      "clock_percent_fraction": "80/3",
+      "machines_exact": 0.266667,
+      "machines_exact_fraction": "4/15"
+    }
+  ],
+  "taken_in": [],
+  "surplus": [],
+  "sinks": [],
+  "exported": [],
+  "byproducts": [],
+  "choices_from_log": false,
+  "fed": [
+    {
+      "item": {
+        "key": "Desc_OreIron_C",
+        "name": "Iron Ore"
+      },
+      "unit": "items",
+      "per_minute": 8,
+      "per_minute_fraction": "8",
+      "from": [
+        {
+          "item": {
+            "key": "Desc_IronPlate_C",
+            "name": "Iron Plate"
+          },
+          "unit": "items",
+          "per_minute": 16,
+          "per_minute_fraction": "16"
+        }
+      ],
+      "part": null,
+      "origin": {
+        "x": -1291,
+        "y": -68497
+      },
+      "distance_m": 0,
+      "distance_m_fraction": "0",
+      "mined": true
+    }
+  ],
+  "totals": {
+    "power_mw": 6.733333,
+    "power_mw_fraction": "101/15",
+    "raw": [],
+    "passed": [],
+    "machines": [
+      {
+        "machine": {
+          "key": "Build_ConstructorMk1_C",
+          "name": "Constructor"
+        },
+        "count": 2
+      },
+      {
+        "machine": {
+          "key": "Build_SmelterMk1_C",
+          "name": "Smelter"
+        },
+        "count": 1
+      }
+    ],
+    "belt_mk": 1,
+    "pipe_mk": null
+  },
+  "notes": [
+    "Power is an upper bound: each machine's draw at 100% clock, times the work it does. Underclocked machines draw less, by the game's power curve, which fac does not model yet (step 9).",
+    "Your state sets no tier ('fac state tier'), so machines are not checked against one. Recipes are not checked yet (step 4): the plan may use recipes you have not unlocked, and extracts with the slowest extractor of each kind.",
+    "Your built lines (1) keep their power, up to 7.4 MW, and their 1 node: this plan gets what is left. What they make is spoken for, so this plan makes everything it needs anew.",
+    "It takes first what other factories' extractors leave unmined on their nodes in reach: a node holds one extractor, so run theirs faster, up to 100%, and belt the rest over; this plan's power counts what they draw more."
+  ]
+}
+--- stderr
+--- file fac.state
+origin -1,291 / -68,497
+radius 605
+built Desc_IronPlate_C 16; steps Recipe_IronPlate_C 1 at 80%, Recipe_IngotIron_C 1 at 80%; power 7.4; nodes BP_ResourceNode430; origin -1,291 / -68,497

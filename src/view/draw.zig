@@ -657,11 +657,45 @@ pub fn Pen(comptime Gl: type) type {
                 if (v.picked == wf.number) pen.pickedRing(v, g);
             };
             pen.drawRails(v);
+            pen.drawFeeds(v, arena);
             for (v.planned) |p| if (p.ghost) |g| {
                 pen.liftOver(v, g);
                 defer pen.drop();
                 pen.drawFactory(v, g, arena, .planned);
             };
+        }
+
+        /// From each factory to each one that takes in what it makes, a
+        /// dashed line over the ground (`view.feedLinks`): where a factory's
+        /// inputs come from, before any transport line is drawn for them.
+        fn drawFeeds(pen: Self, v: *view.View, arena: std.mem.Allocator) void {
+            const w = v.world orelse return;
+            const links = view.feedLinks(arena, w) catch return;
+            const unit = @max(1, v.camera.now.distance / 600);
+            const ground = v.onGround();
+            for (links) |l| {
+                const dx = l.to[0] - l.from[0];
+                const dy = l.to[1] - l.from[1];
+                const len = @sqrt(dx * dx + dy * dy);
+                if (len < 1e-6) continue;
+                // Dashes and gaps that keep their size on the screen.
+                const dash = 12 * unit;
+                const gap = 8 * unit;
+                var t: f64 = 0;
+                while (t < len) : (t += dash + gap) {
+                    const t1 = @min(len, t + dash);
+                    const a: [2]f64 = .{ l.from[0] + dx * t / len, l.from[1] + dy * t / len };
+                    const b: [2]f64 = .{ l.from[0] + dx * t1 / len, l.from[1] + dy * t1 / len };
+                    pen.draped(ground, a, b, 0, 2.2, 0.8 * unit, palette.ok, 0.85);
+                }
+                // An arrowhead at the taker's end, so the way it flows reads.
+                const ux = dx / len;
+                const uy = dy / len;
+                const tip: [2]f64 = .{ l.to[0] - ux * 14 * unit, l.to[1] - uy * 14 * unit };
+                const back: [2]f64 = .{ tip[0] - ux * 10 * unit, tip[1] - uy * 10 * unit };
+                pen.draped(ground, .{ back[0] - uy * 5 * unit, back[1] + ux * 5 * unit }, tip, 0, 2.3, 0.8 * unit, palette.ok, 0.85);
+                pen.draped(ground, .{ back[0] + uy * 5 * unit, back[1] - ux * 5 * unit }, tip, 0, 2.3, 0.8 * unit, palette.ok, 0.85);
+            }
         }
 
         /// The picked factory: a band in the accent around its box, a little
