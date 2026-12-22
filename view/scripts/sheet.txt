@@ -1,0 +1,21 @@
+# Check: a factory's build sheet, from its buttons. One factory is
+# committed; picked, it shows Build sheet beside Enter, and the play
+# panel lists it under Build. 'sheet' (the button) writes fac-sheet-1.md
+# beside the state: what to bring and place in the game, in order. Inside
+# the factory, the button stands under Back.
+size 1280 720
+scene map
+origin -58,996 / -224,575
+radius 600
+save
+plan rip 5
+commit
+factory 1
+settle
+shot shots/sheet-picked.png
+sheet
+enter
+settle
+shot shots/sheet-floor.png
+sheet 1
+quit

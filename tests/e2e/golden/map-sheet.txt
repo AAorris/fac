@@ -1,0 +1,191 @@
+--- file s.txt
+sheet
+factory 1
+sheet
+sheet 9
+# setup: fac state power 100
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state radius 100
+# setup: fac state commit rip 5 --toward '-40,000 / -140,000'
+# setup: fac state built
+# setup: fac state belt 3
+# setup: fac state origin '-58,996 / -224,575'
+# setup: fac state commit 'iron ingot' 30
+$ fac map --script s.txt
+exit: 0
+--- stdout
+map: 577 nodes and well satellites; origin -58,996 / -224,575, radius 100 m; 2 factories, 1 built in full, up to 41.50 MW built; 'help' lists the commands
+> sheet
+wrote factory 2's build sheet to fac-sheet-2.md: what to bring and place in the game, in order, a box to tick on each line
+> factory 1
+picked factory 1, built: 5 Reinforced Iron Plate at -104,000 / -203,000. Enter, M, or a click on it again (or a double-click) goes inside
+> sheet
+wrote factory 1's build sheet to fac-sheet-1.md: what to bring and place in the game, in order, a box to tick on each line
+> sheet 9
+no factory 9 in your world: it has 1 and 2; 'fac world' lists them
+--- stderr
+--- file fac-sheet-1.md
+# Build sheet: factory 1, 5 Reinforced Iron Plate per minute
+
+Built at -104,000 / -203,000; this sheet is the floor as fac laid it out, to check or build again. From your state in fac.state, as 'fac world' lays it out; 'fac sheet 1 --json' gives it all as JSON. Tick each box as you go.
+
+## What to bring
+
+- [ ] 48 x Foundation, 8 x 8 m (12 west to east by 4 north to south)
+- [ ] 1 x Miner Mk.1
+- [ ] 1 x Assembler
+- [ ] 5 x Constructor
+- [ ] 2 x Smelter
+- [ ] About 238 m of Conveyor Belt Mk.1
+- [ ] About 4 x Conveyor Splitter
+- [ ] About 3 x Conveyor Merger
+- [ ] Power for up to 41.5 MW, every machine at full clock
+
+## Build it, in this order
+
+### 1. Lay the floor
+
+- [ ] 48 foundations, 12 west to east by 4 north to south: 96 x 32 m, for a floor of 92 x 28 m. Places below are in meters from its north-west corner, east then south.
+- [ ] What it needs comes in on the west side; what it makes leaves by the east side.
+
+The floor, a character a 2 m cell, north up: letters are blocks, arrows belts, + a crossing or a split, = the transport line's station, . open floor.
+
+```text
+...............BBBBBBB>>CCCCCCC...............
+...............BBBBBBB..CCCCCCC...............
+...............BBBBBBB..CCCCCCC...............
+..............^BBBBBBB..CCCCCCC...............
+......AAAAAAA.^.........CCCCCCC>>EEEEEEEEEEE>>
+......AAAAAAA.^.........CCCCCCC..EEEEEEEEEEE..
+>>==>>AAAAAAA>+DDDDDDD..CCCCCCC..EEEEEEEEEEE..
+..==..AAAAAAA..DDDDDDD..CCCCCCC..EEEEEEEEEEE..
+......AAAAAAA..DDDDDDD>>>>>>>>>>>EEEEEEEEEEE..
+......AAAAAAA..DDDDDDD...........EEEEEEEEEEE..
+...............DDDDDDD........................
+...............DDDDDDD........................
+...............DDDDDDD........................
+...............DDDDDDD........................
+```
+
+### 2. Mine
+
+- [ ] 1 x Miner Mk.1 at 50% for 60 Iron Ore per minute, one on each node:
+  - [ ] pure node at -37,614 / -142,250, 899.87 m from the factory (BP_ResourceNode462)
+
+### 3. The transport line
+
+- [ ] A line 898.05 m from the factory toward -40,000 / -140,000, with 2 stations; spurs add 32.79 m.
+  - [ ] Station 1, 0 m out at -104,000 / -203,000
+  - [ ] Station 2, 898.05 m out at -40,000 / -140,000: 60 Iron Ore from BP_ResourceNode462 by a 32.79 m spur
+
+### 4. Machines, from the input side
+
+- [ ] A: 2 x Smelter at 100%, Iron Ingot. Block 14 x 12 m at 12 m east, 8 m south (on foundation 2 east, 2 south). Takes 60 Iron Ore on belt Mk 1; makes 60 Iron Ingot on belt Mk 1; manifolds: 1 splitter, 1 merger.
+- [ ] B: 1 x Constructor at 100%, Iron Rod. Block 14 x 8 m at 30 m east, 0 m south (on foundation 4 east, 1 south). Takes 15 Iron Ingot on belt Mk 1; makes 15 Iron Rod on belt Mk 1.
+- [ ] D: 2 x Constructor at 75%, Iron Plate. Block 14 x 16 m at 30 m east, 12 m south (on foundation 4 east, 2 south). Takes 45 Iron Ingot on belt Mk 1; makes 30 Iron Plate on belt Mk 1; manifolds: 1 splitter, 1 merger.
+- [ ] C: 2 x Constructor at 75%, Screws. Block 14 x 16 m at 48 m east, 0 m south (on foundation 7 east, 1 south). Takes 15 Iron Rod on belt Mk 1; makes 60 Screws on belt Mk 1; manifolds: 1 splitter, 1 merger.
+- [ ] E: 1 x Assembler at 100%, Reinforced Iron Plate. Block 22 x 12 m at 66 m east, 8 m south (on foundation 9 east, 2 south). Takes 30 Iron Plate on belt Mk 1, 60 Screws on belt Mk 1; makes 5 Reinforced Iron Plate on belt Mk 1.
+
+### 5. Belts
+
+- [ ] 60 Iron Ore per minute on belt Mk 1, from the input side to block A, about 4 m
+- [ ] 15 Iron Ingot per minute on belt Mk 1, from block A to block B, about 10 m
+- [ ] 45 Iron Ingot per minute on belt Mk 1, from block A to block D, about 4 m
+- [ ] 15 Iron Rod per minute on belt Mk 1, from block B to block C, about 4 m
+- [ ] 30 Iron Plate per minute on belt Mk 1, from block D to block E, about 22 m
+- [ ] 60 Screws per minute on belt Mk 1, from block C to block E, about 4 m
+- [ ] 5 Reinforced Iron Plate per minute on belt Mk 1, from block E to the output side, about 4 m
+
+### 6. What leaves
+
+- [ ] 5 Reinforced Iron Plate per minute
+
+### 7. Power it, then mark it built
+
+- [ ] Wire every machine to power: up to 41.5 MW.
+- [ ] It is marked built already.
+
+## What fac does not know yet
+
+- What each building costs to build: fac's data has no build costs yet, so the list above counts buildings, not the parts that make them.
+- Belt lengths, splitters, and mergers are counted from the floor's 2 m cells and one manifold a block, not placed one by one: bring a few more.
+- Where each machine's ports are: fac draws belts block to block, so leave room at each machine to run its belts in and out.
+- Power poles and wires: fac counts power, not poles.
+- What the transport line is built of: fac gives its length, stations, and spurs, not the belts or rails along them.
+--- file fac-sheet-2.md
+# Build sheet: factory 2, 30 Iron Ingot per minute
+
+Committed at -58,996 / -224,575, not built yet. From your state in fac.state, as 'fac world' lays it out; 'fac sheet 2 --json' gives it all as JSON. Tick each box as you go.
+
+## What to bring
+
+- [ ] 6 x Foundation, 8 x 8 m (3 west to east by 2 north to south)
+- [ ] 1 x Miner Mk.1
+- [ ] 1 x Smelter
+- [ ] About 36 m of Conveyor Belt Mk.1
+- [ ] Power for up to 6.5 MW, every machine at full clock
+
+## Build it, in this order
+
+### 1. Lay the floor
+
+- [ ] 6 foundations, 3 west to east by 2 north to south: 24 x 16 m, for a floor of 22 x 16 m. Places below are in meters from its north-west corner, east then south.
+- [ ] What it needs comes in on the west side; what it makes leaves by the east side.
+
+The floor, a character a 2 m cell, north up: letters are blocks, arrows belts, + a crossing or a split, . open floor.
+
+```text
+...........
+...........
+>>AAAAAAA>>
+..AAAAAAA..
+..AAAAAAA..
+..AAAAAAA..
+...........
+...........
+```
+
+### 2. Mine
+
+- [ ] 1 x Miner Mk.1 at 50% for 30 Iron Ore per minute, one on each node:
+  - [ ] normal node at -58,996 / -224,575, 0 m from the factory (BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169)
+
+### 3. Machines, from the input side
+
+- [ ] A: 1 x Smelter at 100%, Iron Ingot. Block 14 x 8 m at 4 m east, 4 m south (on foundation 1 east, 1 south). Takes 30 Iron Ore on belt Mk 1; makes 30 Iron Ingot on belt Mk 1.
+
+### 4. Belts
+
+- [ ] 30 Iron Ore per minute on belt Mk 1, from the input side to block A, about 4 m
+- [ ] 30 Iron Ingot per minute on belt Mk 1, from block A to the output side, about 4 m
+
+### 5. What leaves
+
+- [ ] 30 Iron Ingot per minute
+
+### 6. Power it, then mark it built
+
+- [ ] Wire every machine to power: up to 6.5 MW.
+- [ ] Mark it built: Build in fac-view's play panel, or 'fac state built' at its place.
+
+## What fac does not know yet
+
+- What each building costs to build: fac's data has no build costs yet, so the list above counts buildings, not the parts that make them.
+- Belt lengths, splitters, and mergers are counted from the floor's 2 m cells and one manifold a block, not placed one by one: bring a few more.
+- Where each machine's ports are: fac draws belts block to block, so leave room at each machine to run its belts in and out.
+- Power poles and wires: fac counts power, not poles.
+- The belts from the nodes to the floor: fac gives how far each node is, not the route.
+--- file fac.state
+power 100
+origin -104,000 / -203,000
+radius 100
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+built Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_IronPlate_C 2 at 75%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 2 at 100%; power 41.5; nodes BP_ResourceNode462; origin -104,000 / -203,000; toward -40,000 / -140,000
+belt 3
+origin -58,996 / -224,575
+commit Desc_IronIngot_C 30; steps Recipe_IngotIron_C 1 at 100%; power 6.5; nodes BP_ResourceNode462_UAID_40B076DF2F7902E201_1630060169; origin -58,996 / -224,575
+--- file s.txt
+sheet
+factory 1
+sheet
+sheet 9

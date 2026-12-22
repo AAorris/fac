@@ -165,6 +165,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .state_show => session.showState(parsed),
         .state_log => session.listEvents(parsed),
         .world => session.showWorld(parsed),
+        .sheet => session.showSheet(parsed),
     };
 }
 
@@ -407,6 +408,7 @@ const Command = enum {
     state_show,
     state_log,
     world,
+    sheet,
     map,
     design,
 
@@ -581,6 +583,7 @@ const specs = [_]Spec{
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
     .{ .command = .world, .usage = "world", .summary = "Show every factory in your state as fac lays it out: its place, its floor, its transport line, what it makes, and whether it is built or committed", .flags = &.{ .json, .state, .pack }, .example = "fac world --state example.state --json" },
+    .{ .command = .sheet, .usage = "sheet [<factory>]", .summary = "Print a factory's build sheet: what to bring and what to place in the game, in the order to build it, as a Markdown checklist (fac sheet 1 > sheet.md keeps it); with no number, the latest factory not built in full, else the last", .takes_query = true, .operand = "a factory's number in 'fac world', such as 1", .flags = &.{ .json, .state, .pack }, .example = "fac sheet 1 --state example.state --json" },
     .{ .command = .map, .usage = "map", .summary = "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands, and --ui opens fac-view's window on it, the map in 3D", .flags = &.{ .json, .state, .ui, .script, .record }, .example = "fac map --state example.state --json" },
     .{ .command = .design, .usage = "design <file> [<item> <rate> ...]", .summary = "Open a design session: its decisions (goals, passes, picks, sides, place) are kept in the file as a log, its floor laid out after each, and 'commit' logs it to your state; --ui opens fac-view's window on it, the map and its floor in 3D", .takes_query = true, .operand = "a design file, then any goals, such as 'rip.design rip 5'", .flags = &.{ .json, .state, .ui, .script, .record, .@"export", .byproduct, .pass, .import, .in, .out }, .example = "fac design example.design rip 5 --pass \"iron ore\" --state example.state --json" },
     .{ .command = .help, .usage = "help [<command>]", .summary = "Show this help, or one command's or group's, such as 'fac help map' or 'fac help state'", .takes_query = true, .operand = "a command or group, such as 'map' or 'state'", .flags = &.{.json}, .example = "fac help map --json" },
@@ -971,6 +974,8 @@ const Parsed = struct {
     /// For `fac world`: plan this factory as it was built, its own lines
     /// left out of the state and its choices those of its latest line.
     as_built: ?AsBuilt = null,
+    /// For `fac sheet`: the factory's number, read from `query`.
+    sheet_number: ?u32 = null,
 };
 
 const AsBuilt = struct {
@@ -1282,7 +1287,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         usage_error.* = .{ .unexpected_argument = .{ .argument = words.items, .command = "state commit --design" } };
         return error.Usage;
     }
-    const goals_optional = spec.command == .help or spec.command == .state_built or commit_design or (spec.command == .design and parsed.design_file != null);
+    const goals_optional = spec.command == .help or spec.command == .sheet or spec.command == .state_built or commit_design or (spec.command == .design and parsed.design_file != null);
     if (spec.command == .help and words.items.len > 0) {
         parsed.help_topic = try helpTopic(arena, words.items);
         if (parsed.help_topic.len == 0) {
@@ -1342,8 +1347,16 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
             }
         }
     }
-    // `world` lays every floor out with the placer asked for.
-    if (spec.command == .world) if (parsed.pack) |text| {
+    if (spec.command == .sheet and parsed.query.len > 0) {
+        const n = std.fmt.parseInt(u32, parsed.query, 10) catch 0;
+        if (n == 0) {
+            usage_error.* = .{ .invalid_value = .{ .flag = command_name, .value = parsed.query, .expected = "a factory's number in 'fac world', such as 1" } };
+            return error.Usage;
+        }
+        parsed.sheet_number = n;
+    }
+    // `world` and `sheet` lay every floor out with the placer asked for.
+    if (spec.command == .world or spec.command == .sheet) if (parsed.pack) |text| {
         parsed.sides.pack.placer = std.meta.stringToEnum(floor.Placer, text) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = "--pack", .value = text, .expected = "a placer: columns, anneal, spring, or spine" } };
             return error.Usage;
@@ -4115,6 +4128,515 @@ const PlanSnapshot = struct {
     }
 };
 
+/// `fac sheet`: one factory of the world as a build sheet, what to place in
+/// the game and in what order, from the floor `fac world` lays out for it
+/// and the plan that floor comes from. Text is Markdown with a box to tick
+/// on each line, so it reads in any editor and as a checklist.
+const SheetSnapshot = struct {
+    path: []const u8,
+    /// The factory, by its number in `fac world`, and how many there are.
+    number: usize,
+    factories: usize,
+    /// Where it was planned; null for lines logged with no origin.
+    place: ?MapPoint,
+    goals: []const ItemFlow,
+    status: WorldSnapshot.Status,
+    /// Its floor's size, in meters, and the 8 m foundations that cover it,
+    /// set from its north-west corner. Null with no place.
+    floor: ?FloorRow,
+    /// What to have on hand, in build order: foundations, extractors and
+    /// machines, then belts, pipes, and what splits, merges, and lifts
+    /// them. A row marked `about` is counted from the floor's belts, not
+    /// placed one by one (`unknown` says what is left out).
+    bring: []const BringRow,
+    /// Every extractor and machine at full clock, at most, in MW.
+    power_mw: Rational,
+    /// Extractors and the nodes they stand on, as `fac plan` gives them.
+    mine: []const PlanSnapshot.ExtractionRow,
+    /// Its transport line, as `fac world` gives it; null with none.
+    transport: ?PlanSnapshot.TransportRow,
+    /// What comes in on the input side, and what leaves the output side.
+    inputs: []const FloorSnapshot.TerminalRow,
+    outputs: []const FloorSnapshot.TerminalRow,
+    /// Its blocks of machines, from the input side: the order to build.
+    blocks: []const BlockRow,
+    /// Its belts and pipes between blocks and sides, in flow order.
+    belts: []const BeltRow,
+    /// What fac cannot tell yet, in words.
+    unknown: []const []const u8,
+    /// The floor drawn, as `fac layout floor` draws it: a row of 2 m
+    /// cells a line, north up.
+    map: []const []const u8,
+
+    const FloorRow = struct {
+        width_m: i64,
+        height_m: i64,
+        foundation_m: i64 = foundation_m,
+        foundations: u64,
+        /// Foundations west to east, and north to south.
+        foundations_across: i64,
+        foundations_down: i64,
+        in: floor.Side,
+        out: floor.Side,
+        placed_by: floor.Placer,
+        crossings: u64,
+        ramps: u64,
+        lifts: u64,
+    };
+
+    const BringKind = enum { foundation, extractor, machine, belt, pipe, splitter, merger, junction, lift };
+
+    const BringRow = struct {
+        kind: BringKind,
+        name: []const u8,
+        /// Buildings, or meters for belts and pipes.
+        count: u64,
+        unit: enum { buildings, m },
+        about: bool = false,
+    };
+
+    const BlockRow = struct {
+        label: []const u8,
+        /// From the input side, from 0.
+        column: u32,
+        recipe: Ref,
+        machine: Ref,
+        machines: u64,
+        rows: u32,
+        clock_percent: Rational,
+        /// Its north-west corner and size, in meters from the floor's
+        /// north-west corner, x east and y south.
+        x_m: i64,
+        y_m: i64,
+        width_m: i64,
+        height_m: i64,
+        /// The foundation its north-west corner stands on, counted from 1
+        /// east and south of the floor's north-west corner.
+        foundation_x: i64,
+        foundation_y: i64,
+        /// Which way its machines face, in degrees, as `layout floor`
+        /// places them; null when it places none.
+        yaw_degrees: ?u16,
+        inputs: []const FloorSnapshot.PortRow,
+        outputs: []const FloorSnapshot.PortRow,
+        /// Its manifolds: one splitter (pipe junction) a machine but the
+        /// last on each input, and one merger a machine but the last on
+        /// each output.
+        splitters: u64,
+        mergers: u64,
+    };
+
+    const BeltRow = struct {
+        item: Ref,
+        unit: []const u8,
+        per_minute: Rational,
+        line: plan.Line,
+        from: FloorSnapshot.EndRow,
+        to: FloorSnapshot.EndRow,
+        /// The cells it covers, ends and all, times its lines.
+        length_m: u64,
+        /// Whether it goes a level up over a belt it crosses.
+        lifted: bool,
+        loop: bool,
+    };
+
+    const foundation_m = 8;
+
+    fn text(s: SheetSnapshot, out: *Output) Error!void {
+        const w = out.w;
+        const goals = try out.arena.alloc([]const u8, s.goals.len);
+        for (s.goals, goals) |goal, *words| words.* = try PlanSnapshot.goalText(out, goal.per_minute, goal.unit, goal.item.name, .nearest);
+        try w.print("# Build sheet: factory {d}, {s} per minute\n\n", .{ s.number, try PlanSnapshot.listText(out, goals) });
+        const where = if (s.place) |p| try out.arena.print("at {f}", .{p}) else "with no place";
+        try w.print("{s} {s}", .{ switch (s.status) {
+            .committed => "Committed",
+            .part_built => "Committed and part built",
+            .built => "Built",
+        }, where });
+        try w.writeAll(switch (s.status) {
+            .committed => ", not built yet. ",
+            .part_built => ". ",
+            .built => "; this sheet is the floor as fac laid it out, to check or build again. ",
+        });
+        try w.print("From your state in ", .{});
+        try writeSafe(w, s.path);
+        try w.print(", as 'fac world' lays it out; 'fac sheet {d} --json' gives it all as JSON. Tick each box as you go.\n", .{s.number});
+
+        try w.writeAll("\n## What to bring\n\n");
+        for (s.bring) |b| {
+            const about = if (b.about) "About " else "";
+            switch (b.unit) {
+                .m => try w.print("- [ ] {s}{d} m of {s}\n", .{ about, b.count, b.name }),
+                .buildings => if (b.kind == .foundation) {
+                    const f = s.floor.?;
+                    try w.print("- [ ] {d} x {s}, {d} x {d} m ({d} west to east by {d} north to south)\n", .{ b.count, b.name, f.foundation_m, f.foundation_m, f.foundations_across, f.foundations_down });
+                } else {
+                    try w.print("- [ ] {s}{d} x {s}\n", .{ about, b.count, b.name });
+                },
+            }
+        }
+        try w.print("- [ ] Power for up to {f} MW, every machine at full clock\n", .{s.power_mw});
+
+        try w.writeAll("\n## Build it, in this order\n");
+        var step: usize = 0;
+        if (s.floor) |f| {
+            step += 1;
+            try w.print("\n### {d}. Lay the floor\n\n", .{step});
+            try w.print("- [ ] {d} foundations, {d} west to east by {d} north to south: {d} x {d} m, for a floor of {d} x {d} m. Places below are in meters from its north-west corner, east then south.\n", .{ f.foundations, f.foundations_across, f.foundations_down, f.foundations_across * f.foundation_m, f.foundations_down * f.foundation_m, f.width_m, f.height_m });
+            try w.print("- [ ] What it needs comes in on the {t} side; what it makes leaves by the {t} side.\n", .{ f.in, f.out });
+            if (f.ramps > 0 and f.lifts > 0) {
+                try w.print("- [ ] Where belts cross, one goes a level up: {f}, and {f} where a ramp found no room.\n", .{ count(f.ramps, "ramp"), count(f.lifts, "lift") });
+            } else if (f.ramps + f.lifts > 0) {
+                try w.print("- [ ] Where belts cross, one goes a level up: {f}.\n", .{if (f.ramps > 0) count(f.ramps, "ramp") else count(f.lifts, "lift")});
+            }
+            if (s.map.len > 0) {
+                var station = false;
+                for (s.map) |line| station = station or std.mem.findScalar(u8, line, '=') != null;
+                try w.print("\nThe floor, a character a 2 m cell, north up: letters are blocks, arrows belts, + a crossing or a split, {s}. open floor.\n\n```text\n", .{if (station) "= the transport line's station, " else ""});
+                for (s.map) |line| try w.print("{s}\n", .{line});
+                try w.writeAll("```\n");
+            }
+        }
+
+        if (s.mine.len > 0) {
+            step += 1;
+            try w.print("\n### {d}. Mine\n\n", .{step});
+            for (s.mine) |e| {
+                if (e.machines == 0) continue;
+                try w.print("- [ ] {d} x {s} at {f}% for {s} per minute", .{ e.machines, e.machine.name, e.clock_percent, try PlanSnapshot.amountText(out, e.per_minute, e.unit, e.resource.name) });
+                if (e.through_line) |line| try w.print(", all of it in on {s} ({s} passed through)", .{ try PlanSnapshot.lineText(out, line), try PlanSnapshot.amountText(out, e.passed_per_minute, e.unit, "") });
+                switch (e.scope) {
+                    .unlimited => try w.writeAll(", anywhere on water.\n"),
+                    else => {
+                        if (e.nodes.len == 0 and e.assumed_nodes.total() == 0) {
+                            try w.writeAll(".\n");
+                        } else try w.writeAll(", one on each node:\n");
+                        for (e.nodes) |node| {
+                            try w.print("  - [ ] {t} node at {f}", .{ node.purity, MapPoint{ .x = node.position.x, .y = node.position.y } });
+                            if (node.distance_m) |d| try w.print(", {f} m from the factory", .{d});
+                            try w.print(" ({s})\n", .{node.id});
+                        }
+                        for ([_]catalog.Purity{ .pure, .normal, .impure }) |purity| {
+                            const n = e.assumed_nodes.get(purity);
+                            if (n == 0) continue;
+                            try w.print("  - [ ] {f} of your choice (no reach set, so fac picked none)\n", .{count(n, try out.arena.print("{t} node", .{purity}))});
+                        }
+                    },
+                }
+            }
+        }
+
+        if (s.transport) |t| {
+            step += 1;
+            try w.print("\n### {d}. The transport line\n\n", .{step});
+            try w.print("- [ ] A line {f} m from the factory toward {f}, with {f}; spurs add {f} m.\n", .{ t.length_m, t.toward, count(t.stations.len, "station"), t.spur_m });
+            for (t.stations, 1..) |station, k| {
+                try w.print("  - [ ] Station {d}, {f} m out at {f}", .{ k, station.along_m, station.at });
+                for (station.joins, 0..) |join, j| {
+                    try w.print("{s}{s} from {s} by a {f} m spur", .{ if (j == 0) ": " else "; ", try PlanSnapshot.amountText(out, join.per_minute, join.unit, join.resource.name), join.id, join.spur_m });
+                }
+                try w.writeAll("\n");
+            }
+        }
+
+        if (s.blocks.len > 0) {
+            step += 1;
+            try w.print("\n### {d}. Machines, from the input side\n\n", .{step});
+            for (s.blocks) |b| {
+                try w.print("- [ ] {s}: {d} x {s} at {f}%, {s}. Block {d} x {d} m at {d} m east, {d} m south (on foundation {d} east, {d} south)", .{ b.label, b.machines, b.machine.name, b.clock_percent, b.recipe.name, b.width_m, b.height_m, b.x_m, b.y_m, b.foundation_x, b.foundation_y });
+                if (b.rows > 1) try w.print(", in {d} rows", .{b.rows});
+                try w.writeAll(". Takes ");
+                try ports(out, b.inputs);
+                try w.writeAll("; makes ");
+                try ports(out, b.outputs);
+                if (b.splitters + b.mergers > 0) {
+                    const split_noun = if (b.inputs.len > 0 and b.inputs[0].line.carrier == .pipe) "junction" else "splitter";
+                    try w.print("; manifolds: {f}, {f}", .{ count(b.splitters, split_noun), count(b.mergers, "merger") });
+                }
+                try w.writeAll(".\n");
+            }
+        }
+
+        if (s.belts.len > 0) {
+            step += 1;
+            var pipes = false;
+            for (s.belts) |b| pipes = pipes or b.line.carrier == .pipe;
+            try w.print("\n### {d}. {s}\n\n", .{ step, if (pipes) "Belts and pipes" else "Belts" });
+            for (s.belts) |b| {
+                try w.print("- [ ] {s} per minute on {s}, from {s} to {s}, about {d} m", .{ try PlanSnapshot.amountText(out, b.per_minute, b.unit, b.item.name), try PlanSnapshot.lineText(out, b.line), try FloorSnapshot.endText(out, b.from), try FloorSnapshot.endText(out, b.to), b.length_m });
+                if (b.lifted) try w.writeAll(", a level up where it crosses");
+                if (b.loop) try w.writeAll(", back against the flow");
+                try w.writeAll("\n");
+            }
+        }
+
+        if (s.outputs.len > 0) {
+            step += 1;
+            try w.print("\n### {d}. What leaves\n\n", .{step});
+            for (s.outputs) |t| {
+                try w.print("- [ ] {s} per minute", .{try PlanSnapshot.amountText(out, t.per_minute, t.unit, t.item.name)});
+                if (t.overflow) {
+                    try w.print(", an overflow, {s}", .{destinationPhrase(t.to.?)});
+                } else if (t.surplus and t.to != null) {
+                    try w.print(", surplus, {s}", .{destinationPhrase(t.to.?)});
+                } else if (t.surplus) {
+                    try w.writeAll(", surplus");
+                }
+                try w.writeAll("\n");
+            }
+        }
+
+        step += 1;
+        try w.print("\n### {d}. Power it, then mark it built\n\n", .{step});
+        try w.print("- [ ] Wire every machine to power: up to {f} MW.\n", .{s.power_mw});
+        if (s.status == .built) {
+            try w.writeAll("- [ ] It is marked built already.\n");
+        } else {
+            try w.writeAll("- [ ] Mark it built: Build in fac-view's play panel, or 'fac state built' at its place.\n");
+        }
+
+        if (s.unknown.len > 0) {
+            try w.writeAll("\n## What fac does not know yet\n\n");
+            for (s.unknown) |line| try w.print("- {s}\n", .{line});
+        }
+    }
+
+    fn ports(out: *Output, list: []const FloorSnapshot.PortRow) Error!void {
+        if (list.len == 0) return out.w.writeAll("nothing");
+        for (list, 0..) |p, k| {
+            if (k > 0) try out.w.writeAll(", ");
+            try out.w.print("{s} on {s}", .{ try PlanSnapshot.amountText(out, p.per_minute, p.unit, p.item.name), try PlanSnapshot.lineText(out, p.line) });
+        }
+    }
+};
+
+/// The build sheet of a factory from its row in `fac world` and the plan
+/// its floor was laid out from.
+fn sheetOf(arena: Allocator, path: []const u8, factories: usize, row: WorldSnapshot.Row, planned: *const PlanSnapshot) Error!SheetSnapshot {
+    const Bring = SheetSnapshot.BringRow;
+    var bring: std.ArrayList(Bring) = .empty;
+    var unknown: std.ArrayList([]const u8) = .empty;
+    var floor_row: ?SheetSnapshot.FloorRow = null;
+    var blocks: []SheetSnapshot.BlockRow = &.{};
+    var belts: []SheetSnapshot.BeltRow = &.{};
+    var inputs: []const FloorSnapshot.TerminalRow = &.{};
+    var outputs: []const FloorSnapshot.TerminalRow = &.{};
+
+    // Lengths by carrier and Mk, and what splits and merges them.
+    var belt_m: [2][8]u64 = @splat(@splat(0));
+    var splitters: u64 = 0;
+    var mergers: u64 = 0;
+    var junctions: u64 = 0;
+    var top_belt: u8 = 0;
+
+    if (row.floor) |f| {
+        const cell: i64 = f.cell_m;
+        const width_m = f.width * cell;
+        const height_m = f.height * cell;
+        const fm = SheetSnapshot.foundation_m;
+        floor_row = .{
+            .width_m = width_m,
+            .height_m = height_m,
+            .foundations = f.foundations,
+            .foundations_across = std.math.divCeil(i64, width_m, fm) catch unreachable, // fm is not 0
+            .foundations_down = std.math.divCeil(i64, height_m, fm) catch unreachable, // fm is not 0
+            .in = f.in,
+            .out = f.out,
+            .placed_by = f.placed_by,
+            .crossings = f.crossings,
+            .ramps = f.ramps,
+            .lifts = f.lifts,
+        };
+        inputs = f.inputs;
+        outputs = f.outputs;
+
+        // Blocks from the input side, column by column, as the floor lists
+        // them within a column.
+        blocks = try arena.alloc(SheetSnapshot.BlockRow, f.blocks.len);
+        const order = try arena.alloc(usize, f.blocks.len);
+        for (order, 0..) |*o, k| o.* = k;
+        std.mem.sort(usize, order, f.blocks, struct {
+            fn less(list: []const FloorSnapshot.BlockRow, a: usize, b: usize) bool {
+                if (list[a].column != list[b].column) return list[a].column < list[b].column;
+                return a < b;
+            }
+        }.less);
+        for (order, blocks) |k, *b| {
+            const src = f.blocks[k];
+            const between = src.machines -| 1;
+            const long_m = @max(src.at.width, src.at.height) * cell;
+            var b_split: u64 = 0;
+            var b_merge: u64 = 0;
+            for (src.inputs) |p| {
+                b_split += between;
+                try addLine(&belt_m, &top_belt, p.line, @as(u64, @intCast(long_m)) * src.rows);
+                if (p.line.carrier == .pipe) junctions += between else splitters += between;
+            }
+            for (src.outputs) |p| {
+                b_merge += between;
+                try addLine(&belt_m, &top_belt, p.line, @as(u64, @intCast(long_m)) * src.rows);
+                if (p.line.carrier == .pipe) junctions += between else mergers += between;
+            }
+            b.* = .{
+                .label = src.label,
+                .column = src.column,
+                .recipe = src.recipe,
+                .machine = src.machine,
+                .machines = src.machines,
+                .rows = src.rows,
+                .clock_percent = src.clock_percent,
+                .x_m = src.at.x * cell,
+                .y_m = src.at.y * cell,
+                .width_m = src.at.width * cell,
+                .height_m = src.at.height * cell,
+                .foundation_x = @divFloor(src.at.x * cell, fm) + 1,
+                .foundation_y = @divFloor(src.at.y * cell, fm) + 1,
+                .yaw_degrees = if (src.placements.len > 0) src.placements[0].yaw_degrees else null,
+                .inputs = src.inputs,
+                .outputs = src.outputs,
+                .splitters = b_split,
+                .mergers = b_merge,
+            };
+        }
+
+        // Belts: along their turns, and where one end feeds or takes
+        // several, a splitter or a merger for each past the first.
+        belts = try arena.alloc(SheetSnapshot.BeltRow, f.belts.len);
+        for (f.belts, belts, 0..) |src, *b, k| {
+            // Every cell it covers, its ends too.
+            var cells: u64 = 1;
+            if (src.path.len > 1) for (src.path[0 .. src.path.len - 1], src.path[1..]) |p, q| {
+                cells += @abs(q.x - p.x) + @abs(q.y - p.y);
+            };
+            const one = cells * @as(u64, @intCast(cell));
+            try addLine(&belt_m, &top_belt, src.line, one);
+            const length = one * src.line.count;
+            var lifted = false;
+            for (f.routes) |r| {
+                if (r.belt != k) continue;
+                for (r.points) |p| lifted = lifted or p.level > 0;
+            }
+            b.* = .{ .item = src.item, .unit = src.unit, .per_minute = src.per_minute, .line = src.line, .from = src.from, .to = src.to, .length_m = length, .lifted = lifted, .loop = src.loop };
+        }
+        // In flow order: by the column each comes from, then goes to.
+        const BeltOrder = struct {
+            blocks: []const FloorSnapshot.BlockRow,
+            fn rank(o: @This(), end: FloorSnapshot.EndRow) i64 {
+                return switch (end.kind) {
+                    .input => -1,
+                    .block => o.blocks[end.index].column,
+                    .output => std.math.maxInt(i32),
+                };
+            }
+            fn less(o: @This(), a: SheetSnapshot.BeltRow, b: SheetSnapshot.BeltRow) bool {
+                if (o.rank(a.from) != o.rank(b.from)) return o.rank(a.from) < o.rank(b.from);
+                if (a.from.index != b.from.index) return a.from.index < b.from.index;
+                return o.rank(a.to) < o.rank(b.to);
+            }
+        };
+        std.mem.sort(SheetSnapshot.BeltRow, belts, BeltOrder{ .blocks = f.blocks }, BeltOrder.less);
+        for (f.belts, 0..) |src, k| {
+            // Count each end once, at its first belt.
+            var first_from = true;
+            var first_to = true;
+            var from_n: u64 = 0;
+            var to_n: u64 = 0;
+            for (f.belts[0..k]) |other| {
+                if (sameEnd(other.from, src.from) and std.mem.eql(u8, other.item.key, src.item.key)) first_from = false;
+                if (sameEnd(other.to, src.to) and std.mem.eql(u8, other.item.key, src.item.key)) first_to = false;
+            }
+            for (f.belts) |other| {
+                if (sameEnd(other.from, src.from) and std.mem.eql(u8, other.item.key, src.item.key)) from_n += 1;
+                if (sameEnd(other.to, src.to) and std.mem.eql(u8, other.item.key, src.item.key)) to_n += 1;
+            }
+            const pipe = src.line.carrier == .pipe;
+            if (first_from and from_n > 1) {
+                if (pipe) junctions += from_n - 1 else splitters += from_n - 1;
+            }
+            if (first_to and to_n > 1) {
+                if (pipe) junctions += to_n - 1 else mergers += to_n - 1;
+            }
+        }
+        try bring.append(arena, .{ .kind = .foundation, .name = "Foundation", .count = f.foundations, .unit = .buildings });
+    } else {
+        try unknown.append(arena, "Where it stands: it has no place, so fac lays no floor out for it; 'fac state origin' at the place, then build it there again.");
+    }
+
+    // Extractors, then machines, each in name order.
+    for ([_]bool{ true, false }) |extractors| {
+        for (planned.totals.machines) |m| {
+            var is_extractor = false;
+            for (planned.extraction) |e| is_extractor = is_extractor or std.mem.eql(u8, e.machine.key, m.machine.key);
+            if (is_extractor != extractors) continue;
+            try bring.append(arena, .{ .kind = if (extractors) .extractor else .machine, .name = m.machine.name, .count = m.count, .unit = .buildings });
+        }
+    }
+    for ([_]plan.Carrier{ .belt, .pipe }, 0..) |carrier, c| {
+        for (belt_m[c], 0..) |m, mk| {
+            if (m == 0) continue;
+            const name = switch (carrier) {
+                .belt => try arena.print("Conveyor Belt Mk.{d}", .{mk}),
+                .pipe => try arena.print("Pipeline Mk.{d}", .{mk}),
+            };
+            try bring.append(arena, .{ .kind = if (carrier == .belt) .belt else .pipe, .name = name, .count = m, .unit = .m, .about = true });
+        }
+    }
+    if (splitters > 0) try bring.append(arena, .{ .kind = .splitter, .name = "Conveyor Splitter", .count = splitters, .unit = .buildings, .about = true });
+    if (mergers > 0) try bring.append(arena, .{ .kind = .merger, .name = "Conveyor Merger", .count = mergers, .unit = .buildings, .about = true });
+    if (junctions > 0) try bring.append(arena, .{ .kind = .junction, .name = "Pipeline Junction Cross", .count = junctions, .unit = .buildings, .about = true });
+    if (floor_row) |f| if (f.lifts > 0) {
+        try bring.append(arena, .{ .kind = .lift, .name = try arena.print("Conveyor Lift Mk.{d}", .{@max(top_belt, 1)}), .count = f.lifts, .unit = .buildings });
+    };
+
+    try unknown.append(arena, "What each building costs to build: fac's data has no build costs yet, so the list above counts buildings, not the parts that make them.");
+    if (row.floor != null) {
+        try unknown.append(arena, "Belt lengths, splitters, and mergers are counted from the floor's 2 m cells and one manifold a block, not placed one by one: bring a few more.");
+        try unknown.append(arena, "Where each machine's ports are: fac draws belts block to block, so leave room at each machine to run its belts in and out.");
+        if (floor_row.?.ramps > 0) try unknown.append(arena, try arena.print("How the {d} belt ramps stand: each climbs {d} m over {d} m where belts cross, on poles or a raised floor as you like.", .{ floor_row.?.ramps, row.floor.?.ramp_rise_m, row.floor.?.ramp_run_m }));
+    }
+    try unknown.append(arena, "Power poles and wires: fac counts power, not poles.");
+    if (planned.extraction.len > 0) {
+        if (row.transport != null) {
+            try unknown.append(arena, "What the transport line is built of: fac gives its length, stations, and spurs, not the belts or rails along them.");
+        } else {
+            try unknown.append(arena, "The belts from the nodes to the floor: fac gives how far each node is, not the route.");
+        }
+    }
+
+    return .{
+        .path = path,
+        .number = row.number,
+        .factories = factories,
+        .place = row.place,
+        .goals = row.goals,
+        .status = row.status,
+        .floor = floor_row,
+        .bring = bring.items,
+        .power_mw = planned.totals.power_mw,
+        .mine = planned.extraction,
+        .transport = row.transport,
+        .inputs = inputs,
+        .outputs = outputs,
+        .blocks = blocks,
+        .belts = belts,
+        .unknown = unknown.items,
+        .map = if (row.floor) |f| f.map else &.{},
+    };
+}
+
+/// Adds `length` meters of `line`'s carrier and Mk, and keeps the fastest
+/// belt Mk.
+fn addLine(by: *[2][8]u64, top_belt: *u8, line: plan.Line, length: u64) Error!void {
+    const c: usize = if (line.carrier == .pipe) 1 else 0;
+    const mk = @min(line.mk, 7);
+    by[c][mk] += length * line.count;
+    if (line.carrier == .belt) top_belt.* = @max(top_belt.*, line.mk);
+}
+
+fn sameEnd(a: FloorSnapshot.EndRow, b: FloorSnapshot.EndRow) bool {
+    return a.kind == b.kind and a.index == b.index;
+}
+
 // --------------------------------------------------------------- commands
 
 /// Writes a snapshot to stdout as text, or as JSON indented by two spaces
@@ -6227,10 +6749,24 @@ const Session = struct {
     }
 
     /// `fac world`: each factory in the state laid out as it was built.
-    fn showWorld(session: Session, parsed: Parsed) Error!u8 {
+    /// Every factory of the state as `fac world` lays it out: its row, its
+    /// part of the world's balance, and the plan its floor was laid from.
+    const WorldFactories = struct {
+        path: []const u8,
+        exists: bool,
+        now: state.State,
+        rows: []const WorldSnapshot.Row,
+        parts: []const balance.Factory,
+        /// The plan each factory was laid out from, in `rows` order.
+        plans: []const *const PlanSnapshot,
+        /// The latest committed plan of each factory, its draw added up.
+        committed_mw: Rational,
+    };
+
+    fn worldFactories(session: Session, parsed: Parsed) Error!union(enum) { world: WorldFactories, exit: u8 } {
         const arena = session.ctx.arena;
         const path = parsed.state_file orelse default_state_path;
-        const log = try session.readLog(path) orelse return exit_failed;
+        const log = try session.readLog(path) orelse return .{ .exit = exit_failed };
         const now = try state.replay(arena, log.events);
         const factories = try now.factories(arena);
         const cancelled = try arena.alloc(bool, log.events.len);
@@ -6240,8 +6776,9 @@ const Session = struct {
         }
         const rows = try arena.alloc(WorldSnapshot.Row, factories.len);
         const parts = try arena.alloc(balance.Factory, factories.len);
+        const plans = try arena.alloc(*const PlanSnapshot, factories.len);
         var committed_total: Rational = .zero;
-        for (factories, rows, parts, 1..) |f, *row, *part, number| {
+        for (factories, rows, parts, plans, 1..) |f, *row, *part, *planned_by, number| {
             const latest = f.latest(now);
             var power: Rational = .zero;
             var nodes: std.ArrayList([]const u8) = .empty;
@@ -6278,14 +6815,18 @@ const Session = struct {
                         floor_row = laid.floor;
                         transport = laid.planned.snapshot.transport;
                         part.* = try balance.of(arena, laid.planned.defaults, laid.planned.plan);
+                        planned_by.* = laid.planned.snapshot;
                     },
-                    .exit => |code| return code,
+                    .exit => |code| return .{ .exit = code },
                 }
             } else {
                 sub.command = .plan;
                 switch (try session.planGoals(sub)) {
-                    .planned => |planned| part.* = try balance.of(arena, planned.defaults, planned.plan),
-                    .exit => |code| return code,
+                    .planned => |planned| {
+                        part.* = try balance.of(arena, planned.defaults, planned.plan);
+                        planned_by.* = planned.snapshot;
+                    },
+                    .exit => |code| return .{ .exit = code },
                 }
             }
             if (committed_power) |mw| committed_total = try committed_total.add(mw);
@@ -6305,8 +6846,19 @@ const Session = struct {
                 .floor = floor_row,
             };
         }
+        return .{ .world = .{ .path = path, .exists = log.exists, .now = now, .rows = rows, .parts = parts, .plans = plans, .committed_mw = committed_total } };
+    }
+
+    fn showWorld(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const world_now = switch (try session.worldFactories(parsed)) {
+            .world => |w| w,
+            .exit => |code| return code,
+        };
+        const now = world_now.now;
         const built_power = try now.builtPower();
-        const power = try balance.Power.of(now.power, built_power, committed_total);
+        const power = try balance.Power.of(now.power, built_power, world_now.committed_mw);
+        const parts = world_now.parts;
         const items = try balance.world(arena, parts);
         const item_rows = try arena.alloc(WorldSnapshot.BalanceRow.ItemRow, items.len);
         for (items, item_rows) |b, *row| {
@@ -6336,16 +6888,55 @@ const Session = struct {
             }
         }.less);
         return session.emit(WorldSnapshot{
-            .path = path,
-            .exists = log.exists,
+            .path = world_now.path,
+            .exists = world_now.exists,
             .power_mw = now.power,
             .built_power_mw = built_power,
-            .factories = rows,
+            .factories = world_now.rows,
             .balance = .{
                 .power = .{ .budget_mw = power.budget, .built_mw = power.built, .committed_mw = power.committed, .spare_mw = power.spare },
                 .items = item_rows,
             },
         });
+    }
+
+    /// `fac sheet`: the build sheet of one factory of the world, the one
+    /// numbered, else the latest not built in full, else the last.
+    fn showSheet(session: Session, parsed: Parsed) Error!u8 {
+        const arena = session.ctx.arena;
+        const world_now = switch (try session.worldFactories(parsed)) {
+            .world => |w| w,
+            .exit => |code| return code,
+        };
+        const rows = world_now.rows;
+        if (rows.len == 0) return session.fail(.{
+            .@"error" = .failed,
+            .message = "no factory in your state to build yet: plan one and commit it ('fac state commit <item> <rate>'), then ask for its sheet",
+            .exit_code = exit_failed,
+        });
+        const index: usize = if (parsed.sheet_number) |n| blk: {
+            if (n > rows.len) return session.fail(.{
+                .@"error" = .failed,
+                .message = if (rows.len == 1)
+                    try arena.print("no factory {d} in your world: it has factory 1 only; 'fac world' lists it", .{n})
+                else if (rows.len == 2)
+                    try arena.print("no factory {d} in your world: it has 1 and 2; 'fac world' lists them", .{n})
+                else
+                    try arena.print("no factory {d} in your world: it has 1 to {d}; 'fac world' lists them", .{ n, rows.len }),
+                .exit_code = exit_failed,
+                .query = parsed.query,
+            });
+            break :blk n - 1;
+        } else blk: {
+            var latest: ?usize = null;
+            for (rows, 0..) |r, k| {
+                if (r.status != .built) latest = k;
+            }
+            break :blk latest orelse rows.len - 1;
+        };
+        const row = rows[index];
+        const planned = world_now.plans[index];
+        return session.emit(try sheetOf(arena, world_now.path, rows.len, row, planned));
     }
 
     /// The index of the factory's latest built line or commit in effect in
@@ -8556,7 +9147,7 @@ test "help lists every command and flag in the spec table" {
     for (specs) |spec| try testing.expect(std.mem.find(u8, help_text, spec.usage) != null);
     for (std.enums.values(Flag)) |flag| try testing.expect(std.mem.find(u8, help_text, flag.name()) != null);
     // A group that takes a flag in every command is named once.
-    try testing.expectEqualStrings("plan, scout, layout floor, state, world, map, design: the log to use (default fac.state)", comptime flagLine(.state));
+    try testing.expectEqualStrings("plan, scout, layout floor, state, world, sheet, map, design: the log to use (default fac.state)", comptime flagLine(.state));
     try testing.expectEqualStrings("state show: replay only the first n events", comptime flagLine(.at));
     try testing.expectEqualStrings("recipes: only alternate recipes", comptime flagLine(.alternate));
 }

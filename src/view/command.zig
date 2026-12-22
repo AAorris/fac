@@ -197,6 +197,10 @@ pub const Command = union(enum) {
     /// factory n, or with none, the picked factory when it is committed,
     /// else the latest committed.
     built: ?u32,
+    /// Write factory n's build sheet (`fac sheet`) to a Markdown file beside
+    /// the state: with none, the picked factory, else the one fac picks,
+    /// the latest not built in full.
+    sheet: ?u32,
     /// A line of `fac state` for a setting a plan's fix names: `state tier
     /// 6`, `state power 95.5`, `state radius 600`, `state belt 2`, `state
     /// pipe 1`, `state unlock <recipe>`, or `state undo`.
@@ -451,6 +455,13 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         if (n == 0) return error.Invalid;
         return .{ .built = n };
     }
+    if (eql(verb, "sheet")) {
+        if (rest.len == 0) return .{ .sheet = null };
+        if (rest.len != 1) return error.Invalid;
+        const n = try uint(rest[0]);
+        if (n == 0) return error.Invalid;
+        return .{ .sheet = n };
+    }
     if (eql(verb, "state")) {
         if (rest.len == 0) return error.Invalid;
         if (eql(rest[0], "undo")) return if (rest.len == 1) .{ .state = rest } else error.Invalid;
@@ -597,6 +608,7 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
         },
         .simulate => try writer.writeAll("simulate"),
         .built => |n| if (n) |number| try writer.print("built {d}", .{number}) else try writer.writeAll("built"),
+        .sheet => |n| if (n) |number| try writer.print("sheet {d}", .{number}) else try writer.writeAll("sheet"),
         .state => |words| {
             try writer.writeAll("state");
             try writeWords(writer, words);
@@ -742,6 +754,8 @@ test "every command reads back as it writes" {
         "simulate",
         "built",
         "built 2",
+        "sheet",
+        "sheet 3",
         "state tier 6",
         "state power 95.5375",
         "state radius 686",
@@ -764,7 +778,7 @@ test "state takes a setting a fix names, never the origin or a commit" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    for ([_][]const u8{ "state", "state tier", "state undo now", "state origin 1 / 2", "state commit rip 5", "state built", "built 0", "built 1 2", "next now" }) |line| {
+    for ([_][]const u8{ "state", "state tier", "state undo now", "state origin 1 / 2", "state commit rip 5", "state built", "built 0", "built 1 2", "sheet 0", "sheet 1 2", "sheet one", "next now" }) |line| {
         try testing.expectError(error.Invalid, parse(a, line));
     }
 }

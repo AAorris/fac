@@ -1,0 +1,6 @@
+$ fac sheet first
+exit: 2
+--- stdout
+--- stderr
+fac: sheet 'first' is not a factory's number in 'fac world', such as 1
+Run 'fac help' for usage.

@@ -55,6 +55,7 @@ exit: 0
         "state show",
         "state log",
         "world",
+        "sheet",
         "map",
         "design",
         "help",
@@ -85,6 +86,7 @@ exit: 0
         "state show",
         "state log",
         "world",
+        "sheet",
         "map",
         "design"
       ]

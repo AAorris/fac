@@ -701,6 +701,9 @@ pub const View = struct {
                 if (v.play) if (v.worldFactory(n)) |wf| {
                     const pack = try v.packButton(arena, wf.pack);
                     try out.append(arena, .{ .x = w - pack.w - 12, .y = 12 + button_h + button_gap, .w = pack.w, .h = button_h, .label = pack.label, .command = pack.command });
+                    // What to place in the game, as a checklist file.
+                    const sheet = sheetButton(n);
+                    try out.append(arena, .{ .x = w - sheet.w - 12, .y = 12 + 2 * (button_h + button_gap), .w = sheet.w, .h = button_h, .label = sheet.label, .command = sheet.command });
                 };
             },
             .map => {
@@ -735,6 +738,8 @@ pub const View = struct {
                     if (v.play) {
                         const pack = try v.packButton(arena, wf.pack);
                         try out.append(arena, .{ .x = 12 + bw + button_gap, .y = y - button_h - button_gap, .w = pack.w, .h = button_h, .label = pack.label, .command = pack.command });
+                        const sheet = sheetButton(n);
+                        try out.append(arena, .{ .x = 12 + bw + pack.w + 2 * button_gap, .y = y - button_h - button_gap, .w = sheet.w, .h = button_h, .label = sheet.label, .command = sheet.command });
                     }
                 };
             },
@@ -752,6 +757,12 @@ pub const View = struct {
         else
             try std.fmt.allocPrint(arena, "Packing: as Floors, {t} (set {t})", .{ now, now.next() });
         return .{ .label = label, .w = textW(label) + button_pad * 2, .command = .{ .pack = now.next() } };
+    }
+
+    /// The button that writes a factory's build sheet beside the state.
+    fn sheetButton(n: u32) struct { label: []const u8, w: f64, command: Command } {
+        const label = "Build sheet";
+        return .{ .label = label, .w = textW(label) + button_pad * 2, .command = .{ .sheet = n } };
     }
 
     /// The step of the play loop the panel points at: the one button in
@@ -972,6 +983,7 @@ pub const View = struct {
             if (v.latestCommitted()) |n| {
                 const goals = if (v.worldFactory(n)) |f| f.goals else "";
                 try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Build: mark factory {d} built, {s}", .{ n, goals }), .command = .{ .built = n }, .primary = step == .build });
+                try rows.append(arena, .{ .label = try std.fmt.allocPrint(arena, "Build sheet: what to place for factory {d}", .{n}), .command = .{ .sheet = n } });
             }
         }
 
@@ -1148,7 +1160,7 @@ pub const View = struct {
                 v.laid_rails = null;
                 v.message = if (v.ground == null) "this window has no terrain to draw" else if (on) "terrain on: factories and nodes stand on the ground" else "terrain off: the flat map";
             },
-            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .pack, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help, .built, .state, .next, .goals => v.message = "only a session takes this: fac map or fac design",
+            .goal, .pass, .import, .@"export", .byproduct, .in, .out, .pack, .place, .stand, .turn, .turn_toward, .toward, .undo, .scout, .pick, .plan, .select, .drop, .save_design, .commit, .show, .help, .built, .sheet, .state, .next, .goals => v.message = "only a session takes this: fac map or fac design",
         }
         return .none;
     }

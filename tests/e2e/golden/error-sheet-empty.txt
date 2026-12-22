@@ -1,0 +1,5 @@
+$ fac sheet
+exit: 1
+--- stdout
+--- stderr
+fac: no factory in your state to build yet: plan one and commit it ('fac state commit <item> <rate>'), then ask for its sheet

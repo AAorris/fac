@@ -118,6 +118,7 @@ an item, recipe, or machine.
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
 | `world` | `path, exists, power_mw, built_power_mw, factories: [{number, place, goals, status, built_lines, committed_plans, built_power_mw, nodes, committed_power_mw, committed_nodes, choices, transport, floor}], balance: {power: {budget_mw, built_mw, committed_mw, spare_mw}, items: [{item, unit, status, made_per_minute, left_per_minute, taken_per_minute, stored_per_minute, sunk_per_minute, net_per_minute, makers, takers}]}` |
+| `sheet [<n>] [--pack placer]` | `path, number, factories, place, goals, status, floor: {width_m, height_m, foundation_m, foundations, foundations_across, foundations_down, in, out, placed_by, crossings, ramps, lifts}, bring: [{kind, name, count, unit: buildings\|m, about}], power_mw, mine` (as `plan`'s `extraction`), `transport` (as `plan`'s), `inputs, outputs` (as `layout floor`'s), `blocks: [{label, column, recipe, machine, machines, rows, clock_percent, x_m, y_m, width_m, height_m, foundation_x, foundation_y, yaw_degrees, inputs, outputs, splitters, mergers}], belts: [{item, unit, per_minute, line, from, to, length_m, lifted, loop}], unknown, map`; text is a Markdown checklist |
 
 Numbers:
 
@@ -514,6 +515,27 @@ $ fac world --json
   pass-through), `unused` (over, all of it goals no other factory
   takes), `balanced`, or `kept` (only stored or sunk). `makers` and
   `takers` are factory `number`s.
+
+### A factory's build sheet
+
+`fac sheet <n>` turns factory n of `fac world` into what to place in the
+game, in build order; with no number, the latest factory not built in
+full, else the last. Its text is a Markdown checklist for the player.
+Its JSON holds the same floor and plan `fac world` lays out for that
+factory, regrouped: `bring` counts buildings (foundations, extractors,
+machines, splitters, mergers, pipeline junctions, lifts) and meters of
+each belt and pipe Mk, `about` where it is counted from the floor's cells
+and one manifold a block rather than placed; `blocks` lists blocks from
+the input side with their place in meters from the floor's north-west
+corner and the 8 m foundation they start on; `belts` in flow order with
+`length_m`; `unknown` says what fac cannot tell yet (build costs, power
+poles, ports, node belts). Read it to tell the player what to build next;
+answer from `bring` for "what do I need".
+
+```
+$ fac sheet 9
+fac: no factory 9 in your world: it has 1 and 2; 'fac world' lists them
+```
 
 ### Freed output: one factory feeds the next
 
@@ -1393,6 +1415,7 @@ A session also takes every fac-view command (below) and these:
 | `radius <m>`, `save` | As in fac-view: `save` logs the origin and radius |
 | `commit` | Logs the selected planned factory: `fac state origin <place>`, `fac state radius`, then `fac state commit` with its goals and choices; fac logs only what changes. One kept only in the session then leaves the planned ones: it is in the world |
 | `built`, `built <n>` | Logs factory n built (with none, the picked factory when committed, else the latest committed): `fac state origin <its place>` when your origin is elsewhere, then `fac state built`. Answers `factory <n> built, <goals>: <fac's note>` |
+| `sheet`, `sheet <n>` | Writes factory n's build sheet (with none, the picked factory, else the one `fac sheet` picks) to `fac-sheet-<n>.md` beside the state, as `fac sheet <n>` prints it with the window's Floors packing. Answers `wrote factory <n>'s build sheet to <path>: ...` |
 | `state tier\|power\|radius\|belt\|pipe\|unlock <value>`, `state undo` | `fac state` with those words; the map and the selected planned factory take it at once, and the answer says whether that factory fits now. Other `state` words (origin, commit, built) do not read |
 | `next` | Where the play loop stands and the step to take: a fit, a commit, marking built, logging a moved origin, or the next goal (`next: ...`) |
 | `goals`, `goals <words>`, `goals off` | The window's goal picker: the items it offers (the world's short items, then the milestone parts; or every item a recipe makes whose name holds the words), as `pick a goal: ...`. A picked item runs `plan <item> 1`, or `goal <item> 1` with a planned factory selected |

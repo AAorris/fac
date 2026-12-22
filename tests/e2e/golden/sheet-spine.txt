@@ -1,0 +1,89 @@
+# setup: fac state tier 6
+# setup: fac state power 200
+# setup: fac state pipe 2
+# setup: fac state radius 800
+# setup: fac state origin '-104,000 / -203,000'
+# setup: fac state commit plastic 20 --pack spine
+$ fac sheet
+exit: 0
+--- stdout
+# Build sheet: factory 1, 20 Plastic per minute
+
+Committed at -104,000 / -203,000, not built yet. From your state in fac.state, as 'fac world' lays it out; 'fac sheet 1 --json' gives it all as JSON. Tick each box as you go.
+
+## What to bring
+
+- [ ] 28 x Foundation, 8 x 8 m (7 west to east by 4 north to south)
+- [ ] 1 x Oil Extractor
+- [ ] 1 x Refinery
+- [ ] About 62 m of Conveyor Belt Mk.1
+- [ ] About 104 m of Pipeline Mk.1
+- [ ] Power for up to 40 MW, every machine at full clock
+
+## Build it, in this order
+
+### 1. Lay the floor
+
+- [ ] 28 foundations, 7 west to east by 4 north to south: 56 x 32 m, for a floor of 54 x 26 m. Places below are in meters from its north-west corner, east then south.
+- [ ] What it needs comes in on the west side; what it makes leaves by the east side.
+- [ ] Where belts cross, one goes a level up: 2 ramps.
+
+The floor, a character a 2 m cell, north up: letters are blocks, arrows belts, + a crossing or a split, . open floor.
+
+```text
+...........................
+....AAAAAAAAAAAAAA.........
+....AAAAAAAAAAAAAA.........
+....AAAAAAAAAAAAAA>>v......
+..>>AAAAAAAAAAAAAA..v......
+..^.AAAAAAAAAAAAAA>vv......
+..^.AAAAAAAAAAAAAA.vv......
+..^................vv......
+..^................vv......
+..^................vv......
+>>^................>+>>>>>>
+....................>>>>>>>
+...........................
+```
+
+### 2. Mine
+
+- [ ] 1 x Oil Extractor at 25% for 30 m3 of Crude Oil per minute, one on each node:
+  - [ ] normal node at -35,726 / -209,521, 685.84 m from the factory (BP_ResourceNode28_101)
+
+### 3. Machines, from the input side
+
+- [ ] A: 1 x Refinery at 100%, Plastic. Block 28 x 12 m at 8 m east, 2 m south (on foundation 2 east, 1 south). Takes 30 m3 of Crude Oil on pipe Mk 1; makes 20 Plastic on belt Mk 1, 10 m3 of Heavy Oil Residue on pipe Mk 1.
+
+### 4. Belts and pipes
+
+- [ ] 30 m3 of Crude Oil per minute on pipe Mk 1, from the input side to block A, about 20 m
+- [ ] 20 Plastic per minute on belt Mk 1, from block A to the output side, about 34 m, a level up where it crosses
+- [ ] 10 m3 of Heavy Oil Residue per minute on pipe Mk 1, from block A to the output side, about 28 m
+
+### 5. What leaves
+
+- [ ] 10 m3 of Heavy Oil Residue per minute, surplus
+- [ ] 20 Plastic per minute
+
+### 6. Power it, then mark it built
+
+- [ ] Wire every machine to power: up to 40 MW.
+- [ ] Mark it built: Build in fac-view's play panel, or 'fac state built' at its place.
+
+## What fac does not know yet
+
+- What each building costs to build: fac's data has no build costs yet, so the list above counts buildings, not the parts that make them.
+- Belt lengths, splitters, and mergers are counted from the floor's 2 m cells and one manifold a block, not placed one by one: bring a few more.
+- Where each machine's ports are: fac draws belts block to block, so leave room at each machine to run its belts in and out.
+- How the 2 belt ramps stand: each climbs 1 m over 8 m where belts cross, on poles or a raised floor as you like.
+- Power poles and wires: fac counts power, not poles.
+- The belts from the nodes to the floor: fac gives how far each node is, not the route.
+--- stderr
+--- file fac.state
+tier 6
+power 200
+pipe 2
+radius 800
+origin -104,000 / -203,000
+commit Desc_Plastic_C 20; steps Recipe_Plastic_C 1 at 100%; power 40; nodes BP_ResourceNode28_101; origin -104,000 / -203,000; pack spine

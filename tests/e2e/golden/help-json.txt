@@ -396,6 +396,18 @@ exit: 0
       "example": "fac world --state example.state --json"
     },
     {
+      "name": "sheet",
+      "usage": "sheet [<factory>]",
+      "summary": "Print a factory's build sheet: what to bring and what to place in the game, in the order to build it, as a Markdown checklist (fac sheet 1 > sheet.md keeps it); with no number, the latest factory not built in full, else the last",
+      "query": "[<factory>]",
+      "flags": [
+        "--json",
+        "--state",
+        "--pack"
+      ],
+      "example": "fac sheet 1 --state example.state --json"
+    },
+    {
       "name": "map",
       "usage": "map",
       "summary": "Open a session on the map: one command a line sets your origin and radius, shows the nodes in reach, and saves them to your state; 'help' in it lists the commands, and --ui opens fac-view's window on it, the map in 3D",
@@ -487,6 +499,7 @@ exit: 0
         "state show",
         "state log",
         "world",
+        "sheet",
         "map",
         "design",
         "help",
@@ -596,6 +609,7 @@ exit: 0
         "state show",
         "state log",
         "world",
+        "sheet",
         "map",
         "design"
       ]
@@ -732,7 +746,8 @@ exit: 0
         "layout floor",
         "state commit",
         "state built",
-        "world"
+        "world",
+        "sheet"
       ]
     },
     {

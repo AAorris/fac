@@ -276,6 +276,7 @@ pub const Session = struct {
                 if (s.said_ok) s.view.picker_open = false;
             },
             .built => |n| try s.markBuilt(arena, c, n, out),
+            .sheet => |n| try s.writeSheet(arena, c, n, out),
             .state => |words| try s.logState(arena, c, words, out),
             .next => try s.say(out, c, true, try s.nextText(arena)),
             .goals => |filter| try s.showGoals(arena, c, filter, out),
@@ -999,6 +1000,32 @@ pub const Session = struct {
         try s.say(out, c, ok, try std.mem.join(arena, "; ", said.items));
     }
 
+    /// Writes factory n's build sheet, as `fac sheet` gives it, to a
+    /// Markdown file beside the state: with no n, the picked factory, else
+    /// the one fac picks.
+    fn writeSheet(s: *Session, arena: Allocator, c: Command, n: ?u32, out: *Writer) !void {
+        var args: std.ArrayList([:0]const u8) = .empty;
+        try args.append(arena, "sheet");
+        if (n orelse s.view.picked) |number| try args.append(arena, try arena.dupeSentinel(u8, try arena.print("{d}", .{number}), 0));
+        try args.appendSlice(arena, &.{ "--state", try arena.dupeSentinel(u8, s.state_path, 0) });
+        // Floors laid out as the window lays them.
+        for (s.view.packWords()) |word| try args.append(arena, try arena.dupeSentinel(u8, word, 0));
+        var stdout: Writer.Allocating = .init(arena);
+        var stderr: Writer.Allocating = .init(arena);
+        const code = try s.view.fac.run(arena, args.items, &stdout.writer, &stderr.writer);
+        if (code != view_mod.exit_ok) {
+            const said = view_mod.firstLine(stderr.written());
+            return s.say(out, c, false, if (std.mem.startsWith(u8, said, "fac: ")) said["fac: ".len..] else said);
+        }
+        const text = stdout.written();
+        const number = sheetNumber(text) orelse return s.say(out, c, false, "fac gave no build sheet");
+        const name = try arena.print("fac-sheet-{d}.md", .{number});
+        const path = if (std.fs.path.dirname(s.state_path)) |dir| try std.fs.path.join(arena, &.{ dir, name }) else name;
+        s.dir.writeFile(s.io, .{ .sub_path = path, .data = text }) catch |err|
+            return s.say(out, c, false, try arena.print("cannot write {s}: {t}", .{ path, err }));
+        try s.say(out, c, true, try arena.print("wrote factory {d}'s build sheet to {s}: what to bring and place in the game, in order, a box to tick on each line", .{ number, path }));
+    }
+
     /// Logs a setting to the state, as `fac state <words>`: a plan's fix
     /// (tier, power, radius) or an unlock. The map and the planned
     /// factories take it at once.
@@ -1710,6 +1737,7 @@ pub const help_text =
     \\  save                      log the origin and radius
     \\  commit                    log the selected one: its place as your origin, then 'state commit'; it joins the world
     \\  built [<n>]               log factory n built (the picked one, else the latest committed), from its place
+    \\  sheet [<n>]               write factory n's build sheet (the picked one, else the latest committed) to fac-sheet-<n>.md beside your state
     \\  state tier|power|radius|belt|pipe|unlock <value>, state undo   log a setting, as a plan's Fit buttons do
     \\The play loop (the panel on the map's right: move, plan, commit, build):
     \\  next                      where the loop stands and the step to take; N, or the panel's title
@@ -1723,6 +1751,22 @@ pub const help_text =
     \\  settle | wait <n> | shot <file.png> | dump | size <w> <h>
     \\  show, help, quit
 ;
+
+/// The factory a build sheet is for, from its first line: `# Build sheet:
+/// factory 2, ...`.
+fn sheetNumber(text: []const u8) ?u32 {
+    const head = "# Build sheet: factory ";
+    if (!std.mem.startsWith(u8, text, head)) return null;
+    const rest = text[head.len..];
+    const end = std.mem.findScalar(u8, rest, ',') orelse return null;
+    return std.fmt.parseInt(u32, rest[0..end], 10) catch null;
+}
+
+test "a build sheet's factory comes from its first line" {
+    try std.testing.expectEqual(@as(?u32, 12), sheetNumber("# Build sheet: factory 12, 5 Rotor per minute\n"));
+    try std.testing.expectEqual(@as(?u32, null), sheetNumber("fac: no factory"));
+    try std.testing.expectEqual(@as(?u32, null), sheetNumber("# Build sheet: factory x, 5 Rotor"));
+}
 
 /// Writes a space, then `word` as a shell reads it back: in single quotes
 /// when it holds a space, a quote, or another character a shell treats
