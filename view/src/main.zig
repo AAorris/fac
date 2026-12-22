@@ -746,7 +746,17 @@ const terrain_band = 10;
 
 fn bakeTerrain(gpa: std.mem.Allocator) void {
     terrain_arena = .init(gpa);
-    terrain = view.ground.bake(terrain_arena.allocator(), @embedFile("terrain_heights"), terrain_band) catch null;
+    const a = terrain_arena.allocator();
+    // The grid misses ledges narrower than its cells: the map's nodes say
+    // where the game has land over the sea.
+    const nodes = a.alloc([3]f64, dataset.map.nodes.len) catch return;
+    for (nodes, dataset.map.nodes) |*p, node| p.* = .{
+        @as(f64, @floatFromInt(node.position.x)) / 100,
+        @as(f64, @floatFromInt(node.position.y)) / 100,
+        @as(f64, @floatFromInt(node.position.z)) / 100,
+    };
+    const heights = view.ground.standNodes(a, @embedFile("terrain_heights"), nodes) catch return;
+    terrain = view.ground.bake(a, heights, terrain_band) catch null;
 }
 
 /// The terrain under the map: its plates and walls, the sea, and the rims.
