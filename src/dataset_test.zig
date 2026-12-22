@@ -2884,6 +2884,40 @@ test "a scout's candidates are each their place's best line, none beats another,
     try testing.expect(hand);
 }
 
+test "a plan planned again along a line is the plan of its goals along that line" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const c = try decodeDataset(a);
+    const d = try defaults(a, c);
+    const goals = [_]fac.resolve.ItemRate{.{ .item = try itemIndex(c, "Desc_ModularFrameHeavy_C"), .per_minute = .one }};
+    // At the coal node the scout's demo stood on, with and without a power
+    // budget and a tier, so every kind of limit is planned again.
+    const states = [_]fac.state.State{
+        .{ .origin = .{ .x = -113216, .y = -44145 }, .radius = 35000 },
+        .{ .origin = .{ .x = -113216, .y = -44145 }, .radius = 35000, .power = .int(300), .tier = 4 },
+    };
+    for (states) |s| {
+        const round = try fac.plan.planGoals(a, c, d, dataset.map, s, &goals);
+        var lines: usize = 0;
+        // Toward a node of each kind the plan mines, a few of each: what
+        // `transport.best` tries.
+        for (dataset.map.nodes, 0..) |node, index| {
+            const mined = for (round.extraction) |e| {
+                if (e.resource == node.resource and e.site == node.site()) break true;
+            } else false;
+            if (!mined or index % 5 != 0) continue;
+            var trial = s;
+            trial.toward = .{ .x = node.position.x, .y = node.position.y };
+            const again = try fac.plan.alongLine(a, c, d, dataset.map, trial, round);
+            const planned = try fac.plan.planGoals(a, c, d, dataset.map, trial, &goals);
+            try testing.expectEqualDeep(planned, again);
+            lines += 1;
+        }
+        try testing.expect(lines > 10);
+    }
+}
+
 test "a design's scout plays fac's search back, and a pick makes its place and line the design's" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

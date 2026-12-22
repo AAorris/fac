@@ -105,7 +105,8 @@ pub fn of(arena: Allocator, map: catalog.Map, s: state.State, p: Plan) Error!?Tr
             } });
         }
     }
-    std.mem.sort(Foot, feet.items, {}, struct {
+    // Feet are told apart by node, so any sort gives this order.
+    std.sort.pdq(Foot, feet.items, {}, struct {
         fn less(_: void, a: Foot, b: Foot) bool {
             if (a.dot != b.dot) return a.dot < b.dot;
             return a.join.node < b.join.node;
@@ -155,9 +156,11 @@ pub fn of(arena: Allocator, map: catalog.Map, s: state.State, p: Plan) Error!?Tr
 fn station(arena: Allocator, from: Position, dx: i128, dy: i128, len2: i128, dot: i128, joins: []const Join) Allocator.Error!Station {
     if (len2 == 0) return .{ .along_cm = 0, .at = from, .joins = try arena.dupe(Join, joins) };
     // dot / sqrt(len2), and the foot at from + d * dot / len2. `dot` is at
-    // most len2, under 2^67, so dot² fits u256 and d * dot i128.
+    // most len2, under 2^67, so dot² fits u256 and d * dot i128; dot² /
+    // len2 is at most dot, so its root is a u128's.
     const d: u256 = @intCast(dot);
-    const along: u64 = @intCast(std.math.sqrt(d * d / @as(u256, @intCast(len2))));
+    const along_squared: u128 = @intCast(d * d / @as(u256, @intCast(len2)));
+    const along: u64 = std.math.sqrt(along_squared);
     return .{
         .along_cm = along,
         .at = .{
@@ -217,7 +220,9 @@ pub fn best(arena: Allocator, c: Catalog, d: resolve.Defaults, map: catalog.Map,
         if (node.position.x == o.x and node.position.y == o.y) continue;
         var trial = s;
         trial.toward = .{ .x = node.position.x, .y = node.position.y };
-        const p = try plan_.planGoals(arena, c, d, map, trial, goals);
+        // Only the line differs from `round`'s state: what the goals make
+        // stays, and only the extraction is planned again.
+        const p = try plan_.alongLine(arena, c, d, map, trial, round);
         tried += 1;
         if (!suppliesFit(p)) continue;
         const t = (try of(arena, map, trial, p)).?;

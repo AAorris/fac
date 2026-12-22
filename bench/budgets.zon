@@ -71,6 +71,15 @@
 // place, about 6 ms apiece at that radius). The whole map, 283 places,
 // takes about 1.9 s in a cold process.
 //
+// 2026-12-22: `scout_hmf_ms` read about 220 ms on CI's Linux runner,
+// over its budget. A line from one place is now planned once and only its
+// extraction again for each line tried (`plan.alongLine`), nodes outside
+// the reach's box skip the exact distance, nodes sort by index without
+// block sort's buffer, and roots are taken in u128. On a cloud Linux
+// machine, old and new run in turn: scout HMF 253 to 344 ms before, 116
+// to 142 after; line best HMF 34 to 37 ms before, 19 to 25 after. Results
+// match byte for byte. Budgets stay until CI measures the new code.
+//
 // `world_four_cold_ms` was added 2026-12-15 for `fac world`, on the same
 // machine: `bench/world.state`, a four-factory playthrough (Reinforced
 // Iron Plate and Rotor, Cable and Concrete, Steel, Computer), each factory

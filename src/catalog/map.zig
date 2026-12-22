@@ -56,7 +56,10 @@ pub const Position = struct {
 
         /// The distance in whole centimeters, rounded down.
         pub fn floorCm(d: Squared) u128 {
-            return @intCast(std.math.sqrt(d.num / d.den));
+            // Between points of the map, under 2^66: a u128 root, far
+            // quicker than a u256 one.
+            const whole: u128 = @intCast(d.num / d.den);
+            return std.math.sqrt(whole);
         }
 
         /// The least whole centimeters at which the distance is `within`.

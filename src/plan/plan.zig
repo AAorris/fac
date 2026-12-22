@@ -638,7 +638,45 @@ pub fn planWith(
         };
         power = try power.add(step.power);
     }
+    return extractedWith(arena, c, d, map, s, goals, resolution, steps, power, factory, fed);
+}
 
+/// `p`, planned under some state, planned again under `s`, a state that
+/// differs from that one only in its line (`toward`): what it makes and
+/// takes, its steps and their power, stay as they are, and only what the
+/// line changes, its extraction and limits, is planned again. The same
+/// plan as `planGoals` of `p.goals` under `s`, without resolving the goals
+/// again: for trying many lines from one place (`transport.best`).
+pub fn alongLine(
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    p: Plan,
+) Error!Plan {
+    var power = Rational.zero;
+    for (p.steps) |step| power = try power.add(step.power);
+    const factory: Factory = .{ .lines = p.built, .supply = p.supply, .feeds = p.feeds };
+    return extractedWith(arena, c, d, map, s, p.goals, p.resolution, p.steps, power, factory, p.fed);
+}
+
+/// The rest of `planWith` once the goals are resolved and the steps
+/// planned: extraction under `s`, and the limits it sets.
+fn extractedWith(
+    arena: Allocator,
+    c: Catalog,
+    d: resolve.Defaults,
+    map: catalog.Map,
+    s: state.State,
+    goals: []const ItemRate,
+    resolution: resolve.Resolution,
+    steps: []const Step,
+    steps_power: Rational,
+    factory: Factory,
+    fed: []const Feed,
+) Error!Plan {
+    var power = steps_power;
     const extracted = try extractAll(arena, c, d, map, s, resolution.imports, power);
     power = extracted.power;
     var limits = extracted.limits;
@@ -787,6 +825,32 @@ fn withFeeds(arena: Allocator, supply: []const ItemRate, fed: []const Feed) Allo
 }
 
 const Reach = struct { origin: catalog.Position, radius_cm: u32 };
+
+/// The box around a factory's reach, the line from its origin to its
+/// toward (or the origin alone) and `radius_cm` beyond it every way: no
+/// point outside is within the radius of the line.
+const Box = struct {
+    min_x: i64,
+    max_x: i64,
+    min_y: i64,
+    max_y: i64,
+
+    fn around(s: state.State, radius_cm: u32) Box {
+        const o = s.origin.?;
+        const t = s.toward orelse o;
+        const r: i64 = radius_cm;
+        return .{
+            .min_x = @as(i64, @min(o.x, t.x)) - r,
+            .max_x = @as(i64, @max(o.x, t.x)) + r,
+            .min_y = @as(i64, @min(o.y, t.y)) - r,
+            .max_y = @as(i64, @max(o.y, t.y)) + r,
+        };
+    }
+
+    fn holds(b: Box, p: catalog.Position) bool {
+        return p.x >= b.min_x and p.x <= b.max_x and p.y >= b.min_y and p.y <= b.max_y;
+    }
+};
 const Choice = struct { machine: MachineIndex, site: catalog.Site };
 
 /// The extractor and site for `resource`: water when a Water Extractor
@@ -897,17 +961,31 @@ fn extract(
     var candidates: std.ArrayList(UsedNode) = .empty;
     var in_reach = Rational.zero;
     var others: catalog.PurityCounts = .{};
+    // The reach's box: the line's ends, and the radius around them. A node
+    // outside it is further than the radius from the line, so it is not
+    // near, and its distance need not be worked out.
+    const box: ?Box = if (reach) |r| .around(s, r.radius_cm) else null;
+    // What an extractor yields at 100% on each purity, worked out once.
+    const rates: std.EnumArray(catalog.Purity, Rational) = .init(.{
+        .impure = try base.mul(catalog.Purity.impure.multiplier()),
+        .normal = try base.mul(catalog.Purity.normal.multiplier()),
+        .pure = try base.mul(catalog.Purity.pure.multiplier()),
+    });
     for (map.nodes, 0..) |node, index| {
         if (node.resource != import.item or node.site() != choice.site) continue;
         if (s.isOccupied(@intCast(index))) continue;
         const claimed = isClaimed(s, @intCast(index));
+        if (!claimed) if (box) |b| if (!b.holds(node.position)) {
+            others.add(node.purity);
+            continue;
+        };
         const away = reachDistance(s, node.position);
         const near = if (reach) |r| away.?.within(r.radius_cm) else false;
         if (!claimed and !near) {
             others.add(node.purity);
             continue;
         }
-        const rate = try base.mul(node.purity.multiplier());
+        const rate = rates.get(node.purity);
         in_reach = try in_reach.add(rate);
         try candidates.append(arena, .{
             .node = @intCast(index),
@@ -917,7 +995,7 @@ fn extract(
             .per_minute = rate,
         });
     }
-    std.mem.sort(UsedNode, candidates.items, map, lessUsed);
+    try sortUsed(arena, map, candidates.items);
 
     // Every extractor in the scope, in the order the plan takes them: the
     // nodes, then without a reach one rung per purity of the map's others.
@@ -965,6 +1043,25 @@ pub fn isClaimed(s: state.State, index: state.NodeIndex) bool {
             return std.math.order(wanted, item);
         }
     }.order) != null;
+}
+
+/// Sorts `used` by `lessUsed`. A node is large, so its index is sorted
+/// and the nodes moved once. `lessUsed` orders every two nodes, so any
+/// sort gives this order.
+fn sortUsed(arena: Allocator, map: catalog.Map, used: []UsedNode) Allocator.Error!void {
+    if (used.len < 2) return;
+    const order = try arena.alloc(u32, used.len);
+    for (order, 0..) |*o, i| o.* = @intCast(i);
+    const Context = struct {
+        map: catalog.Map,
+        used: []const UsedNode,
+        fn less(ctx: @This(), a: u32, b: u32) bool {
+            return lessUsed(ctx.map, ctx.used[a], ctx.used[b]);
+        }
+    };
+    std.sort.pdq(u32, order, Context{ .map = map, .used = used }, Context.less);
+    const was = try arena.dupe(UsedNode, used);
+    for (used, order) |*u, o| u.* = was[o];
 }
 
 /// Richest first, then claimed, then nearest the reach (the line, when
@@ -1715,6 +1812,28 @@ test "nodes alike go nearest the line first, though farther from the origin" {
     round.toward = null;
     for (&used, map.nodes) |*u, n| u.reach_distance = reachDistance(round, n.position);
     try testing.expect(lessUsed(map, used[1], used[0]));
+}
+
+test "property: no point outside a reach's box is within its radius of the line" {
+    var prng: std.Random.DefaultPrng = .init(0xB0C5_0001);
+    const random = prng.random();
+    const span = 1_000_000;
+    for (0..20_000) |_| {
+        const o: state.MapPoint = .{ .x = random.intRangeAtMost(i32, -span, span), .y = random.intRangeAtMost(i32, -span, span) };
+        const toward: ?state.MapPoint = if (random.boolean()) .{ .x = random.intRangeAtMost(i32, -span, span), .y = random.intRangeAtMost(i32, -span, span) } else null;
+        const radius = random.uintAtMost(u32, 100_000);
+        const s: state.State = .{ .origin = o, .toward = toward, .radius = radius };
+        const box: Box = .around(s, radius);
+        // Half the points anywhere, half near the box's edge.
+        const near: i32 = @intCast(radius + 1000);
+        const p: catalog.Position = if (random.boolean())
+            .{ .x = random.intRangeAtMost(i32, -span, span), .y = random.intRangeAtMost(i32, -span, span), .z = 0 }
+        else
+            .{ .x = o.x + random.intRangeAtMost(i32, -near, near), .y = o.y + random.intRangeAtMost(i32, -near, near), .z = 0 };
+        if (!box.holds(p)) try testing.expect(!reachDistance(s, p).?.within(radius));
+        // The line's own ends are in the box.
+        try testing.expect(box.holds(.{ .x = o.x, .y = o.y, .z = 0 }));
+    }
 }
 
 test "property: a line of one point plans as the circle does" {
