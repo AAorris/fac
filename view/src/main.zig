@@ -1005,6 +1005,18 @@ fn drawText(v: *view.View, arena: std.mem.Allocator) void {
 
     drawButtons(v, arena);
 
+    // A line being drawn: from where the drag started to the mouse, in the
+    // accent, until it lets go.
+    if (v.lines_tool and v.scene == .map and app.button == c.SAPP_MOUSEBUTTON_LEFT and app.moved) {
+        c.sgl_begin_lines();
+        c.sgl_c4f(palette.accent[0], palette.accent[1], palette.accent[2], 1);
+        for ([_]f32{ -0.5, 0.5 }) |o| {
+            c.sgl_v2f(app.down_at[0] / ui + o, app.down_at[1] / ui);
+            c.sgl_v2f(app.mouse[0] / ui + o, app.mouse[1] / ui);
+        }
+        c.sgl_end();
+    }
+
     if (app.armed) |a| {
         drawAsk(arena, a, w, h);
     } else if (app.hovering and app.button == null and !app.bar.open) {
@@ -1656,12 +1668,17 @@ fn handleEvent(e: c.sapp_event) !void {
             const dpi = @max(1, c.sapp_dpi_scale());
             if (@abs(e.mouse_x - app.down_at[0]) + @abs(e.mouse_y - app.down_at[1]) > 4 * dpi) app.moved = true;
             if (!app.moved) break :blk null;
+            // Drawing lines, a left drag is a line or a leg moved, sent
+            // when it lets go: the camera stays.
+            if (button == c.SAPP_MOUSEBUTTON_LEFT and v.lines_tool and v.scene == .map) break :blk null;
             const d: [2]f64 = .{ e.mouse_dx, e.mouse_dy };
             break :blk if (button == c.SAPP_MOUSEBUTTON_LEFT) .{ .drag = .{ .dx = d[0] / dpi, .dy = d[1] / dpi } } else .{ .pan = .{ .dx = d[0], .dy = d[1] } };
         },
         c.SAPP_EVENTTYPE_MOUSE_UP => blk: {
             const was = app.button;
             app.button = null;
+            if (was == c.SAPP_MOUSEBUTTON_LEFT and app.moved and v.lines_tool and v.scene == .map)
+                break :blk .{ .line_drag = .{ .x0 = app.down_at[0], .y0 = app.down_at[1], .x1 = e.mouse_x, .y1 = e.mouse_y } };
             if (was == c.SAPP_MOUSEBUTTON_LEFT and !app.moved) {
                 // A second click on the map, soon and near the first, on
                 // the factory the first picked, goes inside it.
@@ -2007,6 +2024,8 @@ test "labels that touch overlap; labels side by side do not" {
 ///                    `Enter`, `Tab`, `Del`, `[`, `]`, `F12`, `/`, `?`
 ///   type <text>      signs typed, as into the goal picker or the bar
 ///   press <label>    a click on the button whose label starts so
+///   mouse <a> to <b> a left drag from one place on the map to another:
+///                    a map position, `factory <n>`, or `line <n> leg <k>`
 const ScriptTarget = struct {
     view: *view.View,
 
@@ -2026,6 +2045,10 @@ const ScriptTarget = struct {
         }
         if (std.mem.eql(u8, verb, "press")) {
             try scriptPress(arena, rest);
+            return .none;
+        }
+        if (std.mem.eql(u8, verb, "mouse")) {
+            try scriptMouse(rest);
             return .none;
         }
         return app.s.applyLine(arena, line, out);
@@ -2145,6 +2168,60 @@ fn scriptPress(arena: std.mem.Allocator, words: []const u8) !void {
     try app.stderr.interface.print("fac-view: no button reads '{s}'; there are:\n", .{words});
     for (all) |b| try app.stderr.interface.print("  {s}\n", .{b.label});
     return error.NoSuchButton;
+}
+
+/// A script's `mouse <from> to <to>`: a left drag from one place to the
+/// other through the window's input, as a hand would, each place a map
+/// position (`-30,000 / -140,000`), `factory <n>`, the middle of its box,
+/// or `line <n> leg <k>`, a spot on that leg's track.
+fn scriptMouse(words: []const u8) !void {
+    const v = &app.s.view;
+    const cut = std.mem.indexOf(u8, words, " to ") orelse return error.Invalid;
+    const ends = [_][]const u8{ std.mem.trim(u8, words[0..cut], " "), std.mem.trim(u8, words[cut + 4 ..], " ") };
+    var px: [2][2]f64 = undefined;
+    for (ends, &px) |text, *p| {
+        const point = if (std.mem.startsWith(u8, text, "factory "))
+            v.factoryPoint(std.fmt.parseInt(u32, text["factory ".len..], 10) catch return error.Invalid)
+        else if (std.mem.startsWith(u8, text, "line ")) blk: {
+            var it = std.mem.tokenizeScalar(u8, text, ' ');
+            _ = it.next();
+            const line = std.fmt.parseInt(u32, it.next() orelse "", 10) catch return error.Invalid;
+            if (!std.mem.eql(u8, it.next() orelse "", "leg")) return error.Invalid;
+            const leg = std.fmt.parseInt(u32, it.next() orelse "", 10) catch return error.Invalid;
+            break :blk v.legPoint(line, leg);
+        } else view.map_point.MapPoint.parse(text);
+        const at = point orelse {
+            try app.stderr.interface.print("fac-view: no place on the map is '{s}'\n", .{text});
+            return error.Invalid;
+        };
+        p.* = v.pixelOf(at) orelse {
+            try app.stderr.interface.print("fac-view: '{s}' is behind the camera\n", .{text});
+            return error.Invalid;
+        };
+    }
+    var e = scriptEvent(c.SAPP_EVENTTYPE_MOUSE_MOVE);
+    e.mouse_x = @floatCast(px[0][0]);
+    e.mouse_y = @floatCast(px[0][1]);
+    try handleEvent(e);
+    e.type = c.SAPP_EVENTTYPE_MOUSE_DOWN;
+    e.mouse_button = c.SAPP_MOUSEBUTTON_LEFT;
+    try handleEvent(e);
+    // In steps, as a hand moves.
+    e.type = c.SAPP_EVENTTYPE_MOUSE_MOVE;
+    for (1..9) |k| {
+        const t: f64 = @as(f64, @floatFromInt(k)) / 8;
+        const x: f32 = @floatCast(px[0][0] + (px[1][0] - px[0][0]) * t);
+        const y: f32 = @floatCast(px[0][1] + (px[1][1] - px[0][1]) * t);
+        e.mouse_dx = x - e.mouse_x;
+        e.mouse_dy = y - e.mouse_y;
+        e.mouse_x = x;
+        e.mouse_y = y;
+        try handleEvent(e);
+    }
+    e.type = c.SAPP_EVENTTYPE_MOUSE_UP;
+    e.mouse_dx = 0;
+    e.mouse_dy = 0;
+    try handleEvent(e);
 }
 
 /// An event of this kind, at the mouse's last place, as sokol would give.

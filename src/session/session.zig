@@ -137,6 +137,9 @@ pub const Session = struct {
             .planned_arena = .init(gpa),
         };
         errdefer s.deinit();
+        // The lines come from the state, and each change to them is logged.
+        s.view.rails_from_state = true;
+        try s.view.railsFromWorld();
         if (s.kind == .design) {
             const path = options.design_path.?; // `fac design` needs one
             const a = s.arena.allocator();
@@ -260,6 +263,21 @@ pub const Session = struct {
         else
             try arena.print("keeps {t}, but no such floor routed, so it stands in columns", .{placer});
         try s.say(out, c, true, try arena.print("factory {d} {s}: {s}", .{ n, how, said }));
+    }
+
+    /// Logs each line changed since the last log as `fac state rail`, so
+    /// the state keeps the lines past this session; null when every one
+    /// was logged, else what fac said of the first it refused.
+    fn logRails(s: *Session, arena: Allocator) !?[]const u8 {
+        defer s.view.rails_changed.clearRetainingCapacity();
+        var why: ?[]const u8 = null;
+        for (s.view.rails_changed.items) |number| {
+            const text = try s.view.railText(arena, number);
+            const result = try s.view.runFac(arena, &.{ "state", "rail", text });
+            if (result.code != view_mod.exit_ok and why == null) why = view_mod.messageOf(arena, result.stderr);
+        }
+        if (s.view.rails_changed.items.len > 0) s.stamps[0] = s.stampOf(s.state_path);
+        return why;
     }
 
     /// How a placer lays a floor out, in words.
@@ -437,10 +455,15 @@ pub const Session = struct {
                 try s.syncPlanned();
                 try s.say(out, c, s.view.world_note.len == 0, said);
             },
-            .line, .car, .simulate => {
+            .line, .car, .simulate, .line_drop, .line_extend, .via, .trains, .lines_tool, .line_drag => {
                 _ = try s.view.apply(c, out);
-                const ok = !std.mem.startsWith(u8, s.view.message, "no ") and std.mem.find(u8, s.view.message, "not") == null;
-                try s.say(out, c, ok, s.view.message);
+                var said = s.view.message;
+                var ok = !std.mem.startsWith(u8, said, "no ") and std.mem.find(u8, said, "not") == null;
+                if (try s.logRails(arena)) |why| {
+                    said = try arena.print("{s}; but the state did not keep it: {s}", .{ said, why });
+                    ok = false;
+                }
+                try s.say(out, c, ok, said);
             },
             .scout => |area| try s.scout(arena, c, area, out),
             .pick => |rank| try s.pick(arena, c, rank, out),
@@ -1904,10 +1927,17 @@ pub const help_text =
     \\                            commit keeps, else the picked or entered one's ('fac state pack'); its Packing button
     \\  terrain on|off            the map's ground under the factories, or the flat map; G
     \\Train lines, yours to draw: factories are an unordered set (docs/lines.md):
+    \\  lines on|off              a left drag on the map draws lines: from a factory to another, a line; from the end of
+    \\                            the line just drawn, the next stop; from a line's track to a spot, that leg through it;
+    \\                            the Draw lines button
     \\  line <n> <n> ...          a line through those factories' stations, round and back; one item a car to start
-    \\  line clear                take every line off
+    \\  line extend <line> <n>    the line on to factory n, its cars set one item each again
+    \\  line drop <line>          take that line off; 'line clear' takes every line off
+    \\  via <line> <leg> <x> / <y> | clear   run a leg through a spot, or the way fac finds; leg 1 from stop 1 to 2
+    \\  trains <line> <n>         n trains on the line, evenly spaced; the Line buttons add and take one
     \\  car <line> <car> at <n> load|unload <item> | clear   what a car does at a stop
-    \\  simulate                  run the lines with every factory at its planned rate; 'dump' lists what fails
+    \\  simulate                  run the lines with every factory at its planned rate; 'dump' lists what fails; Run
+    \\                            Each change to a line is logged to your state ('fac state rail'), so it is there next time.
     \\Planned factories, each a design; decisions go to the selected one:
     \\  plan <item> <rate> ...    start one at the map's origin, and select it; 'goal' with none selected does too
     \\  select <n> | next | none  pick one, by its number; a click on its box; Tab next, Shift-Tab none

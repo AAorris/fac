@@ -3119,3 +3119,75 @@ test "every machine has ports, and every recipe fits its machine's ports" {
         }
     }
 }
+
+test "train lines drawn in fac-view by dragging are logged to the state and there when it opens again" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const in: fac.cli.InProcess = .{ .data = &dataset, .io = testing.io, .dir = tmp.dir };
+    var fac_out: std.Io.Writer.Allocating = .init(a);
+    for ([_][]const [:0]const u8{
+        &.{ "state", "origin", "-47,000 / -128,000" },
+        &.{ "state", "radius", "150" },
+        &.{ "state", "commit", "iron plate", "30" },
+        &.{ "state", "origin", "-28,000 / -146,000" },
+        &.{ "state", "commit", "rip", "5", "--import", "iron plate" },
+        &.{ "state", "origin", "-15,000 / -175,000" },
+        &.{ "state", "commit", "modular frame", "2", "--import", "reinforced iron plate", "--import", "iron rod" },
+    }) |args| try testing.expectEqual(@as(u8, 0), try in.fac().run(a, args, &fac_out.writer, &fac_out.writer));
+    var out: std.Io.Writer.Allocating = .init(a);
+    var why: []const u8 = "";
+    {
+        var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+        defer s.deinit();
+        try testing.expectEqual(@as(usize, 0), s.view.chosen.items.len);
+        _ = try s.applyLine(a, "size 1280 720", &out.writer);
+        _ = try s.applyLine(a, "camera top", &out.writer);
+        _ = try s.applyLine(a, "camera look -30,000 / -155,000", &out.writer);
+        _ = try s.applyLine(a, "camera dist 1500", &out.writer);
+        s.view.camera.snap();
+        const p1 = s.view.pixelOf(s.view.factoryPoint(1).?).?;
+        const p2 = s.view.pixelOf(s.view.factoryPoint(2).?).?;
+        const p3 = s.view.pixelOf(s.view.factoryPoint(3).?).?;
+        _ = try s.applyLine(a, "lines on", &out.writer);
+        // From factory 1 to 2: line 1; on from 2 to 3: it goes on to 3.
+        _ = try s.applyLine(a, try a.print("line drag {d} {d} {d} {d}", .{ p1[0], p1[1], p2[0], p2[1] }), &out.writer);
+        try testing.expectEqual(@as(usize, 1), s.view.chosen.items.len);
+        _ = try s.applyLine(a, try a.print("line drag {d} {d} {d} {d}", .{ p2[0], p2[1], p3[0], p3[1] }), &out.writer);
+        try testing.expectEqualSlices(u32, &.{ 1, 2, 3 }, s.view.chosen.items[0].stops);
+        _ = try s.applyLine(a, "trains 1 2", &out.writer);
+        // From the second leg's track to a spot east: the leg runs there.
+        const on_track = s.view.pixelOf(s.view.legPoint(1, 2).?).?;
+        const spot = s.view.pixelOf(.{ .x = 0, .y = -150_000 }).?;
+        _ = try s.applyLine(a, try a.print("line drag {d} {d} {d} {d}", .{ on_track[0], on_track[1], spot[0], spot[1] }), &out.writer);
+        try testing.expect(std.mem.find(u8, out.written(), "leg 2 of line 1 runs through ") != null);
+        const via = s.view.chosen.items[0].via.items;
+        try testing.expectEqual(@as(usize, 1), via.len);
+        try testing.expectEqual(@as(u32, 2), via[0].leg);
+        // The drag picks the ground near the spot, a pixel's worth off.
+        try testing.expect(@abs(via[0].at.x) < 300 and @abs(via[0].at.y + 150_000) < 300);
+        try testing.expect((try s.view.rails().?.broken(.{ .plates = s.view.onGround() }, testing.allocator)) == null);
+        _ = try s.applyLine(a, "simulate", &out.writer);
+        try testing.expect(std.mem.find(u8, out.written(), "ran 1 line 12 round trips") != null);
+    }
+    // The log keeps the line as it ended: by goals and place.
+    const log = try tmp.dir.readFileAlloc(testing.io, "fac.state", a, .limited(1 << 20));
+    try testing.expect(std.mem.find(u8, log, "\nrail 1; trains 2; stop Desc_IronPlate_C 30 at -47,000 / -128,000; stop Desc_IronPlateReinforced_C 5 at -28,000 / -146,000; stop Desc_ModularFrame_C 2 at -15,000 / -175,000; via 2 ") != null);
+    // Opened again, it is there; undo takes back the last change, and a
+    // drop takes the line off.
+    var s = try fac.session.Session.init(testing.allocator, testing.io, in.dir, &dataset, in.fac(), .{ .kind = .map }, &out.writer, a, &why);
+    defer s.deinit();
+    try testing.expectEqual(@as(usize, 1), s.view.chosen.items.len);
+    try testing.expectEqual(@as(u8, 2), s.view.chosen.items[0].trains);
+    try testing.expectEqual(@as(usize, 1), s.view.chosen.items[0].via.items.len);
+    try testing.expectEqual(@as(usize, 3), s.view.rails().?.legs.len);
+    _ = try s.applyLine(a, "state undo", &out.writer);
+    try testing.expectEqual(@as(usize, 0), s.view.chosen.items[0].via.items.len);
+    try testing.expectEqual(@as(u8, 2), s.view.chosen.items[0].trains);
+    _ = try s.applyLine(a, "line drop 1", &out.writer);
+    try testing.expectEqual(@as(usize, 0), s.view.chosen.items.len);
+    const world = try runFacIn(a, tmp.dir, &.{ "world", "--json" });
+    try testing.expectEqual(@as(usize, 0), (try fac.view.world_scene.decode(a, &dataset, world.code, world.stdout, world.stderr)).world.rails.len);
+}

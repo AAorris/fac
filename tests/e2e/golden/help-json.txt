@@ -350,6 +350,17 @@ exit: 0
       "example": "fac state pack anneal rip 5 --state example.state --json"
     },
     {
+      "name": "state rail",
+      "usage": "state rail \"<line>; stop <n>; stop <n> ...\"",
+      "summary": "Log a train line between factories, as you draw it in fac-view: its stops by their numbers in 'fac world', and its trains, the points its legs run through, and what each car does at each stop, parts split by ';'; it takes the place of the line of its number, and a line with no stops takes it off (docs/lines.md)",
+      "query": "<line>; stop <n>; stop <n> ...",
+      "flags": [
+        "--json",
+        "--state"
+      ],
+      "example": "fac state rail 1 --state example.state --json"
+    },
+    {
       "name": "state undo",
       "usage": "state undo",
       "summary": "Log an undo of the latest event still in effect",
@@ -495,6 +506,7 @@ exit: 0
         "state built",
         "state free",
         "state pack",
+        "state rail",
         "state undo",
         "state show",
         "state log",
@@ -605,6 +617,7 @@ exit: 0
         "state built",
         "state free",
         "state pack",
+        "state rail",
         "state undo",
         "state show",
         "state log",

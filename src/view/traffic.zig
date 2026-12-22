@@ -1,6 +1,9 @@
 //! What a train line does when the factories it serves run as planned: a
-//! simulation of one train going round its stops, car by car, and the
-//! ways a line fails that a person finds hard to see ahead of time.
+//! simulation of its trains going round its stops, car by car, and the
+//! ways a line fails that a person finds hard to see ahead of time. A
+//! line runs one train or several, the same cars on each, spaced evenly
+//! round it: each visits every stop once a round trip, so each carries
+//! its share.
 //!
 //! The operator chooses the line (which stations, in what order) and, per
 //! station, what each car number loads and unloads. Nothing here picks
@@ -72,6 +75,9 @@ pub const Line = struct {
     stops: []const Stop,
     travel_s: []const u32,
     assigns: []const Assign,
+    /// Trains on the line, evenly spaced round it: train `j` leaves the
+    /// first stop `j` round trips over `trains` after the first.
+    trains: u8 = 1,
 
     pub fn roundTripS(l: Line) u64 {
         var s: u64 = 0;
@@ -165,7 +171,7 @@ pub fn oneItemPerCar(arena: Allocator, stops: []const Stop) Allocator.Error![]co
 pub const Error = Allocator.Error || Rational.Error;
 
 const Buffer = struct { at: u32, key: []const u8, load: bool, per_s: Rational, cap: Rational, have: Rational };
-const Hold = struct { car: u8, key: []const u8, have: Rational };
+const Hold = struct { train: u8, car: u8, key: []const u8, have: Rational };
 
 fn minR(a: Rational, b: Rational) Rational {
     return if (a.order(b) == .gt) b else a;
@@ -252,7 +258,9 @@ pub fn simulate(arena: Allocator, line: Line) Error![]const Finding {
             switch (made.order(taken)) {
                 .gt => {
                     const extra = try (try (try made.sub(taken)).mul(round)).div(Rational.int(60));
-                    const cap = Rational.int(if (fluid_item) car_fluid else car_items);
+                    // Every train's car of the item fills before the maker
+                    // stops.
+                    const cap = Rational.int(@as(i64, if (fluid_item) car_fluid else car_items) * @max(1, line.trains));
                     const n = (try cap.div(extra)).ceil();
                     try found.append(arena, .{ .kind = .excess, .factory = m.at, .car = m.car, .item = a.item, .first_trip = 0, .trips = 0, .fills_in_trips = @intCast(@max(1, @min(n, std.math.maxInt(u32)))) });
                 },
@@ -283,7 +291,7 @@ pub fn simulate(arena: Allocator, line: Line) Error![]const Finding {
         const held = for (holds.items) |h| {
             if (h.car == a.car and std.mem.eql(u8, h.key, a.item)) break true;
         } else false;
-        if (!held) try holds.append(arena, .{ .car = a.car, .key = a.item, .have = Rational.int(0) });
+        if (!held) for (0..@max(1, line.trains)) |j| try holds.append(arena, .{ .train = @intCast(j), .car = a.car, .key = a.item, .have = Rational.int(0) });
     }
     if (line.stops.len == 0) return found.items;
     const fluid = struct {
@@ -298,13 +306,37 @@ pub fn simulate(arena: Allocator, line: Line) Error![]const Finding {
         }
     }.of;
 
+    // Every visit of every train, in time order: train `j` reaches stop
+    // `k` on round trip `t` at `j * round / trains + t * round` plus the
+    // time from the first stop to `k`.
+    const Visit = struct { at_s: u64, train: u8, trip: u32, stop: usize };
+    const n_trains: u64 = @max(1, line.trains);
+    const round = line.roundTripS();
+    var visits: std.ArrayList(Visit) = .empty;
+    for (0..n_trains) |j| {
+        const start = j * round / n_trains;
+        for (0..trips) |t| {
+            var at = start + t * round;
+            for (0..line.stops.len) |k| {
+                if (k > 0) at += dwell_s + line.travel_s[k - 1];
+                try visits.append(arena, .{ .at_s = at, .train = @intCast(j), .trip = @intCast(t + 1), .stop = k });
+            }
+        }
+    }
+    std.mem.sort(Visit, visits.items, {}, struct {
+        fn less(_: void, a: Visit, b: Visit) bool {
+            return a.at_s < b.at_s or (a.at_s == b.at_s and a.train < b.train);
+        }
+    }.less);
+
     var last: u64 = 0;
-    var now: u64 = 0;
-    for (0..trips) |t| {
-        const trip: u32 = @intCast(t + 1);
-        const steady = t >= warmup;
-        for (line.stops, 0..) |stop, k| {
-            if (t > 0 or k > 0) now += line.travel_s[(k + line.stops.len - 1) % line.stops.len];
+    for (visits.items) |visit| {
+        const trip = visit.trip;
+        const steady = trip > warmup;
+        const stop = line.stops[visit.stop];
+        const now = visit.at_s;
+        const train = visit.train;
+        {
             // Every platform, from the last visit to now, at its rate.
             const dt = Rational.int(@intCast(now - last));
             last = now;
@@ -329,7 +361,7 @@ pub fn simulate(arena: Allocator, line: Line) Error![]const Finding {
                 const car: u8 = @intCast(c);
                 for (line.assigns) |a| {
                     if (a.car != car or a.at != stop.factory or a.load) continue;
-                    const h = holdOf(holds.items, car, a.item) orelse continue;
+                    const h = holdOf(holds.items, train, car, a.item) orelse continue;
                     const b = bufferOf(buffers.items, a.at, a.item, false) orelse continue;
                     const loaded_somewhere = for (line.assigns) |o| {
                         if (o.car == car and o.load and std.mem.eql(u8, o.item, a.item)) break true;
@@ -345,11 +377,11 @@ pub fn simulate(arena: Allocator, line: Line) Error![]const Finding {
                 const cap = Rational.int(if (fluid(line, car)) car_fluid else car_items);
                 for (line.assigns) |a| {
                     if (a.car != car or a.at != stop.factory or !a.load) continue;
-                    const h = holdOf(holds.items, car, a.item) orelse continue;
+                    const h = holdOf(holds.items, train, car, a.item) orelse continue;
                     const b = bufferOf(buffers.items, a.at, a.item, true) orelse continue;
                     var in_car = Rational.int(0);
                     var others = false;
-                    for (holds.items) |o| if (o.car == car) {
+                    for (holds.items) |o| if (o.train == train and o.car == car) {
                         in_car = try in_car.add(o.have);
                         if (!std.mem.eql(u8, o.key, a.item) and o.have.isPositive()) others = true;
                     };
@@ -360,14 +392,13 @@ pub fn simulate(arena: Allocator, line: Line) Error![]const Finding {
                     if (steady and b.have.isPositive()) try note(arena, &found, if (others) .crowded else .car_full, a.at, car, a.item, trip);
                 }
             }
-            now += dwell_s;
         }
     }
     return found.items;
 }
 
-fn holdOf(holds: []Hold, car: u8, key: []const u8) ?*Hold {
-    for (holds) |*h| if (h.car == car and std.mem.eql(u8, h.key, key)) return h;
+fn holdOf(holds: []Hold, train: u8, car: u8, key: []const u8) ?*Hold {
+    for (holds) |*h| if (h.train == train and h.car == car and std.mem.eql(u8, h.key, key)) return h;
     return null;
 }
 
@@ -495,6 +526,57 @@ test "a slow surplus fills a car long after the trips run, and a deficit shows a
     try testing.expectEqualStrings("Rip", excess.item);
     try testing.expectEqual(@as(u32, 534), excess.fills_in_trips);
     try testing.expect(has(found, .short, 2));
+}
+
+test "a maker too fast for one train's car runs clear with a second train, spaced half a round trip behind" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    // 1,200 wire a minute over a 360 s round trip: 7,200 a trip, more than
+    // one car's 3,200 and the platform's 4,800 between visits. Three
+    // trains visit every 120 s: 2,400 each, which a car holds.
+    const stops = [_]Stop{
+        .{ .factory = 1, .makes = &.{flow("Wire", 1200)}, .takes = &.{} },
+        .{ .factory = 2, .makes = &.{}, .takes = &.{flow("Wire", 1200)} },
+    };
+    const assigns = try oneItemPerCar(arena.allocator(), &stops);
+    var line: Line = .{ .stops = &stops, .travel_s = &.{ 150, 150 }, .assigns = assigns };
+    try testing.expectEqual(@as(u64, 360), line.roundTripS());
+    const one = try simulate(arena.allocator(), line);
+    try testing.expect(has(one, .car_full, 1));
+    try testing.expect(has(one, .maker_backs_up, 1));
+    try testing.expect(has(one, .taker_starves, 2));
+    line.trains = 3;
+    const three = try simulate(arena.allocator(), line);
+    try testing.expectEqual(@as(usize, 0), three.len);
+}
+
+test "one train runs as it did before trains could be more than one" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const stops = [_]Stop{
+        .{ .factory = 1, .makes = &.{flow("Wire", 600)}, .takes = &.{} },
+        .{ .factory = 2, .makes = &.{}, .takes = &.{flow("Wire", 60)} },
+    };
+    var line: Line = .{ .stops = &stops, .travel_s = &.{ 120, 120 }, .assigns = try oneItemPerCar(arena.allocator(), &stops), .trains = 1 };
+    const found = try simulate(arena.allocator(), line);
+    var car_full: ?Finding = null;
+    for (found) |f| if (f.kind == .car_full) {
+        car_full = f;
+    };
+    // Full from the fourth round trip, as a single train always found it.
+    try testing.expectEqual(@as(u32, 4), car_full.?.first_trip);
+    // Two trains hold twice as much extra before the maker stops: 540 a
+    // minute over a 300 s round trip is 2,700 a trip, so one car fills in
+    // 2 trips and two in 3.
+    const excess_one = for (found) |f| {
+        if (f.kind == .excess) break f.fills_in_trips;
+    } else 0;
+    line.trains = 2;
+    const excess_two = for (try simulate(arena.allocator(), line)) |f| {
+        if (f.kind == .excess) break f.fills_in_trips;
+    } else 0;
+    try testing.expectEqual(@as(u32, 2), excess_one);
+    try testing.expectEqual(@as(u32, 3), excess_two);
 }
 
 test "travel time rounds up at 25 m/s" {

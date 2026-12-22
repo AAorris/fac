@@ -257,6 +257,14 @@ pub fn Pen(comptime Gl: type) type {
                     pen.boxQuads(.{ p[0] - unit, -p[1] - unit, z }, .{ p[0] + unit, -p[1] + unit, z + 3 * unit }, palette.rail);
                 }
             }
+            // Where the operator dragged a leg through: a post in the
+            // accent, so the spot to drag again shows.
+            for (v.chosen.items) |choice| for (choice.via.items) |via| {
+                const x: f64 = @as(f64, @floatFromInt(via.at.x)) / 100;
+                const y: f64 = @as(f64, @floatFromInt(via.at.y)) / 100;
+                const z: f64 = @floatFromInt(rail.top(terrain.ground(rail.Cell.of(x, y))));
+                pen.boxQuads(.{ x - 2 * unit, -y - 2 * unit, z }, .{ x + 2 * unit, -y + 2 * unit, z + 8 * unit }, palette.accent);
+            };
         }
 
         /// A station, inside a `beginQuads`: foundations under both its rows,

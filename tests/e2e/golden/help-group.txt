@@ -15,6 +15,8 @@ Commands:
   state free <item> <rate>        Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first
   state pack <packing> [<item> <rate>]
                                   Log how a factory's floor is laid out from now on, as --pack names the placers: its lines and its next plans keep it, and 'fac world' lays it out so; with no goals, the factory you committed last at your origin, else the one you built last there
+  state rail "<line>; stop <n>; stop <n> ..."
+                                  Log a train line between factories, as you draw it in fac-view: its stops by their numbers in 'fac world', and its trains, the points its legs run through, and what each car does at each stop, parts split by ';'; it takes the place of the line of its number, and a line with no stops takes it off (docs/lines.md)
   state undo                      Log an undo of the latest event still in effect
   state show                      Replay the log and show your state, built and committed parts by factory
   state log                       List the log's events, numbered, with their undos

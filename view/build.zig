@@ -90,6 +90,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "terrain", .args = &.{"map"} },
         .{ .name = "balance", .args = &.{"map"} },
         .{ .name = "rails", .args = &.{"map"} },
+        .{ .name = "lines", .args = &.{"map"} },
         .{ .name = "enter", .args = &.{"map"} },
         .{ .name = "play", .args = &.{"map"} },
         .{ .name = "sheet", .args = &.{"map"} },

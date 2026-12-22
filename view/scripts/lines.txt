@@ -1,0 +1,40 @@
+# Train lines by the mouse alone: the three factories of rails.txt, then
+# Draw lines, a drag from factory 1 to 2 draws line 1, a drag on from 2
+# to 3 extends it, a press adds a second train, a drag from the line's
+# track bends its second leg through a spot, and Run simulates. Each
+# change is logged to the state (fac state rail), so the lines are there
+# when fac-view opens again.
+size 1280 720
+scene map
+origin -47,000 / -128,000
+radius 150
+save
+plan 'iron plate' 30
+commit
+origin -28,000 / -146,000
+plan rip 5
+import iron plate
+commit
+origin -15,000 / -175,000
+plan 'modular frame' 2
+import reinforced iron plate
+import iron rod
+commit
+select none
+camera top
+camera look -30,000 / -155,000
+camera dist 1500
+settle
+press Draw lines
+mouse factory 1 to factory 2
+mouse factory 2 to factory 3
+settle
+shot shots/lines-drawn.png
+press Line 1: 1 train
+mouse line 1 leg 2 to 0 / -150,000
+settle
+shot shots/lines-bent.png
+press Run 1 line
+dump
+press Drawing lines
+quit

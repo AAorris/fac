@@ -337,6 +337,29 @@ fn blockFree(blocked: []const Rect, at: Cell, dir: Dir, turn: Dir) bool {
 /// `min_segment` straight foundations between two turns. Null when there is
 /// none within `margin` foundations of the two ends.
 pub fn route(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []const Rect, from: Head, to: Head) Allocator.Error!?[]Step {
+    return routeFrom(arena, gpa, terrain, blocked, from, min_segment, to, false);
+}
+
+/// As `route`, through `via` on the way: to the foundation `via`, heading
+/// any way, then on from there to `to`, the straight it ran before `via`
+/// counted toward the next turn's. Null when either part has no way, or
+/// `via` is taken.
+pub fn routeVia(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []const Rect, from: Head, via: Cell, to: Head) Allocator.Error!?[]Step {
+    if (!free(blocked, via)) return null;
+    const first = try routeFrom(arena, gpa, terrain, blocked, from, min_segment, .{ .at = via, .dir = from.dir }, true) orelse return null;
+    // The way on starts where the first part ends, heading its way, with
+    // the straight since its last turn.
+    var head = from;
+    var run: u2 = min_segment;
+    for (first) |st| {
+        head = st.next();
+        run = if (st == .corner) 0 else @min(run + 1, min_segment);
+    }
+    const second = try routeFrom(arena, gpa, terrain, blocked, head, run, to, false) orelse return null;
+    return try std.mem.concat(arena, Step, &.{ first, second });
+}
+
+fn routeFrom(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []const Rect, from: Head, from_run: u2, to: Head, any_dir: bool) Allocator.Error!?[]Step {
     const s: Search = .{
         .lo = .{ .x = @min(from.at.x, to.at.x) - margin, .y = @min(from.at.y, to.at.y) - margin },
         .w = @intCast(@abs(from.at.x - to.at.x) + 2 * margin + 1),
@@ -403,7 +426,7 @@ pub fn route(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []cons
             return @intCast((@abs(a.x - b.x) + @abs(a.y - b.y)) * cell_m * 5 / 4);
         }
     }.of;
-    const start = s.index(from.at, from.dir, 2) orelse return null;
+    const start = s.index(from.at, from.dir, from_run) orelse return null;
     try seen.put(gpa, @intCast(start), .{ .cost = 0, .parent = @intCast(start), .how = 0 });
     try q.push(gpa, .{ .f = guess(from.at, to.at), .g = 0, .i = @intCast(start) });
 
@@ -414,7 +437,7 @@ pub fn route(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []cons
         const st = s.state(item.i);
         const g = seen.get(item.i).?.cost;
         if (item.g > g) continue; // a stale entry
-        if (st.at.eql(to.at) and st.dir == to.dir) break item.i;
+        if (st.at.eql(to.at) and (any_dir or st.dir == to.dir)) break item.i;
         if (!open.at(s, taken, st.at)) continue;
         const here = top(terrain.ground(st.at));
         // Straight on.
@@ -592,10 +615,21 @@ pub fn stationTop(terrain: anytype, s: Station, floor_top: i32) i32 {
 /// `blocked`, its heights laid, its straights cut into segments.
 /// `stations` is changed in place.
 pub fn lines(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []const Rect, stations: []Station, orders: []const []const usize) Allocator.Error![]const Leg {
+    return linesVia(arena, gpa, terrain, blocked, stations, orders, &.{});
+}
+
+/// A foundation a line's leg is dragged through: leg 1 from its first
+/// stop to its second, and with three stops or more, the last from the
+/// last stop back to the first.
+pub const Via = struct { leg: usize, at: Cell };
+
+/// As `lines`, each line's legs through the foundations the operator
+/// dragged them through (`vias`, by line; a line past its end has none).
+pub fn linesVia(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []const Rect, stations: []Station, orders: []const []const usize, vias: []const []const Via) Allocator.Error![]const Leg {
     const set = try gpa.alloc(bool, stations.len);
     defer gpa.free(set);
     @memset(set, false);
-    var pairs: std.ArrayList([3]usize) = .empty;
+    var pairs: std.ArrayList([4]usize) = .empty;
     for (orders, 0..) |order, line| {
         if (order.len < 2) continue;
         for (order, 0..) |at, k| {
@@ -612,14 +646,20 @@ pub fn lines(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []cons
                 s.in_at_start = dist2(s.bypass(0), from2, true) <= dist2(s.bypass(station_cells - 1), from2, true);
             }
         }
-        for (order[0 .. order.len - 1], order[1..]) |x, y| try pairs.append(arena, .{ x, y, line });
-        if (order.len > 2) try pairs.append(arena, .{ order[order.len - 1], order[0], line });
+        for (order[0 .. order.len - 1], order[1..], 1..) |x, y, leg| try pairs.append(arena, .{ x, y, line, leg });
+        if (order.len > 2) try pairs.append(arena, .{ order[order.len - 1], order[0], line, order.len });
     }
     const legs = try arena.alloc(Leg, pairs.items.len);
     const ways = try arena.alloc([]Step, legs.len);
     for (legs, ways, pairs.items) |*leg, *way, p| {
         leg.* = .{ .from = p[0], .to = p[1], .line = p[2], .steps = &.{}, .segments = &.{}, .routed = false, .level = false };
-        way.* = try route(arena, gpa, terrain, blocked, stations[p[0]].exit(), stations[p[1]].entry()) orelse &.{};
+        const via: ?Cell = if (p[2] < vias.len) for (vias[p[2]]) |v| {
+            if (v.leg == p[3]) break v.at;
+        } else null else null;
+        way.* = if (via) |at|
+            try routeVia(arena, gpa, terrain, blocked, stations[p[0]].exit(), at, stations[p[1]].entry()) orelse &.{}
+        else
+            try route(arena, gpa, terrain, blocked, stations[p[0]].exit(), stations[p[1]].entry()) orelse &.{};
         leg.routed = way.len > 0 or stations[p[0]].exit().at.eql(stations[p[1]].entry().at);
     }
     // A station stands high enough that each leg can reach the ground it
@@ -892,6 +932,46 @@ test "a leg goes round a factory in its way" {
     var turns: usize = 0;
     for (legs[0].steps) |s| turns += @intFromBool(s == .corner);
     try testing.expectEqual(@as(usize, 4), turns);
+}
+
+test "a leg dragged through a foundation runs through it, and keeps every rule" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const ground: Flat = .{};
+    var stations = [_]Station{
+        station(.{ .x = 0, .y = 0 }, .east, .south, 1),
+        station(.{ .x = 40, .y = 0 }, .east, .south, 1),
+    };
+    const blocked = [_]Rect{ stations[0].rect(), stations[1].rect() };
+    const order = [_]usize{ 0, 1 };
+    // Straight across, with no via; through a foundation 30 rows north
+    // with one.
+    const plain = try lines(arena.allocator(), testing.allocator, ground, &blocked, &stations, &.{&order});
+    const far: Cell = .{ .x = 20, .y = -30 };
+    const dragged = try linesVia(arena.allocator(), testing.allocator, ground, &blocked, &stations, &.{&order}, &.{&.{.{ .leg = 1, .at = far }}});
+    try testing.expect(dragged[0].routed and dragged[0].level);
+    try testing.expectEqual(@as(?Broken, null), check(ground, &blocked, stations[0], stations[1], dragged[0]));
+    const covers = struct {
+        fn of(st: Step, cell: Cell) bool {
+            switch (st) {
+                .straight => |t| return t.at.eql(cell),
+                .corner => |c| {
+                    for (0..corner_cells) |a| for (0..corner_cells) |b| {
+                        if (c.at.add(c.dir, @intCast(a)).add(c.turn, @intCast(b)).eql(cell)) return true;
+                    };
+                    return false;
+                },
+            }
+        }
+    }.of;
+    const through = for (dragged[0].steps) |st| {
+        if (covers(st, far)) break true;
+    } else false;
+    try testing.expect(through);
+    try testing.expect(dragged[0].meters() > plain[0].meters());
+    // A via on a taken foundation leaves the leg unrouted.
+    const into = try linesVia(arena.allocator(), testing.allocator, ground, &blocked, &stations, &.{&order}, &.{&.{.{ .leg = 1, .at = stations[1].bypass(3) }}});
+    try testing.expect(!into[0].routed);
 }
 
 test "a leg goes round a lake over land, and bridges water only with no way round" {

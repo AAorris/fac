@@ -205,6 +205,7 @@ fn decodeLine(arena: Allocator, line: []const u8, text_name: []const u8, world: 
         },
         .free => return .{ .free = try decodeFree(arena, value, world, detail) },
         .pack => return .{ .pack = try decodeRepack(arena, value, world, detail) },
+        .rail => return .{ .rail = try decodeRail(arena, value, world, detail, null) },
         .unlock => {
             const recipe = world.recipeByKey(value) orelse
                 return refuse(arena, detail, "unlock '{f}' is not the key of a recipe", .{shown(value)});
@@ -386,6 +387,86 @@ fn decodeRepack(arena: Allocator, value: []const u8, world: World, detail: *[]co
     return .{ .packing = packing, .of = of orelse return refuse(arena, detail, "pack needs the factory it lays out: {s}", .{pack_example}), .at = at };
 }
 
+/// A rail's value: the line's number; then, parts split by `;`, each stop
+/// as `stop` and the goals of its factory, with `at` and its place when it
+/// was planned at one, `trains <n>`, `via <leg> <x> / <y>`, and `car <car>
+/// at <stop> load|unload <item key>`. With no stops, the line taken off,
+/// and nothing else. Where `numbered` is given, a stop may be a bare
+/// number from 1, the factory of that number in it (`fac state rail`).
+pub fn decodeRail(arena: Allocator, value: []const u8, world: World, detail: *[]const u8, numbered: ?[]const state.FactoryRef) DecodeError!state.Rail {
+    var sections = std.mem.splitScalar(u8, value, ';');
+    const first = std.mem.trim(u8, sections.first(), " \t");
+    const number = std.fmt.parseInt(u32, first, 10) catch 0;
+    if (number == 0 or first.len > 6 or first[0] == '+') return refuse(arena, detail, "rail '{f}' is not a line's number from 1: {s}", .{ shown(first), rail_example });
+    var rail: state.Rail = .{ .number = number };
+    var stops: std.ArrayList(state.FactoryRef) = .empty;
+    var via: std.ArrayList(state.Rail.Via) = .empty;
+    var cars: std.ArrayList(state.Rail.CarJob) = .empty;
+    var trains_given = false;
+    while (sections.next()) |raw| {
+        const section = std.mem.trim(u8, raw, " \t");
+        const space = std.mem.findAny(u8, section, " \t") orelse section.len;
+        const name = section[0..space];
+        const rest = std.mem.trim(u8, section[space..], " \t");
+        if (std.mem.eql(u8, name, "stop")) {
+            if (numbered) |factories| if (std.fmt.parseInt(u32, rest, 10)) |n| {
+                if (n == 0 or n > factories.len) return refuse(arena, detail, "rail {d}: stop {d} is not a factory's number in 'fac world', 1 to {d}", .{ number, n, factories.len });
+                try stops.append(arena, factories[n - 1]);
+                continue;
+            } else |_| {};
+            const place_at = std.mem.find(u8, rest, " at ");
+            const goals = try decodeGoals(arena, rest[0 .. place_at orelse rest.len], world, detail, try std.fmt.allocPrint(arena, "rail {d}: stop", .{number}), .rate);
+            if (goals.len == 0) return refuse(arena, detail, "rail {d}: stop needs the goals of a factory: {s}", .{ number, rail_example });
+            const at: ?map_point.MapPoint = if (place_at) |where| blk: {
+                const place = std.mem.trim(u8, rest[where + " at ".len ..], " \t");
+                break :blk map_point.MapPoint.parse(place) orelse
+                    return refuse(arena, detail, "rail {d}: stop at '{f}' is not a map position as the map shows it, such as -249,899 / -190,381", .{ number, shown(place) });
+            } else null;
+            try stops.append(arena, .{ .origin = at, .goals = goals });
+        } else if (std.mem.eql(u8, name, "trains")) {
+            if (trains_given) return refuse(arena, detail, "rail {d}: trains is given twice", .{number});
+            trains_given = true;
+            const n = std.fmt.parseInt(u8, rest, 10) catch 0;
+            if (n == 0 or n > state.max_trains or rest[0] == '+') return refuse(arena, detail, "rail {d}: trains '{f}' is not a number of trains from 1 to {d}", .{ number, shown(rest), state.max_trains });
+            rail.trains = n;
+        } else if (std.mem.eql(u8, name, "via")) {
+            const gap = std.mem.findAny(u8, rest, " \t") orelse rest.len;
+            const leg = std.fmt.parseInt(u32, rest[0..gap], 10) catch 0;
+            const place = std.mem.trim(u8, rest[gap..], " \t");
+            const at = map_point.MapPoint.parse(place);
+            if (leg == 0 or rest[0] == '+' or at == null) return refuse(arena, detail, "rail {d}: '{f}' is not 'via <leg> <x> / <y>', a leg from 1 and a map position: {s}", .{ number, shown(section), rail_example });
+            for (via.items) |v| if (v.leg == leg) return refuse(arena, detail, "rail {d}: leg {d} has two vias", .{ number, leg });
+            try via.append(arena, .{ .leg = leg, .at = at.? });
+        } else if (std.mem.eql(u8, name, "car")) {
+            var words = std.mem.tokenizeAny(u8, rest, " \t");
+            const car_text = words.next() orelse "";
+            const at_word = words.next() orelse "";
+            const stop_text = words.next() orelse "";
+            const job = words.next() orelse "";
+            const key = words.next() orelse "";
+            const car = std.fmt.parseInt(u8, car_text, 10) catch 0;
+            const stop = std.fmt.parseInt(u32, stop_text, 10) catch 0;
+            if (car == 0 or car > state.max_cars or stop == 0 or !std.mem.eql(u8, at_word, "at") or words.next() != null or car_text[0] == '+' or stop_text[0] == '+')
+                return refuse(arena, detail, "rail {d}: '{f}' is not 'car <car> at <stop> load|unload <item key>', a car from 1 to {d} and a stop of the line from 1: {s}", .{ number, shown(section), state.max_cars, rail_example });
+            const load = if (std.mem.eql(u8, job, "load")) true else if (std.mem.eql(u8, job, "unload")) false else return refuse(arena, detail, "rail {d}: car {d} at {d}: '{f}' is not load or unload", .{ number, car, stop, shown(job) });
+            const item = world.itemByKey(key) orelse return refuse(arena, detail, "rail {d}: car {d} at {d}: '{f}' is not the key of an item", .{ number, car, stop, shown(key) });
+            try cars.append(arena, .{ .car = car, .stop = stop, .load = load, .item = item });
+        } else return refuse(arena, detail, "rail {d}: '{f}' is not 'stop <goals> [at <x> / <y>]', 'trains <n>', 'via <leg> <x> / <y>', or 'car <car> at <stop> load|unload <item key>': {s}", .{ number, shown(section), rail_example });
+    }
+    if (stops.items.len == 0) {
+        if (trains_given or via.items.len > 0 or cars.items.len > 0) return refuse(arena, detail, "rail {d} has no stops, so it takes the line off and takes nothing else", .{number});
+        return rail;
+    }
+    if (stops.items.len < 2) return refuse(arena, detail, "rail {d} needs two stops or more, or none to take it off", .{number});
+    const legs: usize = if (stops.items.len == 2) 1 else stops.items.len;
+    for (via.items) |v| if (v.leg > legs) return refuse(arena, detail, "rail {d}: via {d}: the line has {d} leg{s}", .{ number, v.leg, legs, if (legs == 1) "" else "s" });
+    for (cars.items) |c| if (c.stop > stops.items.len) return refuse(arena, detail, "rail {d}: car {d} at {d}: the line has {d} stops", .{ number, c.car, c.stop, stops.items.len });
+    rail.stops = stops.items;
+    rail.via = via.items;
+    rail.cars = cars.items;
+    return rail;
+}
+
 /// A free's value: what is freed, each an item key and its amount per
 /// minute; then `from` and the goals of the factory it comes from; then,
 /// when that factory was planned at a place, `origin` and the place.
@@ -493,6 +574,7 @@ fn parseMachines(text: []const u8) ?u32 {
 const built_example = "'built Desc_IronPlate_C 5; power 4; nodes BP_ResourceNode2'";
 const pack_example = "'pack anneal; of Desc_IronPlate_C 5; origin -104,000 / -203,000'";
 const free_example = "'free Desc_IronPlate_C 5; from Desc_IronPlate_C 5; origin -104,000 / -203,000'";
+const rail_example = "'rail 1; stop Desc_IronPlate_C 30 at -47,000 / -128,000; stop Desc_IronPlateReinforced_C 5 at -28,000 / -146,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C'";
 const takes_example = "'takes Desc_IronPlate_C 2 from Desc_IronPlate_C 5 at -104,000 / -203,000'";
 const draw_expected = std.fmt.comptimePrint("a power in MW from 0 to {d}, as a decimal or a fraction such as 80/3", .{state.max_power_mw});
 
@@ -601,6 +683,21 @@ pub fn writeEvent(writer: *Writer, event: Event, world: World) Writer.Error!void
             if (line.choices.in) |side| try writer.print("; in {t}", .{side});
             if (line.choices.out) |side| try writer.print("; out {t}", .{side});
             if (line.choices.pack) |packing| try writer.print("; pack {t}", .{packing});
+        },
+        .rail => |rail| {
+            try writer.print(" {d}", .{rail.number});
+            if (rail.stops.len == 0) return;
+            if (rail.trains != 1) try writer.print("; trains {d}", .{rail.trains});
+            for (rail.stops) |stop| {
+                try writer.writeAll("; stop");
+                for (stop.goals) |goal| {
+                    try writer.print(" {s} ", .{world.items[goal.item].key});
+                    try writeRate(writer, goal.per_minute);
+                }
+                if (stop.origin) |point| try writer.print(" at {f}", .{point});
+            }
+            for (rail.via) |v| try writer.print("; via {d} {f}", .{ v.leg, v.at });
+            for (rail.cars) |c| try writer.print("; car {d} at {d} {s} {s}", .{ c.car, c.stop, if (c.load) "load" else "unload", world.items[c.item].key });
         },
         .pack => |repack| {
             try writer.print(" {t}; of", .{repack.packing});
@@ -720,7 +817,7 @@ test "UTF-16 a log cannot decode is refused with its line" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     // A UTF-16 file that decodes is still a log: a bad event keeps its line.
-    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, and undo");
+    try expectRefused(try fileForTest(arena.allocator(), "tier 3\nteir 4\n", .utf16be), 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, rail, and undo");
     // A comment may hold a lone surrogate, as a UTF-8 comment may hold bad bytes.
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "\xFF\xFE#\x00\x00\xD8\n\x00t\x00i\x00e\x00r\x00 \x003\x00"));
     try testing.expectEqualSlices(Event, &.{.{ .tier = 3 }}, try decodeForTest(arena.allocator(), "#\xff\ntier 3"));
@@ -911,7 +1008,7 @@ test "a line logged before parts reads as it did: no steps, no parts" {
 }
 
 test "a bad line is refused with its number and why" {
-    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, and undo");
+    try expectRefused("tier 3\nteir 4\n", 2, "unknown event 'teir'; events are tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, rail, and undo");
     try expectRefused("tier 12", 1, "tier '12' is not a tier from 0 to 9");
     try expectRefused("tier", 1, "tier '' is not a tier from 0 to 9");
     try expectRefused("\n\nbelt mk2", 3, "belt 'mk2' is not a belt Mk from 1 to 6");
@@ -1110,6 +1207,43 @@ test "a line keeps its packing last, a pack names its factory, and both read bac
     try expectRefused("pack spine; of Desc_IronPlate_C 5; of Desc_IronPlate_C 5", 1, "pack: of is given twice");
     try expectRefused("pack spine; of Desc_IronPlate_C 5; origin up", 1, "pack: origin 'up' is not a map position as the map shows it, such as -249,899 / -190,381");
     try expectRefused("pack spine; of Desc_IronPlate_C 5; near 0 / 0", 1, "pack: 'near 0 / 0' is not 'of <goals>' or 'origin <x> / <y>': " ++ pack_example);
+}
+
+test "a rail writes its stops by goals and place, its trains, vias, and cars, and reads back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var text: std.Io.Writer.Allocating = .init(a);
+    for (state.test_rails) |rail| {
+        text.clearRetainingCapacity();
+        try writeEvent(&text.writer, .{ .rail = rail }, test_world);
+        try expectEvents(&.{.{ .rail = rail }}, try decodeForTest(a, text.written()));
+    }
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, .{ .rail = state.test_rails[1] }, test_world);
+    try testing.expectEqualStrings("rail 2; trains 2; stop Desc_IronPlate_C 5 at -104,000 / -203,000; stop Desc_IronPlate_C 10/3 Desc_IronIngot_C 2.5 at 0 / 0; stop Desc_IronIngot_C 3 at 50,000 / -1,000; via 1 -50,000 / -100,000; via 3 20,000 / -90,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C; car 2 at 3 load Desc_IronIngot_C", text.written());
+    text.clearRetainingCapacity();
+    try writeEvent(&text.writer, .{ .rail = state.test_rails[2] }, test_world);
+    try testing.expectEqualStrings("rail 1", text.written());
+    // A bare number names a factory only where the caller numbers them.
+    var detail: []const u8 = "";
+    const numbered = [_]state.FactoryRef{ state.test_rails[1].stops[0], state.test_rails[1].stops[2] };
+    const by_number = try decodeRail(a, "4; stop 2; stop 1", test_world, &detail, &numbered);
+    try testing.expectEqual(@as(usize, 2), by_number.stops.len);
+    try testing.expectEqual(numbered[1].origin, by_number.stops[0].origin);
+    try testing.expectError(error.InvalidLog, decodeRail(a, "4; stop 3; stop 1", test_world, &detail, &numbered));
+    try testing.expectEqualStrings("rail 4: stop 3 is not a factory's number in 'fac world', 1 to 2", detail);
+
+    try expectRefused("rail 0", 1, "rail '0' is not a line's number from 1: " ++ rail_example);
+    try expectRefused("rail 1; stop Desc_IronPlate_C 5", 1, "rail 1 needs two stops or more, or none to take it off");
+    try expectRefused("rail 1; trains 2", 1, "rail 1 has no stops, so it takes the line off and takes nothing else");
+    try expectRefused("rail 1; stop 2; stop 1", 1, "rail 1: stop: '2' is not the key of an item");
+    try expectRefused("rail 1; stop Desc_IronPlate_C 5; stop Desc_IronIngot_C 3; trains 0", 1, "rail 1: trains '0' is not a number of trains from 1 to 16");
+    try expectRefused("rail 1; stop Desc_IronPlate_C 5; stop Desc_IronIngot_C 3; via 2 0 / 0", 1, "rail 1: via 2: the line has 1 leg");
+    try expectRefused("rail 1; stop Desc_IronPlate_C 5; stop Desc_IronIngot_C 3; via 1 0 / 0; via 1 5 / 5", 1, "rail 1: leg 1 has two vias");
+    try expectRefused("rail 1; stop Desc_IronPlate_C 5; stop Desc_IronIngot_C 3; car 1 at 3 load Desc_IronPlate_C", 1, "rail 1: car 1 at 3: the line has 2 stops");
+    try expectRefused("rail 1; stop Desc_IronPlate_C 5; stop Desc_IronIngot_C 3; car 1 at 1 take Desc_IronPlate_C", 1, "rail 1: car 1 at 1: 'take' is not load or unload");
+    try expectRefused("rail 1; stop Desc_IronPlate_C 5; stop Desc_IronIngot_C 3; bridge", 1, "rail 1: 'bridge' is not 'stop <goals> [at <x> / <y>]', 'trains <n>', 'via <leg> <x> / <y>', or 'car <car> at <stop> load|unload <item key>': " ++ rail_example);
 }
 
 test "a line keeps its transport line after its origin, and reads it back" {

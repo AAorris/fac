@@ -1249,7 +1249,8 @@ exit: 0
         "takers": []
       }
     ]
-  }
+  },
+  "rails": []
 }
 --- stderr
 --- file fac.state

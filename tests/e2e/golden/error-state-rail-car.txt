@@ -1,0 +1,16 @@
+# setup: fac state origin '-47,000 / -128,000'
+# setup: fac state radius 150
+# setup: fac state commit 'iron plate' 30
+# setup: fac state origin '-28,000 / -146,000'
+# setup: fac state commit rip 5 --import 'iron plate'
+$ fac state rail '1; stop 1; stop 2; car 1 at 3 load Desc_IronPlate_C'
+exit: 1
+--- stdout
+--- stderr
+fac: nothing was logged: rail 1: car 1 at 3: the line has 2 stops
+--- file fac.state
+origin -47,000 / -128,000
+radius 150
+commit Desc_IronPlate_C 30; steps Recipe_IronPlate_C 2 at 75%, Recipe_IngotIron_C 2 at 75%; power 13.875; nodes BP_ResourceNode454; origin -47,000 / -128,000
+origin -28,000 / -146,000
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 27.625; nodes BP_ResourceNode462; origin -28,000 / -146,000; import Desc_IronPlate_C

@@ -1,0 +1,34 @@
+# setup: fac state origin '-47,000 / -128,000'
+# setup: fac state radius 150
+# setup: fac state commit 'iron plate' 30
+# setup: fac state origin '-28,000 / -146,000'
+# setup: fac state commit rip 5 --import 'iron plate'
+# setup: fac state rail '1; stop 1; stop 2; trains 2; via 1 -40,000 / -140,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C'
+$ fac world
+exit: 0
+--- stdout
+World in fac.state: 2 factories, up to 0 MW built.
+
+1. 30 Iron Plate per minute at -47,000 / -128,000: committed.
+   Floor 40 x 16 m on 10 foundations, in west, out east; out: 30 Iron Plate.
+   Committed: up to 13.875 MW, 1 node.
+
+2. 5 Reinforced Iron Plate per minute at -28,000 / -146,000: committed.
+   Floor 84 x 18 m on 33 foundations, in west, out east; out: 5 Reinforced Iron Plate.
+   Committed: up to 27.625 MW, 1 node.
+
+Train lines:
+  Line 1: factories 1 and 2, round and back; 2 trains, 2 car jobs, 1 leg dragged.
+
+Balance across the world, per minute:
+  Power: up to 0 MW built and 41.5 MW committed; your state sets no power budget ('fac state power').
+  unused    Reinforced Iron Plate  5 made by factory 2: no other factory takes it
+  balanced  Iron Plate             30 made by factory 1, 30 taken in by factory 2
+--- stderr
+--- file fac.state
+origin -47,000 / -128,000
+radius 150
+commit Desc_IronPlate_C 30; steps Recipe_IronPlate_C 2 at 75%, Recipe_IngotIron_C 2 at 75%; power 13.875; nodes BP_ResourceNode454; origin -47,000 / -128,000
+origin -28,000 / -146,000
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 27.625; nodes BP_ResourceNode462; origin -28,000 / -146,000; import Desc_IronPlate_C
+rail 1; trains 2; stop Desc_IronPlate_C 30 at -47,000 / -128,000; stop Desc_IronPlateReinforced_C 5 at -28,000 / -146,000; via 1 -40,000 / -140,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C

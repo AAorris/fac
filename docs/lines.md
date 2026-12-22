@@ -41,7 +41,9 @@ simulation.
    what is left, or nothing.
 9. **The round trip sets how much a car must carry.** One car can carry
    no more than its capacity per round trip. A faster maker needs a
-   second car, a shorter loop, or a second train.
+   second car, a shorter loop, or a second train. Trains on one line run
+   the same cars, evenly spaced round it, so each carries its share:
+   three trains visit a stop three times a round trip.
 10. **Assume each factory works as planned, and watch the line.**
     `simulate` runs every line with each factory at its planned rate and
     reports where the line fails. It does not hard-code a fix.
@@ -73,23 +75,69 @@ Until fac's data includes them, the simulation assumes:
 - a platform holds 48 stacks (4,800 items), and a fluid platform 2,400 m3;
 - a train averages 25 m/s and stops for 30 s at each station.
 
-Each line runs as a single train. Each station keeps one buffer per item.
+A line runs as many trains as the operator sets, each with the same
+cars, spaced evenly round the line: train `j` of `n` leaves the first stop
+`j` round trips over `n` after the first. Trains never wait for one
+another, as if the line had signals and room to pass. Each station keeps
+one buffer per item.
+
+## Drawing lines by mouse
+
+The Draw lines button on the map (`lines on`) turns a left drag into
+drawing lines; the camera stays where it is until the button is pressed
+again.
+
+- Drag from a factory, or its station, to another: a line between them,
+  one item a car to start.
+- Drag on from the last stop of the line just drawn to a third factory:
+  the line goes on to it, round and back, its cars set one item each
+  again.
+- Drag from a line's track to a spot on open ground: that leg runs
+  through the spot. fac still lays the track by the rules above, so it
+  may swing wide to reach it; a spot it cannot reach by them leaves the
+  leg broken (red), and a drag elsewhere, or `via <line> <leg> clear`,
+  mends it. An accent post marks the spot.
+- With a line drawn, buttons add a train or take one off, take the line
+  off, and run every line.
+
+## Lines are kept with your factories
+
+Each change to a line is logged to the state as `fac state rail`, so it is
+there when fac-view opens again, and `state undo` takes back the last
+change. The log names each stop by its factory's goals and place, so a
+line keeps its factories when a later factory is numbered before them:
+
+```text
+rail 1; trains 2; stop Desc_IronPlate_C 30 at -47,000 / -128,000; stop Desc_IronPlateReinforced_C 5 at -28,000 / -146,000; via 1 -40,000 / -140,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C
+```
+
+`fac world` lists the lines (`rails` in its JSON), their stops by factory
+number. A stop whose factory is gone from the state reads as gone, and
+fac-view leaves it out of the line.
 
 ## Commands
 
 ```text
+lines on|off                                       a left drag draws lines (the Draw lines button)
 line <n> <n> ...                                   a line through those factories' stations, in order
+line extend <line> <n>                             the line on to factory n
+line drop <line>                                   take that line off
 line clear                                         take every line off
+via <line> <leg> <x> / <y> | clear                 run a leg through a spot, or the way fac finds; leg 1 from stop 1 to 2
+trains <line> <n>                                  n trains on the line, evenly spaced
 car <line> <car> at <n> load|unload <item> | clear what a car does at a stop
 simulate                                           run the lines; 'dump' lists what fails (world.trains)
 ```
 
+From the command line, `fac state rail "1; stop 1; stop 3; trains 2"`
+logs a line, its stops by their numbers in `fac world`; `fac state rail 1`
+takes it off.
+
 ## Not yet
 
-- Dragging a line's route by hand. For now, fac routes the track between
-  the stations you choose.
-- Saving lines with the state.
 - Stack sizes from the game's data.
 - A rate cap on unloading, or a sink on the line.
-- More than one train on a line.
+- Trains that wait for one another on shared track, and signals.
 - Lines that cross each other.
+- Dragging a car's job between stops: for now, `car` says what a car does
+  where.

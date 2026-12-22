@@ -160,7 +160,7 @@ fn dispatch(ctx: Context, parsed: Parsed, given: ?*?Failure) Error!u8 {
         .layout_floor => session.showFloor(parsed),
         .plan => session.showPlan(parsed),
         .state_commit => if (parsed.design_file) |path| commitDesign(ctx, parsed, path) else session.logEvent(parsed),
-        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_free, .state_pack, .state_undo => session.logEvent(parsed),
+        .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_built, .state_free, .state_pack, .state_rail, .state_undo => session.logEvent(parsed),
         .map, .design => openSession(ctx, parsed),
         .state_show => session.showState(parsed),
         .state_log => session.listEvents(parsed),
@@ -404,6 +404,7 @@ const Command = enum {
     state_built,
     state_free,
     state_pack,
+    state_rail,
     state_undo,
     state_show,
     state_log,
@@ -415,7 +416,7 @@ const Command = enum {
     /// The kind of event a `state` command logs, if it logs one.
     fn eventKind(command: Command) ?state.Kind {
         return switch (command) {
-            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_commit, .state_built, .state_free, .state_pack, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
+            inline .state_tier, .state_power, .state_belt, .state_pipe, .state_origin, .state_radius, .state_claim, .state_unlock, .state_commit, .state_built, .state_free, .state_pack, .state_rail, .state_undo => |tag| @field(state.Kind, @tagName(tag)["state_".len..]),
             else => null,
         };
     }
@@ -579,6 +580,7 @@ const specs = [_]Spec{
     .{ .command = .state_built, .usage = "state built [<item> <rate>]", .summary = "Log a line you built at your origin, or a part of it, as planned: its power and nodes are spent; with no goals, the plan you committed last here, else last anywhere", .takes_query = true, .operand = state.expected(.built), .flags = &.{ .json, .state, .toward, .part, .@"export", .byproduct, .pass, .import, .in, .out, .pack }, .example = "fac state built rip 5 --part screws --state example.state --json" },
     .{ .command = .state_free, .usage = "state free <item> <rate>", .summary = "Log that what a factory you built makes now feeds other factories: a later plan of another factory takes it first", .takes_query = true, .operand = state.expected(.free), .flags = &.{ .json, .state }, .example = "fac state free screws 60 --state example.state --json" },
     .{ .command = .state_pack, .usage = "state pack <packing> [<item> <rate>]", .summary = "Log how a factory's floor is laid out from now on, as --pack names the placers: its lines and its next plans keep it, and 'fac world' lays it out so; with no goals, the factory you committed last at your origin, else the one you built last there", .takes_query = true, .operand = state.expected(.pack), .flags = &.{ .json, .state, .origin }, .example = "fac state pack anneal rip 5 --state example.state --json" },
+    .{ .command = .state_rail, .usage = "state rail \"<line>; stop <n>; stop <n> ...\"", .summary = "Log a train line between factories, as you draw it in fac-view: its stops by their numbers in 'fac world', and its trains, the points its legs run through, and what each car does at each stop, parts split by ';'; it takes the place of the line of its number, and a line with no stops takes it off (docs/lines.md)", .takes_query = true, .operand = state.expected(.rail), .flags = &.{ .json, .state }, .example = "fac state rail 1 --state example.state --json" },
     .{ .command = .state_undo, .usage = "state undo", .summary = "Log an undo of the latest event still in effect", .flags = &.{ .json, .state }, .example = "fac state undo --state example.state --json" },
     .{ .command = .state_show, .usage = "state show", .summary = "Replay the log and show your state, built and committed parts by factory", .flags = &.{ .json, .state, .at }, .example = "fac state show --state example.state --json" },
     .{ .command = .state_log, .usage = "state log", .summary = "List the log's events, numbered, with their undos", .flags = &.{ .json, .state }, .example = "fac state log --state example.state --json" },
@@ -1402,7 +1404,7 @@ fn parse(arena: Allocator, given: []const [:0]const u8, usage_error: *UsageError
         }
     }
     if (spec.command.eventKind()) |kind| switch (kind) {
-        .claim, .unlock, .built, .commit, .free, .pack => {}, // looked up in the data
+        .claim, .unlock, .built, .commit, .free, .pack, .rail => {}, // looked up in the data
         .undo => parsed.event = .undo,
         else => parsed.event = state.parseValue(kind, parsed.query) orelse {
             usage_error.* = .{ .invalid_value = .{ .flag = command_name, .value = parsed.query, .expected = state.expected(kind) } };
@@ -2994,8 +2996,24 @@ const WorldSnapshot = struct {
     /// Across every factory: power against the budget, and each item's
     /// net once each factory's outputs meet the others' inputs.
     balance: BalanceRow,
+    /// The train lines drawn between factories (`fac state rail`), by
+    /// number.
+    rails: []const RailRow = &.{},
 
     const Status = enum { built, committed, part_built };
+
+    const RailRow = struct {
+        number: u32,
+        /// Its stops in order, by factory number; null where the factory
+        /// it names is no longer in the world.
+        stops: []const ?usize,
+        trains: u8,
+        /// The points its legs are dragged through: leg 1 from the first
+        /// stop to the second.
+        via: []const struct { leg: u32, at: MapPoint },
+        /// What each car does at each stop (a stop of the line, from 1).
+        cars: []const struct { car: u8, stop: u32, job: enum { load, unload }, item: Ref },
+    };
 
     const BalanceRow = struct {
         power: PowerRow,
@@ -3107,6 +3125,17 @@ const WorldSnapshot = struct {
             if (f.transport) |t| try w.print("   Line toward {f}: {f} m of line and {f} m of spurs, {f}.\n", .{ t.toward, t.length_m, t.spur_m, count(t.stations.len, "station") });
             if (f.built_lines > 0) try w.print("   Built: {f}, up to {f} MW, {f}.\n", .{ count(f.built_lines, "line"), f.built_power_mw, count(f.nodes.len, "node") });
             if (f.committed_power_mw) |mw| try w.print("   Committed: up to {f} MW, {f}.\n", .{ mw, count(f.committed_nodes.len, "node") });
+        }
+        if (s.rails.len > 0) try w.writeAll("\nTrain lines:\n");
+        for (s.rails) |r| {
+            try w.print("  Line {d}: factor{s}", .{ r.number, if (r.stops.len == 1) "y" else "ies" });
+            for (r.stops, 0..) |stop, k| {
+                if (k > 0) try w.writeAll(if (k == r.stops.len - 1) " and" else ",");
+                if (stop) |n| try w.print(" {d}", .{n}) else try w.writeAll(" (gone)");
+            }
+            try w.print(", round and back; {f}, {f}", .{ count(r.trains, "train"), count(r.cars.len, "car job") });
+            if (r.via.len > 0) try w.print(", {f} dragged", .{count(r.via.len, "leg")});
+            try w.writeAll(".\n");
         }
         try s.balanceText(out);
     }
@@ -6106,7 +6135,7 @@ const Session = struct {
                 });
             } },
             .unlock => state.Event{ .unlock = try session.findAlternate(parsed.query) orelse return exit_failed },
-            .built, .commit, .free, .pack => null, // planned once the log is read
+            .built, .commit, .free, .pack, .rail => null, // planned once the log is read
             else => unreachable, // parse reads every other value
         };
         const path = parsed.state_file orelse default_state_path;
@@ -6126,6 +6155,7 @@ const Session = struct {
         const event = given orelse switch (kind) {
             .free => try session.freeEvent(log.events, goals.?, parsed.query),
             .pack => try session.packEvent(log.events, goals, parsed),
+            .rail => try session.railEvent(log.events, parsed),
             else => try session.builtEvent(kind, log.events, goals, parsed),
         } orelse return exit_failed;
 
@@ -6567,6 +6597,32 @@ const Session = struct {
     /// the place (`--origin`, else the state's origin), or with none the
     /// latest committed there, else the latest built there. Null after
     /// explaining that no factory is there.
+    /// `fac state rail "1; stop 1; stop 3"`: a train line, its stops named
+    /// by their numbers in `fac world` and logged by their goals and place,
+    /// so the line keeps its factories when a later one is numbered before
+    /// them.
+    fn railEvent(session: Session, events: []const state.Event, parsed: Parsed) Error!?state.Event {
+        const arena = session.ctx.arena;
+        const now = try state.replay(arena, events);
+        const factories = try now.factories(arena);
+        const named = try arena.alloc(state.FactoryRef, factories.len);
+        for (factories, named) |f, *r| r.* = f.ref();
+        var detail: []const u8 = "";
+        const rail = state.log.decodeRail(arena, parsed.query, session.world(), &detail, named) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.InvalidLog => {
+                _ = try session.fail(.{
+                    .@"error" = .failed,
+                    .message = try arena.print("nothing was logged: {s}", .{detail}),
+                    .exit_code = exit_failed,
+                    .query = parsed.query,
+                });
+                return null;
+            },
+        };
+        return .{ .rail = rail };
+    }
+
     fn packEvent(session: Session, events: []const state.Event, given: ?Goals, parsed: Parsed) Error!?state.Event {
         const arena = session.ctx.arena;
         const now = try state.replay(arena, events);
@@ -7074,7 +7130,25 @@ const Session = struct {
                 return std.mem.order(u8, x.item.key, y.item.key) == .lt;
             }
         }.less);
+        const factories = try now.factories(arena);
+        const rails = try arena.alloc(WorldSnapshot.RailRow, now.rails.len);
+        for (now.rails, rails) |r, *row| {
+            const stops = try arena.alloc(?usize, r.stops.len);
+            for (r.stops, stops) |stop, *n| {
+                n.* = for (factories, 1..) |f, number| {
+                    if (state.samePlace(f.origin, stop.origin) and state.sameGoals(f.goals, stop.goals)) break number;
+                } else null;
+            }
+            const Via = @typeInfo(@FieldType(WorldSnapshot.RailRow, "via")).pointer.child;
+            const via = try arena.alloc(Via, r.via.len);
+            for (r.via, via) |v, *o| o.* = .{ .leg = v.leg, .at = v.at };
+            const Car = @typeInfo(@FieldType(WorldSnapshot.RailRow, "cars")).pointer.child;
+            const cars = try arena.alloc(Car, r.cars.len);
+            for (r.cars, cars) |c, *o| o.* = .{ .car = c.car, .stop = c.stop, .job = if (c.load) .load else .unload, .item = .of(session.data.items[c.item]) };
+            row.* = .{ .number = r.number, .stops = stops, .trains = r.trains, .via = via, .cars = cars };
+        }
         return session.emit(WorldSnapshot{
+            .rails = rails,
             .path = world_now.path,
             .exists = world_now.exists,
             .power_mw = now.power,
@@ -9238,7 +9312,7 @@ test "state commands refuse bad values, lookups, and logs" {
     defer tmp.cleanup();
     const dir = tmp.dir;
     const usage = [_]struct { args: []const [:0]const u8, message: []const u8 }{
-        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, undo, show, log" },
+        .{ .args = &.{"state"}, .message = "'state' needs a subcommand right after it: tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, rail, undo, show, log" },
         .{ .args = &.{ "state", "teir", "3" }, .message = "unknown command 'state teir'" },
         .{ .args = &.{ "state", "tier" }, .message = "'state tier' needs a tier from 0 to 9" },
         .{ .args = &.{ "state", "tier", "10" }, .message = "state tier '10' is not a tier from 0 to 9" },

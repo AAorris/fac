@@ -190,6 +190,25 @@ pub const Command = union(enum) {
     /// Run every line with the factories at their planned rates, and say
     /// what fails.
     simulate,
+    /// Take line n off: `line drop <n>`.
+    line_drop: u32,
+    /// Add a stop to the end of a line: `line extend <line> <factory>`.
+    line_extend: struct { line: u32, at: u32 },
+    /// Run a leg of a line through a map point, or (null) straight again:
+    /// `via <line> <leg> <x> / <y>`, `via <line> <leg> clear`. Leg 1 runs
+    /// from the line's first stop to its second.
+    via: struct { line: u32, leg: u32, at: ?map_point.MapPoint },
+    /// How many trains run on a line, evenly spaced round it: `trains
+    /// <line> <n>`.
+    trains: struct { line: u32, count: u8 },
+    /// Whether a left drag on the map draws lines (`lines on`) rather than
+    /// turning the camera: from a factory to another, a line between them
+    /// (or the next stop of the line just drawn); from a line's track to
+    /// a point, the leg through it.
+    lines_tool: bool,
+    /// What a left drag sends while the lines tool is on: from one pixel
+    /// to another, `line drag <x0> <y0> <x1> <y1>`.
+    line_drag: struct { x0: f64, y0: f64, x1: f64, y1: f64 },
 
     // The play loop: move, plan, commit, build, then what's next.
 
@@ -284,6 +303,9 @@ pub const Toward = union(enum) {
         }
     }
 };
+
+/// The most trains a line takes, as `fac state rail` does.
+pub const max_trains = 16;
 
 /// The widest radius the state takes, in meters, as `fac state radius`.
 pub const max_radius_m = 20_000;
@@ -436,8 +458,42 @@ pub fn parse(arena: std.mem.Allocator, line: []const u8) ParseError!Command {
         const placer = std.meta.stringToEnum(Placer, rest[0]) orelse return error.Invalid;
         return if (eql(verb, "pack")) .{ .pack = placer } else .{ .floors = placer };
     }
+    if (eql(verb, "lines")) {
+        if (rest.len != 1) return error.Invalid;
+        if (eql(rest[0], "on")) return .{ .lines_tool = true };
+        if (eql(rest[0], "off")) return .{ .lines_tool = false };
+        return error.Invalid;
+    }
+    if (eql(verb, "via")) {
+        if (rest.len < 3) return error.Invalid;
+        const line_n = try uint(rest[0]);
+        const leg = try uint(rest[1]);
+        if (line_n == 0 or leg == 0) return error.Invalid;
+        if (rest.len == 3 and eql(rest[2], "clear")) return .{ .via = .{ .line = line_n, .leg = leg, .at = null } };
+        const point = map_point.MapPoint.parse(try std.mem.join(arena, " ", rest[2..])) orelse return error.Invalid;
+        return .{ .via = .{ .line = line_n, .leg = leg, .at = point } };
+    }
+    if (eql(verb, "trains")) {
+        if (rest.len != 2) return error.Invalid;
+        const line_n = try uint(rest[0]);
+        const n = try uint(rest[1]);
+        if (line_n == 0 or n == 0 or n > max_trains) return error.Invalid;
+        return .{ .trains = .{ .line = line_n, .count = @intCast(n) } };
+    }
     if (eql(verb, "line")) {
         if (rest.len == 1 and eql(rest[0], "clear")) return .{ .line = &.{} };
+        if (rest.len == 2 and eql(rest[0], "drop")) {
+            const n = try uint(rest[1]);
+            if (n == 0) return error.Invalid;
+            return .{ .line_drop = n };
+        }
+        if (rest.len == 3 and eql(rest[0], "extend")) {
+            const n = try uint(rest[1]);
+            const at = try uint(rest[2]);
+            if (n == 0 or at == 0) return error.Invalid;
+            return .{ .line_extend = .{ .line = n, .at = at } };
+        }
+        if (rest.len == 5 and eql(rest[0], "drag")) return .{ .line_drag = .{ .x0 = try float(rest[1]), .y0 = try float(rest[2]), .x1 = try float(rest[3]), .y1 = try float(rest[4]) } };
         if (rest.len < 2) return error.Invalid;
         const stops = try arena.alloc(u32, rest.len);
         for (stops, rest) |*n, w| {
@@ -628,6 +684,12 @@ pub fn format(command: Command, writer: *std.Io.Writer) std.Io.Writer.Error!void
             if (c.item.len > 0) try writer.print(" {s}", .{c.item});
         },
         .simulate => try writer.writeAll("simulate"),
+        .line_drop => |n| try writer.print("line drop {d}", .{n}),
+        .line_extend => |e| try writer.print("line extend {d} {d}", .{ e.line, e.at }),
+        .via => |v| if (v.at) |p| try writer.print("via {d} {d} {f}", .{ v.line, v.leg, p }) else try writer.print("via {d} {d} clear", .{ v.line, v.leg }),
+        .trains => |t| try writer.print("trains {d} {d}", .{ t.line, t.count }),
+        .lines_tool => |on| try writer.writeAll(if (on) "lines on" else "lines off"),
+        .line_drag => |d| try writer.print("line drag {d} {d} {d} {d}", .{ d.x0, d.y0, d.x1, d.y1 }),
         .built => |n| if (n) |number| try writer.print("built {d}", .{number}) else try writer.writeAll("built"),
         .sheet => |n| if (n) |number| try writer.print("sheet {d}", .{number}) else try writer.writeAll("sheet"),
         .state => |words| {
@@ -774,6 +836,14 @@ test "every command reads back as it writes" {
         "car 1 1 at 2 unload Wire",
         "car 2 1 at 3 clear",
         "simulate",
+        "line drop 2",
+        "line extend 1 4",
+        "via 1 2 -30,000 / -140,000",
+        "via 1 2 clear",
+        "trains 1 3",
+        "lines on",
+        "lines off",
+        "line drag 100 200 300.5 400",
         "built",
         "built 2",
         "sheet",

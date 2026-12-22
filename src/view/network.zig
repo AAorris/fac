@@ -171,9 +171,10 @@ fn blockedOf(gpa: Allocator, floors: []const Floor, stations: []const rail.Stati
 }
 
 /// Lays the world's floors, stations, and the operator's lines (each the
-/// factory numbers it stops at, in order) over `terrain`: memory from
+/// factory numbers it stops at, in order, and the foundations its legs
+/// are dragged through, `vias` by line) over `terrain`: memory from
 /// `arena`, scratch from `gpa`.
-pub fn build(arena: Allocator, gpa: Allocator, terrain: Terrain, w: world_scene.World, chosen: []const []const u32) Allocator.Error!Network {
+pub fn build(arena: Allocator, gpa: Allocator, terrain: Terrain, w: world_scene.World, chosen: []const []const u32, vias: []const []const rail.Via) Allocator.Error!Network {
     var floors: std.ArrayList(Floor) = .empty;
     var stations: std.ArrayList(rail.Station) = .empty;
     const order = try gpa.alloc(usize, w.factories.len);
@@ -204,7 +205,7 @@ pub fn build(arena: Allocator, gpa: Allocator, terrain: Terrain, w: world_scene.
         };
         o.* = at.items;
     }
-    const legs = try rail.lines(arena, gpa, terrain, blocked, stations.items, orders);
+    const legs = try rail.linesVia(arena, gpa, terrain, blocked, stations.items, orders, vias);
     return .{ .floors = floors.items, .stations = stations.items, .legs = legs, .orders = orders };
 }
 
@@ -298,10 +299,10 @@ test "no line until the operator draws one; a line through three factories in th
         factory(2, .{ 400, -500 }, 200),
     };
     const w: world_scene.World = .{ .factories = &fs, .power_mw = null, .built_power_mw = 0 };
-    const none = try build(arena.allocator(), testing.allocator, terrain, w, &.{});
+    const none = try build(arena.allocator(), testing.allocator, terrain, w, &.{}, &.{});
     try testing.expectEqual(@as(usize, 3), none.floors.len);
     try testing.expectEqual(@as(usize, 0), none.legs.len);
-    const n = try build(arena.allocator(), testing.allocator, terrain, w, &.{&.{ 3, 1, 2 }});
+    const n = try build(arena.allocator(), testing.allocator, terrain, w, &.{&.{ 3, 1, 2 }}, &.{});
     try testing.expectEqual(@as(u32, 1), n.floors[0].number);
     try testing.expectEqual(@as(u32, 3), n.floors[2].number);
     try testing.expectEqual(@as(usize, 3), n.legs.len);

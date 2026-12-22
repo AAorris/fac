@@ -74,6 +74,8 @@ pub const World = struct {
     power_mw: ?f64,
     built_power_mw: f64,
     balance: Balance = .{},
+    /// The train lines the state keeps (`fac state rail`), by number.
+    rails: []const Rail = &.{},
 
     /// The factory whose box holds a map point, in meters; the latest of
     /// those that overlap there.
@@ -86,6 +88,18 @@ pub const World = struct {
         }
         return null;
     }
+};
+
+/// A train line as the state keeps it: its stops by factory number (null
+/// for one no longer in the world), its trains, the map points its legs
+/// are dragged through (leg 1 from the first stop), and what each car
+/// does at each stop of it (from 1).
+pub const Rail = struct {
+    number: u32,
+    stops: []const ?u32 = &.{},
+    trains: u8 = 1,
+    via: []const struct { leg: u32, at: ghost.Cm } = &.{},
+    cars: []const struct { car: u8, stop: u32, job: enum { load, unload }, item: floor_scene.Ref } = &.{},
 };
 
 /// Whether a map point, in meters, is inside the box.
@@ -117,6 +131,7 @@ const Json = struct {
         floor: ?floor_scene.Floor = null,
     } = &.{},
     balance: Balance = .{},
+    rails: []const Rail = &.{},
 };
 
 /// Bounds on what is read: far past any world fac lays out.
@@ -184,7 +199,7 @@ pub fn decode(arena: Allocator, data: *const catalog.Dataset, code: u8, stdout: 
         f.short = try std.mem.join(arena, ", ", short.items);
         f.over = try std.mem.join(arena, ", ", over.items);
     }
-    return .{ .world = .{ .factories = factories, .power_mw = json.power_mw, .built_power_mw = json.built_power_mw, .balance = json.balance } };
+    return .{ .world = .{ .factories = factories, .power_mw = json.power_mw, .built_power_mw = json.built_power_mw, .balance = json.balance, .rails = json.rails } };
 }
 
 fn mapError(err: anyerror) error{ Malformed, OutOfMemory } {

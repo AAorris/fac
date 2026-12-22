@@ -83,7 +83,7 @@ fn parseUnsigned(text: []const u8) ?Rational {
     return Rational.parseDecimal(text) catch null;
 }
 
-pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, undo };
+pub const Kind = enum { tier, power, belt, pipe, origin, radius, claim, unlock, commit, built, free, pack, rail, undo };
 
 /// An item made at a rate per minute.
 pub const Goal = struct {
@@ -301,6 +301,49 @@ pub const Repack = struct {
     }
 };
 
+/// A train line the operator drew between factories (`fac state rail`):
+/// its number, the factories it stops at in order, each named as a free
+/// names one, by its goals and place, how many trains run on it, the
+/// points its legs are dragged through, and what each car does at each
+/// stop. A later rail of the same number takes its place; one with no
+/// stops takes the line off. Factories are an unordered set: no line
+/// stands until the operator draws one (docs/lines.md).
+pub const Rail = struct {
+    /// From 1.
+    number: u32,
+    /// The factories it stops at, in order; empty takes the line off.
+    stops: []const FactoryRef = &.{},
+    /// Trains on the line, evenly spaced round it, 1 to `max_trains`.
+    trains: u8 = 1,
+    /// Points its legs are dragged through, at most one a leg.
+    via: []const Via = &.{},
+    /// What each car does at each stop.
+    cars: []const CarJob = &.{},
+
+    /// A leg's way through a map point: leg 1 runs from the first stop to
+    /// the second, and the last from the last stop back to the first.
+    pub const Via = struct { leg: u32, at: MapPoint };
+
+    /// Car `car` (from 1) loads or unloads `item` at the line's stop
+    /// `stop` (from 1, in the line's order).
+    pub const CarJob = struct { car: u8, stop: u32, load: bool, item: catalog.ItemIndex };
+
+    pub fn eql(a: Rail, b: Rail) bool {
+        if (a.number != b.number or a.trains != b.trains or a.stops.len != b.stops.len) return false;
+        for (a.stops, b.stops) |x, y| if (!std.meta.eql(x.origin, y.origin) or !Built.goalsEql(x.goals, y.goals)) return false;
+        return std.mem.eql(u8, std.mem.sliceAsBytes(a.via), std.mem.sliceAsBytes(b.via)) and
+            a.cars.len == b.cars.len and for (a.cars, b.cars) |x, y|
+        {
+            if (!std.meta.eql(x, y)) break false;
+        } else true;
+    }
+};
+
+/// The most trains a line takes.
+pub const max_trains = 16;
+/// The most cars a train takes.
+pub const max_cars = 64;
+
 /// One step of a built line: whole machines on one recipe, sharing one
 /// clock, as the plan built them.
 pub const BuiltStep = struct {
@@ -428,6 +471,8 @@ pub const Event = union(Kind) {
     free: Free,
     /// A factory's floor laid out another way.
     pack: Repack,
+    /// A train line drawn, changed, or taken off.
+    rail: Rail,
     /// Cancels the latest event still in effect.
     undo,
 
@@ -440,6 +485,7 @@ pub const Event = union(Kind) {
             .commit => |line| line.eql(b.commit),
             .free => |freed| freed.eql(b.free),
             .pack => |repack| repack.eql(b.pack),
+            .rail => |r| r.eql(b.rail),
             else => std.meta.eql(a, b),
         };
     }
@@ -486,7 +532,7 @@ pub fn parseValue(kind: Kind, text: []const u8) ?Event {
         .power => .{ .power = parsePower(text) orelse return null },
         .origin => .{ .origin = MapPoint.parse(text) orelse return null },
         .radius => .{ .radius = map_point.parseMeters(text, max_radius_m) orelse return null },
-        .claim, .unlock, .built, .commit, .free, .pack, .undo => null,
+        .claim, .unlock, .built, .commit, .free, .pack, .rail, .undo => null,
     };
 }
 
@@ -505,6 +551,7 @@ pub fn expected(kind: Kind) []const u8 {
         .commit => "the plan you will build next: an item and its rate per minute, such as 'hmf 1', or several, such as 'rip 5 rotor 4'",
         .free => "what a factory you built makes that now feeds other factories: an item and its rate per minute, such as 'rip 5', or several, such as 'rip 5 rotor 4'",
         .pack => "a packing, columns, spine, anneal, or spring, then the goals of a factory at your origin, such as 'anneal rip 5'; with no goals, the factory you committed last here, else the one you built last here",
+        .rail => "a line's number, then its stops as factory numbers in 'fac world', and what else it has, parts split by ';', such as '1; stop 1; stop 3; trains 2; via 1 -30,000 / -140,000; car 1 at 1 load Desc_IronPlate_C'; with no stops, the line taken off",
         .undo => "empty",
     };
 }
@@ -560,6 +607,8 @@ pub const State = struct {
     /// What is freed of built factories' output and still in effect, in
     /// log order.
     freed: []const Free = &.{},
+    /// The train lines in effect, by number.
+    rails: []const Rail = &.{},
 
     /// A plan of `goals` at the state's origin sees this state with every
     /// committed plan of another factory holding what it has left: its
@@ -681,6 +730,8 @@ pub const State = struct {
         for (a.built, b.built) |x, y| if (!x.eql(y)) return false;
         for (a.committed, b.committed) |x, y| if (!x.line.eql(y.line) or !std.mem.eql(u32, x.since, y.since)) return false;
         for (a.freed, b.freed) |x, y| if (!x.eql(y)) return false;
+        if (a.rails.len != b.rails.len) return false;
+        for (a.rails, b.rails) |x, y| if (!x.eql(y)) return false;
         return std.meta.eql(a.tier, b.tier) and
             std.meta.eql(a.power, b.power) and
             std.meta.eql(a.belt, b.belt) and
@@ -798,6 +849,7 @@ pub fn replayExcept(arena: Allocator, events: []const Event, except: ?FactoryRef
     // Each commit in effect, with the number of lines built before it.
     var commits: std.ArrayList(struct { line: Built, from: usize }) = .empty;
     var freed: std.ArrayList(Free) = .empty;
+    var rails: std.ArrayList(Rail) = .empty;
     for (events, cancelled) |event, skip| {
         if (skip) continue;
         switch (event) {
@@ -829,9 +881,21 @@ pub fn replayExcept(arena: Allocator, events: []const Event, except: ?FactoryRef
                     if (commit.line.isOf(given.at, given.of)) commit.line.choices.pack = given.packing;
                 }
             },
+            // A line takes the place of the one of its number; with no
+            // stops, it takes it off. Kept in number order.
+            .rail => |given| {
+                const at = for (rails.items, 0..) |r, k| {
+                    if (r.number >= given.number) break k;
+                } else rails.items.len;
+                const same = at < rails.items.len and rails.items[at].number == given.number;
+                if (given.stops.len == 0) {
+                    if (same) _ = rails.orderedRemove(at);
+                } else if (same) rails.items[at] = given else try rails.insert(arena, at, given);
+            },
             .undo => {},
         }
     }
+    state.rails = rails.items;
     state.claimed = claimed.items;
     state.unlocked = unlocked.items;
     state.built = built.items;
@@ -965,6 +1029,7 @@ pub fn randomEvent(random: std.Random) Event {
         .commit => .{ .commit = test_built[([_]usize{ 3, 5, 7, 9, 10, 11, 12 })[random.uintLessThan(usize, 7)]] }, // with steps, and no parts, as a commit is
         .free => .{ .free = test_free[random.uintLessThan(usize, test_free.len)] },
         .pack => .{ .pack = test_repack[random.uintLessThan(usize, test_repack.len)] },
+        .rail => .{ .rail = test_rails[random.uintLessThan(usize, test_rails.len)] },
         .undo => .undo,
     };
 }
@@ -1002,6 +1067,49 @@ pub const test_repack = [_]Repack{
     .{ .packing = .columns, .of = &.{ .{ .item = 1, .per_minute = .{ .num = 10, .den = 3 } }, .{ .item = 0, .per_minute = .{ .num = 5, .den = 2 } } } },
     .{ .packing = .spring, .of = &.{.{ .item = 1, .per_minute = .int(5) }}, .at = .{ .x = -104000, .y = -203000 } },
 };
+
+/// Train lines in `test_world`: two stops with no place, then a line of
+/// three with two trains, a dragged leg, and car jobs; and one taken off.
+pub const test_rails = [_]Rail{
+    .{ .number = 1, .stops = &.{ .{ .origin = null, .goals = &.{.{ .item = 1, .per_minute = .int(5) }} }, .{ .origin = null, .goals = &.{.{ .item = 0, .per_minute = .int(3) }} } } },
+    .{
+        .number = 2,
+        .trains = 2,
+        .stops = &.{
+            .{ .origin = .{ .x = -104000, .y = -203000 }, .goals = &.{.{ .item = 1, .per_minute = .int(5) }} },
+            .{ .origin = .{ .x = 0, .y = 0 }, .goals = &.{ .{ .item = 1, .per_minute = .{ .num = 10, .den = 3 } }, .{ .item = 0, .per_minute = .{ .num = 5, .den = 2 } } } },
+            .{ .origin = .{ .x = 50000, .y = -1000 }, .goals = &.{.{ .item = 0, .per_minute = .int(3) }} },
+        },
+        .via = &.{ .{ .leg = 1, .at = .{ .x = -50000, .y = -100000 } }, .{ .leg = 3, .at = .{ .x = 20000, .y = -90000 } } },
+        .cars = &.{ .{ .car = 1, .stop = 1, .load = true, .item = 1 }, .{ .car = 1, .stop = 2, .load = false, .item = 1 }, .{ .car = 2, .stop = 3, .load = true, .item = 0 } },
+    },
+    .{ .number = 1 },
+};
+
+test "a rail takes the place of the line of its number, one with no stops takes it off, and undo brings it back" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const one = test_rails[0];
+    const two = test_rails[1];
+    const off = test_rails[2];
+    var now = try replay(a, &.{ .{ .rail = two }, .{ .rail = one } });
+    try testing.expectEqual(@as(usize, 2), now.rails.len);
+    try testing.expectEqual(@as(u32, 1), now.rails[0].number);
+    try testing.expect(now.rails[1].eql(two));
+    var moved = two;
+    moved.trains = 3;
+    now = try replay(a, &.{ .{ .rail = one }, .{ .rail = two }, .{ .rail = moved } });
+    try testing.expectEqual(@as(usize, 2), now.rails.len);
+    try testing.expectEqual(@as(u8, 3), now.rails[1].trains);
+    now = try replay(a, &.{ .{ .rail = one }, .{ .rail = two }, .{ .rail = off } });
+    try testing.expectEqual(@as(usize, 1), now.rails.len);
+    try testing.expectEqual(@as(u32, 2), now.rails[0].number);
+    now = try replay(a, &.{ .{ .rail = one }, .{ .rail = two }, .{ .rail = off }, .undo });
+    try testing.expectEqual(@as(usize, 2), now.rails.len);
+    try testing.expect(!(try replay(a, &.{.{ .rail = one }})).eql(try replay(a, &.{.{ .rail = two }})));
+    try testing.expect((try replay(a, &.{ .{ .rail = one }, .{ .rail = off } })).eql(.{}));
+}
 
 test "a pack lays out every line of its factory so, and nothing of another; undo takes it back" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);

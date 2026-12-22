@@ -820,8 +820,58 @@ Play it: commit a factory that makes an item and one that imports it,
 then `line 1 2` and `simulate`. In `view/`, `zig build shots` takes the
 pictures in `scripts/rails.txt`.
 
-No golden case: `zig build test` checks every leg it lays against the
-track rules (`rail.check`) and checks each problem the simulation names.
+`zig build test` checks every leg it lays against the track rules
+(`rail.check`) and checks each problem the simulation names.
+
+## Train lines by mouse, kept in your state, with several trains
+
+The Draw lines button on the map (`lines on`) turns a left drag into
+drawing lines: from a factory (or its station) to another, a new line;
+on from the last stop of the line just drawn to a third, the next stop;
+from a line's track to a spot on open ground, that leg runs through the
+spot (`via <line> <leg> <x> / <y>`), still laid by the track's rules. With
+a line drawn, buttons add a train, take one off, take the line off, and
+run every line. Trains on a line run the same cars, evenly spaced round
+it, so each carries its share (`trains <line> <n>`); one train finds what
+it always did.
+
+Each change to a line is logged to the state as `fac state rail`, so the
+lines are there when fac-view opens again and `state undo` takes back the
+last change. The log names each stop by its factory's goals and place,
+and `fac world` lists the lines by factory number (`rails` in its JSON).
+
+<!-- golden: state-rail -->
+```text
+$ fac state rail '1; stop 1; stop 2; trains 2; via 1 -40,000 / -140,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C'
+Logged event 6 to fac.state: rail 1; trains 2; stop Desc_IronPlate_C 30 at -47,000 / -128,000; stop Desc_IronPlateReinforced_C 5 at -28,000 / -146,000; via 1 -40,000 / -140,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C
+```
+
+<!-- golden: world-rails -->
+```text
+$ fac world
+...
+Train lines:
+  Line 1: factories 1 and 2, round and back; 2 trains, 2 car jobs, 1 leg dragged.
+```
+
+<!-- golden: map-lines -->
+```text
+$ fac map --script l.txt
+...
+> trains 1 2
+line 1 runs 2 trains, one every 40 s of its 80 s round trip; 'simulate' runs them
+> via 1 1 -40,000 / -140,000
+leg 1 of line 1 runs through -40,000 / -140,000, 248 m
+```
+
+Play it: in `cd view && zig build run -- map` with two factories
+committed, press Draw lines, drag from one factory to the other, press
+the Line button for a second train and Run, then close the window and
+open it again: the line is there. `zig build shots` plays it by the mouse
+alone in `scripts/lines.txt` (its `mouse <a> to <b>` drags through the
+window's own input).
+
+Cases: `state-rail`, `state-rail-json`, `state-rail-off`, `state-rail-unchanged`, `error-state-rail-stop`, `error-state-rail-one-stop`, `error-state-rail-car`, `world-rails`, `world-rails-json`, `map-lines`
 
 ## The view: the map and a floor in 3D
 

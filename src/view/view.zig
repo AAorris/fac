@@ -14,7 +14,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 const Rational = @import("../core/rational.zig").Rational;
-const map_point = @import("../core/map_point.zig");
+pub const map_point = @import("../core/map_point.zig");
 const catalog = @import("../catalog/catalog.zig");
 const space = @import("../space/space.zig");
 
@@ -126,10 +126,21 @@ pub const View = struct {
     world_note: []const u8 = "",
     /// Holds the world; reset each time the state is read.
     world_arena: std.heap.ArenaAllocator,
-    /// The operator's lines and what each car does at each stop: kept
-    /// across reads of the world, until `line clear`.
+    /// The operator's lines and what each car does at each stop, in the
+    /// order drawn: kept across reads of the world, until `line clear`;
+    /// in a session, read from the state with the world (`fac state rail`).
     chosen: std.ArrayList(Choice) = .empty,
     choice_arena: std.heap.ArenaAllocator,
+    /// Whether the lines come from the state with each read of the world:
+    /// a session logs every change to them.
+    rails_from_state: bool = false,
+    /// The numbers of the lines changed since a session last logged them.
+    rails_changed: std.ArrayList(u32) = .empty,
+    /// Whether a left drag on the map draws lines (`lines on`).
+    lines_tool: bool = false,
+    /// The line the last drag drew, extended, or bent: the next drag from
+    /// its last stop extends it, and its buttons show.
+    line_selected: ?u32 = null,
     /// The planned factories a session holds that are not the one selected
     /// (that one is `factory`): each laid out by the session, drawn faint.
     planned: []const Planned = &.{},
@@ -314,6 +325,7 @@ pub const View = struct {
         v.scout_arena.deinit();
         v.world_arena.deinit();
         v.choice_arena.deinit();
+        v.rails_changed.deinit(v.gpa);
     }
 
     /// Reads the origin and radius from `fac state show --json`, and the
@@ -385,6 +397,7 @@ pub const View = struct {
         v.world = world;
         v.laid_rails = null;
         v.world_note = note;
+        try v.railsFromWorld();
         // The floor of a factory gone into lived in the world just read
         // anew: it points at the new one's, or, with the factory gone,
         // the map comes back.
@@ -461,17 +474,104 @@ pub const View = struct {
         const terrain: network.Terrain = .{ .plates = v.onGround() };
         const a = v.world_arena.allocator();
         const stops = a.alloc([]const u32, v.chosen.items.len) catch return null;
-        for (stops, v.chosen.items) |*st, c| st.* = c.stops;
-        v.laid_rails = network.build(a, v.gpa, terrain, w, stops) catch return null;
+        const vias = a.alloc([]const rail.Via, v.chosen.items.len) catch return null;
+        for (stops, vias, v.chosen.items) |*st, *vs, c| {
+            st.* = c.stops;
+            const cells = a.alloc(rail.Via, c.via.items.len) catch return null;
+            for (cells, c.via.items) |*cell, p| cell.* = .{ .leg = p.leg, .at = rail.Cell.of(@as(f64, @floatFromInt(p.at.x)) / 100, @as(f64, @floatFromInt(p.at.y)) / 100) };
+            vs.* = cells;
+        }
+        v.laid_rails = network.build(a, v.gpa, terrain, w, stops, vias) catch return null;
         return v.laid_rails;
     }
 
-    /// A line the operator drew: the factories it stops at, in order, and
+    /// A line the operator drew: its number, the factories it stops at in
+    /// order, the points its legs are dragged through, its trains, and
     /// what each of its cars does at each stop.
     pub const Choice = struct {
+        number: u32,
         stops: []const u32,
         assigns: std.ArrayList(traffic.Assign) = .empty,
+        via: std.ArrayList(Via) = .empty,
+        trains: u8 = 1,
+
+        /// Leg 1 runs from the first stop to the second; a line of two has
+        /// the one leg, there and back.
+        pub fn legs(c: Choice) usize {
+            return if (c.stops.len == 2) 1 else c.stops.len;
+        }
     };
+
+    /// A leg of a line through a map point.
+    pub const Via = struct { leg: u32, at: map_point.MapPoint };
+
+    /// The line numbered `number`, when one is.
+    pub fn choiceOf(v: *View, number: u32) ?*Choice {
+        for (v.chosen.items) |*c| if (c.number == number) return c;
+        return null;
+    }
+
+    /// The line a leg of the laid network belongs to, by its number.
+    pub fn lineNumber(v: *const View, k: usize) u32 {
+        return if (k < v.chosen.items.len) v.chosen.items[k].number else @intCast(k + 1);
+    }
+
+    /// Line `number` as `fac state rail` logs it: its stops by factory
+    /// number, its trains, vias, and car jobs by stop; the number alone
+    /// once it is taken off.
+    pub fn railText(v: *View, a: Allocator, number: u32) ![]const u8 {
+        var out: std.Io.Writer.Allocating = .init(a);
+        const w = &out.writer;
+        try w.print("{d}", .{number});
+        const c = v.choiceOf(number) orelse return out.written();
+        for (c.stops) |n| try w.print("; stop {d}", .{n});
+        if (c.trains != 1) try w.print("; trains {d}", .{c.trains});
+        for (c.via.items) |p| try w.print("; via {d} {f}", .{ p.leg, p.at });
+        for (c.assigns.items) |job| {
+            const stop = for (c.stops, 1..) |n, k| {
+                if (n == job.at) break k;
+            } else continue;
+            // Only an item of the data reads back; any other the factory
+            // does not make or take, which 'simulate' says.
+            const known = for (v.data.items) |it| {
+                if (std.mem.eql(u8, it.key, job.item)) break true;
+            } else false;
+            if (!known) continue;
+            try w.print("; car {d} at {d} {s} {s}", .{ job.car, stop, if (job.load) "load" else "unload", job.item });
+        }
+        return out.written();
+    }
+
+    /// The lines as the world just read keeps them (`fac state rail`), in
+    /// a session; a stop whose factory is gone is left out.
+    pub fn railsFromWorld(v: *View) !void {
+        if (!v.rails_from_state) return;
+        const w = v.world orelse return;
+        v.chosen = .empty;
+        _ = v.choice_arena.reset(.retain_capacity);
+        const ca = v.choice_arena.allocator();
+        for (w.rails) |r| {
+            var stops: std.ArrayList(u32) = .empty;
+            for (r.stops) |n| if (n) |number| try stops.append(ca, number);
+            if (stops.items.len < 2) continue;
+            var choice: Choice = .{ .number = r.number, .stops = stops.items, .trains = r.trains };
+            for (r.via) |p| try choice.via.append(ca, .{ .leg = p.leg, .at = .{ .x = std.math.cast(i32, p.at.x) orelse continue, .y = std.math.cast(i32, p.at.y) orelse continue } });
+            for (r.cars) |job| {
+                if (job.stop == 0 or job.stop > r.stops.len) continue;
+                const at = r.stops[job.stop - 1] orelse continue;
+                try choice.assigns.append(ca, .{ .car = job.car, .at = at, .load = job.job == .load, .item = try ca.dupe(u8, job.item.key) });
+            }
+            try v.chosen.append(ca, choice);
+        }
+        if (v.line_selected) |n| if (v.choiceOf(n) == null) {
+            v.line_selected = null;
+        };
+    }
+
+    fn railChanged(v: *View, number: u32) !void {
+        for (v.rails_changed.items) |n| if (n == number) return;
+        try v.rails_changed.append(v.gpa, number);
+    }
 
     /// What a factory of the world makes and takes, as its floor plans it.
     fn flowsOf(a: Allocator, f: world_scene.Factory) !traffic.Stop {
@@ -515,10 +615,11 @@ pub const View = struct {
                 if ((leg.from == from and leg.to == to) or (order.len == 2 and leg.from == to and leg.to == from)) break traffic.travelS(leg.meters());
             } else 0;
         }
-        return .{ .stops = stops, .travel_s = travel, .assigns = v.chosen.items[k].assigns.items };
+        return .{ .stops = stops, .travel_s = travel, .assigns = v.chosen.items[k].assigns.items, .trains = v.chosen.items[k].trains };
     }
 
-    /// The operator's lines and car jobs: `line`, `car`, `simulate`.
+    /// The operator's lines and car jobs: `line`, `car`, `via`, `trains`,
+    /// a drag with the lines tool, `simulate`.
     fn lineCommand(v: *View, c: Command) !void {
         const ca = v.choice_arena.allocator();
         const sa = v.scene_arena.allocator();
@@ -526,42 +627,53 @@ pub const View = struct {
             .line => |stops| {
                 v.laid_rails = null;
                 if (stops.len == 0) {
+                    for (v.chosen.items) |choice| try v.railChanged(choice.number);
                     v.chosen = .empty;
                     _ = v.choice_arena.reset(.retain_capacity);
+                    v.line_selected = null;
                     v.message = "every line taken off: factories stand apart until you draw one";
                     return;
                 }
-                const w = v.world orelse {
-                    v.message = "no world to draw a line in: commit a factory first";
-                    return;
-                };
-                for (stops) |number| {
-                    const on = for (w.factories) |f| {
-                        if (f.number == number and f.ghost != null) break true;
-                    } else false;
-                    if (!on) {
-                        v.message = try v.keep(try std.fmt.allocPrint(sa, "factory {d} is not on the map: no line drawn", .{number}));
-                        return;
-                    }
-                }
-                var choice: Choice = .{ .stops = try ca.dupe(u32, stops) };
-                try v.chosen.append(ca, choice);
-                // The recommended start: one item a car (`traffic.oneItemPerCar`).
-                const line = (try v.trafficLine(ca, v.chosen.items.len - 1)) orelse return;
-                const auto = try traffic.oneItemPerCar(ca, line.stops);
-                choice.assigns = .empty;
-                try choice.assigns.appendSlice(ca, auto);
-                v.chosen.items[v.chosen.items.len - 1] = choice;
-                var cars: u8 = 0;
-                for (auto) |a| cars = @max(cars, a.car);
-                v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} through {d} stations, {d} car{s}, one item each; 'car' changes what a car does where, 'simulate' runs it", .{ v.chosen.items.len, stops.len, cars, if (cars == 1) "" else "s" }));
+                try v.newLine(stops);
             },
-            .car => |job| {
-                if (job.line == 0 or job.line > v.chosen.items.len) {
+            .line_drop => |number| {
+                v.laid_rails = null;
+                for (v.chosen.items, 0..) |choice, k| {
+                    if (choice.number != number) continue;
+                    _ = v.chosen.orderedRemove(k);
+                    try v.railChanged(number);
+                    if (v.line_selected == number) v.line_selected = null;
+                    v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} taken off", .{number}));
+                    return;
+                }
+                v.message = "no such line: 'line <n> <n> ...' draws one";
+            },
+            .line_extend => |e| try v.extendLine(e.line, e.at),
+            .via => |p| try v.setVia(p.line, p.leg, p.at),
+            .trains => |t| {
+                const choice = v.choiceOf(t.line) orelse {
                     v.message = "no such line: 'line <n> <n> ...' draws one";
                     return;
-                }
-                const choice = &v.chosen.items[job.line - 1];
+                };
+                choice.trains = t.count;
+                try v.railChanged(t.line);
+                v.line_selected = t.line;
+                const k = for (v.chosen.items, 0..) |x, i| {
+                    if (x.number == t.line) break i;
+                } else unreachable; // choiceOf found it
+                const round = if (try v.trafficLine(sa, k)) |line| line.roundTripS() else 0;
+                v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} runs {d} train{s}, one every {d} s of its {d} s round trip; 'simulate' runs them", .{ t.line, t.count, if (t.count == 1) "" else "s", round / t.count, round }));
+            },
+            .lines_tool => |on| {
+                v.lines_tool = on;
+                v.message = if (on) "drawing lines: drag from a factory to another to draw a line between them, from the end of the line just drawn to extend it, or from a line's track to a spot to run that leg through it" else "drawing lines off: a left drag turns the camera again";
+            },
+            .line_drag => |d| try v.lineDrag(d.x0, d.y0, d.x1, d.y1),
+            .car => |job| {
+                const choice = v.choiceOf(job.line) orelse {
+                    v.message = "no such line: 'line <n> <n> ...' draws one";
+                    return;
+                };
                 const on = for (choice.stops) |n| {
                     if (n == job.at) break true;
                 } else false;
@@ -569,6 +681,7 @@ pub const View = struct {
                     v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} does not stop at factory {d}", .{ job.line, job.at }));
                     return;
                 }
+                try v.railChanged(job.line);
                 if (job.job == .clear) {
                     var k: usize = 0;
                     while (k < choice.assigns.items.len) {
@@ -603,7 +716,7 @@ pub const View = struct {
                     const line = (try v.trafficLine(sa, k)) orelse continue;
                     const found = try traffic.simulate(sa, line);
                     problems += found.len;
-                    if (first == null and found.len > 0) first = .{ .line = k + 1, .f = found[0] };
+                    if (first == null and found.len > 0) first = .{ .line = v.chosen.items[k].number, .f = found[0] };
                 }
                 const head = try std.fmt.allocPrint(sa, "ran {d} line{s} {d} round trips with every factory at its planned rate: {d} problem{s}", .{ v.chosen.items.len, if (v.chosen.items.len == 1) "" else "s", traffic.trips, problems, if (problems == 1) "" else "s" });
                 v.message = try v.keep(if (first) |p|
@@ -613,6 +726,203 @@ pub const View = struct {
             },
             else => unreachable,
         }
+    }
+
+    /// Leg `leg` of line `line` through `at`, or with null the way fac
+    /// finds.
+    fn setVia(v: *View, line: u32, leg: u32, at: ?map_point.MapPoint) !void {
+        const ca = v.choice_arena.allocator();
+        const sa = v.scene_arena.allocator();
+        const choice = v.choiceOf(line) orelse {
+            v.message = "no such line: 'line <n> <n> ...' draws one";
+            return;
+        };
+        if (leg > choice.legs()) {
+            v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} has {d} leg{s}: leg 1 runs from its first stop to its second", .{ line, choice.legs(), if (choice.legs() == 1) "" else "s" }));
+            return;
+        }
+        v.laid_rails = null;
+        var k: usize = 0;
+        while (k < choice.via.items.len) {
+            if (choice.via.items[k].leg == leg) _ = choice.via.orderedRemove(k) else k += 1;
+        }
+        if (at) |p| try choice.via.append(ca, .{ .leg = leg, .at = p });
+        try v.railChanged(line);
+        v.line_selected = line;
+        v.message = try v.keep(if (at) |p| try std.fmt.allocPrint(sa, "leg {d} of line {d} runs through {f}{s}", .{ leg, line, p, try v.legNote(sa, line, leg) }) else try std.fmt.allocPrint(sa, "leg {d} of line {d} runs the way fac finds again", .{ leg, line }));
+    }
+
+    /// A new line through these factories, numbered after the last, with
+    /// one item a car to start (`traffic.oneItemPerCar`).
+    fn newLine(v: *View, stops: []const u32) !void {
+        const ca = v.choice_arena.allocator();
+        const sa = v.scene_arena.allocator();
+        const w = v.world orelse {
+            v.message = "no world to draw a line in: commit a factory first";
+            return;
+        };
+        for (stops) |number| {
+            const on = for (w.factories) |f| {
+                if (f.number == number and f.ghost != null) break true;
+            } else false;
+            if (!on) {
+                v.message = try v.keep(try std.fmt.allocPrint(sa, "factory {d} is not on the map: no line drawn", .{number}));
+                return;
+            }
+        }
+        v.laid_rails = null;
+        var number: u32 = 1;
+        for (v.chosen.items) |choice| number = @max(number, choice.number + 1);
+        try v.chosen.append(ca, .{ .number = number, .stops = try ca.dupe(u32, stops) });
+        try v.startJobs(v.chosen.items.len - 1);
+        try v.railChanged(number);
+        v.line_selected = number;
+        const cars = v.chosen.items[v.chosen.items.len - 1].assigns.items;
+        var n: u8 = 0;
+        for (cars) |a| n = @max(n, a.car);
+        v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} through {d} stations, {d} car{s}, one item each; 'car' changes what a car does where, 'simulate' runs it", .{ number, stops.len, n, if (n == 1) "" else "s" }));
+    }
+
+    /// The jobs a line starts with, or takes again when its stops change:
+    /// one item a car.
+    fn startJobs(v: *View, k: usize) !void {
+        const ca = v.choice_arena.allocator();
+        const line = (try v.trafficLine(ca, k)) orelse return;
+        const auto = try traffic.oneItemPerCar(ca, line.stops);
+        v.chosen.items[k].assigns = .empty;
+        try v.chosen.items[k].assigns.appendSlice(ca, auto);
+    }
+
+    /// Line `number` on to factory `at`, its cars set again one item a car
+    /// for its new stops; its dragged legs keep their points, the last one
+    /// back to the first, which no longer runs there, dropped.
+    fn extendLine(v: *View, number: u32, at: u32) !void {
+        const ca = v.choice_arena.allocator();
+        const sa = v.scene_arena.allocator();
+        const k = for (v.chosen.items, 0..) |choice, i| {
+            if (choice.number == number) break i;
+        } else {
+            v.message = "no such line: 'line <n> <n> ...' draws one";
+            return;
+        };
+        const on = if (v.world) |w| for (w.factories) |f| {
+            if (f.number == at and f.ghost != null) break true;
+        } else false else false;
+        if (!on) {
+            v.message = try v.keep(try std.fmt.allocPrint(sa, "factory {d} is not on the map: line {d} stays as it was", .{ at, number }));
+            return;
+        }
+        const choice = &v.chosen.items[k];
+        if (choice.stops[choice.stops.len - 1] == at) {
+            v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} already ends at factory {d}", .{ number, at }));
+            return;
+        }
+        const old_legs = choice.legs();
+        choice.stops = try std.mem.concat(ca, u32, &.{ choice.stops, &.{at} });
+        var i: usize = 0;
+        while (i < choice.via.items.len) {
+            if (old_legs > 1 and choice.via.items[i].leg == old_legs) _ = choice.via.orderedRemove(i) else i += 1;
+        }
+        v.laid_rails = null;
+        try v.startJobs(k);
+        try v.railChanged(number);
+        v.line_selected = number;
+        v.message = try v.keep(try std.fmt.allocPrint(sa, "line {d} on to factory {d}: {d} stations, round and back; its cars carry one item each again", .{ number, at, choice.stops.len }));
+    }
+
+    /// Whether leg `leg` of line `number` found its way, in a few words.
+    fn legNote(v: *View, a: Allocator, number: u32, leg: u32) ![]const u8 {
+        const n = v.rails() orelse return "";
+        const k = for (v.chosen.items, 0..) |choice, i| {
+            if (choice.number == number) break i;
+        } else return "";
+        var seen: u32 = 0;
+        for (n.legs) |l| {
+            if (l.line != k) continue;
+            seen += 1;
+            if (seen != leg) continue;
+            if (!l.routed) return "; no way through it keeps the rules, so the leg shows broken: drag it elsewhere, or 'via <line> <leg> clear'";
+            return try std.fmt.allocPrint(a, ", {d:.0} m", .{l.lengthM()});
+        }
+        return "";
+    }
+
+    /// The world's factory at a map point: its box, or its station beside
+    /// it.
+    pub fn factoryOrStationAt(v: *View, point: map_point.MapPoint) ?u32 {
+        if (v.factoryAt(point)) |n| return n;
+        const n = v.rails() orelse return null;
+        const cell = rail.Cell.of(@as(f64, @floatFromInt(point.x)) / 100, @as(f64, @floatFromInt(point.y)) / 100);
+        for (n.floors) |f| if (n.stations[f.station].rect().holds(cell)) return f.number;
+        return null;
+    }
+
+    /// The leg of a line whose track runs nearest a map point, within
+    /// `reach_m`: its line's number and its number on the line, from 1.
+    pub fn legAt(v: *View, point: map_point.MapPoint, reach_m: f64) ?struct { line: u32, leg: u32 } {
+        const n = v.rails() orelse return null;
+        const p: [2]f64 = .{ @as(f64, @floatFromInt(point.x)) / 100, @as(f64, @floatFromInt(point.y)) / 100 };
+        var best: ?struct { line: u32, leg: u32, d2: f64 } = null;
+        var counts: [64]u32 = @splat(0);
+        for (n.legs) |l| {
+            if (l.line < counts.len) counts[l.line] += 1;
+            const leg_n = if (l.line < counts.len) counts[l.line] else 1;
+            for (l.steps) |st| {
+                const mid = switch (st) {
+                    .straight => |t| t.at.middle(),
+                    .corner => |c| c.at.add(c.dir, 1).add(c.turn, 1).middle(),
+                };
+                const reach: f64 = switch (st) {
+                    .straight => 0,
+                    .corner => 1.5 * rail.cell_m,
+                };
+                const dx = mid[0] - p[0];
+                const dy = mid[1] - p[1];
+                const d2 = @max(0, @sqrt(dx * dx + dy * dy) - reach);
+                if (d2 > reach_m) continue;
+                if (best == null or d2 < best.?.d2) best = .{ .line = v.lineNumber(l.line), .leg = leg_n, .d2 = d2 };
+            }
+        }
+        const b = best orelse return null;
+        return .{ .line = b.line, .leg = b.leg };
+    }
+
+    /// A drag with the lines tool, from pixel to pixel: from a factory to
+    /// another, a line between them, or the next stop of the line selected
+    /// when it starts at its last stop; from a line's track to a spot, that
+    /// leg through the spot.
+    fn lineDrag(v: *View, x0: f64, y0: f64, x1: f64, y1: f64) !void {
+        const sa = v.scene_arena.allocator();
+        if (v.scene != .map) {
+            v.message = "lines are drawn on the map: Esc goes back to it";
+            return;
+        }
+        const from = v.pickMap(x0, y0) orelse return;
+        const to = v.pickMap(x1, y1) orelse return;
+        if (v.factoryOrStationAt(from)) |a| {
+            const b = v.factoryOrStationAt(to) orelse {
+                v.message = try v.keep(try std.fmt.allocPrint(sa, "a line from factory {d} ends on another factory or its station: let go over one", .{a}));
+                return;
+            };
+            if (a == b) {
+                v.message = "a line runs between two factories: let go over another";
+                return;
+            }
+            if (v.line_selected) |n| if (v.choiceOf(n)) |choice| if (choice.stops[choice.stops.len - 1] == a) return v.extendLine(n, b);
+            return v.newLine(&.{ a, b });
+        }
+        // Wider out, a track is harder to hit: the reach grows with the
+        // camera's distance.
+        const reach = @max(16, v.camera.now.distance / 40);
+        const hit = v.legAt(from, reach) orelse {
+            v.message = "drag from a factory to draw a line, or from a line's track to move it";
+            return;
+        };
+        if (v.factoryOrStationAt(to)) |b| {
+            v.message = try v.keep(try std.fmt.allocPrint(sa, "a leg runs round factories: let go on open ground, not on factory {d}", .{b}));
+            return;
+        }
+        return v.setVia(hit.line, hit.leg, to);
     }
 
     /// The number of the world's factory whose box holds a map point.
@@ -803,6 +1113,33 @@ pub const View = struct {
                     const bw = textW(label) + button_pad * 2;
                     try out.append(arena, .{ .x = w - bw - 12, .y = h - button_h - bottom_room, .w = bw, .h = button_h, .label = label, .command = .{ .floors = next } });
                     right = w - bw - 24;
+                }
+                // Train lines, the operator's to draw: with two factories on
+                // the map, a button turns the drag into drawing them, and
+                // with one drawn, its trains and a run stack above.
+                var on_map: usize = 0;
+                for (world.factories) |f| on_map += @intFromBool(f.ghost != null);
+                if (on_map >= 2) {
+                    const label = if (v.lines_tool) "Drawing lines (done)" else "Draw lines";
+                    const bw = textW(label) + button_pad * 2;
+                    var y = h - 2 * button_h - bottom_room - button_gap;
+                    try out.append(arena, .{ .x = w - bw - 12, .y = y, .w = bw, .h = button_h, .label = label, .command = .{ .lines_tool = !v.lines_tool }, .primary = v.lines_tool });
+                    const stack = struct {
+                        fn add(a: Allocator, list: *std.ArrayList(Button), at_y: *f64, width: f64, text: []const u8, c: Command) Allocator.Error!void {
+                            const tw = textW(text) + button_pad * 2;
+                            at_y.* -= button_h + button_gap;
+                            try list.append(a, .{ .x = width - tw - 12, .y = at_y.*, .w = tw, .h = button_h, .label = text, .command = c });
+                        }
+                    }.add;
+                    if (v.chosen.items.len > 0) try stack(arena, &out, &y, w, try std.fmt.allocPrint(arena, "Run {d} line{s}", .{ v.chosen.items.len, if (v.chosen.items.len == 1) "" else "s" }), .simulate);
+                    const selected: ?Choice = if (v.line_selected) |n| for (v.chosen.items) |c| {
+                        if (c.number == n) break c;
+                    } else null else null;
+                    if (v.lines_tool) if (selected) |c| {
+                        if (c.trains < command.max_trains) try stack(arena, &out, &y, w, try std.fmt.allocPrint(arena, "Line {d}: {d} train{s} (one more)", .{ c.number, c.trains, if (c.trains == 1) "" else "s" }), .{ .trains = .{ .line = c.number, .count = c.trains + 1 } });
+                        if (c.trains > 1) try stack(arena, &out, &y, w, try std.fmt.allocPrint(arena, "Line {d}: one train fewer", .{c.number}), .{ .trains = .{ .line = c.number, .count = c.trains - 1 } });
+                        try stack(arena, &out, &y, w, try std.fmt.allocPrint(arena, "Take line {d} off", .{c.number}), .{ .line_drop = c.number });
+                    };
                 }
                 var x: f64 = 12;
                 const y = h - button_h - bottom_room;
@@ -1505,7 +1842,7 @@ pub const View = struct {
             },
             .quit => return .quit,
             .factory, .enter, .leave, .floors => try v.worldCommand(c),
-            .line, .car, .simulate => try v.lineCommand(c),
+            .line, .car, .simulate, .line_drop, .line_extend, .via, .trains, .lines_tool, .line_drag => try v.lineCommand(c),
             .terrain => |on| {
                 v.terrain = on;
                 v.laid_rails = null;
@@ -1823,6 +2160,43 @@ pub const View = struct {
         };
     }
 
+    /// The pixel a map point shows at, on the ground where there is one:
+    /// what a script's `mouse` aims at.
+    pub fn pixelOf(v: *const View, p: map_point.MapPoint) ?[2]f64 {
+        const x_m = @as(f64, @floatFromInt(p.x)) / 100;
+        const y_m = @as(f64, @floatFromInt(p.y)) / 100;
+        const z = if (v.onGround()) |g| g.at(x_m, y_m) else 0;
+        return v.camera.project(camera.toRender(p.x, p.y, @intFromFloat(@round(z * 100))), @floatFromInt(v.width), @floatFromInt(v.height));
+    }
+
+    /// The middle of a factory's box on the map.
+    pub fn factoryPoint(v: *const View, number: u32) ?map_point.MapPoint {
+        const f = v.worldFactory(number) orelse return null;
+        const g = f.ghost orelse return null;
+        return .{ .x = @intFromFloat(@round(g.center[0] * 100)), .y = @intFromFloat(@round(g.center[1] * 100)) };
+    }
+
+    /// A point on the track of leg `leg` of line `line`, the middle of its
+    /// way: where a script's `mouse` takes hold of it.
+    pub fn legPoint(v: *View, line: u32, leg: u32) ?map_point.MapPoint {
+        const n = v.rails() orelse return null;
+        const k = for (v.chosen.items, 0..) |c, i| {
+            if (c.number == line) break i;
+        } else return null;
+        var seen: u32 = 0;
+        for (n.legs) |l| {
+            if (l.line != k) continue;
+            seen += 1;
+            if (seen != leg or l.steps.len == 0) continue;
+            const m = for (l.steps[l.steps.len / 2 ..]) |st| switch (st) {
+                .straight => |t| break t.at.middle(),
+                .corner => {},
+            } else return null;
+            return .{ .x = @intFromFloat(@round(m[0] * 100)), .y = @intFromFloat(@round(m[1] * 100)) };
+        }
+        return null;
+    }
+
     /// What is under a pixel on the map: a point, or why there is none.
     pub const MapAt = union(enum) { point: map_point.MapPoint, no_ground, off_map };
 
@@ -2044,8 +2418,10 @@ pub const View = struct {
     /// A line the operator drew, as the simulation ran it: its stops, its
     /// round trip, what each car does where, and what failed.
     const TrainDump = struct {
-        line: usize,
+        line: u32,
         stops: []const u32,
+        trains: u8,
+        via: []const Via,
         round_trip_s: u64,
         cars: []const traffic.Assign,
         problems: []const ProblemDump,
@@ -2066,7 +2442,7 @@ pub const View = struct {
             const found = try traffic.simulate(a, line);
             const problems = try a.alloc(ProblemDump, found.len);
             for (problems, found) |*p, f| p.* = .{ .kind = f.kind, .says = f.kind.says(), .factory = f.factory, .car = f.car, .item = f.item, .item_name = v.itemName(f.item), .first_trip = f.first_trip, .trips = f.trips, .fills_in_trips = f.fills_in_trips };
-            rows[n] = .{ .line = k + 1, .stops = choice.stops, .round_trip_s = line.roundTripS(), .cars = choice.assigns.items, .problems = problems };
+            rows[n] = .{ .line = choice.number, .stops = choice.stops, .trains = choice.trains, .via = choice.via.items, .round_trip_s = line.roundTripS(), .cars = choice.assigns.items, .problems = problems };
             n += 1;
         }
         return rows[0..n];
@@ -2110,7 +2486,7 @@ pub const View = struct {
             };
             const why = rail.check(terrain, blocked, n.stations[leg.from], n.stations[leg.to], leg);
             row.* = .{
-                .line = leg.line + 1,
+                .line = v.lineNumber(leg.line),
                 .from = n.floors[leg.from].number,
                 .to = n.floors[leg.to].number,
                 .routed = leg.routed,
