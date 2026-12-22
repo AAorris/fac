@@ -458,9 +458,20 @@ from them, and `fac layout` to show them (`src/space/`).
   alternates as decisions, nudging the ghost, a bus that routes around
   the box, and a shared session (`--listen`).
 
-Next comes each machine's port positions, which no public source gives,
-so a floor's manifolds sit on real ports, then denser floors (blocks
-sharing a column's height, shorter channels).
+- **Build sheets** (`fac sheet`) count what to bring and what it costs:
+  `catalog.build` holds each building's build cost (the game's build gun
+  recipes, from Satisfactory Tools' read of docs.json for 1.0), the power
+  pole and line rules, and each machine's ports (how many belts and pipes
+  in at one end and out at the other, from the wiki). A block's manifolds
+  are measured to each machine's port (`floor_plan.portRuns`), and power
+  is a chain of Mk.1 poles plus a line of poles out to each node.
+
+Next comes where along its end each machine's port sits, which no public
+source gives (fac takes the middle; measuring them in the game would
+settle it), so a floor's manifolds sit on real ports; then the build gun
+recipes read from docs.json into the IR in place of `catalog.build`'s
+table; then denser floors (blocks sharing a column's height, shorter
+channels).
 
 ### Known gaps in the data
 

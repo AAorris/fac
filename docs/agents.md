@@ -110,7 +110,7 @@ an item, recipe, or machine.
 | `help <command or group>` | `commands, flags, notes`: the entries of `help --json` for that command, or each command of a group such as `state`, and the flags they take; `notes` says how fac-view's window works for `map` and `design`, else null |
 | `version` | `name, version` |
 | `layout row\|pair <machine> <n>`, `layout grid <machine> <n> <rows>`, with `[--pitch m] [--yaw deg] [--floors n]`, pair `[--aisle m]` | `arrangement, machine, per_row, rows, floors, count, yaw_degrees, pitch_cm, pitch_least_cm, pitch_given, row_pitch_cm, aisle_cm, floor_height_cm, size_cm, bounds_cm: {min, max}, foundations_per_floor, overlaps: [{a, b}], overlap_count, placements: [{number, at_cm: {x, y, z}, yaw_degrees}]` |
-| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--import item ...] [--pack columns\|anneal\|spring\|spine] [--fill percent] [--fold machines\|auto] [--use alternate ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, rows, clock_percent, at: {x, y, width, height}, inputs, outputs}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, ramps, lifts, level_crossings, ramp_rise_m, ramp_run_m, routes: [{belt, points: [{x, y, level}]}], loops, fitness, belt_cells, empty_cells, bends, columns_by, placed_by, fill_target, pack_asked, block_cells, choices_from_log, map` |
+| `layout floor <item> <rate\|max> [<item> <rate> ...] [--in side] [--out side] [--byproduct item=picks ...] [--export item ...] [--pass item ...] [--import item ...] [--pack columns\|anneal\|spring\|spine] [--fill percent] [--fold machines\|auto] [--use alternate ...]` | `goals, fits, no_rate_fits, limits, in, out, cell_m, width, height, foundations, blocks: [{label, column, recipe, machine, machines, rows, clock_percent, at: {x, y, width, height}, inputs, outputs: [{item, unit, per_minute, line, manifold_m}]}], inputs, outputs: [{item, unit, per_minute, at: {x, y}, surplus, sink, to, overflow, passed_per_minute}], ingress: {at, station: {x, y, width, height}, column, path, items: [{item, unit, per_minute}]}, belts: [{item, unit, per_minute, line, from, to, loop, byproduct, overflow, path: [{x, y}]}], risks: [{block, item, unit, recycled, fresh, loop, overflow}], exported, byproducts, crossings, ramps, lifts, level_crossings, ramp_rise_m, ramp_run_m, routes: [{belt, points: [{x, y, level}]}], loops, fitness, belt_cells, empty_cells, bends, columns_by, placed_by, fill_target, pack_asked, block_cells, choices_from_log, map` |
 | `layout floor <item> <rate> ... --split` | `goals, decompressing: [{recipe, ratio}], links: [{item, unit, per_minute, from, to}], items_per_minute, fluid_per_minute, score, machines, kept: {items_per_minute, fluid_per_minute, score, machines}, one_floor: {score, machines}, floors: [{number, kind: main\|local, by, floor}]`, each `floor` as `layout floor` gives one |
 | `scout <item> <rate> [<item> <rate> ...] [--near "x / y"] [--within m] [--events]` | `goals, radius_m, radius_set, near, within_m, places, covered, counts, candidates: [{rank, place_node, place, toward, fits, binds, cost_m, length_m, spur_m, longest_spur_m, stations, most_per_station, resources, power_mw, nearest_factory_m, transport}]` |
 | `nodes [--resource r] [--near "x / y"] [--within m]` | `map_version, near, within_m, nodes: [{id, resource, unit, purity, site, well, position, distance_m, fastest, per_minute}], totals` |
@@ -118,7 +118,7 @@ an item, recipe, or machine.
 | `state show [--at n]` | `path, exists, events, replayed, tier, power_mw, belt, pipe, origin, radius_m, claimed: [{id, resource, purity, site, position, distance_m}], unlocked, built: [{goals, power_mw, nodes, share, parts, makes, steps, origin, takes, choices}], built_power_mw, power_left_mw, built_nodes, committed: [{goals, power_mw, held_power_mw, nodes, steps, origin, takes, choices}], factories: [{origin, goals, built, committed}], freed: [{items, from, origin}]` |
 | `state log` | `path, exists, events: [{number, event, undoes, undone_by}]` |
 | `world` | `path, exists, power_mw, built_power_mw, factories: [{number, place, goals, status, built_lines, committed_plans, built_power_mw, nodes, committed_power_mw, committed_nodes, choices, transport, floor}], balance: {power: {budget_mw, built_mw, committed_mw, spare_mw}, items: [{item, unit, status, made_per_minute, left_per_minute, taken_per_minute, stored_per_minute, sunk_per_minute, net_per_minute, makers, takers}]}` |
-| `sheet [<n>] [--pack placer]` | `path, number, factories, place, goals, status, floor: {width_m, height_m, foundation_m, foundations, foundations_across, foundations_down, in, out, placed_by, crossings, ramps, lifts}, bring: [{kind, name, count, unit: buildings\|m, about}], power_mw, mine` (as `plan`'s `extraction`), `transport` (as `plan`'s), `inputs, outputs` (as `layout floor`'s), `blocks: [{label, column, recipe, machine, machines, rows, clock_percent, x_m, y_m, width_m, height_m, foundation_x, foundation_y, yaw_degrees, inputs, outputs, splitters, mergers}], belts: [{item, unit, per_minute, line, from, to, length_m, lifted, loop}], unknown, map`; text is a Markdown checklist |
+| `sheet [<n>] [--pack placer]` | `path, number, factories, place, goals, status, floor: {width_m, height_m, foundation_m, foundations, foundations_across, foundations_down, in, out, placed_by, crossings, ramps, lifts}, bring: [{kind, key, name, count, unit: buildings\|m, cost_units}], power_mw, power: {pole, machines_a_pole, floor_poles, floor_lines, floor_poles_mk2, floor_poles_mk3, nodes: [{id, purity, position, distance_m, poles, lines, cables}], unplaced}, costs: [{item, amount}], mine` (as `plan`'s `extraction`), `transport` (as `plan`'s), `inputs, outputs` (as `layout floor`'s), `blocks: [{label, column, recipe, machine, machines, rows, clock_percent, x_m, y_m, width_m, height_m, foundation_x, foundation_y, yaw_degrees, inputs, outputs, splitters, mergers}], belts: [{item, unit, per_minute, line, from, to, length_m, lifted, loop}], unknown, map`; text is a Markdown checklist |
 
 Numbers:
 
@@ -523,14 +523,24 @@ game, in build order; with no number, the latest factory not built in
 full, else the last. Its text is a Markdown checklist for the player.
 Its JSON holds the same floor and plan `fac world` lays out for that
 factory, regrouped: `bring` counts buildings (foundations, extractors,
-machines, splitters, mergers, pipeline junctions, lifts) and meters of
-each belt and pipe Mk, `about` where it is counted from the floor's cells
-and one manifold a block rather than placed; `blocks` lists blocks from
-the input side with their place in meters from the floor's north-west
-corner and the 8 m foundation they start on; `belts` in flow order with
-`length_m`; `unknown` says what fac cannot tell yet (build costs, power
-poles, ports, node belts). Read it to tell the player what to build next;
-answer from `bring` for "what do I need".
+machines, splitters, mergers, pipeline junctions, lifts, power poles and
+lines) and meters of each belt and pipe Mk, each with its `key` and the
+`cost_units` of its build cost it takes; `costs` adds them up into the
+parts the build gun takes (`catalog.build`: the game's build gun recipes,
+belts and pipes a part every 2 m, rounded up a run, lifts every 2 m of
+height, power lines a Cable every 25 m). A belt's meters run down each
+block's manifolds and across to each machine's port (a block port's
+`manifold_m`), then along the floor's cells between blocks. `power` is a
+chain of Mk.1 poles on the floor, each wired to `machines_a_pole`
+machines and the poles either side, then a line of poles out to each
+node, no line over 100 m (`floor_poles_mk2` and `_mk3` give the chain in
+Mk.2 and Mk.3 poles). `blocks` lists blocks from the input side with
+their place in meters from the floor's north-west corner and the 8 m
+foundation they start on; `belts` in flow order with `length_m`;
+`unknown` says what fac cannot tell yet (where along a machine's end its
+ports sit, power line lengths on the floor, node belts). Read it to tell
+the player what to build next; answer from `bring` for "what do I need"
+and `costs` for "what do I craft first".
 
 ```
 $ fac sheet 9

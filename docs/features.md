@@ -698,17 +698,24 @@ What to take into the game for a factory, and the order to build it in,
 as a checklist: `fac sheet <n>` prints factory n of `fac world` (with no
 number, the latest factory not built in full, else the last) in Markdown,
 a box to tick on each line. **What to bring**: its 8 m foundations, its
-extractors and machines, about how many meters of each belt and pipe Mk,
-and the splitters, mergers, junctions, and lifts that join them. **Build
+extractors and machines, the meters of each belt and pipe Mk, the
+splitters, mergers, junctions, and lifts that join them, and the power
+poles and lines that wire it up. **What it costs to build**: all of that
+in the parts the build gun takes, from the game's build gun recipes (belts
+and pipes a part every 2 m, power lines a Cable every 25 m). **Build
 it, in this order**: lay the floor (with fac's map of it), mine (each
 extractor's clock and node, with its place and how far it is), the
 transport line's stations and spurs, the machines block by block from the
 input side (where each block stands, in meters and on which foundation,
 what it takes and makes, its manifolds), the belts in flow order, what
-leaves, then power, and mark it built. **What fac does not know yet**
-says what is left to you: build costs (fac's data has none), power poles,
-each machine's ports, and how the belts from the nodes run. Belt lengths
-and manifolds are counted from the floor's cells, so they say "about".
+leaves, then power (a chain of Mk.1 poles on the floor, two machines a
+pole, and a line of poles out to each node, none over 100 m), and mark it
+built. Belts are measured down each block's manifolds and across to each
+machine's ports, which take everything in at one end of the machine and
+give it out at the other, then along the floor's cells between blocks.
+**What fac does not know yet** says what is left to you: where along its
+end each port sits (fac takes the middle), how long each power line on
+the floor is, and how the belts from the nodes run.
 
 In fac-view's window, a picked factory has a Build sheet button beside
 Enter, its floor has one under Back, and the play panel lists it under
@@ -721,6 +728,9 @@ $ fac sheet
 # Build sheet: factory 2, 30 Iron Ingot per minute
 - [ ] 6 x Foundation, 8 x 8 m (3 west to east by 2 north to south)
 - [ ] 1 x Miner Mk.1 at 50% for 30 Iron Ore per minute, one on each node:
+- [ ] 16 m of Conveyor Belt Mk.1
+- [ ] 1 x Power Pole Mk.1
+- [ ] 41 x Concrete
 - [ ] A: 1 x Smelter at 100%, Iron Ingot. Block 14 x 8 m at 4 m east, 4 m south (on foundation 1 east, 1 south). Takes 30 Iron Ore on belt Mk 1; makes 30 Iron Ingot on belt Mk 1.
 ```
 

@@ -28,6 +28,7 @@ test {
     _ = @import("core/handling.zig");
     _ = @import("catalog/catalog.zig");
     _ = @import("catalog/map.zig");
+    _ = @import("catalog/build.zig");
     _ = @import("docs/ue_text.zig");
     _ = @import("docs/docs.zig");
     _ = @import("mapdata/mapdata.zig");

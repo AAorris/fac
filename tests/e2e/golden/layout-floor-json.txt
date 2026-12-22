@@ -57,7 +57,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 9.5,
+          "manifold_m_fraction": "19/2"
         }
       ],
       "outputs": [
@@ -73,7 +75,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 9.5,
+          "manifold_m_fraction": "19/2"
         }
       ],
       "placements": [
@@ -127,7 +131,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 14,
+          "manifold_m_fraction": "14"
         }
       ],
       "outputs": [
@@ -143,7 +149,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 14,
+          "manifold_m_fraction": "14"
         }
       ],
       "placements": [

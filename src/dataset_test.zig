@@ -3039,3 +3039,83 @@ test "a map session shows the world from the state, and its planned factories in
     try testing.expectEqual(@as(?usize, null), s.selected);
     try testing.expectEqual(@as(usize, 1), s.view.planned.len);
 }
+
+test "every machine and transport has a build cost, and every part is an item" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try decodeDataset(arena.allocator());
+    const build = fac.catalog.build;
+    for (c.machines) |machine| {
+        const cost = build.costOf(machine.key) orelse {
+            std.debug.print("{s} has no row in catalog.build.build_costs\n", .{machine.key});
+            return error.TestUnexpectedResult;
+        };
+        try testing.expectEqual(build.Per.one, cost.per);
+    }
+    inline for (.{ dataset.belts, dataset.pipes }) |list| {
+        for (list) |transport| {
+            const cost = build.costOf(transport.key) orelse {
+                std.debug.print("{s} has no row in catalog.build.build_costs\n", .{transport.key});
+                return error.TestUnexpectedResult;
+            };
+            try testing.expectEqual(build.Per.two_m, cost.per);
+        }
+    }
+    for (build.build_costs) |row| {
+        try testing.expect(row.parts.len > 0);
+        for (row.parts) |part| {
+            try testing.expect(part.amount > 0);
+            if (fac.catalog.indexOfKey(fac.catalog.Item, c.items, part.item) == null) {
+                std.debug.print("{s} costs {s}, which the IR has no item for\n", .{ row.key, part.item });
+                return error.TestUnexpectedResult;
+            }
+        }
+    }
+}
+
+test "every machine has ports, and every recipe fits its machine's ports" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const c = try decodeDataset(arena.allocator());
+    const build = fac.catalog.build;
+    for (c.machines) |machine| {
+        if (build.portsOf(machine.key) == null) {
+            std.debug.print("{s} has no row in catalog.build.machine_ports\n", .{machine.key});
+            return error.TestUnexpectedResult;
+        }
+    }
+    for (build.machine_ports) |row| {
+        if (fac.catalog.indexOfKey(fac.catalog.Machine, c.machines, row.key) == null) {
+            std.debug.print("catalog.build.machine_ports names {s}, which the IR does not have\n", .{row.key});
+            return error.TestUnexpectedResult;
+        }
+    }
+    // Each port count is what some recipe needs: no more, no less.
+    var most: [dataset.machines.len]build.Ports = @splat(.{});
+    for (c.recipes) |recipe| {
+        const ports = build.portsOf(c.machines[recipe.machine].key).?;
+        var need: build.Ports = .{};
+        for (recipe.inputs) |amount| {
+            if (c.items[amount.item].form.isFluid()) need.pipes_in += 1 else need.belts_in += 1;
+        }
+        for (recipe.outputs) |amount| {
+            if (c.items[amount.item].form.isFluid()) need.pipes_out += 1 else need.belts_out += 1;
+        }
+        if (need.belts_in > ports.belts_in or need.pipes_in > ports.pipes_in or need.belts_out > ports.belts_out or need.pipes_out > ports.pipes_out) {
+            std.debug.print("{s} needs more ports than {s} has\n", .{ recipe.key, c.machines[recipe.machine].key });
+            return error.TestUnexpectedResult;
+        }
+        const m = &most[recipe.machine];
+        m.belts_in = @max(m.belts_in, need.belts_in);
+        m.pipes_in = @max(m.pipes_in, need.pipes_in);
+        m.belts_out = @max(m.belts_out, need.belts_out);
+        m.pipes_out = @max(m.pipes_out, need.pipes_out);
+    }
+    for (c.machines, most) |machine, used| {
+        if (machine.kind != .manufacturer) continue;
+        if (!std.meta.eql(used, build.portsOf(machine.key).?)) {
+            std.debug.print("{s}: recipes use {any}, the table says {any}\n", .{ machine.key, used, build.portsOf(machine.key).? });
+            return error.TestUnexpectedResult;
+        }
+    }
+}

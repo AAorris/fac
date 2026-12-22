@@ -200,8 +200,9 @@ Players build machines, belts, and miners, not JSON. From a plan, give:
    and sides the player wants: `fac state commit` keeps them.
 5. **Floor**, when they ask what fits: `fac layout row <machine> <n>
    --json` for a step's machines (or `pair` for two rows on one belt)
-   gives `bounds_cm` and `foundations_per_floor`. Boxes only: fac does
-   not know where ports are, so leave room for belts. For the whole
+   gives `bounds_cm` and `foundations_per_floor`. Boxes only: a machine
+   takes everything in at one end and gives it out at the other, but fac
+   does not know where along the end each port sits. For the whole
    plan as a floor plan, `fac layout floor <goals> --in <side> --out
    <side>`: blocks, belts, loops, and a map.
 

@@ -20,10 +20,25 @@ Built at -104,000 / -203,000; this sheet is the floor as fac laid it out, to che
 - [ ] 1 x Assembler
 - [ ] 5 x Constructor
 - [ ] 2 x Smelter
-- [ ] About 238 m of Conveyor Belt Mk.1
-- [ ] About 4 x Conveyor Splitter
-- [ ] About 3 x Conveyor Merger
+- [ ] 158 m of Conveyor Belt Mk.1
+- [ ] 4 x Conveyor Splitter
+- [ ] 3 x Conveyor Merger
+- [ ] 12 x Power Pole Mk.1
+- [ ] 21 x Power Line
 - [ ] Power for up to 41.5 MW, every machine at full clock
+
+## What it costs to build
+
+Everything above, in the parts the build gun takes (belts and pipes about one part every 2 m, rounded up a run):
+
+- [ ] 262 x Concrete
+- [ ] 1 x Portable Miner
+- [ ] 104 x Iron Plate
+- [ ] 18 x Reinforced Iron Plate
+- [ ] 4 x Rotor
+- [ ] 106 x Cable
+- [ ] 28 x Iron Rod
+- [ ] 52 x Wire
 
 ## Build it, in this order
 
@@ -86,15 +101,16 @@ The floor, a character a 2 m cell, north up: letters are blocks, arrows belts, +
 
 ### 7. Power it, then mark it built
 
+- [ ] 4 x Power Pole Mk.1 on the floor in a chain, each wired to 2 machines and the poles either side, and one line in from your grid: 12 power lines, each under 25 m. In Mk.2 poles it takes 2, in Mk.3 1.
+- [ ] To the extractor on the pure node at -37,614 / -142,250, 900 m away: 8 x Power Pole Mk.1 on the way, and 9 lines of 100 m or less.
 - [ ] Wire every machine to power: up to 41.5 MW.
 - [ ] It is marked built already.
 
 ## What fac does not know yet
 
-- What each building costs to build: fac's data has no build costs yet, so the list above counts buildings, not the parts that make them.
-- Belt lengths, splitters, and mergers are counted from the floor's 2 m cells and one manifold a block, not placed one by one: bring a few more.
-- Where each machine's ports are: fac draws belts block to block, so leave room at each machine to run its belts in and out.
-- Power poles and wires: fac counts power, not poles.
+- Where along its end each machine's ports sit: fac takes the middle of the end, so a run from a manifold across to a machine may be a meter or two off.
+- Belts between blocks are measured along the floor's 2 m cells, ends and all, so each may be up to 2 m shorter in the game.
+- How long each power line on the floor is: fac counts them, each under 25 m and so a Cable, not measured.
 - What the transport line is built of: fac gives its length, stations, and spurs, not the belts or rails along them.
 --- stderr
 --- file fac.state

@@ -59,7 +59,9 @@ exit: 0
             "carrier": "belt",
             "mk": 3,
             "count": 1
-          }
+          },
+          "manifold_m": 27.5,
+          "manifold_m_fraction": "55/2"
         }
       ],
       "outputs": [
@@ -75,7 +77,9 @@ exit: 0
             "carrier": "belt",
             "mk": 3,
             "count": 1
-          }
+          },
+          "manifold_m": 27.5,
+          "manifold_m_fraction": "55/2"
         }
       ],
       "placements": [
@@ -150,7 +154,9 @@ exit: 0
             "carrier": "belt",
             "mk": 2,
             "count": 1
-          }
+          },
+          "manifold_m": 14,
+          "manifold_m_fraction": "14"
         }
       ],
       "outputs": [
@@ -166,7 +172,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 14,
+          "manifold_m_fraction": "14"
         }
       ],
       "placements": [
@@ -220,7 +228,9 @@ exit: 0
             "carrier": "belt",
             "mk": 2,
             "count": 1
-          }
+          },
+          "manifold_m": 50,
+          "manifold_m_fraction": "50"
         }
       ],
       "outputs": [
@@ -236,7 +246,9 @@ exit: 0
             "carrier": "belt",
             "mk": 2,
             "count": 1
-          }
+          },
+          "manifold_m": 50,
+          "manifold_m_fraction": "50"
         }
       ],
       "placements": [
@@ -318,7 +330,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 50,
+          "manifold_m_fraction": "50"
         }
       ],
       "outputs": [
@@ -334,7 +348,9 @@ exit: 0
             "carrier": "belt",
             "mk": 3,
             "count": 1
-          }
+          },
+          "manifold_m": 50,
+          "manifold_m_fraction": "50"
         }
       ],
       "placements": [
@@ -416,7 +432,9 @@ exit: 0
             "carrier": "belt",
             "mk": 2,
             "count": 1
-          }
+          },
+          "manifold_m": 23,
+          "manifold_m_fraction": "23"
         }
       ],
       "outputs": [
@@ -432,7 +450,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 23,
+          "manifold_m_fraction": "23"
         }
       ],
       "placements": [
@@ -493,7 +513,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 19.5,
+          "manifold_m_fraction": "39/2"
         },
         {
           "item": {
@@ -507,7 +529,9 @@ exit: 0
             "carrier": "belt",
             "mk": 2,
             "count": 1
-          }
+          },
+          "manifold_m": 15.5,
+          "manifold_m_fraction": "31/2"
         }
       ],
       "outputs": [
@@ -523,7 +547,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 15.5,
+          "manifold_m_fraction": "31/2"
         }
       ],
       "placements": [
@@ -577,7 +603,9 @@ exit: 0
             "carrier": "belt",
             "mk": 2,
             "count": 1
-          }
+          },
+          "manifold_m": 21,
+          "manifold_m_fraction": "21"
         },
         {
           "item": {
@@ -591,7 +619,9 @@ exit: 0
             "carrier": "belt",
             "mk": 2,
             "count": 1
-          }
+          },
+          "manifold_m": 17,
+          "manifold_m_fraction": "17"
         }
       ],
       "outputs": [
@@ -607,7 +637,9 @@ exit: 0
             "carrier": "belt",
             "mk": 2,
             "count": 1
-          }
+          },
+          "manifold_m": 17,
+          "manifold_m_fraction": "17"
         }
       ],
       "placements": [
@@ -661,7 +693,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5,
+          "manifold_m_fraction": "5"
         }
       ],
       "outputs": [
@@ -677,7 +711,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5,
+          "manifold_m_fraction": "5"
         }
       ],
       "placements": [
@@ -724,7 +760,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5,
+          "manifold_m_fraction": "5"
         }
       ],
       "outputs": [
@@ -740,7 +778,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5,
+          "manifold_m_fraction": "5"
         }
       ],
       "placements": [
@@ -787,7 +827,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 31.5,
+          "manifold_m_fraction": "63/2"
         },
         {
           "item": {
@@ -801,7 +843,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 25.5,
+          "manifold_m_fraction": "51/2"
         }
       ],
       "outputs": [
@@ -817,7 +861,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 25.5,
+          "manifold_m_fraction": "51/2"
         }
       ],
       "placements": [
@@ -878,7 +924,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 7.5,
+          "manifold_m_fraction": "15/2"
         },
         {
           "item": {
@@ -892,7 +940,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5.5,
+          "manifold_m_fraction": "11/2"
         }
       ],
       "outputs": [
@@ -908,7 +958,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5.5,
+          "manifold_m_fraction": "11/2"
         }
       ],
       "placements": [
@@ -955,7 +1007,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 16,
+          "manifold_m_fraction": "16"
         },
         {
           "item": {
@@ -969,7 +1023,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 14,
+          "manifold_m_fraction": "14"
         },
         {
           "item": {
@@ -983,7 +1039,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 12,
+          "manifold_m_fraction": "12"
         },
         {
           "item": {
@@ -997,7 +1055,9 @@ exit: 0
             "carrier": "belt",
             "mk": 2,
             "count": 1
-          }
+          },
+          "manifold_m": 10,
+          "manifold_m_fraction": "10"
         }
       ],
       "outputs": [
@@ -1013,7 +1073,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 10,
+          "manifold_m_fraction": "10"
         }
       ],
       "placements": [

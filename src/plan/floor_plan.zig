@@ -588,6 +588,73 @@ pub fn placements(arena: Allocator, f: Floor, block: Block) Allocator.Error![]co
     return result;
 }
 
+/// The belt or pipe inside a block for each of its ports, in centimeters,
+/// inputs then outputs in the block's order: each row's manifold from the
+/// block's north edge to the last machine it feeds, and from the
+/// manifold across to each machine's port, which stands in the middle of
+/// the machine's end (`catalog.build.machine_ports`); a folded block's
+/// lane across its north end too. A port carried on more lines than one
+/// splits each row's machines among them, the first lines taking one more
+/// where they do not split evenly. The caller owns the slice.
+pub fn portRuns(arena: Allocator, c: Catalog, p: plan.Plan, block: Block) Error![]const i64 {
+    const row_lines = try arena.alloc(u64, block.inputs.len + block.outputs.len);
+    for (block.inputs, row_lines[0..block.inputs.len]) |port, *n| n.* = try rowLines(c, p, port, block.rows);
+    for (block.outputs, row_lines[block.inputs.len..]) |port, *n| n.* = try rowLines(c, p, port, block.rows);
+    const runs = try arena.alloc(i64, row_lines.len);
+    sideRuns(block, block.inputs, row_lines[0..block.inputs.len], .input, runs[0..block.inputs.len]);
+    sideRuns(block, block.outputs, row_lines[block.inputs.len..], .output, runs[block.inputs.len..]);
+    return runs;
+}
+
+/// Lines one row's share of `port` takes, as `rowLanes` counts them.
+fn rowLines(c: Catalog, p: plan.Plan, port: Port, rows: u32) Error!u64 {
+    const share = try port.per_minute.div(.int(rows));
+    return (try plan.Line.of(c.items[port.item].form, share, cap(c, p, port.item))).count;
+}
+
+/// `portRuns` for one side's `list`, each port on `row_lines` lines a row.
+fn sideRuns(block: Block, list: []const Port, row_lines: []const u64, side: enum { input, output }, runs: []i64) void {
+    const top: i64 = if (block.rows > 1) cell_cm else 0;
+    const row_width = block.rowWidthCm();
+    const in_face = block.row_in_lanes * cell_cm;
+    const out_face = in_face + block.depth_cm;
+    const out_lanes = (block.row_in_lanes + cells(block.depth_cm)) * cell_cm;
+    const per_row = block.perRow();
+    var lane: i64 = 0;
+    for (list, row_lines, runs) |port, lines, *run| {
+        run.* = 0;
+        var left = block.machines;
+        for (0..block.rows) |_| {
+            const n = @min(per_row, left);
+            left -= n;
+            var first: u64 = 0;
+            for (0..lines) |k| {
+                const taps = n / lines + @intFromBool(k < n % lines);
+                if (taps == 0) continue;
+                const last: i64 = @intCast(first + taps - 1);
+                first += taps;
+                const mid = (lane + @as(i64, @intCast(k))) * cell_cm + @divExact(cell_cm, 2);
+                const across = switch (side) {
+                    .input => in_face - mid,
+                    .output => out_lanes + mid - out_face,
+                };
+                run.* += top + last * block.pitch_cm + @divExact(block.pitch_cm, 2) + @as(i64, @intCast(taps)) * across;
+            }
+        }
+        if (block.rows > 1) {
+            // Along the north lane, from the input side to the last row's
+            // manifold, or from the first row's to the output side.
+            const mid = lane * cell_cm + @divExact(cell_cm, 2);
+            const along = switch (side) {
+                .input => (block.rows - 1) * row_width + mid,
+                .output => @as(i64, block.rows) * row_width - (out_lanes + mid),
+            };
+            run.* += @as(i64, @intCast(port.line.count)) * along;
+        }
+        lane += @intCast(lines);
+    }
+}
+
 /// A block's cells, west to east and north to south: its rows side by
 /// side, as long as its longest row, and a lane across its north end when
 /// it has more than one row.
@@ -691,4 +758,51 @@ fn lanes(list: []const Port) i64 {
 /// Whole cells that hold `cm`.
 fn cells(cm: i64) i64 {
     return @divFloor(cm + cell_cm - 1, cell_cm);
+}
+
+const testing = std.testing;
+
+test "a port's run goes down each row's manifold and across to each machine" {
+    const line: plan.Line = .{ .carrier = .belt, .mk = 1, .count = 1 };
+    const both = [_]Port{
+        .{ .item = 0, .per_minute = .int(30), .line = line },
+        .{ .item = 1, .per_minute = .int(30), .line = line },
+    };
+    // Three constructor-like machines 10 m deep at a 10 m pitch, two
+    // input lanes and one output lane.
+    var block: Block = .{
+        .step = 0,
+        .machine = 0,
+        .machines = 3,
+        .clock = .int(1),
+        .pitch_cm = 1000,
+        .depth_cm = 1000,
+        .inputs = &both,
+        .outputs = both[0..1],
+        .at = .{ .x = 0, .y = 0, .width = 8, .height = 15 },
+        .column = 0,
+        .row_in_lanes = 2,
+        .row_out_lanes = 1,
+    };
+    var runs: [3]i64 = undefined;
+    sideRuns(block, block.inputs, &.{ 1, 1 }, .input, runs[0..2]);
+    sideRuns(block, block.outputs, &.{1}, .output, runs[2..]);
+    // Down to the last machine's middle (25 m), then 3 m and 1 m across
+    // from each lane's middle to the machines' west ends.
+    try testing.expectEqual(@as(i64, 2500 + 3 * 300), runs[0]);
+    try testing.expectEqual(@as(i64, 2500 + 3 * 100), runs[1]);
+    try testing.expectEqual(@as(i64, 2500 + 3 * 100), runs[2]);
+
+    // Two lines for the first input: the first two machines on one, the
+    // third on the other.
+    sideRuns(block, block.inputs[0..1], &.{2}, .input, runs[0..1]);
+    try testing.expectEqual(@as(i64, (1500 + 2 * 300) + (2500 + 1 * 100)), runs[0]);
+
+    // Folded into two rows: two machines, then one, below a 2 m lane, and
+    // along that lane to the second row's manifold (a row 16 m wide).
+    block.rows = 2;
+    sideRuns(block, block.inputs[0..1], &.{1}, .input, runs[0..1]);
+    try testing.expectEqual(@as(i64, (200 + 1500 + 2 * 300) + (200 + 500 + 300) + (1600 + 100)), runs[0]);
+    sideRuns(block, block.outputs, &.{1}, .output, runs[2..]);
+    try testing.expectEqual(@as(i64, (200 + 1500 + 2 * 100) + (200 + 500 + 100) + (3200 - 1500)), runs[2]);
 }

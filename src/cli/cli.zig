@@ -4145,12 +4145,18 @@ const SheetSnapshot = struct {
     /// set from its north-west corner. Null with no place.
     floor: ?FloorRow,
     /// What to have on hand, in build order: foundations, extractors and
-    /// machines, then belts, pipes, and what splits, merges, and lifts
-    /// them. A row marked `about` is counted from the floor's belts, not
-    /// placed one by one (`unknown` says what is left out).
+    /// machines, then belts, pipes, what splits, merges, and lifts them,
+    /// and power poles and lines. Belts and pipes are measured along each
+    /// block's manifolds to its machines' ports and along the floor's
+    /// cells between blocks (`unknown` says what is left out).
     bring: []const BringRow,
     /// Every extractor and machine at full clock, at most, in MW.
     power_mw: Rational,
+    /// The poles and lines that wire it up.
+    power: PowerRow,
+    /// Everything in `bring`, in the parts the build gun takes, in the
+    /// order they first come up.
+    costs: []const CostRow,
     /// Extractors and the nodes they stand on, as `fac plan` gives them.
     mine: []const PlanSnapshot.ExtractionRow,
     /// Its transport line, as `fac world` gives it; null with none.
@@ -4184,15 +4190,56 @@ const SheetSnapshot = struct {
         lifts: u64,
     };
 
-    const BringKind = enum { foundation, extractor, machine, belt, pipe, splitter, merger, junction, lift };
+    const BringKind = enum { foundation, extractor, machine, belt, pipe, splitter, merger, junction, lift, pole, line };
 
     const BringRow = struct {
         kind: BringKind,
+        /// The building's docs.json class name (`catalog.build`).
+        key: []const u8,
         name: []const u8,
         /// Buildings, or meters for belts and pipes.
         count: u64,
         unit: enum { buildings, m },
-        about: bool = false,
+        /// How many times it takes its build cost's parts: a building
+        /// each, a belt or pipe every 2 m of each run, a line every 25 m.
+        cost_units: u64,
+    };
+
+    const CostRow = struct {
+        item: Ref,
+        amount: u64,
+    };
+
+    /// Power Pole Mk.1s in a chain on the floor, each wired to
+    /// `machines_a_pole` machines and the poles either side; then a line of
+    /// poles out to each node, so no line is longer than 100 m.
+    const PowerRow = struct {
+        pole: Ref,
+        machines_a_pole: u64,
+        floor_poles: u64,
+        /// From each pole to its machines and the next pole, and one in from
+        /// your grid: each short, a Cable.
+        floor_lines: u64,
+        /// The same chain of Mk.2 or Mk.3 poles, which take more lines.
+        floor_poles_mk2: u64,
+        floor_poles_mk3: u64,
+        nodes: []const NodePower,
+        /// Extractors whose node fac has no distance to.
+        unplaced: u64,
+
+        const NodePower = struct {
+            id: []const u8,
+            purity: catalog.Purity,
+            position: Point,
+            /// From the factory, rounded up to the meter.
+            distance_m: u64,
+            /// Poles between the floor's chain and the extractor.
+            poles: u64,
+            /// The lines from pole to pole, the last to the extractor, each
+            /// as long as the others.
+            lines: u64,
+            cables: u64,
+        };
     };
 
     const BlockRow = struct {
@@ -4264,18 +4311,22 @@ const SheetSnapshot = struct {
 
         try w.writeAll("\n## What to bring\n\n");
         for (s.bring) |b| {
-            const about = if (b.about) "About " else "";
             switch (b.unit) {
-                .m => try w.print("- [ ] {s}{d} m of {s}\n", .{ about, b.count, b.name }),
+                .m => try w.print("- [ ] {d} m of {s}\n", .{ b.count, b.name }),
                 .buildings => if (b.kind == .foundation) {
                     const f = s.floor.?;
                     try w.print("- [ ] {d} x {s}, {d} x {d} m ({d} west to east by {d} north to south)\n", .{ b.count, b.name, f.foundation_m, f.foundation_m, f.foundations_across, f.foundations_down });
                 } else {
-                    try w.print("- [ ] {s}{d} x {s}\n", .{ about, b.count, b.name });
+                    try w.print("- [ ] {d} x {s}\n", .{ b.count, b.name });
                 },
             }
         }
         try w.print("- [ ] Power for up to {f} MW, every machine at full clock\n", .{s.power_mw});
+
+        if (s.costs.len > 0) {
+            try w.writeAll("\n## What it costs to build\n\nEverything above, in the parts the build gun takes (belts and pipes about one part every 2 m, rounded up a run):\n\n");
+            for (s.costs) |cost| try w.print("- [ ] {d} x {s}\n", .{ cost.amount, cost.item.name });
+        }
 
         try w.writeAll("\n## Build it, in this order\n");
         var step: usize = 0;
@@ -4388,6 +4439,18 @@ const SheetSnapshot = struct {
 
         step += 1;
         try w.print("\n### {d}. Power it, then mark it built\n\n", .{step});
+        const pw = s.power;
+        if (pw.floor_poles > 0) {
+            try w.print("- [ ] {d} x {s} on the floor in a chain, each wired to {d} machines and the poles either side, and one line in from your grid: {f}, each under 25 m. In Mk.2 poles it takes {d}, in Mk.3 {d}.\n", .{ pw.floor_poles, pw.pole.name, pw.machines_a_pole, count(pw.floor_lines, "power line"), pw.floor_poles_mk2, pw.floor_poles_mk3 });
+        }
+        for (pw.nodes) |n| {
+            try w.print("- [ ] To the extractor on the {t} node at {f}, {d} m away: ", .{ n.purity, MapPoint{ .x = n.position.x, .y = n.position.y }, n.distance_m });
+            if (n.poles == 0) {
+                try w.writeAll("a line straight from the floor's chain.\n");
+            } else {
+                try w.print("{d} x {s} on the way, and {f} of {d} m or less.\n", .{ n.poles, pw.pole.name, count(n.lines, "line"), std.math.divCeil(u64, n.distance_m, n.lines) catch unreachable }); // lines > 0
+            }
+        }
         try w.print("- [ ] Wire every machine to power: up to {f} MW.\n", .{s.power_mw});
         if (s.status == .built) {
             try w.writeAll("- [ ] It is marked built already.\n");
@@ -4412,7 +4475,7 @@ const SheetSnapshot = struct {
 
 /// The build sheet of a factory from its row in `fac world` and the plan
 /// its floor was laid out from.
-fn sheetOf(arena: Allocator, path: []const u8, factories: usize, row: WorldSnapshot.Row, planned: *const PlanSnapshot) Error!SheetSnapshot {
+fn sheetOf(arena: Allocator, c: Catalog, path: []const u8, factories: usize, row: WorldSnapshot.Row, planned: *const PlanSnapshot) Error!SheetSnapshot {
     const Bring = SheetSnapshot.BringRow;
     var bring: std.ArrayList(Bring) = .empty;
     var unknown: std.ArrayList([]const u8) = .empty;
@@ -4422,8 +4485,10 @@ fn sheetOf(arena: Allocator, path: []const u8, factories: usize, row: WorldSnaps
     var inputs: []const FloorSnapshot.TerminalRow = &.{};
     var outputs: []const FloorSnapshot.TerminalRow = &.{};
 
-    // Lengths by carrier and Mk, and what splits and merges them.
+    // Lengths by carrier and Mk, the build cost's units they take, and
+    // what splits and merges them.
     var belt_m: [2][8]u64 = @splat(@splat(0));
+    var belt_units: [2][8]u64 = @splat(@splat(0));
     var splitters: u64 = 0;
     var mergers: u64 = 0;
     var junctions: u64 = 0;
@@ -4464,17 +4529,16 @@ fn sheetOf(arena: Allocator, path: []const u8, factories: usize, row: WorldSnaps
         for (order, blocks) |k, *b| {
             const src = f.blocks[k];
             const between = src.machines -| 1;
-            const long_m = @max(src.at.width, src.at.height) * cell;
             var b_split: u64 = 0;
             var b_merge: u64 = 0;
             for (src.inputs) |p| {
                 b_split += between;
-                try addLine(&belt_m, &top_belt, p.line, @as(u64, @intCast(long_m)) * src.rows);
+                try addRun(&belt_m, &belt_units, &top_belt, p.line, p.manifold_m);
                 if (p.line.carrier == .pipe) junctions += between else splitters += between;
             }
             for (src.outputs) |p| {
                 b_merge += between;
-                try addLine(&belt_m, &top_belt, p.line, @as(u64, @intCast(long_m)) * src.rows);
+                try addRun(&belt_m, &belt_units, &top_belt, p.line, p.manifold_m);
                 if (p.line.carrier == .pipe) junctions += between else mergers += between;
             }
             b.* = .{
@@ -4509,7 +4573,7 @@ fn sheetOf(arena: Allocator, path: []const u8, factories: usize, row: WorldSnaps
                 cells += @abs(q.x - p.x) + @abs(q.y - p.y);
             };
             const one = cells * @as(u64, @intCast(cell));
-            try addLine(&belt_m, &top_belt, src.line, one);
+            try addLine(&belt_m, &belt_units, &top_belt, src.line, one);
             const length = one * src.line.count;
             var lifted = false;
             for (f.routes) |r| {
@@ -4557,44 +4621,93 @@ fn sheetOf(arena: Allocator, path: []const u8, factories: usize, row: WorldSnaps
                 if (pipe) junctions += to_n - 1 else mergers += to_n - 1;
             }
         }
-        try bring.append(arena, .{ .kind = .foundation, .name = "Foundation", .count = f.foundations, .unit = .buildings });
+        try bring.append(arena, .{ .kind = .foundation, .key = foundation_key, .name = "Foundation", .count = f.foundations, .unit = .buildings, .cost_units = f.foundations });
     } else {
         try unknown.append(arena, "Where it stands: it has no place, so fac lays no floor out for it; 'fac state origin' at the place, then build it there again.");
     }
 
     // Extractors, then machines, each in name order.
+    var floor_machines: u64 = 0;
     for ([_]bool{ true, false }) |extractors| {
         for (planned.totals.machines) |m| {
             var is_extractor = false;
             for (planned.extraction) |e| is_extractor = is_extractor or std.mem.eql(u8, e.machine.key, m.machine.key);
             if (is_extractor != extractors) continue;
-            try bring.append(arena, .{ .kind = if (extractors) .extractor else .machine, .name = m.machine.name, .count = m.count, .unit = .buildings });
+            if (!extractors) floor_machines += m.count;
+            try bring.append(arena, .{ .kind = if (extractors) .extractor else .machine, .key = m.machine.key, .name = m.machine.name, .count = m.count, .unit = .buildings, .cost_units = m.count });
         }
     }
-    for ([_]plan.Carrier{ .belt, .pipe }, 0..) |carrier, c| {
-        for (belt_m[c], 0..) |m, mk| {
+    for ([_]plan.Carrier{ .belt, .pipe }, 0..) |carrier, k| {
+        for (belt_m[k], belt_units[k], 0..) |m, units, mk| {
             if (m == 0) continue;
             const name = switch (carrier) {
                 .belt => try arena.print("Conveyor Belt Mk.{d}", .{mk}),
                 .pipe => try arena.print("Pipeline Mk.{d}", .{mk}),
             };
-            try bring.append(arena, .{ .kind = if (carrier == .belt) .belt else .pipe, .name = name, .count = m, .unit = .m, .about = true });
+            const key = switch (carrier) {
+                .belt => try arena.print("Build_ConveyorBeltMk{d}_C", .{mk}),
+                .pipe => if (mk == 1) "Build_Pipeline_C" else try arena.print("Build_PipelineMK{d}_C", .{mk}),
+            };
+            try bring.append(arena, .{ .kind = if (carrier == .belt) .belt else .pipe, .key = key, .name = name, .count = m, .unit = .m, .cost_units = units });
         }
     }
-    if (splitters > 0) try bring.append(arena, .{ .kind = .splitter, .name = "Conveyor Splitter", .count = splitters, .unit = .buildings, .about = true });
-    if (mergers > 0) try bring.append(arena, .{ .kind = .merger, .name = "Conveyor Merger", .count = mergers, .unit = .buildings, .about = true });
-    if (junctions > 0) try bring.append(arena, .{ .kind = .junction, .name = "Pipeline Junction Cross", .count = junctions, .unit = .buildings, .about = true });
+    if (splitters > 0) try bring.append(arena, .{ .kind = .splitter, .key = "Build_ConveyorAttachmentSplitter_C", .name = "Conveyor Splitter", .count = splitters, .unit = .buildings, .cost_units = splitters });
+    if (mergers > 0) try bring.append(arena, .{ .kind = .merger, .key = "Build_ConveyorAttachmentMerger_C", .name = "Conveyor Merger", .count = mergers, .unit = .buildings, .cost_units = mergers });
+    if (junctions > 0) try bring.append(arena, .{ .kind = .junction, .key = "Build_PipelineJunction_Cross_C", .name = "Pipeline Junction Cross", .count = junctions, .unit = .buildings, .cost_units = junctions });
     if (floor_row) |f| if (f.lifts > 0) {
-        try bring.append(arena, .{ .kind = .lift, .name = try arena.print("Conveyor Lift Mk.{d}", .{@max(top_belt, 1)}), .count = f.lifts, .unit = .buildings });
+        const rise_m = @max(row.floor.?.ramp_rise_m, catalog.build.lift_least_m);
+        try bring.append(arena, .{
+            .kind = .lift,
+            .key = try arena.print("Build_ConveyorLiftMk{d}_C", .{@max(top_belt, 1)}),
+            .name = try arena.print("Conveyor Lift Mk.{d}", .{@max(top_belt, 1)}),
+            .count = f.lifts,
+            .unit = .buildings,
+            .cost_units = f.lifts * catalog.build.units(.two_m_up, rise_m),
+        });
     };
 
-    try unknown.append(arena, "What each building costs to build: fac's data has no build costs yet, so the list above counts buildings, not the parts that make them.");
+    // Power: a chain of Mk.1 poles on the floor, and a line of them out to
+    // each node fac knows the distance to.
+    const power = try powerOf(arena, floor_machines, planned.extraction);
+    if (power.floor_poles + power.nodes.len > 0) {
+        var poles = power.floor_poles;
+        var lines = power.floor_lines;
+        var cables = power.floor_lines;
+        for (power.nodes) |n| {
+            poles += n.poles;
+            lines += n.lines;
+            cables += n.cables;
+        }
+        try bring.append(arena, .{ .kind = .pole, .key = power.pole.key, .name = power.pole.name, .count = poles, .unit = .buildings, .cost_units = poles });
+        try bring.append(arena, .{ .kind = .line, .key = "Build_PowerLine_C", .name = "Power Line", .count = lines, .unit = .buildings, .cost_units = cables });
+    }
+
+    // The parts, in the order they first come up.
+    var costs: std.ArrayList(SheetSnapshot.CostRow) = .empty;
+    for (bring.items) |b| {
+        const cost = catalog.build.costOf(b.key) orelse {
+            try unknown.append(arena, try arena.print("What a {s} costs to build: fac has no build cost for it.", .{b.name}));
+            continue;
+        };
+        for (cost.parts) |part| {
+            const index = catalog.indexOfKey(catalog.Item, c.items, part.item) orelse continue;
+            const amount = @as(u64, part.amount) * b.cost_units;
+            for (costs.items) |*have| {
+                if (std.mem.eql(u8, have.item.key, part.item)) {
+                    have.amount += amount;
+                    break;
+                }
+            } else try costs.append(arena, .{ .item = .of(c.items[index]), .amount = amount });
+        }
+    }
+
     if (row.floor != null) {
-        try unknown.append(arena, "Belt lengths, splitters, and mergers are counted from the floor's 2 m cells and one manifold a block, not placed one by one: bring a few more.");
-        try unknown.append(arena, "Where each machine's ports are: fac draws belts block to block, so leave room at each machine to run its belts in and out.");
+        try unknown.append(arena, "Where along its end each machine's ports sit: fac takes the middle of the end, so a run from a manifold across to a machine may be a meter or two off.");
+        try unknown.append(arena, "Belts between blocks are measured along the floor's 2 m cells, ends and all, so each may be up to 2 m shorter in the game.");
         if (floor_row.?.ramps > 0) try unknown.append(arena, try arena.print("How the {d} belt ramps stand: each climbs {d} m over {d} m where belts cross, on poles or a raised floor as you like.", .{ floor_row.?.ramps, row.floor.?.ramp_rise_m, row.floor.?.ramp_run_m }));
     }
-    try unknown.append(arena, "Power poles and wires: fac counts power, not poles.");
+    if (power.floor_poles > 0) try unknown.append(arena, "How long each power line on the floor is: fac counts them, each under 25 m and so a Cable, not measured.");
+    if (power.unplaced > 0) try unknown.append(arena, try arena.print("Power out to {f}: fac knows no distance to them, so counts no poles for them.", .{count(power.unplaced, "extractor")}));
     if (planned.extraction.len > 0) {
         if (row.transport != null) {
             try unknown.append(arena, "What the transport line is built of: fac gives its length, stations, and spurs, not the belts or rails along them.");
@@ -4613,6 +4726,8 @@ fn sheetOf(arena: Allocator, path: []const u8, factories: usize, row: WorldSnaps
         .floor = floor_row,
         .bring = bring.items,
         .power_mw = planned.totals.power_mw,
+        .power = power,
+        .costs = costs.items,
         .mine = planned.extraction,
         .transport = row.transport,
         .inputs = inputs,
@@ -4624,12 +4739,80 @@ fn sheetOf(arena: Allocator, path: []const u8, factories: usize, row: WorldSnaps
     };
 }
 
-/// Adds `length` meters of `line`'s carrier and Mk, and keeps the fastest
-/// belt Mk.
-fn addLine(by: *[2][8]u64, top_belt: *u8, line: plan.Line, length: u64) Error!void {
+/// The foundation a sheet's floor takes; every height costs the same.
+const foundation_key = "Build_Foundation_8x1_01_C";
+
+/// The poles and lines that wire up `floor_machines` machines on a floor,
+/// in a chain of Mk.1 poles, and each extractor in `extraction` out on its
+/// node, by lines straight from the factory, poles between them so none
+/// is longer than 100 m.
+fn powerOf(arena: Allocator, floor_machines: u64, extraction: []const PlanSnapshot.ExtractionRow) Error!SheetSnapshot.PowerRow {
+    const build = catalog.build;
+    const pole = build.costOf(build.poles[0].key).?; // the table's own row
+    // Two of a pole's lines go to the poles either side.
+    const chain = struct {
+        fn poles(machines: u64, connections: u64) u64 {
+            return std.math.divCeil(u64, machines, connections - 2) catch unreachable; // connections > 2
+        }
+    }.poles;
+    const floor_poles = chain(floor_machines, build.poles[0].connections);
+    var nodes: std.ArrayList(SheetSnapshot.PowerRow.NodePower) = .empty;
+    var unplaced: u64 = 0;
+    for (extraction) |e| {
+        if (e.machines == 0) continue;
+        if (e.scope == .unlimited) {
+            unplaced += e.machines;
+            continue;
+        }
+        unplaced += e.assumed_nodes.total();
+        for (e.nodes) |node| {
+            const d = node.distance_m orelse {
+                unplaced += 1;
+                continue;
+            };
+            const far: u64 = @intCast(@max(@divFloor(d.num + d.den - 1, d.den), 1));
+            const lines = std.math.divCeil(u64, far, build.line_most_m) catch unreachable; // line_most_m > 0
+            // Equal lines, each a Cable every 25 m.
+            const each = std.math.divCeil(u64, far, lines) catch unreachable; // lines > 0
+            try nodes.append(arena, .{
+                .id = node.id,
+                .purity = node.purity,
+                .position = node.position,
+                .distance_m = far,
+                .poles = lines - 1,
+                .lines = lines,
+                .cables = lines * build.units(.twenty_five_m, each),
+            });
+        }
+    }
+    return .{
+        .pole = .{ .key = pole.key, .name = pole.name },
+        .machines_a_pole = build.poles[0].connections - 2,
+        .floor_poles = floor_poles,
+        .floor_lines = if (floor_machines == 0) 0 else floor_machines + floor_poles,
+        .floor_poles_mk2 = chain(floor_machines, build.poles[1].connections),
+        .floor_poles_mk3 = chain(floor_machines, build.poles[2].connections),
+        .nodes = nodes.items,
+        .unplaced = unplaced,
+    };
+}
+
+/// Adds a block port's run inside its block, `run_m` rounded up to a
+/// whole meter, to `line`'s carrier and Mk: the run counts every line it
+/// takes already.
+fn addRun(by: *[2][8]u64, units: *[2][8]u64, top_belt: *u8, line: plan.Line, run_m: ?Rational) Error!void {
+    const m = run_m orelse return;
+    const whole: u64 = @intCast(@divFloor(m.num + m.den - 1, m.den));
+    try addLine(by, units, top_belt, .{ .carrier = line.carrier, .mk = line.mk, .count = 1 }, whole);
+}
+
+/// Adds `length` meters of each of `line`'s lines to its carrier and Mk,
+/// and the build cost's units each run takes; keeps the fastest belt Mk.
+fn addLine(by: *[2][8]u64, units: *[2][8]u64, top_belt: *u8, line: plan.Line, length: u64) Error!void {
     const c: usize = if (line.carrier == .pipe) 1 else 0;
     const mk = @min(line.mk, 7);
     by[c][mk] += length * line.count;
+    units[c][mk] += catalog.build.units(.two_m, length) * line.count;
     if (line.carrier == .belt) top_belt.* = @max(top_belt.*, line.mk);
 }
 
@@ -4874,6 +5057,10 @@ const FloorSnapshot = struct {
         unit: []const u8,
         per_minute: Rational,
         line: plan.Line,
+        /// A block's port: its belt or pipe inside the block, down each
+        /// row's manifold and across to each machine's port
+        /// (`floor_plan.portRuns`), in meters.
+        manifold_m: ?Rational = null,
     };
 
     const IngressRow = struct {
@@ -6936,7 +7123,7 @@ const Session = struct {
         };
         const row = rows[index];
         const planned = world_now.plans[index];
-        return session.emit(try sheetOf(arena, world_now.path, rows.len, row, planned));
+        return session.emit(try sheetOf(arena, session.data, world_now.path, rows.len, row, planned));
     }
 
     /// The index of the factory's latest built line or commit in effect in
@@ -7564,6 +7751,10 @@ const Session = struct {
         const blocks = try arena.alloc(FloorSnapshot.BlockRow, laid.blocks.len);
         for (blocks, laid.blocks, letters) |*row, block, letter| {
             const recipe = c.recipes[floor_p.steps[block.step].recipe];
+            const runs = floor_plan.portRuns(arena, c, floor_p, block) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return .{ .exit = try session.failTooBig(parsed) },
+            };
             row.* = .{
                 .label = letter,
                 .column = block.column,
@@ -7573,8 +7764,8 @@ const Session = struct {
                 .rows = block.rows,
                 .clock_percent = block.clock.mul(.int(100)) catch return .{ .exit = try session.failTooBig(parsed) },
                 .at = block.at,
-                .inputs = try floorPorts(arena, c, block.inputs),
-                .outputs = try floorPorts(arena, c, block.outputs),
+                .inputs = try floorPorts(arena, c, block.inputs, runs[0..block.inputs.len]),
+                .outputs = try floorPorts(arena, c, block.outputs, runs[block.inputs.len..]),
                 .placements = placements: {
                     const placed = try floor_plan.placements(arena, laid, block);
                     const rows = try arena.alloc(FloorSnapshot.PlacementRow, placed.len);
@@ -7730,11 +7921,14 @@ const Session = struct {
         });
     }
 
-    fn floorPorts(arena: Allocator, c: Catalog, ports: []const floor_plan.Port) Allocator.Error![]const FloorSnapshot.PortRow {
+    /// A block's ports, each with its run inside the block in `runs_cm`.
+    fn floorPorts(arena: Allocator, c: Catalog, ports: []const floor_plan.Port, runs_cm: []const i64) Allocator.Error![]const FloorSnapshot.PortRow {
         const rows = try arena.alloc(FloorSnapshot.PortRow, ports.len);
-        for (rows, ports) |*row, port| {
+        for (rows, ports, runs_cm) |*row, port, cm| {
             const item = c.items[port.item];
-            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = port.per_minute, .line = port.line };
+            // Whole centimeters over 100: a run never overflows.
+            const run_m = Rational.init(cm, map_point.cm_per_meter) catch unreachable;
+            row.* = .{ .item = .of(item), .unit = item.form.unit(), .per_minute = port.per_minute, .line = port.line, .manifold_m = run_m };
         }
         return rows;
     }

@@ -46,63 +46,172 @@ exit: 0
   "bring": [
     {
       "kind": "foundation",
+      "key": "Build_Foundation_8x1_01_C",
       "name": "Foundation",
       "count": 48,
       "unit": "buildings",
-      "about": false
+      "cost_units": 48
     },
     {
       "kind": "extractor",
+      "key": "Build_MinerMk1_C",
       "name": "Miner Mk.1",
       "count": 1,
       "unit": "buildings",
-      "about": false
+      "cost_units": 1
     },
     {
       "kind": "machine",
+      "key": "Build_AssemblerMk1_C",
       "name": "Assembler",
       "count": 1,
       "unit": "buildings",
-      "about": false
+      "cost_units": 1
     },
     {
       "kind": "machine",
+      "key": "Build_ConstructorMk1_C",
       "name": "Constructor",
       "count": 5,
       "unit": "buildings",
-      "about": false
+      "cost_units": 5
     },
     {
       "kind": "machine",
+      "key": "Build_SmelterMk1_C",
       "name": "Smelter",
       "count": 2,
       "unit": "buildings",
-      "about": false
+      "cost_units": 2
     },
     {
       "kind": "belt",
+      "key": "Build_ConveyorBeltMk1_C",
       "name": "Conveyor Belt Mk.1",
-      "count": 238,
+      "count": 158,
       "unit": "m",
-      "about": true
+      "cost_units": 80
     },
     {
       "kind": "splitter",
+      "key": "Build_ConveyorAttachmentSplitter_C",
       "name": "Conveyor Splitter",
       "count": 4,
       "unit": "buildings",
-      "about": true
+      "cost_units": 4
     },
     {
       "kind": "merger",
+      "key": "Build_ConveyorAttachmentMerger_C",
       "name": "Conveyor Merger",
       "count": 3,
       "unit": "buildings",
-      "about": true
+      "cost_units": 3
+    },
+    {
+      "kind": "pole",
+      "key": "Build_PowerPoleMk1_C",
+      "name": "Power Pole Mk.1",
+      "count": 12,
+      "unit": "buildings",
+      "cost_units": 12
+    },
+    {
+      "kind": "line",
+      "key": "Build_PowerLine_C",
+      "name": "Power Line",
+      "count": 21,
+      "unit": "buildings",
+      "cost_units": 48
     }
   ],
   "power_mw": 41.5,
   "power_mw_fraction": "83/2",
+  "power": {
+    "pole": {
+      "key": "Build_PowerPoleMk1_C",
+      "name": "Power Pole Mk.1"
+    },
+    "machines_a_pole": 2,
+    "floor_poles": 4,
+    "floor_lines": 12,
+    "floor_poles_mk2": 2,
+    "floor_poles_mk3": 1,
+    "nodes": [
+      {
+        "id": "BP_ResourceNode462",
+        "purity": "pure",
+        "position": {
+          "x": -37614,
+          "y": -142250,
+          "z": 7972
+        },
+        "distance_m": 900,
+        "poles": 8,
+        "lines": 9,
+        "cables": 36
+      }
+    ],
+    "unplaced": 0
+  },
+  "costs": [
+    {
+      "item": {
+        "key": "Desc_Cement_C",
+        "name": "Concrete"
+      },
+      "amount": 262
+    },
+    {
+      "item": {
+        "key": "BP_ItemDescriptorPortableMiner_C",
+        "name": "Portable Miner"
+      },
+      "amount": 1
+    },
+    {
+      "item": {
+        "key": "Desc_IronPlate_C",
+        "name": "Iron Plate"
+      },
+      "amount": 104
+    },
+    {
+      "item": {
+        "key": "Desc_IronPlateReinforced_C",
+        "name": "Reinforced Iron Plate"
+      },
+      "amount": 18
+    },
+    {
+      "item": {
+        "key": "Desc_Rotor_C",
+        "name": "Rotor"
+      },
+      "amount": 4
+    },
+    {
+      "item": {
+        "key": "Desc_Cable_C",
+        "name": "Cable"
+      },
+      "amount": 106
+    },
+    {
+      "item": {
+        "key": "Desc_IronRod_C",
+        "name": "Iron Rod"
+      },
+      "amount": 28
+    },
+    {
+      "item": {
+        "key": "Desc_Wire_C",
+        "name": "Wire"
+      },
+      "amount": 52
+    }
+  ],
   "mine": [
     {
       "resource": {
@@ -308,7 +417,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 9.5,
+          "manifold_m_fraction": "19/2"
         }
       ],
       "outputs": [
@@ -324,7 +435,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 9.5,
+          "manifold_m_fraction": "19/2"
         }
       ],
       "splitters": 1,
@@ -365,7 +478,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5,
+          "manifold_m_fraction": "5"
         }
       ],
       "outputs": [
@@ -381,7 +496,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5,
+          "manifold_m_fraction": "5"
         }
       ],
       "splitters": 0,
@@ -422,7 +539,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 14,
+          "manifold_m_fraction": "14"
         }
       ],
       "outputs": [
@@ -438,7 +557,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 14,
+          "manifold_m_fraction": "14"
         }
       ],
       "splitters": 1,
@@ -479,7 +600,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 14,
+          "manifold_m_fraction": "14"
         }
       ],
       "outputs": [
@@ -495,7 +618,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 14,
+          "manifold_m_fraction": "14"
         }
       ],
       "splitters": 1,
@@ -536,7 +661,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 7.5,
+          "manifold_m_fraction": "15/2"
         },
         {
           "item": {
@@ -550,7 +677,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5.5,
+          "manifold_m_fraction": "11/2"
         }
       ],
       "outputs": [
@@ -566,7 +695,9 @@ exit: 0
             "carrier": "belt",
             "mk": 1,
             "count": 1
-          }
+          },
+          "manifold_m": 5.5,
+          "manifold_m_fraction": "11/2"
         }
       ],
       "splitters": 0,
@@ -765,10 +896,9 @@ exit: 0
     }
   ],
   "unknown": [
-    "What each building costs to build: fac's data has no build costs yet, so the list above counts buildings, not the parts that make them.",
-    "Belt lengths, splitters, and mergers are counted from the floor's 2 m cells and one manifold a block, not placed one by one: bring a few more.",
-    "Where each machine's ports are: fac draws belts block to block, so leave room at each machine to run its belts in and out.",
-    "Power poles and wires: fac counts power, not poles.",
+    "Where along its end each machine's ports sit: fac takes the middle of the end, so a run from a manifold across to a machine may be a meter or two off.",
+    "Belts between blocks are measured along the floor's 2 m cells, ends and all, so each may be up to 2 m shorter in the game.",
+    "How long each power line on the floor is: fac counts them, each under 25 m and so a Cable, not measured.",
     "What the transport line is built of: fac gives its length, stations, and spurs, not the belts or rails along them."
   ],
   "map": [

@@ -3,6 +3,7 @@
 //! `src/docs/` builds it.
 
 const std = @import("std");
+pub const build = @import("build.zig");
 const Allocator = std.mem.Allocator;
 const Rational = @import("../core/rational.zig").Rational;
 
@@ -147,8 +148,8 @@ pub const MachineSize = struct {
 /// row is the infobox of the building's page on the official wiki
 /// (satisfactory.wiki.gg, read 2026-12-11): width x length x height as
 /// the wiki gives them. Where the wiki's page shows no size, the row names
-/// the source it took instead. The wiki does not say which side holds a
-/// machine's inputs, so neither does fac.
+/// the source it took instead. Its ports are in `build.machine_ports`: in
+/// at one end of its length, out at the other.
 pub const machine_sizes = [_]MachineSize{
     // https://satisfactory.wiki.gg/wiki/Assembler
     .{ .key = "Build_AssemblerMk1_C", .size = .{ .width_cm = 900, .length_cm = 1600, .height_cm = 1100 } },
