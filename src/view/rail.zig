@@ -105,9 +105,20 @@ pub const Dir = enum(u2) {
 pub const Ground = struct {
     lo: i32,
     hi: i32,
+    /// Whether any land lies under it; false over open water, where `lo`
+    /// and `hi` are the sea's surface.
+    land: bool = true,
+    /// Whether any of it lies over the sea.
+    sea: bool = false,
 
+    /// Under both: where either has land, the land's lowest and highest,
+    /// so a floor or a block that reaches out over the water stands on
+    /// the land, not down at the sea.
     pub fn merge(a: Ground, b: Ground) Ground {
-        return .{ .lo = @min(a.lo, b.lo), .hi = @max(a.hi, b.hi) };
+        const both: Ground = .{ .lo = @min(a.lo, b.lo), .hi = @max(a.hi, b.hi), .land = a.land or b.land, .sea = a.sea or b.sea };
+        if (a.land == b.land) return both;
+        const dry = if (a.land) a else b;
+        return .{ .lo = dry.lo, .hi = @max(a.hi, b.hi), .land = true, .sea = true };
     }
 };
 
@@ -269,6 +280,19 @@ const turn_cost = 64;
 /// What a meter of climb between foundations costs, so a leg goes round a
 /// hill it can.
 const climb_cost = 3;
+/// What a foundation over open water costs beyond its length, in meters:
+/// a leg goes round a lake or a bay over land where it can, and bridges
+/// the water only where the way round is far longer.
+pub const water_cost = 40;
+
+/// What the foundations a turn's curve runs over cost for the water under
+/// them: its outer row and outer column, 7 foundations.
+fn cornerWater(terrain: anytype, at: Cell, dir: Dir, turn: Dir) u32 {
+    var wet: u32 = 0;
+    for (0..corner_cells) |a| wet += @intFromBool(!terrain.ground(at.add(dir, @intCast(a))).land);
+    for (1..corner_cells) |b| wet += @intFromBool(!terrain.ground(at.add(dir, corner_cells - 1).add(turn, @intCast(b))).land);
+    return wet * water_cost;
+}
 /// Foundations around the two ends a leg may wander into.
 const margin = 30;
 /// The most states a leg's search looks at before it gives up: far more
@@ -396,9 +420,10 @@ pub fn route(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []cons
         // Straight on.
         {
             const next = st.at.add(st.dir, 1);
-            const climb: u32 = @abs(top(terrain.ground(next)) - here);
+            const ng = terrain.ground(next);
+            const climb: u32 = @abs(top(ng) - here);
             if (s.index(next, st.dir, @min(st.run + 1, 2))) |j| {
-                const c = g + cell_m + climb_cost * climb;
+                const c = g + cell_m + climb_cost * climb + @as(u32, if (ng.land) 0 else water_cost);
                 const r = try seen.getOrPut(gpa, @intCast(j));
                 if (!r.found_existing or c < r.value_ptr.cost) {
                     r.value_ptr.* = .{ .cost = c, .parent = item.i, .how = 0 };
@@ -413,7 +438,7 @@ pub fn route(arena: Allocator, gpa: Allocator, terrain: anytype, blocked: []cons
             const after = block.next();
             const climb: u32 = @abs(top(terrain.ground(after.at)) - here);
             const j = s.index(after.at, after.dir, 0) orelse continue;
-            const c = g + 44 + turn_cost + climb_cost * climb;
+            const c = g + 44 + turn_cost + climb_cost * climb + cornerWater(terrain, st.at, st.dir, turn);
             const r = try seen.getOrPut(gpa, @intCast(j));
             if (!r.found_existing or c < r.value_ptr.cost) {
                 r.value_ptr.* = .{ .cost = c, .parent = item.i, .how = @intCast(kind) };
@@ -867,6 +892,43 @@ test "a leg goes round a factory in its way" {
     var turns: usize = 0;
     for (legs[0].steps) |s| turns += @intFromBool(s == .corner);
     try testing.expectEqual(@as(usize, 4), turns);
+}
+
+test "a leg goes round a lake over land, and bridges water only with no way round" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    // Flat land with a lake 12 foundations across between the stations,
+    // 20 north to south; with `bay`, the water runs on north and south
+    // past where a leg may wander, so there is no way round.
+    const Lake = struct {
+        bay: bool,
+        pub fn ground(l: @This(), c: Cell) Ground {
+            const wet = c.x >= 14 and c.x < 26 and (l.bay or (c.y >= -10 and c.y < 10));
+            return if (wet) .{ .lo = -5, .hi = -5, .land = false, .sea = true } else .{ .lo = 0, .hi = 0 };
+        }
+    };
+    for ([_]bool{ false, true }) |bay| {
+        const ground: Lake = .{ .bay = bay };
+        var stations = [_]Station{
+            station(.{ .x = 0, .y = 0 }, .east, .south, 1),
+            station(.{ .x = 40, .y = 0 }, .east, .south, 1),
+        };
+        const blocked = [_]Rect{ stations[0].rect(), stations[1].rect() };
+        const legs = try chain(arena.allocator(), testing.allocator, ground, &blocked, &stations);
+        try testing.expect(legs[0].routed);
+        try testing.expectEqual(@as(?Broken, null), check(ground, &blocked, stations[0], stations[1], legs[0]));
+        var wet: usize = 0;
+        for (legs[0].steps) |st| switch (st) {
+            .straight => |t| wet += @intFromBool(!ground.ground(t.at).land),
+            .corner => |c| wet += @intFromBool(!blockGround(ground, c.at, c.dir, c.turn).land),
+        };
+        if (bay) {
+            // Straight across: the 12 foundations of water, no more.
+            try testing.expectEqual(@as(usize, 12), wet);
+        } else {
+            try testing.expectEqual(@as(usize, 0), wet);
+        }
+    }
 }
 
 test "check finds a steep ramp, a cut into the ground, and a short straight" {

@@ -43,14 +43,20 @@ pub const Ground = struct {
     /// The ground's height in meters at a map point in meters, x east and
     /// y south.
     pub fn at(g: Ground, x_m: f64, y_south_m: f64) f64 {
+        return g.landAt(x_m, y_south_m) orelse sea_m;
+    }
+
+    /// The land's height in meters at a map point in meters, x east and
+    /// y south; null on the sea or off the map.
+    pub fn landAt(g: Ground, x_m: f64, y_south_m: f64) ?f64 {
         const n: f64 = @floatFromInt(g.cells);
         const fx = (x_m - x0_m) / size_m * n;
         const fy = (y_south_m - y0_m) / size_m * n;
-        if (!(fx >= 0 and fy >= 0 and fx < n and fy < n)) return sea_m;
+        if (!(fx >= 0 and fy >= 0 and fx < n and fy < n)) return null;
         const i: usize = @intFromFloat(fx);
         const j: usize = @intFromFloat(fy);
         const level = g.plates[j * g.cells + i];
-        return if (level == 0) sea_m else levelM(@floatFromInt(level));
+        return if (level == 0) null else levelM(@floatFromInt(level));
     }
 
     /// The highest ground under a box over `corners` (meters, x east, y
@@ -80,6 +86,47 @@ pub const Terrain = struct {
 };
 
 pub const Error = error{Malformed} || Allocator.Error;
+
+/// A node this far over the sea stands on land, whatever the grid says, in
+/// meters: the grid's cells are 14.6 m, and a ledge or a stack of rock a
+/// node stands on can be narrower than one, so the grid reads the sea
+/// there. Nodes lower than this stand at the shore, as the grid has them.
+pub const node_over_sea_m = 15;
+/// How far around such a node the ground stands at the node's height, in
+/// meters: room for a factory's floor on the node.
+pub const node_ground_m = 48;
+
+/// The grid of heights (as `bake` takes it) with land under every node the
+/// game puts more than `node_over_sea_m` over the sea: each cell the grid
+/// calls the sea within `node_ground_m` of such a node stands at the
+/// node's height. Land the grid has stays as it is. Nodes are map points
+/// in meters, x east, y south, z up.
+pub fn standNodes(arena: Allocator, heights: []const u8, nodes: []const [3]f64) Error![]u8 {
+    const n = std.math.sqrt(heights.len);
+    if (n < 2 or n * n != heights.len) return error.Malformed;
+    const out = try arena.dupe(u8, heights);
+    const cell_m = size_m / @as(f64, @floatFromInt(n));
+    const reach: i64 = @intFromFloat(@ceil(node_ground_m / cell_m));
+    for (nodes) |p| {
+        if (!(p[2] > sea_m + node_over_sea_m)) continue;
+        const level: u8 = @intFromFloat(std.math.clamp(@round((p[2] - zero_level_m) / m_per_level), sea_level + 1, 255));
+        const ci: i64 = @intFromFloat(@floor((p[0] - x0_m) / cell_m));
+        const cj: i64 = @intFromFloat(@floor((p[1] - y0_m) / cell_m));
+        var j = cj - reach;
+        while (j <= cj + reach) : (j += 1) {
+            var i = ci - reach;
+            while (i <= ci + reach) : (i += 1) {
+                if (i < 0 or j < 0 or i >= n or j >= n) continue;
+                const mx = x0_m + (@as(f64, @floatFromInt(i)) + 0.5) * cell_m - p[0];
+                const my = y0_m + (@as(f64, @floatFromInt(j)) + 0.5) * cell_m - p[1];
+                if (mx * mx + my * my > node_ground_m * node_ground_m) continue;
+                const k: usize = @intCast(j * @as(i64, @intCast(n)) + i);
+                if (out[k] <= sea_level) out[k] = level;
+            }
+        }
+    }
+    return out;
+}
 
 /// Cuts a grid of heights (cells x cells gray levels, row by row from the
 /// north-west: 0 off the map, the sea's level the sea, above it land) into
@@ -261,4 +308,27 @@ test "a plate over the sea stands on it, walled, and the ground says how high" {
     // A box with one corner on the plate stands on it.
     try testing.expectApproxEqAbs(levelM(96), t.ground.highest(.{ .{ x0_m + cell * 0.2, y0_m + cell * 0.2 }, .{ x0_m + cell * 1.2, y0_m + cell * 0.2 }, .{ x0_m + cell * 1.2, y0_m + cell * 1.2 }, .{ x0_m + cell * 0.2, y0_m + cell * 1.2 } }), 1e-9);
     try testing.expectError(error.Malformed, bake(arena.allocator(), heights[0..5], 6));
+}
+
+test "a node well over the sea stands on land, and one at the shore stays there" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    // All sea, 512 cells a side as the map's grid: cells of 14.6 m.
+    const heights = try arena.allocator().alloc(u8, 512 * 512);
+    @memset(heights, sea_level);
+    heights[0] = 0;
+    const high: [3]f64 = .{ 0, 0, 69 };
+    const shore: [3]f64 = .{ 1000, 1000, -17 };
+    const stood = try standNodes(arena.allocator(), heights, &.{ high, shore });
+    const t = try bake(arena.allocator(), stood, 1);
+    // The ledge stands at the node, and so does the ground 40 m out.
+    try testing.expectApproxEqAbs(@as(f64, 69), t.ground.at(0, 0), m_per_level);
+    try testing.expectApproxEqAbs(@as(f64, 69), t.ground.at(40, 0), m_per_level);
+    // Past its reach, and at the shore, the sea.
+    try testing.expectEqual(@as(?f64, null), t.ground.landAt(80, 0));
+    try testing.expectEqual(@as(?f64, null), t.ground.landAt(1000, 1000));
+    // Land the grid has is left as it is.
+    @memset(heights, 120);
+    const kept = try standNodes(arena.allocator(), heights, &.{high});
+    try testing.expectEqualSlices(u8, heights, kept);
 }

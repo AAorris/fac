@@ -22,7 +22,9 @@ simulation.
    foundation grid and turns only by 90 degrees, each turn a 28 m curve on
    4 x 4 foundations. Straights come in segments of 16 m to 96 m. Ramps
    climb 12.5% where they can, and 25% at most. Turns and stations are
-   level, and the track never cuts into the ground.
+   level, and the track never cuts into the ground. It keeps off the
+   water where it can, going round a lake or a bay over land, and bridges
+   it only where the way round is far longer.
 4. **A train goes round.** It visits the line's stops in order and comes
    back to the first. With two stops, it goes back along the same leg.
 5. **Each stop says what each car does.** For each car number, a station

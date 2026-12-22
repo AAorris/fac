@@ -791,7 +791,14 @@ to the first. The track keeps to the 8 m foundation grid: 90 degree turns
 only, each a 28 m curve on 4 x 4 foundations, with straights in segments
 of 16 m to 96 m. It climbs on 12.5% ramps (yellow), and on 25% ramps only
 where the ground leaves no room. Turns and stations are level, and the
-track never cuts into the ground. A new line starts with one item a car.
+track never cuts into the ground. It goes round a lake or a bay over land
+where it can: a foundation over open water costs as much as six on land,
+so a line bridges water only where the way round is far longer. A floor
+or a turn that reaches out over the water stands on the land under it,
+not down at the sea. The ground's grid misses ledges narrower than its
+14.6 m cells, so wherever a node stands more than 15 m over the sea, the
+ground within 48 m of it is land at the node's height. A new line starts
+with one item a car.
 `car <line> <car> at <n> load|unload <item>` changes what a car does at a
 stop. `simulate` runs every line for 12 round trips with each factory at
 its planned rate, and reports cars that fill, crowd, or come in empty,

@@ -73,3 +73,24 @@ test "nodes on land stand near the ground's height there" {
     std.mem.sortUnstable(f64, misses.items, {}, std.sort.asc(f64));
     try std.testing.expect(misses.items[misses.items.len / 2] < 15);
 }
+
+test "with the nodes stood, every node the game puts well over the sea stands on land" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const nodes = try a.alloc([3]f64, dataset.map.nodes.len);
+    for (nodes, dataset.map.nodes) |*p, node| p.* = .{
+        @as(f64, @floatFromInt(node.position.x)) / 100,
+        @as(f64, @floatFromInt(node.position.y)) / 100,
+        @as(f64, @floatFromInt(node.position.z)) / 100,
+    };
+    const t = try ground.bake(a, try ground.standNodes(a, heights, nodes), 1);
+    var raised: usize = 0;
+    for (nodes) |p| {
+        if (!(p[2] > ground.sea_m + ground.node_over_sea_m)) continue;
+        try std.testing.expect(t.ground.landAt(p[0], p[1]) != null);
+        // The grid alone has the sea there for a few of them.
+        if ((try rawGround(a)).landAt(p[0], p[1]) == null) raised += 1;
+    }
+    try std.testing.expect(raised > 0);
+}

@@ -25,19 +25,29 @@ pub const Terrain = struct {
     plates: ?plates_mod.Ground,
 
     /// The ground under a foundation: its lowest and highest of its four
-    /// corners and middle, a little inside its edges.
+    /// corners and middle, a little inside its edges. Where land and sea
+    /// both lie under it, the land's: it stands on the land and reaches
+    /// out over the water.
     pub fn ground(t: Terrain, c: rail.Cell) rail.Ground {
         const g = t.plates orelse return .{ .lo = 0, .hi = 0 };
         const x0: f64 = @as(f64, @floatFromInt(c.x)) * rail.cell_m;
         const y0: f64 = @as(f64, @floatFromInt(c.y)) * rail.cell_m;
         var lo: f64 = std.math.inf(f64);
         var hi: f64 = -std.math.inf(f64);
+        var sea = false;
         for ([_][2]f64{ .{ 0.05, 0.05 }, .{ 7.95, 0.05 }, .{ 0.05, 7.95 }, .{ 7.95, 7.95 }, .{ 4, 4 } }) |o| {
-            const z = g.at(x0 + o[0], y0 + o[1]);
+            const z = g.landAt(x0 + o[0], y0 + o[1]) orelse {
+                sea = true;
+                continue;
+            };
             lo = @min(lo, z);
             hi = @max(hi, z);
         }
-        return .{ .lo = @intFromFloat(@floor(lo)), .hi = @intFromFloat(@ceil(hi)) };
+        if (lo > hi) {
+            const s: i32 = @intFromFloat(@floor(plates_mod.sea_m));
+            return .{ .lo = s, .hi = s, .land = false, .sea = true };
+        }
+        return .{ .lo = @intFromFloat(@floor(lo)), .hi = @intFromFloat(@ceil(hi)), .sea = sea };
     }
 };
 
