@@ -78,7 +78,9 @@
 // block sort's buffer, and roots are taken in u128. On a cloud Linux
 // machine, old and new run in turn: scout HMF 253 to 344 ms before, 116
 // to 142 after; line best HMF 34 to 37 ms before, 19 to 25 after. Results
-// match byte for byte. Budgets stay until CI measures the new code.
+// match byte for byte. On CI (4decacc): scout HMF 152 -> 73 ms on
+// Linux, 199 -> 66 on Windows; line best HMF 18.5 -> 13.1 and 21.7 ->
+// 12.4. Both budgets now sit about 30% over the slower of the two.
 //
 // `world_four_cold_ms` was added 2026-12-15 for `fac world`, on the same
 // machine: `bench/world.state`, a four-factory playthrough (Reinforced
@@ -98,8 +100,8 @@
     .floor_hmf_cold_ms = 28,
     .floor_hmf_anneal_cold_ms = 165,
     .floor_hmf_spring_cold_ms = 66,
-    .line_best_hmf_ms = 19,
+    .line_best_hmf_ms = 17,
     .layout_floor_line_hmf_ms = 24,
-    .scout_hmf_ms = 150,
+    .scout_hmf_ms = 95,
     .world_four_cold_ms = 21,
 }
