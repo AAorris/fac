@@ -315,6 +315,43 @@ test "the dataset decodes to the expected size" {
     try testing.expectEqual(@as(usize, 111), alternates);
 }
 
+test "every solid has a stack size, every fluid none, and the counts match the game's" {
+    // Stack sizes as SatisfactoryTools' copy of the 1.0 FICSMAS docs.json
+    // gives them (data/data1.0-ficsmas.json), the four FICSMAS Data
+    // Cartridges as the wiki gives them (1). `zig build ir-check` with
+    // bootstrap/ proves them against docs.json.
+    var counts: [5]usize = @splat(0);
+    const sizes = [_]u32{ 1, 50, 100, 200, 500 };
+    var fluids: usize = 0;
+    for (dataset.items) |item| {
+        if (item.form.isFluid()) {
+            try testing.expectEqual(@as(?u32, null), item.stack);
+            fluids += 1;
+            continue;
+        }
+        const k = std.mem.indexOfScalar(u32, &sizes, item.stack.?).?;
+        counts[k] += 1;
+    }
+    try testing.expectEqualSlices(usize, &.{ 21, 49, 65, 30, 15 }, &counts);
+    try testing.expectEqual(@as(usize, 15), fluids);
+    const spot = [_]struct { []const u8, u32 }{
+        .{ "Desc_OreIron_C", 100 },
+        .{ "Desc_IronPlate_C", 200 },
+        .{ "Desc_IronScrew_C", 500 },
+        .{ "Desc_IronPlateReinforced_C", 100 },
+        .{ "Desc_ModularFrameHeavy_C", 50 },
+        .{ "Desc_Computer_C", 50 },
+        .{ "Desc_Wire_C", 500 },
+        .{ "Desc_XmasDataCartridge1_C", 1 },
+    };
+    for (spot) |want| {
+        const item = for (dataset.items) |it| {
+            if (std.mem.eql(u8, it.key, want[0])) break it;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqual(@as(?u32, want[1]), item.stack);
+    }
+}
+
 test "every machine has the milestone that unlocks it, and every unlock a machine" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();

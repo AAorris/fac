@@ -47,6 +47,10 @@ pub const Item = struct {
     /// Points the AWESOME Sink gives for one, or null when docs.json lists
     /// none.
     sink_points: ?u32,
+    /// Items to a stack (docs.json's `mStackSize`): a freight car holds 32
+    /// stacks and a freight platform 48, of one item each. Null for
+    /// fluids and gases, which fill a car by volume.
+    stack: ?u32 = null,
 };
 
 /// An amount of one item per machine cycle, in the item's unit.

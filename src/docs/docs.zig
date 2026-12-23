@@ -299,16 +299,18 @@ fn buildItems(arena: Allocator, groups: Groups, diagnostic: *Diagnostic) DecodeE
     var items: std.ArrayList(Item) = .empty;
     for ([_]Group{ .item, .resource }) |group| {
         for (groups.get(group)) |record| {
+            const form = try parseForm(try record.require("mForm", diagnostic));
             try items.append(arena, .{
                 .key = try record.require("ClassName", diagnostic),
                 .name = try record.require("mDisplayName", diagnostic),
                 .description = try normalizeNewlines(arena, try record.require("mDescription", diagnostic)),
-                .form = try parseForm(try record.require("mForm", diagnostic)),
+                .form = form,
                 .raw = group == .resource,
                 .sink_points = if (record.get("mResourceSinkPoints")) |points|
                     std.fmt.parseInt(u32, points, 10) catch return error.InvalidValue
                 else
                     null,
+                .stack = try parseStack(form, record, diagnostic),
             });
         }
     }
@@ -321,6 +323,17 @@ fn parseForm(text: []const u8) DecodeError!catalog.Form {
     if (std.mem.eql(u8, text, "RF_SOLID")) return .solid;
     if (std.mem.eql(u8, text, "RF_LIQUID")) return .liquid;
     if (std.mem.eql(u8, text, "RF_GAS")) return .gas;
+    return error.InvalidValue;
+}
+
+/// A solid's items to a stack, from `mStackSize`; null for a fluid or gas,
+/// whose `SS_FLUID` counts no items.
+fn parseStack(form: catalog.Form, record: Record, diagnostic: *Diagnostic) DecodeError!?u32 {
+    if (form.isFluid()) return null;
+    const text = try record.require("mStackSize", diagnostic);
+    const sizes = [_]struct { []const u8, u32 }{ .{ "SS_ONE", 1 }, .{ "SS_SMALL", 50 }, .{ "SS_MEDIUM", 100 }, .{ "SS_BIG", 200 }, .{ "SS_HUGE", 500 } };
+    for (sizes) |s| if (std.mem.eql(u8, text, s[0])) return s[1];
+    diagnostic.* = .{ .class = record.key(), .field = "mStackSize", .detail = "not one of SS_ONE, SS_SMALL, SS_MEDIUM, SS_BIG, SS_HUGE" };
     return error.InvalidValue;
 }
 
@@ -832,11 +845,11 @@ const testing = std.testing;
 pub const minimal_docs =
     \\[
     \\{"NativeClass":"/Script/CoreUObject.Class'/Script/FactoryGame.FGResourceDescriptor'","Classes":[
-    \\  {"ClassName":"Desc_OreIron_C","mDisplayName":"Iron Ore","mDescription":"Ore.","mForm":"RF_SOLID","mResourceSinkPoints":"1"},
-    \\  {"ClassName":"Desc_Water_C","mDisplayName":"Water","mDescription":"Wet.","mForm":"RF_LIQUID","mResourceSinkPoints":"0"}]},
+    \\  {"ClassName":"Desc_OreIron_C","mDisplayName":"Iron Ore","mDescription":"Ore.","mForm":"RF_SOLID","mStackSize":"SS_MEDIUM","mResourceSinkPoints":"1"},
+    \\  {"ClassName":"Desc_Water_C","mDisplayName":"Water","mDescription":"Wet.","mForm":"RF_LIQUID","mStackSize":"SS_FLUID","mResourceSinkPoints":"0"}]},
     \\{"NativeClass":"/Script/CoreUObject.Class'/Script/FactoryGame.FGBuildableWall'","Classes":[{"ClassName":"Skipped","mSomething":["not","read"]}]},
     \\{"NativeClass":"/Script/CoreUObject.Class'/Script/FactoryGame.FGItemDescriptor'","Classes":[
-    \\  {"ClassName":"Desc_IronIngot_C","mDisplayName":"Iron Ingot","mDescription":"Line one.\r\nLine \"two\".","mForm":"RF_SOLID","mResourceSinkPoints":"2","mExtra":7}]},
+    \\  {"ClassName":"Desc_IronIngot_C","mDisplayName":"Iron Ingot","mDescription":"Line one.\r\nLine \"two\".","mForm":"RF_SOLID","mStackSize":"SS_BIG","mResourceSinkPoints":"2","mExtra":7}]},
     \\{"NativeClass":"/Script/CoreUObject.Class'/Script/FactoryGame.FGBuildableManufacturer'","Classes":[
     \\  {"ClassName":"Build_SmelterMk1_C","mDisplayName":"Smelter","mDescription":"Hot.","mPowerConsumption":"4.000000"}]},
     \\{"NativeClass":"/Script/CoreUObject.Class'/Script/FactoryGame.FGBuildableResourceExtractor'","Classes":[
@@ -876,6 +889,9 @@ test "decodes a minimal docs.json in UTF-8" {
     try testing.expectEqualStrings("Line one.\nLine \"two\".", c.items[0].description);
     try testing.expect(c.items[1].raw and c.items[1].form == .solid);
     try testing.expect(c.items[2].form == .liquid);
+    try testing.expectEqual(@as(?u32, 200), c.items[0].stack);
+    try testing.expectEqual(@as(?u32, 100), c.items[1].stack);
+    try testing.expectEqual(@as(?u32, null), c.items[2].stack);
 
     try testing.expectEqual(@as(usize, 3), c.machines.len);
     const miner = c.machines[0].kind.extractor;
@@ -953,6 +969,12 @@ test "reports where a bad document fails" {
     const bad_tier = try std.mem.replaceOwned(u8, a, minimal_docs, "\"mTechTier\":\"3\"", "\"mTechTier\":\"12\"");
     try testing.expectError(error.InvalidValue, decode(a, bad_tier, &diagnostic));
     try testing.expectEqualStrings("Research_X_C", diagnostic.class);
+    const bad_stack = try std.mem.replaceOwned(u8, a, minimal_docs, "\"SS_BIG\"", "\"SS_GIANT\"");
+    try testing.expectError(error.InvalidValue, decode(a, bad_stack, &diagnostic));
+    try testing.expectEqualStrings("Desc_IronIngot_C", diagnostic.class);
+    try testing.expectEqualStrings("mStackSize", diagnostic.field);
+    const no_stack = try std.mem.replaceOwned(u8, a, minimal_docs, "\"mStackSize\":\"SS_BIG\",", "");
+    try testing.expectError(error.MissingField, decode(a, no_stack, &diagnostic));
 }
 
 test "links schematics to the recipes, machines, and belts they unlock" {

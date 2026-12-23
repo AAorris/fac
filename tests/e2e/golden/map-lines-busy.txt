@@ -1,0 +1,41 @@
+--- file b.txt
+line 1 2
+trains 1 4
+simulate
+trains 1 2
+simulate
+# setup: fac state origin '-47,000 / -128,000'
+# setup: fac state radius 150
+# setup: fac state commit 'iron plate' 30
+# setup: fac state origin '-28,000 / -146,000'
+# setup: fac state commit rip 5 --import 'iron plate'
+$ fac map --script b.txt
+exit: 0
+--- stdout
+map: 577 nodes and well satellites; origin -28,000 / -146,000, radius 150 m; 2 factories, 0 built in full, up to 0.00 MW built; 'help' lists the commands
+> line 1 2
+line 1 through 2 stations, 1 car, one item each; 'car' changes what a car does where, 'simulate' runs it
+> trains 1 4
+line 1 runs 4 trains, one every 20 s of its 80 s round trip; 'simulate' runs them
+> simulate
+ran 1 line 12 round trips with every factory at its planned rate: 1 problem; first, line 1 at factory 1: a train waits here for another to leave the platform; 'dump' lists them all
+> trains 1 2
+line 1 runs 2 trains, one every 40 s of its 80 s round trip; 'simulate' runs them
+> simulate
+ran 1 line 12 round trips with every factory at its planned rate: 0 problems
+--- stderr
+--- file b.txt
+line 1 2
+trains 1 4
+simulate
+trains 1 2
+simulate
+--- file fac.state
+origin -47,000 / -128,000
+radius 150
+commit Desc_IronPlate_C 30; steps Recipe_IronPlate_C 2 at 75%, Recipe_IngotIron_C 2 at 75%; power 13.875; nodes BP_ResourceNode454; origin -47,000 / -128,000
+origin -28,000 / -146,000
+commit Desc_IronPlateReinforced_C 5; steps Recipe_IronPlateReinforced_C 1 at 100%, Recipe_Screw_C 2 at 75%, Recipe_IronRod_C 1 at 100%, Recipe_IngotIron_C 1 at 50%; power 27.625; nodes BP_ResourceNode462; origin -28,000 / -146,000; import Desc_IronPlate_C
+rail 1; stop Desc_IronPlate_C 30 at -47,000 / -128,000; stop Desc_IronPlateReinforced_C 5 at -28,000 / -146,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C
+rail 1; trains 4; stop Desc_IronPlate_C 30 at -47,000 / -128,000; stop Desc_IronPlateReinforced_C 5 at -28,000 / -146,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C
+rail 1; trains 2; stop Desc_IronPlate_C 30 at -47,000 / -128,000; stop Desc_IronPlateReinforced_C 5 at -28,000 / -146,000; car 1 at 1 load Desc_IronPlate_C; car 1 at 2 unload Desc_IronPlate_C

@@ -35,10 +35,12 @@ simulation.
    crowd out the slower one, and the slower taker then runs out.
 7. **Every item loaded needs a taker or a sink on the line.** Without
    one, the car fills, and the maker stops once its platform is full.
-8. **Unloading has no rate.** The first stop that unloads a car's item
-   takes all it can hold. A car that serves two takers (a manifold) only
-   works when supply covers them both. Otherwise the later taker gets
-   what is left, or nothing.
+8. **Unloading takes all the platform has room for.** The first stop
+   that unloads a car's item takes all its platform can hold. A car that
+   serves two takers (a manifold) only works when supply covers them
+   both. Otherwise the later taker gets what is left, or nothing. A
+   platform's belts carry the rest on to its factory no faster than two
+   belts can, and stop while a train docks.
 9. **The round trip sets how much a car must carry.** One car can carry
    no more than its capacity per round trip. A faster maker needs a
    second car, a shorter loop, or a second train. Trains on one line run
@@ -59,7 +61,10 @@ simulation.
 | `drained_early` | The car reaches this taker with none of the item left. |
 | `maker_backs_up` | The maker's platform fills between visits, so the maker stops. |
 | `taker_starves` | The taker's platform runs dry between visits, so the taker stops. |
-| `split_unrated` | Two stops unload this car's item, and the first takes all it can. |
+| `split_unrated` | Two stops unload this car's item, and the first takes all its platform has room for. |
+| `ports_too_slow` | The factory makes or takes more than the platform's two belts (or pipes) carry, before any train docks. |
+| `docking_stalls` | The platform's belts stop while trains dock, and in the time left they can't carry the factory's rate: more waits than the factory's own belts hold, and it stops. |
+| `queued` | A train reaches the station while another is at the platform, and waits for it to leave. `waited_s` adds up the seconds. |
 | `no_taker` / `no_maker` | An item is loaded and never unloaded, or the other way round. |
 | `not_made_here` / `not_taken_here` | A car job names an item the factory doesn't make or take. |
 
@@ -68,18 +73,49 @@ the whole line. The simulation then runs 12 round trips and skips the
 first 2, when the platforms are still filling. Rates and amounts are exact. Time is counted
 in whole seconds.
 
-Until fac's data includes them, the simulation assumes:
+Cargo is counted as the game counts it:
 
-- 100 items to a stack;
-- a freight car holds 32 stacks (3,200 items), and a fluid car 1,600 m3;
-- a platform holds 48 stacks (4,800 items), and a fluid platform 2,400 m3;
-- a train averages 25 m/s and stops for 30 s at each station.
+- An item's stack size comes from the game's data (docs.json's
+  `mStackSize`: 1, 50, 100, 200 or 500; `fac` keeps it as each item's
+  `stack`). A freight car holds 32 stacks and a freight platform 48. Two
+  items in one car share its 32 slots, each by its own stack size, so 50
+  Heavy Modular Frames take a slot where 500 Screws do.
+- A fluid car holds 1,600 m3, and a fluid platform 2,400 m3.
+- A platform's two belts in and two out carry at most twice the fastest
+  belt in the game's data (Conveyor Belt Mk.6: 2,400 a minute), and a
+  fluid platform's pipes twice the fastest pipe (Pipeline Mk.2: 1,200 m3
+  a minute).
+- A platform takes 27.08 s to load or unload a train, full or not, and
+  its belts stop meanwhile; the simulation counts 28 whole seconds. A
+  platform with nothing to move doesn't stop.
+- What the belts can't carry waits on the factory's own belts, up to 28
+  seconds of its rate, and goes when they run again. Past that the
+  factory stops (`docking_stalls`).
+- One train docks at a station at a time. A train that arrives while
+  another is there waits for it to leave (`queued`), and runs late from
+  then on.
+
+Sources: stack sizes as greeny/SatisfactoryTools' copy of the game's
+docs.json gives them (`data/data1.0-ficsmas.json`), the four FICSMAS Data
+Cartridges as the Satisfactory Wiki gives them; `zig build ir-check` with
+`bootstrap/` proves them against the game's own file. The 48 slots, two
+belts each way, 27.08 s and the belts stopping while a train docks are
+from the wiki's Freight Platform page; 32 slots and 1,600 m3 are the
+Freight Car's own description in the game's data. The fluid platform's
+2,400 m3 (one and a half cars) is still unchecked.
+
+The simulation still assumes:
+
+- a train averages 25 m/s and stops for 30 s at each station;
+- each platform holds the items it loads or unloads, one buffer each,
+  their stacks sharing its 48 slots, where the game lets any mix in.
 
 A line runs as many trains as the operator sets, each with the same
 cars, spaced evenly round the line: train `j` of `n` leaves the first stop
-`j` round trips over `n` after the first. Trains never wait for one
-another, as if the line had signals and room to pass. Each station keeps
-one buffer per item.
+`j` round trips over `n` after the first. Trains wait for one another
+only at stations: the track between has signals and room to pass. Each
+line runs on its own, so two lines that share a station don't wait for
+each other yet.
 
 ## Drawing lines by mouse
 
@@ -135,9 +171,11 @@ takes it off.
 
 ## Not yet
 
-- Stack sizes from the game's data.
-- A rate cap on unloading, or a sink on the line.
-- Trains that wait for one another on shared track, and signals.
+- A sink on the line.
+- Trains that wait for one another on shared track, and signals; two
+  lines that share a station.
+- The belt tiers the player has unlocked: the platforms run at the
+  game's fastest belt for now.
 - Lines that cross each other.
 - Dragging a car's job between stops: for now, `car` says what a car does
   where.

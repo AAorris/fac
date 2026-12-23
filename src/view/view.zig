@@ -574,21 +574,37 @@ pub const View = struct {
     }
 
     /// What a factory of the world makes and takes, as its floor plans it.
-    fn flowsOf(a: Allocator, f: world_scene.Factory) !traffic.Stop {
+    fn flowsOf(v: *const View, a: Allocator, f: world_scene.Factory) !traffic.Stop {
         const g = f.ghost orelse return .{ .factory = f.number, .makes = &.{}, .takes = &.{} };
         const conv = struct {
-            fn of(al: Allocator, ts: []const floor_scene.Terminal) ![]const traffic.Flow {
+            fn of(data: *const catalog.Dataset, al: Allocator, ts: []const floor_scene.Terminal) ![]const traffic.Flow {
                 const out = try al.alloc(traffic.Flow, ts.len);
-                for (out, ts) |*o, t| o.* = .{
-                    .key = t.item.key,
-                    .name = t.item.name,
-                    .per_minute = Rational_.parseExact(t.per_minute_fraction) catch Rational_.int(0),
-                    .fluid = !std.mem.eql(u8, t.unit, "items"),
-                };
+                for (out, ts) |*o, t| {
+                    const stack = for (data.items) |it| {
+                        if (std.mem.eql(u8, it.key, t.item.key)) break it.stack;
+                    } else null;
+                    o.* = .{
+                        .key = t.item.key,
+                        .name = t.item.name,
+                        .per_minute = Rational_.parseExact(t.per_minute_fraction) catch Rational_.int(0),
+                        .fluid = !std.mem.eql(u8, t.unit, "items"),
+                        .stack = stack orelse traffic.default_stack,
+                    };
+                }
                 return out;
             }
         }.of;
-        return .{ .factory = f.number, .makes = try conv(a, g.floor.outputs), .takes = try conv(a, g.floor.inputs) };
+        return .{ .factory = f.number, .makes = try conv(v.data, a, g.floor.outputs), .takes = try conv(v.data, a, g.floor.inputs) };
+    }
+
+    /// The fastest belt or pipe in the data, a minute: what a platform's
+    /// ports carry at best.
+    fn fastest(list: []const catalog.Transport, fallback: Rational_) Rational_ {
+        var best: ?Rational_ = null;
+        for (list) |t| {
+            if (best == null or t.per_minute.order(best.?) == .gt) best = t.per_minute;
+        }
+        return best orelse fallback;
     }
 
     /// Line `k` (from 0) as the simulation runs it: its stops on the map,
@@ -603,7 +619,7 @@ pub const View = struct {
         for (stops, order) |*st, at| {
             const number = n.floors[at].number;
             st.* = for (w.factories) |f| {
-                if (f.number == number) break try flowsOf(a, f);
+                if (f.number == number) break try v.flowsOf(a, f);
             } else .{ .factory = number, .makes = &.{}, .takes = &.{} };
         }
         const travel = try a.alloc(u32, order.len);
@@ -615,7 +631,14 @@ pub const View = struct {
                 if ((leg.from == from and leg.to == to) or (order.len == 2 and leg.from == to and leg.to == from)) break traffic.travelS(leg.meters());
             } else 0;
         }
-        return .{ .stops = stops, .travel_s = travel, .assigns = v.chosen.items[k].assigns.items, .trains = v.chosen.items[k].trains };
+        return .{
+            .stops = stops,
+            .travel_s = travel,
+            .assigns = v.chosen.items[k].assigns.items,
+            .trains = v.chosen.items[k].trains,
+            .belt_per_minute = fastest(v.data.belts, Rational_.int(1200)),
+            .pipe_per_minute = fastest(v.data.pipes, Rational_.int(600)),
+        };
     }
 
     /// The operator's lines and car jobs: `line`, `car`, `via`, `trains`,
@@ -697,7 +720,7 @@ pub const View = struct {
                 var key: []const u8 = try ca.dupe(u8, job.item);
                 if (v.world) |w| for (w.factories) |f| {
                     if (f.number != job.at) continue;
-                    const st = try flowsOf(sa, f);
+                    const st = try v.flowsOf(sa, f);
                     for (if (job.job == .load) st.makes else st.takes) |fl| {
                         if (std.ascii.eqlIgnoreCase(fl.key, job.item) or std.ascii.eqlIgnoreCase(fl.name, job.item)) key = try ca.dupe(u8, fl.key);
                     }
@@ -719,10 +742,10 @@ pub const View = struct {
                     if (first == null and found.len > 0) first = .{ .line = v.chosen.items[k].number, .f = found[0] };
                 }
                 const head = try std.fmt.allocPrint(sa, "ran {d} line{s} {d} round trips with every factory at its planned rate: {d} problem{s}", .{ v.chosen.items.len, if (v.chosen.items.len == 1) "" else "s", traffic.trips, problems, if (problems == 1) "" else "s" });
-                v.message = try v.keep(if (first) |p|
-                    try std.fmt.allocPrint(sa, "{s}; first, line {d}, car {d}, {s} at factory {d}: {s}; 'dump' lists them all", .{ head, p.line, p.f.car, v.itemName(p.f.item), p.f.factory, p.f.kind.says() })
+                v.message = try v.keep(if (first) |p| if (p.f.item.len == 0)
+                    try std.fmt.allocPrint(sa, "{s}; first, line {d} at factory {d}: {s}; 'dump' lists them all", .{ head, p.line, p.f.factory, p.f.kind.says() })
                 else
-                    head);
+                    try std.fmt.allocPrint(sa, "{s}; first, line {d}, car {d}, {s} at factory {d}: {s}; 'dump' lists them all", .{ head, p.line, p.f.car, v.itemName(p.f.item), p.f.factory, p.f.kind.says() }) else head);
             },
             else => unreachable,
         }
@@ -2426,7 +2449,7 @@ pub const View = struct {
         cars: []const traffic.Assign,
         problems: []const ProblemDump,
     };
-    const ProblemDump = struct { kind: traffic.Kind, says: []const u8, factory: u32, car: u8, item: []const u8, item_name: []const u8, first_trip: u32, trips: u32, fills_in_trips: u32 };
+    const ProblemDump = struct { kind: traffic.Kind, says: []const u8, factory: u32, car: u8, item: []const u8, item_name: []const u8, first_trip: u32, trips: u32, fills_in_trips: u32, waited_s: u64 };
 
     /// An item's name, by its key; the key itself for one not in the data.
     fn itemName(v: View, key: []const u8) []const u8 {
@@ -2441,7 +2464,7 @@ pub const View = struct {
             const line = (try v.trafficLine(a, k)) orelse continue;
             const found = try traffic.simulate(a, line);
             const problems = try a.alloc(ProblemDump, found.len);
-            for (problems, found) |*p, f| p.* = .{ .kind = f.kind, .says = f.kind.says(), .factory = f.factory, .car = f.car, .item = f.item, .item_name = v.itemName(f.item), .first_trip = f.first_trip, .trips = f.trips, .fills_in_trips = f.fills_in_trips };
+            for (problems, found) |*p, f| p.* = .{ .kind = f.kind, .says = f.kind.says(), .factory = f.factory, .car = f.car, .item = f.item, .item_name = v.itemName(f.item), .first_trip = f.first_trip, .trips = f.trips, .fills_in_trips = f.fills_in_trips, .waited_s = f.waited_s };
             rows[n] = .{ .line = choice.number, .stops = choice.stops, .trains = choice.trains, .via = choice.via.items, .round_trip_s = line.roundTripS(), .cars = choice.assigns.items, .problems = problems };
             n += 1;
         }

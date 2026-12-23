@@ -864,6 +864,24 @@ line 1 runs 2 trains, one every 40 s of its 80 s round trip; 'simulate' runs the
 leg 1 of line 1 runs through -40,000 / -140,000, 248 m
 ```
 
+`simulate` counts cargo as the game does: a freight car holds 32 stacks
+and a platform 48, each item at its own stack size from the game's data;
+a platform's two belts stop while a train docks; and one train docks at a
+station at a time, so four trains 20 s apart on an 80 s line queue at
+its first stop where two do not:
+
+<!-- golden: map-lines-busy -->
+```text
+$ fac map --script b.txt
+...
+> simulate
+ran 1 line 12 round trips with every factory at its planned rate: 1 problem; first, line 1 at factory 1: a train waits here for another to leave the platform; 'dump' lists them all
+> trains 1 2
+line 1 runs 2 trains, one every 40 s of its 80 s round trip; 'simulate' runs them
+> simulate
+ran 1 line 12 round trips with every factory at its planned rate: 0 problems
+```
+
 Play it: in `cd view && zig build run -- map` with two factories
 committed, press Draw lines, drag from one factory to the other, press
 the Line button for a second train and Run, then close the window and
@@ -871,7 +889,7 @@ open it again: the line is there. `zig build shots` plays it by the mouse
 alone in `scripts/lines.txt` (its `mouse <a> to <b>` drags through the
 window's own input).
 
-Cases: `state-rail`, `state-rail-json`, `state-rail-off`, `state-rail-unchanged`, `error-state-rail-stop`, `error-state-rail-one-stop`, `error-state-rail-car`, `world-rails`, `world-rails-json`, `map-lines`
+Cases: `state-rail`, `state-rail-json`, `state-rail-off`, `state-rail-unchanged`, `error-state-rail-stop`, `error-state-rail-one-stop`, `error-state-rail-car`, `world-rails`, `world-rails-json`, `map-lines`, `map-lines-busy`
 
 ## The view: the map and a floor in 3D
 

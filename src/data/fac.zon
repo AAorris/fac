@@ -10,6 +10,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 5284,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorCandyCane_C",
@@ -18,6 +19,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 7850,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorGasmask_C",
@@ -26,6 +28,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 14960,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorHazmatSuit_C",
@@ -34,6 +37,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 54100,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorHoverPack_C",
@@ -42,6 +46,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 265632,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorJetPack_C",
@@ -50,6 +55,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 16580,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorJumpingStilts_C",
@@ -58,6 +64,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 4088,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorNobeliskDetonator_C",
@@ -66,6 +73,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 6480,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorObjectScanner_C",
@@ -74,6 +82,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1400,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorRifle_C",
@@ -82,6 +91,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 9480,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorShockShank_C",
@@ -90,6 +100,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1880,
+            .stack = 1,
         },
         .{
             .key = "BP_EquipmentDescriptorStunSpear_C",
@@ -98,6 +109,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 17800,
+            .stack = 1,
         },
         .{
             .key = "BP_ItemDescriptorPortableMiner_C",
@@ -106,6 +118,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 56,
+            .stack = 50,
         },
         .{
             .key = "Desc_AlienDNACapsule_C",
@@ -114,6 +127,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_AlienPowerFuel_C",
@@ -122,6 +136,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 210,
+            .stack = 50,
         },
         .{
             .key = "Desc_AlienProtein_C",
@@ -130,6 +145,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 100,
         },
         .{
             .key = "Desc_AluminaSolution_C",
@@ -138,6 +154,7 @@
             .form = .liquid,
             .raw = false,
             .sink_points = 20,
+            .stack = null,
         },
         .{
             .key = "Desc_AluminumCasing_C",
@@ -146,6 +163,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 393,
+            .stack = 200,
         },
         .{
             .key = "Desc_AluminumIngot_C",
@@ -154,6 +172,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 131,
+            .stack = 100,
         },
         .{
             .key = "Desc_AluminumPlateReinforced_C",
@@ -162,6 +181,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 2804,
+            .stack = 100,
         },
         .{
             .key = "Desc_AluminumPlate_C",
@@ -170,6 +190,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 266,
+            .stack = 200,
         },
         .{
             .key = "Desc_AluminumScrap_C",
@@ -178,6 +199,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 27,
+            .stack = 500,
         },
         .{
             .key = "Desc_Battery_C",
@@ -186,6 +208,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 465,
+            .stack = 200,
         },
         .{
             .key = "Desc_Berry_C",
@@ -194,6 +217,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_Biofuel_C",
@@ -202,6 +226,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 48,
+            .stack = 200,
         },
         .{
             .key = "Desc_Cable_C",
@@ -210,6 +235,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 24,
+            .stack = 200,
         },
         .{
             .key = "Desc_CandyCane_C",
@@ -218,6 +244,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 6,
+            .stack = 100,
         },
         .{
             .key = "Desc_CartridgeChaos_C",
@@ -226,6 +253,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 120,
+            .stack = 500,
         },
         .{
             .key = "Desc_CartridgeSmartProjectile_C",
@@ -234,6 +262,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 855,
+            .stack = 500,
         },
         .{
             .key = "Desc_CartridgeStandard_C",
@@ -242,6 +271,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 25,
+            .stack = 500,
         },
         .{
             .key = "Desc_Cement_C",
@@ -250,6 +280,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 12,
+            .stack = 500,
         },
         .{
             .key = "Desc_Chainsaw_C",
@@ -258,6 +289,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 2760,
+            .stack = 1,
         },
         .{
             .key = "Desc_CircuitBoardHighSpeed_C",
@@ -266,6 +298,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 920,
+            .stack = 100,
         },
         .{
             .key = "Desc_CircuitBoard_C",
@@ -274,6 +307,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 696,
+            .stack = 200,
         },
         .{
             .key = "Desc_Coal_C",
@@ -282,6 +316,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 3,
+            .stack = 100,
         },
         .{
             .key = "Desc_CompactedCoal_C",
@@ -290,6 +325,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 28,
+            .stack = 100,
         },
         .{
             .key = "Desc_ComputerSuper_C",
@@ -298,6 +334,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 97352,
+            .stack = 50,
         },
         .{
             .key = "Desc_Computer_C",
@@ -306,6 +343,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 8352,
+            .stack = 50,
         },
         .{
             .key = "Desc_CoolingSystem_C",
@@ -314,6 +352,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 12006,
+            .stack = 100,
         },
         .{
             .key = "Desc_CopperDust_C",
@@ -322,6 +361,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 72,
+            .stack = 500,
         },
         .{
             .key = "Desc_CopperIngot_C",
@@ -330,6 +370,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 6,
+            .stack = 100,
         },
         .{
             .key = "Desc_CopperSheet_C",
@@ -338,6 +379,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 24,
+            .stack = 200,
         },
         .{
             .key = "Desc_CrystalOscillator_C",
@@ -346,6 +388,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 3072,
+            .stack = 100,
         },
         .{
             .key = "Desc_CrystalShard_C",
@@ -354,6 +397,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 100,
         },
         .{
             .key = "Desc_Crystal_C",
@@ -362,6 +406,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_Crystal_mk2_C",
@@ -370,6 +415,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_Crystal_mk3_C",
@@ -378,6 +424,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_DarkEnergy_C",
@@ -386,6 +433,7 @@
             .form = .gas,
             .raw = false,
             .sink_points = 130,
+            .stack = null,
         },
         .{
             .key = "Desc_DarkMatter_C",
@@ -394,6 +442,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1780,
+            .stack = 200,
         },
         .{
             .key = "Desc_Diamond_C",
@@ -402,6 +451,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 240,
+            .stack = 200,
         },
         .{
             .key = "Desc_DissolvedSilica_C",
@@ -410,6 +460,7 @@
             .form = .liquid,
             .raw = false,
             .sink_points = 0,
+            .stack = null,
         },
         .{
             .key = "Desc_ElectromagneticControlRod_C",
@@ -418,6 +469,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 2560,
+            .stack = 100,
         },
         .{
             .key = "Desc_Fabric_C",
@@ -426,6 +478,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 140,
+            .stack = 100,
         },
         .{
             .key = "Desc_FicsiteIngot_C",
@@ -434,6 +487,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1936,
+            .stack = 100,
         },
         .{
             .key = "Desc_FicsiteMesh_C",
@@ -442,6 +496,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1291,
+            .stack = 200,
         },
         .{
             .key = "Desc_FicsoniumFuelRod_C",
@@ -450,6 +505,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_Ficsonium_C",
@@ -458,6 +514,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 100,
         },
         .{
             .key = "Desc_Filter_C",
@@ -466,6 +523,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 608,
+            .stack = 50,
         },
         .{
             .key = "Desc_Fireworks_Projectile_01_C",
@@ -474,6 +532,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 60,
+            .stack = 100,
         },
         .{
             .key = "Desc_Fireworks_Projectile_02_C",
@@ -482,6 +541,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 40,
+            .stack = 100,
         },
         .{
             .key = "Desc_Fireworks_Projectile_03_C",
@@ -490,6 +550,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 32,
+            .stack = 100,
         },
         .{
             .key = "Desc_FluidCanister_C",
@@ -498,6 +559,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 60,
+            .stack = 100,
         },
         .{
             .key = "Desc_Fuel_C",
@@ -506,6 +568,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 270,
+            .stack = 100,
         },
         .{
             .key = "Desc_GasTank_C",
@@ -514,6 +577,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 170,
+            .stack = 100,
         },
         .{
             .key = "Desc_GenericBiomass_C",
@@ -522,6 +586,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 12,
+            .stack = 200,
         },
         .{
             .key = "Desc_Gift_C",
@@ -530,6 +595,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1,
+            .stack = 200,
         },
         .{
             .key = "Desc_GoldIngot_C",
@@ -538,6 +604,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 42,
+            .stack = 100,
         },
         .{
             .key = "Desc_GolfCartGold_C",
@@ -546,6 +613,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1852,
+            .stack = 1,
         },
         .{
             .key = "Desc_GolfCart_C",
@@ -554,6 +622,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1552,
+            .stack = 1,
         },
         .{
             .key = "Desc_GunpowderMK2_C",
@@ -562,6 +631,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 58,
+            .stack = 100,
         },
         .{
             .key = "Desc_Gunpowder_C",
@@ -570,6 +640,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 14,
+            .stack = 200,
         },
         .{
             .key = "Desc_HatcherParts_C",
@@ -578,6 +649,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_HazmatFilter_C",
@@ -586,6 +658,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 2274,
+            .stack = 50,
         },
         .{
             .key = "Desc_HeavyOilResidue_C",
@@ -594,6 +667,7 @@
             .form = .liquid,
             .raw = false,
             .sink_points = 30,
+            .stack = null,
         },
         .{
             .key = "Desc_HighSpeedConnector_C",
@@ -602,6 +676,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 3776,
+            .stack = 100,
         },
         .{
             .key = "Desc_HighSpeedWire_C",
@@ -610,6 +685,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 17,
+            .stack = 500,
         },
         .{
             .key = "Desc_HogParts_C",
@@ -618,6 +694,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_IonizedFuel_C",
@@ -626,6 +703,7 @@
             .form = .gas,
             .raw = false,
             .sink_points = 2398,
+            .stack = null,
         },
         .{
             .key = "Desc_IronIngot_C",
@@ -634,6 +712,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 2,
+            .stack = 100,
         },
         .{
             .key = "Desc_IronPlateReinforced_C",
@@ -642,6 +721,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 120,
+            .stack = 100,
         },
         .{
             .key = "Desc_IronPlate_C",
@@ -650,6 +730,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 6,
+            .stack = 200,
         },
         .{
             .key = "Desc_IronRod_C",
@@ -658,6 +739,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 4,
+            .stack = 200,
         },
         .{
             .key = "Desc_IronScrew_C",
@@ -666,6 +748,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 2,
+            .stack = 500,
         },
         .{
             .key = "Desc_Leaves_C",
@@ -674,6 +757,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 3,
+            .stack = 500,
         },
         .{
             .key = "Desc_LiquidBiofuel_C",
@@ -682,6 +766,7 @@
             .form = .liquid,
             .raw = false,
             .sink_points = 261,
+            .stack = null,
         },
         .{
             .key = "Desc_LiquidFuel_C",
@@ -690,6 +775,7 @@
             .form = .liquid,
             .raw = false,
             .sink_points = 75,
+            .stack = null,
         },
         .{
             .key = "Desc_LiquidOil_C",
@@ -698,6 +784,7 @@
             .form = .liquid,
             .raw = true,
             .sink_points = 30,
+            .stack = null,
         },
         .{
             .key = "Desc_LiquidTurboFuel_C",
@@ -706,6 +793,7 @@
             .form = .liquid,
             .raw = false,
             .sink_points = 225,
+            .stack = null,
         },
         .{
             .key = "Desc_Medkit_C",
@@ -714,6 +802,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 125,
+            .stack = 50,
         },
         .{
             .key = "Desc_ModularFrameFused_C",
@@ -722,6 +811,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 62840,
+            .stack = 50,
         },
         .{
             .key = "Desc_ModularFrameHeavy_C",
@@ -730,6 +820,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 10800,
+            .stack = 50,
         },
         .{
             .key = "Desc_ModularFrameLightweight_C",
@@ -738,6 +829,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 32352,
+            .stack = 50,
         },
         .{
             .key = "Desc_ModularFrame_C",
@@ -746,6 +838,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 408,
+            .stack = 50,
         },
         .{
             .key = "Desc_MotorLightweight_C",
@@ -754,6 +847,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 240496,
+            .stack = 50,
         },
         .{
             .key = "Desc_Motor_C",
@@ -762,6 +856,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1520,
+            .stack = 50,
         },
         .{
             .key = "Desc_Mycelia_C",
@@ -770,6 +865,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 10,
+            .stack = 200,
         },
         .{
             .key = "Desc_NitricAcid_C",
@@ -778,6 +874,7 @@
             .form = .liquid,
             .raw = false,
             .sink_points = 94,
+            .stack = null,
         },
         .{
             .key = "Desc_NitrogenGas_C",
@@ -786,6 +883,7 @@
             .form = .gas,
             .raw = true,
             .sink_points = 10,
+            .stack = null,
         },
         .{
             .key = "Desc_NobeliskCluster_C",
@@ -794,6 +892,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1376,
+            .stack = 50,
         },
         .{
             .key = "Desc_NobeliskExplosive_C",
@@ -802,6 +901,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 152,
+            .stack = 50,
         },
         .{
             .key = "Desc_NobeliskGas_C",
@@ -810,6 +910,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 544,
+            .stack = 50,
         },
         .{
             .key = "Desc_NobeliskNuke_C",
@@ -818,6 +919,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 19600,
+            .stack = 50,
         },
         .{
             .key = "Desc_NobeliskShockwave_C",
@@ -826,6 +928,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1533,
+            .stack = 50,
         },
         .{
             .key = "Desc_NonFissibleUranium_C",
@@ -834,6 +937,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 500,
         },
         .{
             .key = "Desc_NuclearFuelRod_C",
@@ -842,6 +946,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 43468,
+            .stack = 50,
         },
         .{
             .key = "Desc_NuclearWaste_C",
@@ -850,6 +955,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 500,
         },
         .{
             .key = "Desc_Nut_C",
@@ -858,6 +964,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 100,
         },
         .{
             .key = "Desc_OreBauxite_C",
@@ -866,6 +973,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 8,
+            .stack = 100,
         },
         .{
             .key = "Desc_OreCopper_C",
@@ -874,6 +982,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 3,
+            .stack = 100,
         },
         .{
             .key = "Desc_OreGold_C",
@@ -882,6 +991,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 7,
+            .stack = 100,
         },
         .{
             .key = "Desc_OreIron_C",
@@ -890,6 +1000,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 1,
+            .stack = 100,
         },
         .{
             .key = "Desc_OreUranium_C",
@@ -898,6 +1009,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 35,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedAlumina_C",
@@ -906,6 +1018,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 160,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedBiofuel_C",
@@ -914,6 +1027,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 370,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedIonizedFuel_C",
@@ -922,6 +1036,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 5246,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedNitricAcid_C",
@@ -930,6 +1045,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 412,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedNitrogenGas_C",
@@ -938,6 +1054,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 312,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedOilResidue_C",
@@ -946,6 +1063,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 180,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedOil_C",
@@ -954,6 +1072,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 180,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedRocketFuel_C",
@@ -962,6 +1081,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1028,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedSulfuricAcid_C",
@@ -970,6 +1090,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 152,
+            .stack = 100,
         },
         .{
             .key = "Desc_PackagedWater_C",
@@ -978,6 +1099,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 130,
+            .stack = 100,
         },
         .{
             .key = "Desc_Parachute_C",
@@ -986,6 +1108,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 6080,
+            .stack = 1,
         },
         .{
             .key = "Desc_PetroleumCoke_C",
@@ -994,6 +1117,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 20,
+            .stack = 200,
         },
         .{
             .key = "Desc_Plastic_C",
@@ -1002,6 +1126,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 75,
+            .stack = 200,
         },
         .{
             .key = "Desc_PlutoniumCell_C",
@@ -1010,6 +1135,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 200,
         },
         .{
             .key = "Desc_PlutoniumFuelRod_C",
@@ -1018,6 +1144,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 153184,
+            .stack = 50,
         },
         .{
             .key = "Desc_PlutoniumPellet_C",
@@ -1026,6 +1153,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 100,
         },
         .{
             .key = "Desc_PlutoniumWaste_C",
@@ -1034,6 +1162,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 500,
         },
         .{
             .key = "Desc_PolymerResin_C",
@@ -1042,6 +1171,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 12,
+            .stack = 200,
         },
         .{
             .key = "Desc_PressureConversionCube_C",
@@ -1050,6 +1180,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 255088,
+            .stack = 50,
         },
         .{
             .key = "Desc_QuantumEnergy_C",
@@ -1058,6 +1189,7 @@
             .form = .gas,
             .raw = false,
             .sink_points = 100,
+            .stack = null,
         },
         .{
             .key = "Desc_QuantumOscillator_C",
@@ -1066,6 +1198,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 37292,
+            .stack = 100,
         },
         .{
             .key = "Desc_QuartzCrystal_C",
@@ -1074,6 +1207,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 50,
+            .stack = 200,
         },
         .{
             .key = "Desc_RawQuartz_C",
@@ -1082,6 +1216,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 15,
+            .stack = 100,
         },
         .{
             .key = "Desc_RebarGunProjectile_C",
@@ -1090,6 +1225,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1968,
+            .stack = 1,
         },
         .{
             .key = "Desc_Rebar_Explosive_C",
@@ -1098,6 +1234,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 360,
+            .stack = 100,
         },
         .{
             .key = "Desc_Rebar_Spreadshot_C",
@@ -1106,6 +1243,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 332,
+            .stack = 100,
         },
         .{
             .key = "Desc_Rebar_Stunshot_C",
@@ -1114,6 +1252,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 186,
+            .stack = 100,
         },
         .{
             .key = "Desc_RocketFuel_C",
@@ -1122,6 +1261,7 @@
             .form = .gas,
             .raw = false,
             .sink_points = 289,
+            .stack = null,
         },
         .{
             .key = "Desc_Rotor_C",
@@ -1130,6 +1270,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 140,
+            .stack = 100,
         },
         .{
             .key = "Desc_Rubber_C",
@@ -1138,6 +1279,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 60,
+            .stack = 200,
         },
         .{
             .key = "Desc_SAMFluctuator_C",
@@ -1146,6 +1288,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1968,
+            .stack = 100,
         },
         .{
             .key = "Desc_SAMIngot_C",
@@ -1154,6 +1297,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 160,
+            .stack = 100,
         },
         .{
             .key = "Desc_SAM_C",
@@ -1162,6 +1306,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 20,
+            .stack = 100,
         },
         .{
             .key = "Desc_Shroom_C",
@@ -1170,6 +1315,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_Silica_C",
@@ -1178,6 +1324,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 20,
+            .stack = 200,
         },
         .{
             .key = "Desc_SingularityCell_C",
@@ -1186,6 +1333,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 114675,
+            .stack = 50,
         },
         .{
             .key = "Desc_Snow_C",
@@ -1194,6 +1342,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 5,
+            .stack = 500,
         },
         .{
             .key = "Desc_SnowballProjectile_C",
@@ -1202,6 +1351,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 30,
+            .stack = 100,
         },
         .{
             .key = "Desc_SpaceElevatorPart_10_C",
@@ -1210,6 +1360,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 301778,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_11_C",
@@ -1218,6 +1369,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 2895334,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_12_C",
@@ -1226,6 +1378,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 597652,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_1_C",
@@ -1234,6 +1387,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 520,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_2_C",
@@ -1242,6 +1396,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1176,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_3_C",
@@ -1250,6 +1405,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1440,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_4_C",
@@ -1258,6 +1414,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 9960,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_5_C",
@@ -1266,6 +1423,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 76368,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_6_C",
@@ -1274,6 +1432,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 11000,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_7_C",
@@ -1282,6 +1441,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 500176,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_8_C",
@@ -1290,6 +1450,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 728508,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpaceElevatorPart_9_C",
@@ -1298,6 +1459,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 538976,
+            .stack = 50,
         },
         .{
             .key = "Desc_SpikedRebar_C",
@@ -1306,6 +1468,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 8,
+            .stack = 100,
         },
         .{
             .key = "Desc_SpitterParts_C",
@@ -1314,6 +1477,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_Stator_C",
@@ -1322,6 +1486,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 240,
+            .stack = 100,
         },
         .{
             .key = "Desc_SteelIngot_C",
@@ -1330,6 +1495,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 8,
+            .stack = 100,
         },
         .{
             .key = "Desc_SteelPipe_C",
@@ -1338,6 +1504,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 24,
+            .stack = 200,
         },
         .{
             .key = "Desc_SteelPlateReinforced_C",
@@ -1346,6 +1513,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 528,
+            .stack = 100,
         },
         .{
             .key = "Desc_SteelPlate_C",
@@ -1354,6 +1522,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 64,
+            .stack = 200,
         },
         .{
             .key = "Desc_StingerParts_C",
@@ -1362,6 +1531,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_Stone_C",
@@ -1370,6 +1540,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 2,
+            .stack = 100,
         },
         .{
             .key = "Desc_Sulfur_C",
@@ -1378,6 +1549,7 @@
             .form = .solid,
             .raw = true,
             .sink_points = 11,
+            .stack = 100,
         },
         .{
             .key = "Desc_SulfuricAcid_C",
@@ -1386,6 +1558,7 @@
             .form = .liquid,
             .raw = false,
             .sink_points = 16,
+            .stack = null,
         },
         .{
             .key = "Desc_TemporalProcessor_C",
@@ -1394,6 +1567,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 248034,
+            .stack = 100,
         },
         .{
             .key = "Desc_TimeCrystal_C",
@@ -1402,6 +1576,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 960,
+            .stack = 200,
         },
         .{
             .key = "Desc_TurboFuel_C",
@@ -1410,6 +1585,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 570,
+            .stack = 100,
         },
         .{
             .key = "Desc_UraniumCell_C",
@@ -1418,6 +1594,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 147,
+            .stack = 200,
         },
         .{
             .key = "Desc_WAT1_C",
@@ -1426,6 +1603,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_WAT2_C",
@@ -1434,6 +1612,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 0,
+            .stack = 50,
         },
         .{
             .key = "Desc_Water_C",
@@ -1442,6 +1621,7 @@
             .form = .liquid,
             .raw = true,
             .sink_points = 5,
+            .stack = null,
         },
         .{
             .key = "Desc_Wire_C",
@@ -1450,6 +1630,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 6,
+            .stack = 500,
         },
         .{
             .key = "Desc_Wood_C",
@@ -1458,6 +1639,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 30,
+            .stack = 200,
         },
         .{
             .key = "Desc_XmasBall1_C",
@@ -1466,6 +1648,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 2,
+            .stack = 200,
         },
         .{
             .key = "Desc_XmasBall2_C",
@@ -1474,6 +1657,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 1,
+            .stack = 200,
         },
         .{
             .key = "Desc_XmasBall3_C",
@@ -1482,6 +1666,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 32,
+            .stack = 100,
         },
         .{
             .key = "Desc_XmasBall4_C",
@@ -1490,6 +1675,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 18,
+            .stack = 100,
         },
         .{
             .key = "Desc_XmasBallCluster_C",
@@ -1498,6 +1684,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 100,
+            .stack = 100,
         },
         .{
             .key = "Desc_XmasBow_C",
@@ -1506,6 +1693,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 4,
+            .stack = 100,
         },
         .{
             .key = "Desc_XmasBranch_C",
@@ -1514,6 +1702,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 2,
+            .stack = 500,
         },
         .{
             .key = "Desc_XmasDataCartridge1_C",
@@ -1522,6 +1711,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = null,
+            .stack = 1,
         },
         .{
             .key = "Desc_XmasDataCartridge2_C",
@@ -1530,6 +1720,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = null,
+            .stack = 1,
         },
         .{
             .key = "Desc_XmasDataCartridge3_C",
@@ -1538,6 +1729,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = null,
+            .stack = 1,
         },
         .{
             .key = "Desc_XmasDataCartridge4_C",
@@ -1546,6 +1738,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = null,
+            .stack = 1,
         },
         .{
             .key = "Desc_XmasStar_C",
@@ -1554,6 +1747,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 6540,
+            .stack = 50,
         },
         .{
             .key = "Desc_XmasWreath_C",
@@ -1562,6 +1756,7 @@
             .form = .solid,
             .raw = false,
             .sink_points = 630,
+            .stack = 50,
         },
     },
     .recipes = .{
